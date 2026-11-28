@@ -1,7 +1,7 @@
-THIRD-PARTY-NOTICES — fish-sessionless（第一批）
+THIRD-PARTY-NOTICES — fish-sessionless
 
 本仓库自己的代码和文档用 MIT 许可，见 LICENSE。
-这份文件只列第一批里有的东西。以后几批带进来的第三方代码，随那一批补在这里。
+这份文件列当前仓库已包含的部分。以后几批带进来的第三方代码，随那一批补在这里。
 
 分三部分：
   一、带进本仓库的第三方代码或文字（附许可原文）
@@ -21,9 +21,9 @@ THIRD-PARTY-NOTICES — fish-sessionless（第一批）
    两份原文都附在下面。
 
    用在哪：
-   - packages/fish-pack-zh（中文规则包 0.2）：压缩代理用的中文规则包。包的格式照
+   - packages/fish-pack-zh（中文规则包 0.4.0）：压缩代理用的中文规则包。包的格式照
      billion-context，催压的话、写摘要的规则和 compress / decompress /
-     search_context 三个工具的说明，是 billion-context 提示词的中文改写。
+     search_context 三个工具的说明，是 billion-context 提示词的中文改写与消融精简。
      适用下面第一份（仓库根目录的 LICENSE）。
    - evals/ 下评测架子里的 kernel-wire.mjs：从 kernel/src（acp-kernel）里消息
      协议转换（wire）那部分代码，用 esbuild 打成的一个文件。来源是我们自己的
@@ -201,12 +201,11 @@ SOFTWARE.
 
 - DSH（DeepSeek Harness 宿主）
   https://github.com/deepseek-ai/deepseek-harness ，MIT。
-  packages/fish-ledger 是它的插件。插件的离线测试从使用者自己的 DSH 源码目录
-  加载宿主自带的 cordis（用环境变量指过去），不拷进本仓库。
+  packages/fish-ledger 是它的插件（本仓库自带最小钩子测试桩，不拷入宿主的 cordis 代码）。
 
 - dsh-fish（陪伴体本体，「大肥鱼」）
-  https://github.com/ssamurias/dsh-fish ，MIT。
-  记忆评测的一部分在运行时加载使用者装好的 dsh-fish，不拷进本仓库。
+  https://github.com/mochi-fish/dsh-fish ，MIT。
+  记忆评测的一部分在运行时可选加载使用者装好的 dsh-fish，不拷进本仓库。
 
 - OneBot v11 实现（任意一个）
   recorder/ 连的对端。本仓库不带任何实现的代码。
@@ -241,3 +240,7 @@ SOFTWARE.
 
 - Cortico（一个把 agent 的身份放在会话外面的 agent 宿主）
   工具权限收成一张表，判定和展示用同一个函数，测试按表逐格生成。
+
+- dsh-dot-life、灵枢 dsh-memory、dsh-rofm（三个 MIT 许可的 DSH 生态项目）
+  packages/reldate 设计时参考了它们的转述/假设词表、数字左边界、过去叙述过滤思路与锚点反例，
+  未拷贝任何代码；三份 MIT 许可原文详见 packages/reldate/THIRD-PARTY-NOTICES。

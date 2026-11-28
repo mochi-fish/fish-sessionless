@@ -1,5 +1,5 @@
 {
   "name": "fish",
-  "version": "0.2.0",
-  "description": "大肥鱼的养成向压缩：读摘要那一节、二三层的催压说明、中文的催压抬头（平常 / 紧急）和三个工具（compress / decompress / search_context）的说明。四段规则正文走 compress.prompts（包里的 prompts 这个代理不读）；两个抬头里的道理由 build.mjs 从 compressPhilosophy 逐字拼进来。"
+  "version": "0.4.0",
+  "description": "大肥鱼的养成向压缩与召回规则包（0.4.0 消融精简版）：保留「看不出日子不要猜」「原话不改写」与第一人称亲笔记忆底线，移除诱发压缩拒收的死板字数条数配额、压前串调便条工具指令与真号码抄写要求；同步补齐高阶块子目录展示、offset/limit 内联分页回看、UTC+9 发生日期抬头、近期未折对话检索以及在场读者权限与撤回墓碑自过滤说明。"
 }

@@ -1,0 +1,28 @@
+{
+  "name": "@mochi-fish/audience",
+  "version": "1.4.1",
+  "description": "按受众与工具白名单判定的纯函数门：轮次受众归约、参数级路径与媒体边界、先解析再判的 url-public 检查，零外部依赖。",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "exports": {
+    ".": "./audience.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "audience.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/audience"
+  }
+}

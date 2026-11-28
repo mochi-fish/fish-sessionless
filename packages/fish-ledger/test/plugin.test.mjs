@@ -1,0 +1,415 @@
+// plugin.test.mjs — @mochi-fish/fish-ledger 0.2.3 独立单元测试（P0 记账、P1 受众门与 url-public、0.2.3 墓碑与内生过滤）。
+import { test, describe, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createMiniContext } from './helpers/mini-cordis.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const PKG_DIR = path.resolve(HERE, '..')
+const CORE_PATH = path.resolve(PKG_DIR, '..', 'ledger-core', 'ledger-core.mjs')
+const AUD_PATH = path.resolve(PKG_DIR, '..', 'audience', 'audience.mjs')
+const PLUGIN_URL = pathToFileURL(path.join(PKG_DIR, 'index.mjs')).href
+
+const WIN = process.platform === 'win32'
+const ck = (p) => (WIN ? path.resolve(p).toLowerCase() : path.resolve(p))
+const under = (p, dir) => ck(p) === ck(dir) || ck(p).startsWith(ck(dir) + path.sep)
+const REAL_HOME = os.userInfo().homedir
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-ledger-plugin-test-'))
+
+for (const bad of [path.join(REAL_HOME, '.dsh-fish-ledger'), path.join(REAL_HOME, '.dsh'), path.join(REAL_HOME, '.dsh-fish')]) {
+  assert.ok(!under(TMP, bad), '临时目录不许落在真实运行目录下')
+}
+
+const C = await import(pathToFileURL(CORE_PATH).href)
+const A = await import(pathToFileURL(AUD_PATH).href)
+
+const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i + 3) & 0xff))
+const SALT_HEX = KEY.toString('hex')
+const OWNER_QQ = '10000001'
+const GROUP_G1 = '20000001'
+const GROUP_G2 = '20000002'
+const GUEST_QQ = '30000001'
+const OWNER_PSEUDO = C.pseudoId(KEY, 'qq:private', OWNER_QQ)
+const SENTINEL_SECRET = '哨兵-主人私下原话-不许落盘-8X'
+
+const cleanups = []
+after(() => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop()
+    try { fn() } catch { /* */ }
+  }
+  delete process.env.FISH_LEDGER_TEST
+  delete process.env.FISH_LEDGER_DIR
+  delete process.env.DSH_HOME
+  delete process.env.DSH_FISH_HOME
+  delete process.env.DSH_MEME_HOME
+  delete process.env.FISH_TOMBSTONES_DIR
+  delete process.env.FISH_READERS_DIR
+  delete globalThis[Symbol.for('fish-ledger/test')]
+  delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
+  if (process.env.KEEP !== '1') {
+    fs.rmSync(TMP, { recursive: true, force: true })
+  }
+})
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function waitUntil(pred, timeoutMs = 5000, label = 'condition') {
+  const t0 = Date.now()
+  while (Date.now() - t0 < timeoutMs) {
+    if (pred()) return
+    await sleep(15)
+  }
+  throw new Error(`timeout waiting for ${label}`)
+}
+
+let envIdx = 0
+async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup } = {}) {
+  const base = path.join(TMP, `case-${++envIdx}`)
+  const dshHome = path.join(base, 'dsh')
+  const fishRoot = path.join(base, 'fish')
+  const fishHome = path.join(fishRoot, 'home')
+  const ledgerRoot = path.join(base, 'ledger')
+  const memeHome = path.join(base, 'meme-home')
+  for (const d of [
+    dshHome,
+    path.join(dshHome, 'media', 'onebot'),
+    path.join(dshHome, 'media', 'doubao'),
+    fishHome,
+    ledgerRoot,
+    path.join(ledgerRoot, 'tombstones'),
+    path.join(ledgerRoot, 'readers'),
+    path.join(memeHome, '.dsh', 'meme-packs'),
+  ]) {
+    fs.mkdirSync(d, { recursive: true })
+  }
+  fs.writeFileSync(path.join(fishRoot, 'home.json'), JSON.stringify({ sessionId: 'session-main' }) + '\n')
+  fs.writeFileSync(
+    path.join(ledgerRoot, 'meta.json'),
+    JSON.stringify({ schema: 1, epoch: 1, createdAt: '2026-11-20T03:00:00.000Z', tzOffsetMin: 540, by: 'test', owner: { qqPrivate: OWNER_PSEUDO } }) + '\n',
+  )
+  fs.writeFileSync(path.join(ledgerRoot, 'salt'), SALT_HEX + '\n')
+  if (gateJson !== null) {
+    fs.writeFileSync(path.join(ledgerRoot, 'gate.json'), JSON.stringify(gateJson) + '\n')
+  }
+
+  process.env.FISH_LEDGER_TEST = '1'
+  process.env.FISH_LEDGER_DIR = ledgerRoot
+  process.env.DSH_HOME = dshHome
+  process.env.DSH_FISH_HOME = fishRoot
+  process.env.DSH_MEME_HOME = memeHome
+  process.env.FISH_TOMBSTONES_DIR = path.join(ledgerRoot, 'tombstones')
+  process.env.FISH_READERS_DIR = path.join(ledgerRoot, 'readers')
+
+  let peekApi = null
+  globalThis[Symbol.for('fish-ledger/test')] = {
+    peek(api) { peekApi = api },
+    ...(typeof lookup === 'function' ? { lookup } : {}),
+  }
+  globalThis[Symbol.for('fish-ledger/bridge-gate')] = {
+    v: 1,
+    audienceVersion: A.AUDIENCE_VERSION,
+    ownerChat: `qq:private:${OWNER_QQ}`,
+    ownerSession: `onebot-private-${OWNER_QQ}`,
+    bySession: new Map(),
+    hidden: new Set(),
+    heard: { present: false, mode: 'dry', written: 0 },
+  }
+
+  const toolsView = new Map(
+    ['her_recall', 'her_diary', 'her_people', 'her_note', 'qq_history', 'im_send', 'web_fetch', 'qq', 'read_image'].map((n) => [n, { name: n }]),
+  )
+  const ctx = createMiniContext({ toolsView })
+  const mod = await import(`${PLUGIN_URL}?case=${envIdx}`)
+  mod.apply(ctx)
+  cleanups.push(() => ctx.dispose())
+
+  await waitUntil(() => peekApi !== null && peekApi.status().state !== 'starting' && fs.existsSync(path.join(ledgerRoot, 'plugin', 'heartbeat.json')), 5000, 'plugin ready')
+
+  const mainSession = { id: 'session-main', header: { cwd: fishHome } }
+  let seq = 0
+  const emit = (type, data) => {
+    ctx.emitSessionEvent(mainSession, { type, seq: ++seq, time: Date.parse('2026-11-27T04:00:00.000Z') + seq * 1000, data })
+  }
+  const makeExec = (name, args = {}, callId = `call-${++seq}`) => ({
+    callId,
+    name,
+    arguments: args,
+    agent: { session: mainSession },
+  })
+
+  return { ctx, peekApi, ledgerRoot, fishHome, dshHome, mainSession, emit, makeExec }
+}
+
+describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑过滤', () => {
+  test('gateRootOf 与 ledger-core.ledgerRoot 在各分支上结论逐格一致', async () => {
+    const h = await bootHarness()
+    const home = path.join(TMP, 'root-parity-home')
+    const live = path.join(home, '.dsh', 'local-plugins', 'fish-ledger', 'index.mjs')
+    const copy = path.join(TMP, 'copy-plugin', 'index.mjs')
+    fs.mkdirSync(path.dirname(live), { recursive: true })
+    fs.mkdirSync(path.dirname(copy), { recursive: true })
+    fs.writeFileSync(live, '// live\n')
+    fs.writeFileSync(copy, '// copy\n')
+    const cases = [
+      [{ FISH_LEDGER_DIR: path.join(TMP, 'abs-ledger') }, copy, live],
+      [{ FISH_LEDGER_DIR: 'rel/ledger' }, live, live],
+      [{}, live, live],
+      [{}, copy, live],
+      [{ DSH_HOME: path.join(TMP, 'other-dsh') }, live, live],
+      [{ DSH_FISH_HOME: path.join(home, '.dsh-fish') }, live, live],
+    ]
+    for (const [env, selfFile, liveFile] of cases) {
+      assert.deepEqual(
+        h.peekApi.rootOf({ env, selfFile, liveFile, home }),
+        C.ledgerRoot({ env, selfFile, liveFile, home }),
+      )
+    }
+    h.ctx.dispose()
+  })
+
+  test('P0 证据账与 readers 索引：主人轮记 owner、群轮记群假名，磁盘零原文与零真号码', async () => {
+    const h = await bootHarness()
+    h.emit('request/context', { provider: 'deepseek', model: 'deepseek-chat' })
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', {
+      id: 'msg-owner-1',
+      content: [{ type: 'text', text: `（QQ 私聊 · 主人 · qq:private:${OWNER_QQ}）\n${SENTINEL_SECRET}` }],
+      source: { kind: 'user', rpcId: 'sys-im-qq-1700000000001-1-a' },
+    })
+    const exec = h.makeExec('im_send', { chat: `qq:private:${OWNER_QQ}`, text: SENTINEL_SECRET }, 'c-send-1')
+    const pre = await h.ctx.runPreExecute(exec)
+    assert.equal(pre.kind, 'allow')
+    const res = await h.ctx.runExecute(exec, async () => ({ content: [{ type: 'text', text: 'sent' }], isError: false }))
+    h.ctx.emitResult(exec, res)
+    h.emit('tool/call', { callId: 'c-send-1', name: 'im_send', arguments: JSON.stringify(exec.arguments) })
+    h.emit('tool/result', { turn: 1, step: 1, message: { toolCallId: 'c-send-1', content: res.content, isError: false } })
+    h.emit('assistant/message', {
+      interrupted: false,
+      message: { id: 'asst-1', content: [{ type: 'text', text: '好的' }] },
+      usage: { inputTokens: 120, outputTokens: 30, totalTokens: 150, cacheReadTokens: 80, cacheWriteTokens: 0, reasoningTokens: 10 },
+    })
+    h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    await sleep(60)
+    h.ctx.dispose()
+
+    const files = C.listLedgerFiles(path.join(h.ledgerRoot, 'plugin'))
+    assert.equal(files.length, 1)
+    const { rows, bad, torn } = C.readRows(files[0].file)
+    assert.equal(bad.length, 0)
+    assert.equal(torn, null)
+    const utt = rows.find((r) => r.kind === 'utterance')
+    assert.equal(utt.author, 'owner')
+    assert.deepEqual(utt.readers, ['fish', 'owner'])
+    const turnOp = rows.find((r) => r.kind === 'op' && r.ref?.action === 'turn')
+    assert.deepEqual(turnOp.data.readersUnion, ['fish', 'owner'])
+    assert.equal(turnOp.data.gate.cls, 'open')
+    assert.equal(turnOp.data.gate.ownerPresent, true)
+
+    const readersRaw = fs.readFileSync(path.join(h.ledgerRoot, 'readers', 'readers.jsonl'), 'utf8').trim()
+    const rRow = JSON.parse(readersRaw.split('\n')[0])
+    assert.equal(rRow.msgId, 'msg-owner-1')
+    assert.deepEqual(rRow.readers, ['fish', 'owner'])
+
+    // 扫描整个账本目录：哨兵原文与虚构号码一律不出现
+    const walk = (d) => {
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, ent.name)
+        if (ent.isDirectory()) walk(p)
+        else {
+          const txt = fs.readFileSync(p, 'utf8')
+          assert.ok(!txt.includes(SENTINEL_SECRET), `原文泄露在 ${p}`)
+          assert.ok(!txt.includes(OWNER_QQ), `号码泄露在 ${p}`)
+        }
+      }
+    }
+    walk(h.ledgerRoot)
+  })
+
+  test('P1 工具门与 1.4.1 url-public / qq 行：群轮拦 her_recall、放 qq 和同群 qq_history、DNS 解析拦回环域名放公网域名', async () => {
+    const dnsMap = {
+      'rebind.example.org': [{ address: '127.0.0.1', family: 4 }],
+      'docs.example.com': [{ address: '93.184.216.34', family: 4 }],
+    }
+    const fakeLookup = async (host, opts) => {
+      if (opts?.family === 6) throw Object.assign(new Error('no v6'), { code: 'ENOTFOUND' })
+      const hit = dnsMap[host]
+      if (!hit) throw Object.assign(new Error('nx'), { code: 'ENOTFOUND' })
+      return hit
+    }
+    const h = await bootHarness({
+      gateJson: { schema: 1, mode: 'enforce', allowTools: ['web_fetch'] },
+      lookup: fakeLookup,
+    })
+
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', {
+      id: 'msg-grp-1',
+      content: [{ type: 'text', text: `（QQ 群 · qq:group:${GROUP_G1}）\n群友提问` }],
+      source: { kind: 'user', rpcId: 'sys-im-qq-1700000000010-1-m' },
+    })
+
+    // her_recall 被拦，且返回中性诚实句
+    const dRecall = await h.ctx.runPreExecute(h.makeExec('her_recall', { query: '测试' }))
+    assert.equal(dRecall.kind, 'deny')
+    assert.equal(dRecall.reason, A.GATE_TEXT)
+    assert.equal(dRecall.info.code, 'AUDIENCE_GATE')
+
+    // 1.4.1 qq 操作行在群轮放行
+    const dQq = await h.ctx.runPreExecute(h.makeExec('qq', { action: 'get_group_info' }))
+    assert.equal(dQq.kind, 'allow')
+
+    // qq_history 同群放行、跨群与私聊拒绝
+    assert.equal((await h.ctx.runPreExecute(h.makeExec('qq_history', { chat: `qq:group:${GROUP_G1}` }))).kind, 'allow')
+    assert.equal((await h.ctx.runPreExecute(h.makeExec('qq_history', { chat: `qq:group:${GROUP_G2}` }))).kind, 'deny')
+    assert.equal((await h.ctx.runPreExecute(h.makeExec('qq_history', { chat: `qq:private:${OWNER_QQ}` }))).kind, 'deny')
+
+    // 公网检查：A/AAAA 返回回环地址时拒绝，全公网地址时放行
+    const dRebind = await h.ctx.runPreExecute(h.makeExec('web_fetch', { url: 'http://rebind.example.org/test' }))
+    assert.equal(dRebind.kind, 'deny')
+    const dPub = await h.ctx.runPreExecute(h.makeExec('web_fetch', { url: 'https://docs.example.com/guide' }))
+    assert.equal(dPub.kind, 'allow')
+
+    const st = h.peekApi.status()
+    assert.equal(st.audience.version, '1.4.1')
+    assert.equal(st.selfTest, 'ok')
+    assert.equal(st.urlResolve.asked, 2)
+    assert.equal(st.urlResolve['local'], 1)
+    assert.equal(st.urlResolve.public, 1)
+    h.ctx.dispose()
+  })
+
+  test('P1 主人轮误挡自动退回（ownerMisblock）：未识别来源混入主人轮时自动退回 uncertain-only、本次不误挡', async () => {
+    const h = await bootHarness({ gateJson: { schema: 1, mode: 'enforce', autoAudit: 'uncertain-only' } })
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', {
+      id: 'msg-o-1',
+      content: [{ type: 'text', text: `（QQ 私聊 · 主人 · qq:private:${OWNER_QQ}）\n查一下` }],
+      source: { kind: 'user', rpcId: 'sys-im-qq-1700000000020-1-a' },
+    })
+    h.emit('user/message', {
+      id: 'msg-unk-1',
+      content: [{ type: 'text', text: '未知渠道注入' }],
+      source: { kind: 'brand-new-source' },
+    })
+
+    const d = await h.ctx.runPreExecute(h.makeExec('her_recall', { query: '约定' }))
+    assert.equal(d.kind, 'allow', '第一次出现 ownerMisblock 即刻退回 uncertain-only 并放行')
+    const st = h.peekApi.status()
+    assert.equal(st.effective, 'enforce+uncertain-only')
+    assert.equal(st.misblockOneSided, 1)
+    h.ctx.dispose()
+  })
+
+  test('0.2.3 内生受众过滤与单调墓碑：即使 gate=audit，群轮仍按 readers <= currentAudience 过滤，主人轮仍遮罩撤回墓碑', async () => {
+    const h = await bootHarness({ gateJson: { schema: 1, mode: 'audit' } })
+
+    // 写入撤回墓碑与 readers 索引（含旧别名 cat 兼容测试）
+    fs.writeFileSync(
+      path.join(h.ledgerRoot, 'tombstones', 'tombstones.jsonl'),
+      [
+        JSON.stringify({ v: 1, eventId: 'ev_recalled_01', reason: 'group_recall' }),
+        JSON.stringify({ v: 1, marker: '已撤回敏感短语99' }),
+      ].join('\n') + '\n',
+    )
+    fs.writeFileSync(
+      path.join(h.ledgerRoot, 'readers', 'readers.jsonl'),
+      [
+        JSON.stringify({ v: 1, id: 'ev_pub_g1', readers: ['fish', `qq:group:${GROUP_G1}`] }),
+        JSON.stringify({ v: 1, id: 'ev_owner_dm', readers: ['fish', 'owner'] }),
+        JSON.stringify({ v: 1, id: 'ev_legacy_dm', readers: ['cat', 'fish'] }),
+      ].join('\n') + '\n',
+    )
+    // 验证 backups/ 下的墓碑或 readers 被忽略，不会污染正常行为
+    const backupTombDir = path.join(h.ledgerRoot, 'backups', 'tombstones')
+    fs.mkdirSync(backupTombDir, { recursive: true })
+    fs.writeFileSync(path.join(backupTombDir, 'tombstones.jsonl'), JSON.stringify({ v: 1, eventId: 'ev_pub_g1' }) + '\n')
+
+    // 1. 群轮（gate=audit，preExecute 只记 would-deny 不拦，由 postExecute 内生过滤把关）
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', {
+      id: 'msg-grp-audit',
+      content: [{ type: 'text', text: `（QQ 群 · qq:group:${GROUP_G1}）\n群里问一句` }],
+      source: { kind: 'user', rpcId: 'sys-im-qq-1700000000030-1-m' },
+    })
+
+    const recallRaw = [
+      '- 2026-11-20｜主人私下说：秘密计划（ev_owner_dm）',
+      '- 2026-11-20｜早期私下说：旧键秘密（ev_legacy_dm）',
+      '- 2026-11-21｜群友说：本群公开讨论（ev_pub_g1）',
+      '- 2026-11-22｜撤回的那条（ev_recalled_01）',
+      '- 2026-11-23｜无读者记录的旧条目（ev_unindexed_99）',
+      '另外，你自己的本子上记着（便条与约定）：',
+      '- #note_1 给主人准备礼物',
+    ].join('\n')
+
+    const execRecall = h.makeExec('her_recall', { query: '讨论' })
+    assert.equal((await h.ctx.runPreExecute(execRecall)).kind, 'allow', 'audit 档下 preExecute 不直接拒')
+    const postRecall = await h.ctx.runPostExecute(execRecall, { isError: false, content: [{ type: 'text', text: recallRaw }] })
+    const grpTxt = postRecall.content[0].text
+    assert.ok(grpTxt.includes('本群公开讨论（ev_pub_g1）'))
+    assert.ok(!grpTxt.includes('秘密计划'))
+    assert.ok(!grpTxt.includes('旧键秘密'))
+    assert.ok(!grpTxt.includes('撤回的那条'))
+    assert.ok(!grpTxt.includes('无读者记录'))
+    assert.ok(!grpTxt.includes('给主人准备礼物'))
+
+    // 群轮全部无当前受众权限时回退诚实说明
+    const execRecallEmpty = h.makeExec('her_recall', { query: '秘密' })
+    await h.ctx.runPreExecute(execRecallEmpty)
+    const postEmpty = await h.ctx.runPostExecute(execRecallEmpty, {
+      isError: false,
+      content: [{ type: 'text', text: '- 2026-11-20｜主人私下说：秘密计划（ev_owner_dm）' }],
+    })
+    assert.equal(postEmpty.content[0].text, '这一轮的权限拿不到或没有记录，没拿到不等于没有')
+
+    // 群轮 her_diary / her_people / her_note(list) 全部回退诚实说明，her_note(add) 放行
+    for (const [tool, args, raw] of [
+      ['her_diary', { mode: 'list' }, '2026-11-26 私密日记正文'],
+      ['her_people', {}, '私密人物记录'],
+      ['her_note', { action: 'list' }, '- #note_priv 私密待办'],
+    ]) {
+      const ex = h.makeExec(tool, args)
+      await h.ctx.runPreExecute(ex)
+      const out = await h.ctx.runPostExecute(ex, { isError: false, content: [{ type: 'text', text: raw }] })
+      assert.equal(out.content[0].text, '这一轮的权限拿不到或没有记录，没拿到不等于没有', tool)
+    }
+    const exNoteAdd = h.makeExec('her_note', { action: 'add', text: '群里新记一笔' })
+    await h.ctx.runPreExecute(exNoteAdd)
+    const outAdd = await h.ctx.runPostExecute(exNoteAdd, { isError: false, content: [{ type: 'text', text: '已记下 #note_new' }] })
+    assert.equal(outAdd.content[0].text, '已记下 #note_new')
+
+    h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    // 2. 切回主人轮（桌面打字）：私聊与旧条目可见，但单调墓碑条目（ID 与 marker）照样被剥除
+    h.emit('turn/start', { turn: 2 })
+    h.emit('user/message', {
+      id: 'msg-desk-2',
+      content: [{ type: 'text', text: '桌面问一句' }],
+      source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' },
+    })
+    const exOwnerRecall = h.makeExec('her_recall', { query: '全部' })
+    await h.ctx.runPreExecute(exOwnerRecall)
+    const postOwner = await h.ctx.runPostExecute(exOwnerRecall, { isError: false, content: [{ type: 'text', text: recallRaw }] })
+    const ownTxt = postOwner.content[0].text
+    assert.ok(ownTxt.includes('秘密计划（ev_owner_dm）'))
+    assert.ok(ownTxt.includes('旧键秘密（ev_legacy_dm）'))
+    assert.ok(ownTxt.includes('无读者记录的旧条目'))
+    assert.ok(!ownTxt.includes('撤回的那条'), '主人轮同样剥除已撤回墓碑 ID')
+
+    const exMarker = h.makeExec('her_diary', { mode: 'read' })
+    await h.ctx.runPreExecute(exMarker)
+    const postMarker = await h.ctx.runPostExecute(exMarker, { isError: false, content: [{ type: 'text', text: '普通段落含已撤回敏感短语99的正文' }] })
+    assert.equal(postMarker.content[0].text, '这一轮的权限拿不到或没有记录，没拿到不等于没有')
+
+    const endo = h.peekApi.status().endogenous
+    assert.ok(endo.checked >= 6)
+    assert.ok(endo.tombstoned >= 2)
+    assert.ok(endo.filteredRows >= 3)
+    assert.ok(endo.fallbackReplaced >= 4)
+    h.ctx.dispose()
+  })
+})

@@ -28,9 +28,9 @@ Three invariants: the companion has one life history; owner turns keep working a
 
 P0 ledger only → P0.5 owner's words into the companion's "heard" record (count only until the gate enforces) → P1 tool gate (audit first, then enforce) → P2 per-audience request assembly and outbound checks → W water level (independent of the ledger) → P3 delivery ledger → P3.5 tombstones → P4 item cards for promises and their changes → P5 volume rotation with a hand-off package → P6 optional external memory recall.
 
-## Batch 1 contents
+## Shipped contents (`v0.2.0`)
 
-Docs and architecture page, shared identity config, ledger core, audience reducer, the fish-ledger DSH plugin, the Chinese rule pack 0.2 for the compression proxy, tools (privacy scan, offline guard, test queue), evals on synthetic data only, and a OneBot recorder (without any protocol definition files). The bridge ships in batch 2; the compression-proxy fork and the rest in batch 3. Batch 1 alone does not make a working chat system.
+Docs and architecture page, shared identity config (`0.1.0`), deterministic relative-date annotator (`reldate 0.3.0` / `v3`), ledger core (`0.1.1`), audience reducer & DNS-first `url-public` gate (`1.4.1`), the `fish-ledger` DSH plugin (`0.2.3`, including monotonic tombstones and endogenous `readers <= currentAudience` post-filtering), the Chinese rule pack `0.4.0` for the compression proxy, tools (privacy scan, model-switch guard, offline guard, test queue), evals on synthetic data only, and a OneBot recorder (without any protocol definition files). The companion compression-proxy fork is available at [`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) (`v0.1.213-fish.1129`). The modularized routing bridge ships in batch 2; this repository alone does not yet form a complete chat system without a bridge.
 
 ## Requirements (tested combinations only)
 

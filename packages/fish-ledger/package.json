@@ -1,0 +1,28 @@
+{
+  "name": "@mochi-fish/fish-ledger",
+  "version": "0.2.3",
+  "description": "DSH 记账与受众把门插件：异步写入无原文证据账与每日用量，在工具执行前后执行受众门、url-public 解析核验、单调撤回墓碑遮罩与内生受众过滤。",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-ledger"
+  }
+}

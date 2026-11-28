@@ -1,0 +1,32 @@
+# @mochi-fish/ledger-core
+
+岸边证据账的纯 JavaScript 核心（`SCHEMA = 1`，版本 `0.1.1`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`），供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
+
+## 设计边界
+
+1. **零原文落盘**：账本只存消息与调用编号、带盐 HMAC-SHA256 哈希、渠道假名（`h` + 16 位十六进制）、字数、Token 计数与模型名；不存正文、工具参数、工具输出、昵称或真实绝对路径。
+2. **绝不向外抛异常**：所有导出函数在坏参数、坏 JSON、锁冲突或磁盘报错时均返回约定的安全值（`null`、空数组或带 `error` 状态的写者），不阻塞宿主主链。
+3. **单写者租约与半行隔离**：`openWriter` 通过 `writer.lock`（5 分钟租约、死进程与超时接管）、`seq.json` 检查点与末尾换行符校验保证 `lseq` 严格递增；遇到断电或强杀留下的半行自动补换行并记录 `op/torn-tail`。
+4. **中性角色键**：主人的规范角色与读者键统一使用 `'owner'`（如主人的私聊或桌面打字推导为 `readers: ['fish', 'owner']`），同时 `readersOfChat` 在兼容模式下接受旧别名 `'cat'` 归一化。
+
+## 主要导出
+
+| 分类 | 导出函数 / 常量 |
+|---|---|
+| 常量 | `SCHEMA`、`VERSION`、`WRITERS`、`KINDS`、`LIMITS`、`RID_RE`、`FISH_REQUEST_HEADER`、`SYM` |
+| 根与配置 | `ledgerRoot`、`proxyLedgerRoot`、`readMeta`、`loadKey`、`readConfig`、`maskPath` |
+| 哈希与假名 | `canonicalJson`、`hmacHex`、`hashOf`、`utteranceHash`、`contentHash`、`argsHash`、`sayHash`、`messageDigest`、`toolsDigest`、`manifestHash`、`egressHash`、`pseudoId`、`pseudoChat`、`pseudoAddress`、`sessionRef`、`baseSid` |
+| 信封与读者 | `envelopeOf`、`gateOf`、`readersOfChat`、`classifyRoute`、`classifyUserMessage`、`unionReaders`、`intersectReaders`、`derivedOfTool` |
+| 读写与对账 | `openWriter`、`listLedgerFiles`、`tailSeq`、`readRows`、`readJson`、`writeJsonAtomic`、`manifestDelta`、`chainOf`、`rollupUsage`、`reconcile` |
+
+## 测试
+
+```sh
+node --test "packages/ledger-core/test/*.test.mjs"
+```
+
+包含纯函数与异常注入单测，以及多子进程锁竞争、SIGKILL 半行恢复、分卷和 `lseq` 连续性并发测试。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

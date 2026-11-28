@@ -1,0 +1,1949 @@
+// fish-ledger 0.2.3（2026-11-27，D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引；底 0.2.2）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
+// 名字、字段、文件格式以那两份为准，这里不改。底是 P0 的 0.1.0（sha 记在 ../BASE.txt），P1 加的段落都标了「P1」。
+//
+// P1（门）：
+// - 判定全在 fish-ledger-core/audience.mjs（纯函数，桥第 52 条嵌的是同一份）；这里只管喂事件、读开关、挂钩子、记账、计数。
+//   audience.mjs 单独动态载入（FISH_LEDGER_AUDIENCE 只给测试），载不上 → gate.state 'no-audience'，pre-execute 只留判定、全交给桥。
+//   门不依赖证据账：ledger-core 没有、版本不对、写者 off / no-root 时照样判（DESIGN 2.1、6）。
+// - session/event 另起一个监听者（排在记账那个前面），同步跑 turnReduce，不看写者状态；audience 载完以前到的事件先存着，载完按顺序补。
+// - tools/pre-execute（prepend，最外层）：每一次调用都在 Symbol.for('fish-ledger/gate-verdicts') 里留一条判定；只回 deny，
+//   永不回 ask / cancel；按名字就能定的不调 next()；按参数判的先记下她填的原参数、await next()、再看最后的参数（里面不是 allow 就原样返回）。
+// - tools/post-execute（prepend）：先 await next()，自己的逻辑全在 try 里，绝不抛、绝不回 value。我们挡的核正文；
+//   没有判定而且桥也不在时，最后一道用 block（AUDIENCE_GATE_POST）。
+// - tools/execute（不加 prepend，只记 callId，return next()）、tools/result（只看：把「派发了没有」交给 tool-result 那行）。
+// - 开关 <根>/gate.json 每次调用 statSync，变了才重读；退回的状态 plugin/gate-state.json 只有这里写，bridge/gate-state.json 只读。
+// - 账：gate-made（deny / would-deny 才写）、op/gate-mode、op/gate-downgrade；tool-result、op/turn 的 data 加 gate；
+//   op/turn 的读者表只收触发（顺手修 P0：时间提示一类不再进读者表），Mem 的派生物照 P0 v1.3 照收。
+//
+// P0（账）只记不改：
+// - 挂 session/event 和一个 60 秒的心跳定时器（ctx.effect）。session/event 是「落盘以后才通知、监听者出错被宿主兜住」
+//   的旁观口（rc.3 core/session/src/index.ts:66-78、404-421、970-984）。
+// - 不注册工具，不挂 llm/stream、system-prompt/assemble、agent/pre-step、session/flush。
+//   tools/post-execute 是瀑布，监听者一抛错这次工具调用就变成错误（rc.3 core/tools/src/pipeline.ts:483-494，审查）：P1 挂它，所以里面绝不抛。
+// - 监听者里只抽字段、入队；哈希、写盘（连 turn/end）都在 setImmediate 队列里做，单片不超过 10 ms（审查 S8）。
+// - 只写证据账根下的 plugin/ 目录（ledger-*.jsonl、writer.lock、seq.json 由核心写；heartbeat.json、usage-daily.json 由这里写）。
+//   读 proxy/ 和自己的 ledger-*.jsonl 算当天用量，游标停在最后一个完整行末尾，不越过半行（审查 N6）。
+// - 核心动态 import（INTERFACES 2.1）。没有核心、版本不对、没有根、meta / salt 不对：什么都不写，也没有心跳。
+// - 账里不存原文：只有编号、假名、HMAC、字数、计数、模型名（INTERFACES 4.1）。
+//
+// 接口没写、这里自己定的细节（不改 INTERFACES 写下的东西；README 里也列了）：
+// - 心跳里 9.2 的样例有两个 "writer" 键（"plugin" 和写者计数对象），JSON 里只能留一个；这里留计数对象（JSON.parse 那份样例
+//   得到的也是它）。另外 counts 里多两个数：internalErrors（自己的 try 兜住的次数）、stateWriteFailed（心跳 / 用量文件没写成）。
+// - 没有根（missing）、meta / salt 不对时不拿锁、不写；每次心跳再试着开一次（根后来建好了就接上）。
+// - 定根用的 FISH_LEDGER_DIR、DSH_HOME、DSH_FISH_HOME 和家目录都在 apply 那一刻取下来；核心是异步载入的，载完时不再读 process.env。
+// - usage 行的 provider / model 先取这个会话最近一次 request/context；插件起来以后还没见过的，退到 assistant 消息自带的 source。
+// - 当天用量每次心跳每条流最多读 2 MiB，读不完下一次接着读（usage-daily.json 坏了要重读时，不在主线程上一口气读几百 MiB）。
+//   窗口里一个完整行都没有、窗口又比单行上限大（外来的超长半截）时跳过这一段，免得游标卡死。
+// - cost：prices 里有这个 provider/model 才算，按币种求和成 { 币种: 金额 }；一个都没有就是 null（P0 默认 prices 空，一律 null）。
+//
+// P1 接口没写、这里自己定的细节（plugin-1116.md 第 4 节也列了）：
+// - 门的根用这里自带的一份 gateRootOf，语义逐条照 P0 ledgerRoot（核心不在时门也要知道根；测试逐格和核心的比）。
+// - 判定按会话认：exec.agent.session.id；「她的会话」和记账同一个判断（cwd 在她 home 里）。别的会话留 pass / not-hers。
+// - 我们判定代码自己出错（不是 toolVerdict 回的 failClosed）：桥的表说这一轮 open → 留 'error' 交给桥；否则按档位挡（audit 只记）。
+// - 里面的监听者回的不是 allow（按参数判、先 next() 的那条路）：原样返回，判定记 pass / inner:<kind>。
+// - byClass 按调用数；byKind 按轮（每轮第一次判）；uncertainKinds 按轮、只要这一轮 uncertain 就记（audit 档也看得到）。
+// - 两边的表只有我们这一边（桥没发布这个会话）时的主人轮误挡计 misblockOneSided，同样触发退回。
+// - gate-made 的 executed：plugin-post 那条路按 tools/execute 有没有看到这次调用填（没挂上按 true）。
+// - op/gate-mode：心跳里看到的直接写，pre-execute 里看到的排队写（不在记账监听者的队列计数里多出一项）。
+
+import nodeFs from 'node:fs'
+import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
+import { join, dirname, resolve, isAbsolute, sep, win32 } from 'node:path'
+import { homedir } from 'node:os'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { performance } from 'node:perf_hooks'
+import { createHash, randomBytes } from 'node:crypto'
+
+export const name = 'fish-ledger'
+// P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到，DESIGN 3.1 第 2 步）。宿主里 tools 一直在。
+export const inject = ['tools']
+
+const PLUGIN_VERSION = '0.2.3' // 0.2.3（2026-11-27，golive1127 D-02 内生 readers <= currentAudience + 墓碑过滤）；0.2.2（2026-11-24，audience-urlpublic-1121、urlpub1124）：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）； 0.2.1（2026-11-19，preenforce-1119 track A）：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
+const HEARTBEAT_MS = 60_000
+const SLICE_MS = 10
+const QUEUE_MAX_ITEMS = 4096
+const QUEUE_MAX_BYTES = 8_388_608
+const CALLS_PER_SESSION = 2000
+const DRAIN_ON_DISPOSE_MS = 2000
+const UTTERANCE_IDS_MAX = 200
+const USAGE_READ_BUDGET = 2_097_152 // 每条流每次心跳最多读这么多；要比单行上限（1 MiB）大
+const USAGE_DAYS = 35
+const SESSION_CACHE_MAX = 2048
+const CTX_CACHE_MAX = 512
+const COLLECTORS_MAX = 64
+const CALL_MAPS_MAX = 64
+const TEST_SYM = Symbol.for('fish-ledger/test') // 同核心的 SYM.test；throwAt 在核心载入以前也要认
+// P1
+const GATE_VERDICTS_SYM = Symbol.for('fish-ledger/gate-verdicts') // WeakMap<exec, 判定>：只有插件写（INTERFACES-p1 5.1）
+const BRIDGE_GATE_SYM = Symbol.for('fish-ledger/bridge-gate') // 桥发布、插件只读（5.2）
+const GATE_EVENT_TYPES = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message'])
+const BOOT_EVENTS_MAX = 4096 // audience 载完以前存着的事件；超了丢最老的，被丢过的会话载完以后整个按「表丢了」
+const EXEC_SEEN_MAX = 4096 // tools/execute 看到的 callId（6.4）
+const ROUNDS_SEEN_MAX = 256
+const GATE_CODE_RE = /^AUDIENCE_GATE(?:_BRIDGE|_POST)?$/
+
+const WIN = process.platform === 'win32'
+const HANDLED = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message', 'request/context'])
+const ALL_SESSIONS = new Set(['assistant/message', 'request/context'])
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/ // rpcId、消息 id、callId：只认这种写法，别的写 '?'
+const KIND_RE = /^[A-Za-z0-9._:-]{1,80}$/
+const TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/ // INTERFACES 4.2
+const MODEL_RE = /^[A-Za-z0-9._:/@+-]{1,120}$/
+const ERRCODE_RE = /^[A-Za-z0-9_.-]{1,64}$/ // INTERFACES 4.3 tool-result
+const REASON_RE = /^[a-z][a-z0-9-]{0,39}$/
+const FILE_RE = /^ledger-(\d{4})-(\d{2})(?:-p(\d{3}))?\.jsonl$/ // INTERFACES 2.1
+const CURRENCY_RE = /^[A-Z]{3}$/
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const intOr = (v) => (Number.isSafeInteger(v) ? v : null)
+const numOr = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
+const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+const idOr = (v) => (typeof v === 'string' ? (ID_RE.test(v) ? v : '?') : null)
+const kindOr = (v) => (typeof v === 'string' ? (KIND_RE.test(v) ? v : '?') : null)
+const modelOr = (v) => (typeof v === 'string' ? (MODEL_RE.test(v) ? v : '?') : null)
+
+/** 测试钩子只在 FISH_LEDGER_TEST=1 时认（INTERFACES 12）。 */
+function testHook() {
+  try {
+    if (process.env.FISH_LEDGER_TEST !== '1') return null
+    const h = globalThis[TEST_SYM]
+    return h !== null && typeof h === 'object' ? h : null
+  } catch {
+    return null
+  }
+}
+function testThrow(name) {
+  const t = testHook()?.throwAt
+  return t instanceof Set && t.has(name)
+}
+function nowMs() {
+  const h = testHook()
+  return typeof h?.now === 'function' ? h.now() : Date.now()
+}
+const fsBase = () => testHook()?.fs ?? nodeFs
+
+function textChars(blocks) {
+  if (typeof blocks === 'string') return blocks.length
+  if (!Array.isArray(blocks)) return 0
+  let n = 0
+  for (const b of blocks) if (b !== null && typeof b === 'object' && b.type === 'text' && typeof b.text === 'string') n += b.text.length
+  return n
+}
+
+/** 入队时估一个大小（不序列化，只数文字和 base64 的长度），给队列的 8 MiB 上限用。 */
+function blockBytes(blocks) {
+  if (typeof blocks === 'string') return blocks.length * 2
+  if (!Array.isArray(blocks)) return 0
+  let n = 0
+  const m = Math.min(blocks.length, 10_000)
+  for (let i = 0; i < m; i++) {
+    const b = blocks[i]
+    if (b === null || typeof b !== 'object') continue
+    if (typeof b.text === 'string') n += b.text.length * 2
+    if (typeof b.data === 'string') n += b.data.length
+  }
+  return n
+}
+function estBytes(type, data) {
+  let n = 256
+  try {
+    if (type === 'user/message') n += blockBytes(data?.content)
+    else if (type === 'tool/result') n += blockBytes(data?.message?.content)
+    else if (type === 'tool/call' && typeof data?.arguments === 'string') n += data.arguments.length * 2
+  } catch {
+    /* 怪形状：按最小算 */
+  }
+  return n
+}
+
+/** 证据账根下 proxy/、plugin/ 的文件名排序键（年、月、卷号）。 */
+function fileKey(name) {
+  const m = FILE_RE.exec(String(name))
+  return m ? [Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : 1] : null
+}
+function cmpKey(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
+// ---------------------------------------------------------------- P1：门自带的根判定、写状态文件
+// 语义逐条照 P0 核心 ledgerRoot（P0 INTERFACES 2.2 的五步、五个词）：核心不在、版本不对时门也要知道根在哪、是不是线上那个。
+// 测试 test-gate.mjs 拿同一组输入和核心的 ledgerRoot 逐格比。
+const isStrNE = (s) => typeof s === 'string' && s !== ''
+const caseKeyOf = (p) => (WIN ? p.toLowerCase() : p)
+function realOr(p, realpath) {
+  const abs = resolve(p)
+  try {
+    const r = realpath(abs)
+    return isStrNE(r) ? resolve(r) : abs
+  } catch {
+    return abs
+  }
+}
+function tildeOf(p, home) {
+  if (p === '~') return home
+  if (p.startsWith('~/') || p.startsWith('~\\')) return join(home, p.slice(2))
+  return p
+}
+function gateRootOf(opts) {
+  const { env, selfFile, liveFile, home, realpath } = opts !== null && typeof opts === 'object' ? opts : {}
+  try {
+    const e = env ?? process.env ?? {}
+    const h = isStrNE(home) ? home : homedir()
+    const rp = typeof realpath === 'function' ? realpath : (p) => nodeFs.realpathSync.native(p)
+    const same = (a, b) => caseKeyOf(realOr(a, rp)) === caseKeyOf(realOr(b, rp))
+    const d = e.FISH_LEDGER_DIR
+    if (isStrNE(d)) return isAbsolute(d) ? { root: resolve(d), why: 'env' } : { root: null, why: 'env-relative' }
+    if (!isStrNE(selfFile) || !isStrNE(liveFile) || !same(selfFile, liveFile)) return { root: null, why: 'not-live' }
+    if (isStrNE(e.DSH_HOME) && !same(tildeOf(e.DSH_HOME, h), join(h, '.dsh'))) return { root: null, why: 'dsh-home' }
+    if (isStrNE(e.DSH_FISH_HOME)) return { root: null, why: 'fish-home' }
+    return { root: join(h, '.dsh-fish-ledger'), why: 'live' }
+  } catch {
+    return { root: null, why: 'not-live' }
+  }
+}
+/** 写到旁边再改名（gate-state.json 不经 P0 的写者、不拿锁，INTERFACES-p1 第 4 节）。成功回 true。 */
+function writeJsonAtomicLocal(p, obj) {
+  const tmp = `${p}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`
+  try {
+    nodeFs.writeFileSync(tmp, JSON.stringify(obj) + '\n', { flag: 'wx' })
+    nodeFs.renameSync(tmp, p)
+    return true
+  } catch {
+    try { nodeFs.unlinkSync(tmp) } catch { /* 没建成就算了 */ }
+    return false
+  }
+}
+
+export function apply(ctx) {
+  const P = createLedgerPlugin(ctx)
+  // P1：门的 session/event 监听者排在记账那个前面（同一条事件，先更新轮次表，turn/end 时先存下这一轮的类别给 op/turn 用）
+  try {
+    ctx.on('session/event', P.gateListener)
+    P.hooked('gate-event')
+  } catch {
+    /* 挂不上：门没有自己的表，按「表丢了」判（看桥的表，也没有就挡） */
+  }
+  try {
+    ctx.on('session/event', P.listener)
+    P.hooked('session/event')
+  } catch {
+    /* 挂不上就只剩心跳（hooks 里 session/event 是 false） */
+  }
+  // P1：四个门的钩子（INTERFACES-p1 第 9 节）。pre / post 用 prepend 挂在最外层；execute 不加 prepend（靠里，只看派发了的）
+  try { ctx.on('tools/pre-execute', P.preExecute, { prepend: true }); P.hooked('tools/pre-execute') } catch { /* 桥兜底 */ }
+  try { ctx.on('tools/post-execute', P.postExecute, { prepend: true }); P.hooked('tools/post-execute') } catch { /* 少了最后一道 */ }
+  try { ctx.on('tools/execute', P.execute); P.hooked('tools/execute') } catch { /* tool-result 的 executed 记 null */ }
+  try { ctx.on('tools/result', P.result); P.hooked('tools/result') } catch { /* 只看的，少了不影响判定 */ }
+  try { P.peek() } catch { /* 测试钩子 */ }
+  try {
+    if (typeof ctx.effect === 'function') ctx.effect(P.start, 'fish-ledger.main')
+    else ctx.on('dispose', P.start())
+  } catch {
+    /* 起不了定时器就什么都不做 */
+  }
+}
+
+function createLedgerPlugin(ctx) {
+  const SELF = fileURLToPath(import.meta.url)
+  const HOME = homedir()
+  // 定根要的几个环境变量在 apply 那一刻取下来（和 HOME、FISH_HOME 同一刻），核心载完以后不再看 process.env
+  const ENV = Object.freeze({ FISH_LEDGER_DIR: process.env.FISH_LEDGER_DIR, DSH_HOME: process.env.DSH_HOME, DSH_FISH_HOME: process.env.DSH_FISH_HOME, DSH_MEME_HOME: process.env.DSH_MEME_HOME })
+  const LIVE = join(HOME, '.dsh', 'local-plugins', 'fish-ledger', 'index.mjs')
+  // 她的会话：和桥 inFishWorkspace 同一个判断（local-bridge.mjs:590、826、1324-1343）
+  const FISH_HOME = join(ENV.DSH_FISH_HOME || join(HOME, '.dsh-fish'), 'home')
+  const HOME_JSON = join(dirname(FISH_HOME), 'home.json')
+
+  let C = null // 核心模块
+  let phase = 'starting' // starting | ready | no-core | mismatch | no-root | disposed
+  let root = null
+  let writer = null
+  let usable = false // 写者在一个会接着处理事件的状态（on、off-file、locked、error）
+  let writerOn = false // 这一片开始时写者是不是 on
+  let disposed = false
+  let scheduled = false
+  let timer = null
+  const instance = { id: null, procStart: null }
+
+  // P1：tools/execute、tools/result 两个键（INTERFACES-p1 第 7 节）；gate-event 是门那个 session/event 监听者，不进心跳
+  const hooks = { 'session/event': false, 'tools/pre-execute': false, 'tools/post-execute': false, 'tools/execute': false, 'tools/result': false, 'llm/stream': false }
+  let gateEventHooked = false
+  const queueStat = { pending: 0, maxPending: 0, dropped: 0 }
+  const counts = { utterances: 0, toolResults: 0, usage: 0, turns: 0, skippedNotHers: 0, malformed: 0, internalErrors: 0, stateWriteFailed: 0 }
+  let configBad = 0
+  const usageToday = { day: null, overLimit: false }
+
+  // ---------------------------------------------------------------- 队列
+  let q = []
+  let qHead = 0
+  let qBytes = 0
+  const pending = () => q.length - qHead
+  function take() {
+    const it = q[qHead]
+    q[qHead] = undefined
+    qHead++
+    qBytes -= it.bytes
+    if (qHead >= q.length) { q = []; qHead = 0 } else if (qHead > 1024 && qHead * 2 > q.length) { q = q.slice(qHead); qHead = 0 }
+    return it
+  }
+  function clearQueue() {
+    q = []
+    qHead = 0
+    qBytes = 0
+    queueStat.pending = 0
+  }
+  function enqueue(it) {
+    q.push(it)
+    qBytes += it.bytes
+    // 超了丢最老的；最新这一个总留着（一个超大的工具结果自己就超 8 MiB 时也照记）
+    while (pending() > 1 && (pending() > QUEUE_MAX_ITEMS || qBytes > QUEUE_MAX_BYTES)) {
+      take()
+      queueStat.dropped++
+    }
+    queueStat.pending = pending()
+    if (queueStat.pending > queueStat.maxPending) queueStat.maxPending = queueStat.pending
+    schedule()
+  }
+  function schedule() {
+    if (scheduled || disposed || phase !== 'ready' || pending() === 0) return
+    scheduled = true
+    setImmediate(drain)
+  }
+  function drain() {
+    scheduled = false
+    if (disposed || phase !== 'ready') return
+    const t0 = performance.now()
+    try { writerOn = writer?.state().state === 'on' } catch { writerOn = false }
+    while (pending() > 0) {
+      const it = take()
+      try { handle(it) } catch { counts.internalErrors++ }
+      if (performance.now() - t0 >= SLICE_MS) break
+    }
+    queueStat.pending = pending()
+    schedule()
+  }
+  function drainSync(maxMs) {
+    if (phase !== 'ready' || writer === null) return
+    const t0 = performance.now()
+    try { writerOn = writer.state().state === 'on' } catch { writerOn = false }
+    while (pending() > 0 && performance.now() - t0 < maxMs) {
+      const it = take()
+      try { handle(it) } catch { counts.internalErrors++ }
+    }
+    queueStat.pending = pending()
+  }
+
+  // ---------------------------------------------------------------- 她的会话、主册
+  const norm = (p) => resolve(String(p)).replace(/[\\/]+$/, '')
+  const samePath = (a, b) => (WIN ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b))
+  let fishReal = { at: -Infinity, prefix: null }
+  function fishHomePrefix() {
+    const t = performance.now()
+    if (t - fishReal.at >= 60_000) {
+      let real = null
+      try { real = nodeFs.realpathSync(FISH_HOME) } catch { real = null }
+      fishReal = { at: t, prefix: real === null ? null : real.endsWith(sep) ? real : real + sep }
+    }
+    return fishReal.prefix
+  }
+  function inFishWorkspace(cwd) {
+    if (typeof cwd !== 'string' || cwd === '') return false
+    if (samePath(cwd, FISH_HOME)) return true
+    const prefix = fishHomePrefix()
+    if (prefix === null) return false
+    const file = resolve(cwd)
+    return WIN ? file.toLowerCase().startsWith(prefix.toLowerCase()) : file.startsWith(prefix)
+  }
+  const hersCache = new Map()
+  function isHers(sid, session) {
+    const hit = hersCache.get(sid)
+    if (hit !== undefined) return hit
+    let cwd
+    try { cwd = session?.header?.cwd ?? session?.cwd } catch { cwd = undefined }
+    const v = inFishWorkspace(cwd)
+    if (hersCache.size >= SESSION_CACHE_MAX) hersCache.clear()
+    hersCache.set(sid, v)
+    return v
+  }
+  let mainCache = { checkedAt: -Infinity, mtime: -1, id: null }
+  function mainSid() {
+    const t = performance.now()
+    if (t - mainCache.checkedAt < 1000) return mainCache.id
+    mainCache.checkedAt = t
+    let mtime = -2
+    try { mtime = nodeFs.statSync(HOME_JSON).mtimeMs } catch { mtime = -2 }
+    if (mtime !== mainCache.mtime) {
+      let id = null
+      try {
+        const v = JSON.parse(nodeFs.readFileSync(HOME_JSON, 'utf8')).sessionId
+        id = typeof v === 'string' && v !== '' ? v : null
+      } catch { id = null }
+      mainCache.mtime = mtime
+      mainCache.id = id
+    }
+    return mainCache.id
+  }
+
+  // ---------------------------------------------------------------- 监听者：只抽字段、入队
+  function onEvent(session, event) {
+    if (testThrow('pluginEvent')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES 12）
+    try {
+      if (disposed) return
+      if (!(phase === 'starting' || (phase === 'ready' && usable))) return
+      if (event === null || typeof event !== 'object' || typeof event.type !== 'string') { counts.malformed++; return }
+      const type = event.type
+      if (!HANDLED.has(type)) return
+      const sid = String(session?.id ?? '')
+      if (sid === '') { counts.malformed++; return }
+      const data = event.data
+      const hers = isHers(sid, session)
+      if (!hers && !ALL_SESSIONS.has(type)) { counts.skippedNotHers++; return }
+      if (type === 'assistant/message' && !(isObj(data) && isObj(data.usage))) return
+      // P1：turn/end 带上门那个监听者刚存下的这一轮类别（op/turn 的 data.gate）
+      const gate = type === 'turn/end' ? takeTurnGate(sid) : undefined
+      enqueue({ sid, hers, type, seq: event.seq, time: event.time, data, bytes: estBytes(type, data), gate })
+    } catch {
+      counts.internalErrors++
+    }
+  }
+  const listener = (session, event) => {
+    try { onEvent(session, event) } catch { counts.internalErrors++ }
+  }
+
+  // ---------------------------------------------------------------- 每类事件写什么（INTERFACES 4.3、7.3）
+  const ctxBy = new Map() // sid → { provider, model }，按会话最近一次 request/context
+  const collectors = new Map() // sid → 这一轮的收集器
+  const callMaps = new Map() // sid → Map<callId, { name, argsHash, seq }>
+  const STRICT = { origin: 'unknown', author: 'unknown', relayer: null, readers: ['fish'], readersBy: 'strictest', gate: null, channel: null, chat: null, teachLines: 0, envelopeReaders: null, foreign: false, derived: null }
+
+  function capMap(m, max) {
+    while (m.size > max) m.delete(m.keys().next().value)
+  }
+  function collectorFor(sid, make) {
+    let c = collectors.get(sid)
+    if (c === undefined && make) {
+      c = { turn: null, startSeq: null, ids: [], readers: [] }
+      collectors.set(sid, c)
+      capMap(collectors, COLLECTORS_MAX)
+    }
+    return c
+  }
+
+  function handle(it) {
+    const w = writer
+    if (w === null) return
+    const d = it.data
+    if (!isObj(d)) { counts.malformed++; return }
+    const sid = it.sid
+    const on = writerOn
+    const key = w.key
+    const occurredAt = C.isoOf(it.time)
+    const seq = intOr(it.seq)
+    switch (it.type) {
+      case 'request/context': {
+        ctxBy.delete(sid)
+        ctxBy.set(sid, { provider: modelOr(d.provider), model: modelOr(d.model) })
+        capMap(ctxBy, CTX_CACHE_MAX)
+        return
+      }
+      case 'turn/start': {
+        collectors.delete(sid)
+        collectors.set(sid, { turn: intOr(d.turn), startSeq: seq, ids: [], readers: [] })
+        capMap(collectors, COLLECTORS_MAX)
+        return
+      }
+      case 'user/message': {
+        const src = isObj(d.source) ? d.source : {}
+        const rpcRaw = typeof src.rpcId === 'string' ? src.rpcId : null
+        const kindRaw = typeof src.kind === 'string' ? src.kind : null
+        const msgId = typeof d.id === 'string' ? d.id : null
+        const cls = C.classifyUserMessage(key, {
+          blocks: d.content, rpcId: rpcRaw, sourceKind: kindRaw, clientTimeZone: src.clientTimeZone, msgId,
+          ownerPseudo: w.meta?.owner?.qqPrivate ?? null,
+        }) ?? STRICT
+        const col = collectorFor(sid, true)
+        let r = null
+        if (on) {
+          r = w.append('utterance', {
+            ref: { layer: 'dsh', sessionId: C.sessionRef(key, sid), seq, msgId: idOr(msgId), rpcId: idOr(rpcRaw), sourceKind: kindOr(kindRaw) },
+            data: {
+              main: sid === mainSid(), origin: cls.origin, desk: cls.origin === 'desk', channel: cls.channel, chat: cls.chat, gate: cls.gate,
+              teachLines: cls.teachLines, envelopeReaders: cls.envelopeReaders, foreign: cls.foreign, turn: col.turn,
+              derived: cls.derived === 'mem' ? 'mem' : null, // Mem 的开场包、回忆：派生物，只进她自己的视图（INTERFACES 3.4、4.3，v1.3）
+            },
+            author: cls.author, relayer: cls.relayer, readers: cls.readers, readersBy: cls.readersBy,
+            occurredAt, status: 'appended', hash: C.utteranceHash(key, d.content), size: { chars: textChars(d.content) },
+          })
+          if (r !== null) counts.utterances++
+          appendReadersRow({
+            msgId: idOr(msgId),
+            rpcId: idOr(rpcRaw),
+            ledgerId: r?.id ?? null,
+            readers: Array.isArray(cls.readers) ? cls.readers : ['fish'],
+            occurredAt,
+          })
+        }
+        if (r !== null && col.ids.length < UTTERANCE_IDS_MAX) col.ids.push(r.id)
+        // P1（INTERFACES-p1 6.4，v1.1）：读者表只收触发。宿主自己的上下文（time-context 一类，P0 记成 origin host、
+        // audience 认成 ignore）不进，免得 readersStrict 几乎总是只有她、mixed 几乎总是 true；Mem 的派生物、认不出的插件来源照 P0 v1.3 照收
+        if (!(cls.origin === 'host' && hostContext(d, kindRaw))) col.readers.push(Array.isArray(cls.readers) ? cls.readers : ['fish'])
+        return
+      }
+      case 'tool/call': {
+        const callId = typeof d.callId === 'string' && d.callId !== '' ? d.callId : null
+        if (callId === null) { counts.malformed++; return }
+        let m = callMaps.get(sid)
+        if (m === undefined) {
+          m = new Map()
+          callMaps.set(sid, m)
+          capMap(callMaps, CALL_MAPS_MAX)
+        }
+        m.delete(callId)
+        m.set(callId, { name: typeof d.name === 'string' && TOOL_RE.test(d.name) ? d.name : '?', argsHash: on ? C.argsHash(key, d.arguments) : null, seq })
+        capMap(m, CALLS_PER_SESSION)
+        return
+      }
+      case 'tool/result': {
+        const msg = isObj(d.message) ? d.message : null
+        if (msg === null) { counts.malformed++; return }
+        const callId = typeof msg.toolCallId === 'string' ? msg.toolCallId : null
+        const m = callMaps.get(sid)
+        const call = callId !== null && m !== undefined ? m.get(callId) : undefined
+        if (call !== undefined) m.delete(callId)
+        const executed = takeExecuted(callId) // P1：不管写不写这一行都取掉，免得越积越多
+        if (!on) return
+        const tool = call?.name ?? '?'
+        const isError = msg.isError === true
+        const errorCode = isObj(d.error) && typeof d.error.code === 'string' && ERRCODE_RE.test(d.error.code) ? d.error.code : null
+        // P1（INTERFACES-p1 6.4）：门造的（我们的、桥的、post 那道）和派发了的分得开
+        const gate = { code: errorCode !== null && GATE_CODE_RE.test(errorCode) ? errorCode : null, executed }
+        const r = w.append('tool-result', {
+          ref: { layer: 'dsh', sessionId: C.sessionRef(key, sid), seq, callId: idOr(callId), tool, turn: intOr(d.turn), step: intOr(d.step) },
+          data: { main: sid === mainSid(), isError, argsHash: call?.argsHash ?? null, errorCode, derived: C.derivedOfTool(tool), gate }, // Mem 工具的结果 'mem'（v1.3）
+          author: 'tool:' + tool, relayer: 'host', readers: ['fish'], readersBy: 'strictest',
+          occurredAt, status: isError ? 'error' : 'ok', hash: C.contentHash(key, msg.content), size: { chars: textChars(msg.content) },
+        })
+        if (r !== null) counts.toolResults++
+        return
+      }
+      case 'assistant/message': {
+        if (!on) return
+        const u = isObj(d.usage) ? d.usage : {}
+        const msg = isObj(d.message) ? d.message : {}
+        const src = isObj(msg.source) ? msg.source : {}
+        const cx = ctxBy.get(sid) ?? { provider: modelOr(src.provider), model: modelOr(src.model) }
+        const r = w.append('usage', {
+          ref: { layer: 'dsh', sessionId: C.sessionRef(key, sid), seq, msgId: idOr(msg.id) },
+          data: {
+            main: sid === mainSid(), hers: it.hers === true, provider: cx.provider, model: cx.model, interrupted: d.interrupted === true,
+            input: numOr(u.inputTokens), output: numOr(u.outputTokens), total: numOr(u.totalTokens),
+            cacheRead: numOr(u.cacheReadTokens), cacheWrite: numOr(u.cacheWriteTokens), reasoning: numOr(u.reasoningTokens),
+          },
+          author: 'provider', relayer: 'host', occurredAt, status: 'reported',
+        })
+        if (r !== null) counts.usage++
+        return
+      }
+      case 'turn/end': {
+        const col = collectors.get(sid)
+        collectors.delete(sid)
+        if (!on) return
+        const lists = col?.readers ?? []
+        const ids = col?.ids ?? []
+        const mixed = new Set(lists.map((l) => [...l].sort().join('\u0000'))).size > 1
+        const reason = isObj(d.reason) && typeof d.reason.kind === 'string' && REASON_RE.test(d.reason.kind) ? d.reason.kind : null
+        const r = w.append('op', {
+          ref: { layer: 'dsh', action: 'turn', sessionId: C.sessionRef(key, sid), turn: intOr(d.turn) ?? col?.turn ?? null },
+          data: {
+            main: sid === mainSid(), startSeq: col?.startSeq ?? null, endSeq: seq, reason, utterances: ids,
+            readersUnion: C.unionReaders(lists) ?? [], readersStrict: lists.length > 0 ? C.intersectReaders(lists) : null, mixed,
+            gate: isObj(it.gate) ? it.gate : null, // P1：这一轮结束前最后一次 turnGate(mergeTurns(自己的, 桥的))，不写地址
+          },
+          author: 'host', occurredAt, status: 'closed', derivedFrom: ids,
+        })
+        if (r !== null) counts.turns++
+        return
+      }
+      // ---- P1：门的几行（INTERFACES-p1 6.2、6.3）。只在 deny / would-deny、退回、开关变了时来；不记正文、参数、路径、号码
+      case 'gate-made': {
+        if (!on) return
+        w.append('gate-made', {
+          ref: { layer: 'gate', sessionId: C.sessionRef(key, d.sid), callId: idOr(d.callId), tool: d.tool, turn: intOr(d.turn), by: d.by },
+          data: d.fields, author: 'plugin', relayer: null, readers: null, readersBy: 'n/a',
+          occurredAt, status: d.status, hash: d.hasArgs ? C.argsHash(key, d.args) : null, size: null,
+        })
+        return
+      }
+      case 'gate-op': {
+        if (!on) return
+        const ref = d.action === 'gate-downgrade'
+          ? { layer: 'gate', action: d.action, sessionId: C.sessionRef(key, d.sid), callId: idOr(d.callId), tool: d.tool }
+          : { layer: 'gate', action: d.action }
+        w.append('op', { ref, data: d.fields, author: 'plugin', occurredAt, status: d.status })
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  // ---------------------------------------------------------------- 当天用量（INTERFACES 7.5）
+  let usageState = null
+  const USAGE_FILE = () => join(root, 'plugin', 'usage-daily.json')
+  function cursorOf(c) {
+    return isObj(c) && typeof c.name === 'string' && FILE_RE.test(c.name) && Number.isSafeInteger(c.offset) && c.offset >= 0 ? { name: c.name, offset: c.offset } : null
+  }
+  function loadUsage(tz) {
+    const u = C.readJson(USAGE_FILE())
+    const ok = isObj(u) && u.schema === 1 && u.tzOffsetMin === tz && isObj(u.days) && isObj(u.cursors)
+    return {
+      cursors: { plugin: ok ? cursorOf(u.cursors.plugin) : null, proxy: ok ? cursorOf(u.cursors.proxy) : null },
+      days: ok ? u.days : {},
+    }
+  }
+  /** 只读到 cap 为止：readRows 看到的文件大小换成 cap，end 照样停在窗口里最后一个完整行后面。 */
+  function cappedFs(F, cap) {
+    const o = Object.create(F)
+    o.fstatSync = (...a) => {
+      const s = F.fstatSync(...a)
+      return { size: Math.min(s.size, cap) }
+    }
+    return o
+  }
+  /** 从游标接着读一条流，回 usage 行；游标原地前移（停在完整行末尾）。 */
+  function readStream(stream) {
+    const F = fsBase()
+    const out = []
+    const files = C.listLedgerFiles(join(root, stream), { fs: F })
+    if (!Array.isArray(files) || files.length === 0) return out
+    const rowMax = C.LIMITS?.rowMax ?? 1_048_576
+    let cur = usageState.cursors[stream]
+    let i0 = 0
+    let off0 = 0
+    if (cur !== null) {
+      const idx = files.findIndex((f) => f.name === cur.name)
+      if (idx >= 0) {
+        i0 = idx
+        off0 = Math.min(cur.offset, files[idx].size)
+      } else {
+        const k = fileKey(cur.name)
+        i0 = files.findIndex((f) => cmpKey(fileKey(f.name), k) > 0)
+        if (i0 < 0) return out
+      }
+    }
+    let budget = USAGE_READ_BUDGET
+    for (let i = i0; i < files.length && budget > 0; i++) {
+      const f = files[i]
+      const from = i === i0 ? off0 : 0
+      if (from >= f.size) { cur = { name: f.name, offset: f.size }; continue }
+      const cap = Math.min(f.size, from + budget)
+      const r = C.readRows(f.file, { fs: cappedFs(F, cap), from })
+      if (r.error) break // 读不了：游标不动，下次再试
+      for (const row of r.rows) if (row.kind === 'usage') out.push(row)
+      budget -= Math.max(0, r.end - from)
+      if (r.end < f.size) {
+        if (cap < f.size) {
+          // 预算用完了；窗口里一整行都没有、而且窗口比一行的上限还大 → 外来的超长半截，跳过这一段
+          cur = { name: f.name, offset: r.end === from && cap - from > rowMax ? cap : r.end }
+          break
+        }
+        if (i === files.length - 1) { cur = { name: f.name, offset: r.end }; break } // 最新一卷的半行：停在它开头，补完以后再读
+        cur = { name: f.name, offset: f.size } // 旧卷尾巴上的半截不会再补完了，跳过
+        continue
+      }
+      cur = { name: f.name, offset: r.end }
+    }
+    usageState.cursors[stream] = cur
+    return out
+  }
+  const zeroProvider = () => ({ requests: 0, total: 0, cached: 0, creation: 0, uncached: 0, output: 0, side: 0 })
+  const zeroDsh = () => ({ messages: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 })
+  function sumInto(t, s) {
+    for (const k of Object.keys(t)) if (typeof t[k] === 'number') t[k] = finite(t[k]) + finite(s?.[k])
+  }
+  function topSessions(bs) {
+    return Object.fromEntries(Object.entries(bs)
+      .sort((a, b) => b[1].requests - a[1].requests || b[1].total - a[1].total || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .slice(0, 20))
+  }
+  function mergeDays(into, add) {
+    for (const [day, D] of Object.entries(add ?? {})) {
+      const T0 = isObj(into[day]) ? into[day] : {}
+      const T = { provider: isObj(T0.provider) ? T0.provider : {}, dsh: isObj(T0.dsh) ? T0.dsh : {}, bySession: isObj(T0.bySession) ? T0.bySession : {}, cost: null }
+      for (const [k, e] of Object.entries(D.provider ?? {})) {
+        const t = zeroProvider()
+        sumInto(t, T.provider[k])
+        sumInto(t, e)
+        T.provider[k] = t
+      }
+      for (const [k, e] of Object.entries(D.dsh ?? {})) {
+        const t = zeroDsh()
+        sumInto(t, T.dsh[k])
+        sumInto(t, e)
+        T.dsh[k] = t
+      }
+      for (const [k, e] of Object.entries(D.bySession ?? {})) {
+        const o = isObj(T.bySession[k]) ? T.bySession[k] : {}
+        T.bySession[k] = { main: o.main === true || e?.main === true, requests: finite(o.requests) + finite(e?.requests), total: finite(o.total) + finite(e?.total) }
+      }
+      T.bySession = topSessions(T.bySession)
+      into[day] = T
+    }
+    const keep = Object.keys(into).sort().slice(-USAGE_DAYS)
+    const out = {}
+    for (const day of keep) out[day] = into[day]
+    return out
+  }
+  function costOf(D, prices) {
+    if (!isObj(prices)) return null
+    const by = {}
+    let any = false
+    for (const [k, e] of Object.entries(D.provider ?? {})) {
+      const p = prices[k]
+      if (!isObj(p)) continue
+      const rate = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
+      const r = { input: rate(p.input), cacheRead: rate(p.cacheRead), cacheWrite: rate(p.cacheWrite), output: rate(p.output) }
+      if (Object.values(r).some((v) => v === null)) continue
+      const per = typeof p.per === 'number' && Number.isFinite(p.per) && p.per > 0 ? p.per : 1_000_000
+      const cur = typeof p.currency === 'string' && CURRENCY_RE.test(p.currency) ? p.currency : 'USD'
+      const amount = (finite(e.uncached) * r.input + finite(e.cached) * r.cacheRead + finite(e.creation) * r.cacheWrite + finite(e.output) * r.output) / per
+      by[cur] = Math.round((finite(by[cur]) + amount) * 1e6) / 1e6
+      any = true
+    }
+    return any ? by : null
+  }
+  function updateUsage(config, tz) {
+    if (usageState === null) usageState = loadUsage(tz)
+    const rows = []
+    for (const s of ['plugin', 'proxy']) for (const r of readStream(s)) rows.push(r)
+    const add = rows.length > 0 ? C.rollupUsage(rows, { tzOffsetMin: tz, days: USAGE_DAYS }) : {}
+    usageState.days = mergeDays(usageState.days, add ?? {})
+    for (const D of Object.values(usageState.days)) D.cost = costOf(D, config.prices)
+    const day = C.localDay(nowMs(), tz)
+    const T = usageState.days[day]
+    let total = 0
+    if (isObj(T)) for (const e of Object.values(T.provider ?? {})) total += finite(e.total)
+    const lim = config.dailyInputLimit
+    const overLimit = typeof lim === 'number' && Number.isFinite(lim) && lim > 0 && total > lim
+    usageToday.day = day
+    usageToday.overLimit = overLimit
+    const doc = {
+      schema: 1, tzOffsetMin: tz, at: C.isoOf(nowMs()),
+      cursors: { plugin: usageState.cursors.plugin, proxy: usageState.cursors.proxy },
+      days: usageState.days,
+      limit: { dailyInputLimit: typeof lim === 'number' && Number.isFinite(lim) ? lim : null, overLimit },
+    }
+    if (!C.writeJsonAtomic(USAGE_FILE(), doc)) counts.stateWriteFailed++
+  }
+
+  // ---------------------------------------------------------------- 写者、心跳（INTERFACES 9.2）
+  const dormant = (ws) => ws.state === 'no-root' || (ws.state === 'off' && (ws.reason === 'no-meta' || ws.reason === 'no-salt'))
+  function openW() {
+    instance.id = C.randomInstance()
+    instance.procStart = C.procStartIso()
+    writer = C.openWriter({ root, writer: 'plugin', version: PLUGIN_VERSION, instance: instance.id, procStart: instance.procStart })
+    usable = !dormant(writer.state())
+    if (!usable) clearQueue()
+  }
+  function writeHeartbeat(ws) {
+    const hb = {
+      schema: 1, pid: process.pid, instance: instance.id, procStart: instance.procStart, at: C.isoOf(nowMs()),
+      version: PLUGIN_VERSION, coreVersion: C.VERSION,
+      hooks: { ...hooks },
+      state: ws.state, reason: ws.reason, root: C.maskPath(root, HOME),
+      writer: {
+        epoch: ws.epoch, lseq: ws.lseq, written: ws.written, buffered: ws.buffered, bufferedBytes: ws.bufferedBytes, dropped: ws.dropped,
+        droppedByKind: ws.droppedByKind, errors: ws.errors, tornFixed: ws.tornFixed, lockTakeovers: ws.lockTakeovers, lockLost: ws.lockLost, seqFrom: ws.seqFrom,
+      },
+      main: { known: mainSid() !== null },
+      queue: { pending: pending(), maxPending: queueStat.maxPending, dropped: queueStat.dropped },
+      counts: { ...counts },
+      configBad,
+      usageToday: { day: usageToday.day ?? C.localDay(nowMs(), writer.meta?.tzOffsetMin ?? 0), overLimit: usageToday.overLimit },
+      gate: gateStatusSafe(), // P1（INTERFACES-p1 第 7 节）
+    }
+    if (!C.writeJsonAtomic(join(root, 'plugin', 'heartbeat.json'), hb)) counts.stateWriteFailed++
+  }
+  function beat() {
+    if (disposed || phase !== 'ready') return
+    if (writer !== null) writer.tick()
+    if (writer === null || dormant(writer.state())) {
+      try { writer?.close('reopen') } catch { /* */ }
+      openW()
+      schedule()
+    }
+    const ws = writer.state()
+    try { noteMode(true) } catch { G.internalErrors++ } // P1：开机第一次读到开关、之后档位变了，写 op/gate-mode（写者 on 才写得进）
+    const holds = ws.state === 'on' || (ws.state === 'off' && ws.reason === 'off-file') // 只有拿着锁的实例写心跳
+    if (!holds) return
+    const { config, bad } = C.readConfig(root)
+    if (bad) configBad++
+    const tz = writer.meta?.tzOffsetMin
+    if (ws.state === 'on' && Number.isInteger(tz)) {
+      try { updateUsage(config, tz) } catch { counts.internalErrors++ }
+    }
+    writeHeartbeat(writer.state())
+  }
+
+  // ---------------------------------------------------------------- 起、停
+  function coreOk(core) {
+    if (!core || core.SCHEMA !== 1 || typeof core.VERSION !== 'string' || !core.VERSION.startsWith('0.1.')) return false
+    const need = ['ledgerRoot', 'openWriter', 'classifyUserMessage', 'utteranceHash', 'contentHash', 'argsHash', 'sessionRef', 'unionReaders',
+      'intersectReaders', 'isoOf', 'localDay', 'readConfig', 'readJson', 'writeJsonAtomic', 'listLedgerFiles', 'readRows', 'rollupUsage',
+      'maskPath', 'randomInstance', 'procStartIso', 'derivedOfTool']
+    return need.every((k) => typeof core[k] === 'function')
+  }
+  function onCore(core) {
+    if (disposed) return
+    if (!coreOk(core)) { phase = 'mismatch'; clearQueue(); return }
+    C = core
+    const r = C.ledgerRoot({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
+    if (!isObj(r) || typeof r.root !== 'string') { phase = 'no-root'; clearQueue(); return }
+    root = r.root
+    phase = 'ready'
+    openW()
+    try { beat() } catch { counts.internalErrors++ } // 启动时马上写一次心跳
+    schedule()
+  }
+  function resolveDefaultSibling(legacyFile, pkgDir, pkgFile) {
+    const lp = join(dirname(SELF), '..', 'fish-ledger-core', legacyFile)
+    if (nodeFs.existsSync(lp)) return lp
+    return join(dirname(SELF), '..', pkgDir, pkgFile)
+  }
+  function loadCore() {
+    const p = process.env.FISH_LEDGER_CORE || resolveDefaultSibling('ledger-core.mjs', 'ledger-core', 'ledger-core.mjs')
+    if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_CORE must be absolute'))
+    return import(pathToFileURL(p).href)
+  }
+  function start() {
+    // P1：先载 audience（门不依赖账），载完（或确定载不上）再载核心：这样核心好了以后头一次心跳里就有门的状态、
+    // 开机那一行 op/gate-mode 在心跳之前写进去，次序是定的。audience 是本机的一个文件、没有顶层 await，不会卡住核心。
+    let aud
+    try { aud = loadAudience() } catch (e) { aud = Promise.reject(e) }
+    aud.then(
+      (m) => { try { onAudience(m) } catch { gateFail('error') } },
+      () => { gateFail('no-audience') },
+    ).then(() => {
+      if (disposed) return
+      loadCore().then(
+        (core) => { try { onCore(core) } catch { phase = 'no-core'; clearQueue() } },
+        () => { if (!disposed) { phase = 'no-core'; clearQueue() } },
+      )
+    })
+    timer = setInterval(() => { try { beat() } catch { counts.internalErrors++ } }, HEARTBEAT_MS)
+    try { timer?.unref?.() } catch { /* */ }
+    return () => {
+      try { clearInterval(timer) } catch { /* */ }
+      timer = null
+      try { drainSync(DRAIN_ON_DISPOSE_MS) } catch { counts.internalErrors++ }
+      disposed = true
+      try { writer?.close('dispose') } catch { /* */ }
+      writer = null
+      usable = false
+      phase = 'disposed'
+      clearQueue()
+      gatePhase = 'disposed' // P1
+      bootBuf.length = 0
+    }
+  }
+
+  // ================================================================ P1：门（INTERFACES-p1 第 3–7、9、11 节）
+
+  // ---------------------------------------------------------------- 位置（apply 那一刻定，和记账同一刻）
+  const DSH_HOME_DIR = ENV.DSH_HOME || join(HOME, '.dsh') // 和桥 DSH_HOME 同一个认法
+  const MEDIA_DIR = join(DSH_HOME_DIR, 'media', 'onebot') // 桥 ONEBOT_MEDIA_DIR
+  const DOUBAO_DIR = join(DSH_HOME_DIR, 'media', 'doubao') // 桥 DOUBAO_OUT
+  // 图库根（0.2.1；audience 1.3.0 的 memeHit 只放 send_meme 给的、字面上在这两个目录里的 absPath）：dsh-meme memes.js 的 defaultPacksDir、
+  // bundledPacksDir 那两个缺省位置，和桥第 52 条的 GATE_MEME_DIRS 逐个相同（两边判断要一致）。设置里另配的 packsDir、memeRoot 不认（往严的方向错）
+  const MEME_DIRS = Object.freeze([join(ENV.DSH_MEME_HOME || HOME, '.dsh', 'meme-packs'), join(DSH_HOME_DIR, 'profiles', 'desktop', 'node_modules', 'dsh-meme', 'memes')])
+  const LOCAL_PATH = Object.freeze(WIN ? { resolve: win32.resolve, sep: win32.sep } : { resolve, sep })
+  const GROOT = gateRootOf({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
+  const GATE_FILE = GROOT.root === null ? null : join(GROOT.root, 'gate.json')
+  const OWN_STATE = GROOT.root === null ? null : join(GROOT.root, 'plugin', 'gate-state.json')
+  const BRIDGE_STATE = GROOT.root === null ? null : join(GROOT.root, 'bridge', 'gate-state.json')
+  const TOMBSTONES_DIR = isStrNE(process.env.FISH_TOMBSTONES_DIR)
+    ? resolve(process.env.FISH_TOMBSTONES_DIR)
+    : GROOT.root !== null
+      ? join(GROOT.root, 'tombstones')
+      : null
+  const READERS_DIR = isStrNE(process.env.FISH_READERS_DIR)
+    ? resolve(process.env.FISH_READERS_DIR)
+    : GROOT.root !== null
+      ? join(GROOT.root, 'readers')
+      : null
+
+  let A = null // audience 模块
+  let gatePhase = 'starting' // starting | on | no-audience | error | disposed
+  let audPath = null
+  let audSha = null
+  let selfTestResult = null
+  let gState = null // A.newState() 那种（只在内存里）
+  const bootBuf = [] // audience 载完以前到的她会话的事件
+  const bootLost = new Set() // 存不下、被丢过事件的会话：载完以后整个按「表丢了」
+  const turnEndGate = new Map() // sid → turn/end 那一刻这一轮的类别（给 op/turn）
+  const execSeen = new Map() // callId → true：tools/execute 看到过（派发了）
+  const resultFacts = new Map() // callId → { executed }：tools/result 那一刻定下的
+  const roundsSeen = new Map() // 'sid|startSeq' → true：每轮第一次判
+  let ownDown = null // 自己这一份退回记号（根不在时只有这一份）
+  let downVolatile = false
+  let modeSeen = null // 上一次写进 op/gate-mode 的开关
+  let localVerdicts = null
+  const G = {
+    decided: 0, passed: 0, allowed: 0, denied: 0, wouldDeny: 0, offCalls: 0,
+    byClass: { open: 0, watch: 0, gate: 0 }, byKind: {},
+    byTool: Object.create(null), byRule: Object.create(null), tableMiss: Object.create(null),
+    ownerMisblock: 0, misblockOneSided: 0, ownerPresentBlocked: 0, uncertain: 0, uncertainBlocked: 0, retryNoSnapBlocked: 0,
+    uncertainKinds: Object.create(null),
+    disagree: 0, skew: 0, versionSkew: 0, switchBad: 0, ownerMismatch: 0, ownerUnverified: 0,
+    backstop: 0, textFixed: 0, internalErrors: 0, lastDenyAt: null,
+    urlResolve: { asked: 0, public: 0, local: 0, timeout: 0, failed: 0, shared: 0 }, // audience 1.4.0：url-public 解析的计数（不记主机名；shared 是借桥那一份的次数）
+    endogenous: {
+      checked: 0,
+      tombstoned: 0,
+      filteredRows: 0,
+      fallbackReplaced: 0,
+      readersWritten: 0,
+      byTool: Object.create(null),
+    },
+  }
+  // audience 1.4.0（audience-urlpublic-1121）：url-public 的解析器。node:dns 的 promises.lookup 每次现取（测试的 netguard 换得掉），
+  // A 和 AAAA 都问（A.lookupResolver）；FISH_LEDGER_TEST=1 时测试钩子可给 lookup
+  const URL_TIMEOUT_MS = 2500
+  let urlResolverMemo = null
+  function urlResolver() {
+    const h = testHook()
+    if (typeof h?.lookup === 'function') return A.lookupResolver(h.lookup)
+    return (urlResolverMemo ??= A.lookupResolver((host, o) => nodeDns.promises.lookup(host, o)))
+  }
+  // 0.2.2（2026-11-24，urlpub1124 复核）：桥（local-bridge 第 59 条）在时，同一次调用借它那一份解析（globalThis[Symbol.for('local-bridge/url-look')]）：
+  // 桥已经问过这个名字就接着用那一个结果，不另起 getaddrinfo（DNS 卡住时不多占 libuv 的线程）；超时也共用桥那一份剩下的（群轮最坏约 2.5 秒，不是 5 秒）。
+  // 借来的只是地址表，判定照旧是这里的 A.resolveUrlPublic；桥不在、借不到就自己问（和原来一样）。计数 urlResolve.shared
+  const URL_SHARE = Symbol.for('local-bridge/url-look')
+  function urlLookOf(exec) {
+    try {
+      const f = globalThis[URL_SHARE]
+      if (typeof f !== 'function') return null
+      const s = f(exec)
+      if (typeof s?.look !== 'function' || typeof s.left !== 'function') return null
+      const left = Number(s.left())
+      return { look: s.look, left: Number.isFinite(left) ? Math.max(0, Math.min(URL_TIMEOUT_MS, left)) : URL_TIMEOUT_MS }
+    } catch {
+      return null
+    }
+  }
+  const NEXT = Object.freeze({ kind: 'next' })
+  const DENY = Object.freeze({ kind: 'deny' })
+  const strOr = (v) => (typeof v === 'string' && v !== '' ? v : undefined)
+  const isoAt = (ms) => { try { return C !== null ? C.isoOf(ms) : new Date(ms).toISOString() } catch { return null } }
+  const toolOf = (exec) => { try { return typeof exec?.name === 'string' && TOOL_RE.test(exec.name) ? exec.name : '?' } catch { return '?' } }
+
+  // ---------------------------------------------------------------- 载 audience（INTERFACES-p1 第 1 节）
+  function loadAudience() {
+    const p = process.env.FISH_LEDGER_AUDIENCE || resolveDefaultSibling('audience.mjs', 'audience', 'audience.mjs')
+    if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_AUDIENCE must be absolute'))
+    audPath = p
+    return import(pathToFileURL(p).href)
+  }
+  const AUD_FNS = ['audienceOfMessage', 'newState', 'turnReduce', 'turnOf', 'turnGate', 'mergeTurns', 'disagreeOf', 'rowOf', 'toolVerdict',
+    'finalVerdict', 'blockClassOf', 'heardHard', 'gateConfig', 'selfTest']
+  function audienceOk(m) {
+    if (!m || typeof m.AUDIENCE_VERSION !== 'string' || !m.AUDIENCE_VERSION.startsWith('1.')) return false
+    if (typeof m.GATE_TEXT !== 'string' || typeof m.GATE_TEXT_ID !== 'string' || !isObj(m.GATE_INFO) || !isObj(m.GATE_CODES)) return false
+    if (!Array.isArray(m.AUDIENCE_KINDS) || !Array.isArray(m.AUTO_AUDIT)) return false
+    return AUD_FNS.every((k) => typeof m[k] === 'function')
+  }
+  function onAudience(m) {
+    if (disposed) return
+    if (!audienceOk(m)) { gateFail('no-audience'); return }
+    try { audSha = createHash('sha256').update(nodeFs.readFileSync(audPath)).digest('hex') } catch { audSha = null }
+    A = m
+    gState = A.newState()
+    selfTestResult = A.selfTest() === 'ok' ? 'ok' : 'fail'
+    for (const k of A.AUDIENCE_KINDS) if (typeof k === 'string') G.byKind[k] = 0
+    gatePhase = 'on'
+    const buf = bootBuf.splice(0)
+    for (const it of buf) {
+      try { reduceOne(it.sid, it.event) } catch { G.internalErrors++; dropSession(it.sid) }
+    }
+    for (const sid of bootLost) dropSession(sid)
+    bootLost.clear()
+  }
+  function gateFail(state) {
+    if (gatePhase === 'starting' || state === 'error') gatePhase = state
+    bootBuf.length = 0
+    bootLost.clear()
+  }
+
+  // ---------------------------------------------------------------- 开关 gate.json（INTERFACES-p1 第 3 节：每次 statSync，变了才重读）
+  const gcache = { key: null, cfg: null }
+  function statKey(p) {
+    try {
+      const s = nodeFs.statSync(p)
+      return `f:${s.mtimeMs}:${s.ctimeMs}:${s.size}:${s.ino}`
+    } catch (e) {
+      return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? 'none' : 'err:' + String(e?.code ?? '?')
+    }
+  }
+  function rootPresent() {
+    if (GROOT.root === null) return false
+    try { return nodeFs.statSync(GROOT.root).isDirectory() } catch (e) { return !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) }
+  }
+  function gateCfg() {
+    let rootMissing = false
+    let key = 'no-root-path'
+    if (GATE_FILE !== null) {
+      rootMissing = GROOT.why === 'live' && !rootPresent()
+      key = rootMissing ? 'root-missing' : statKey(GATE_FILE)
+    }
+    if (gcache.cfg !== null && gcache.key === key) return gcache.cfg
+    let raw = null
+    if (GATE_FILE !== null && !rootMissing && key !== 'none') {
+      try { raw = nodeFs.readFileSync(GATE_FILE, 'utf8') } catch (e) { raw = e && e.code === 'ENOENT' ? null : false }
+    }
+    const cfg = A.gateConfig(raw, { why: GROOT.why, rootMissing })
+    if (cfg.bad > 0 || cfg.source === 'bad') G.switchBad++
+    gcache.key = key
+    gcache.cfg = cfg
+    return cfg
+  }
+
+  // ---------------------------------------------------------------- 退回的状态（INTERFACES-p1 第 4 节）
+  const scache = new Map()
+  /** → null（不存在）| 'bad'（读不出）| 对象 */
+  function readState(p) {
+    if (p === null) return null
+    const key = statKey(p)
+    const hit = scache.get(p)
+    if (hit !== undefined && hit.key === key) return hit.val
+    let val
+    if (key === 'none') val = null
+    else {
+      try {
+        let s = nodeFs.readFileSync(p, 'utf8')
+        if (s.charCodeAt(0) === 0xfeff) s = s.slice(1)
+        const v = JSON.parse(s)
+        val = isObj(v) ? v : 'bad'
+      } catch (e) {
+        val = e && e.code === 'ENOENT' ? null : 'bad'
+      }
+    }
+    scache.set(p, { key, val })
+    return val
+  }
+  /** 两份记号（自己的、桥的）和内存里自己那份里，比 rearm 新的才算；级别不同取放得少的 uncertain-only */
+  function downgradeOf(cfg) {
+    const rearm = typeof cfg?.rearm === 'number' ? cfg.rearm : null
+    const levels = []
+    let at = null
+    let atMs = -Infinity
+    for (const st of [readState(OWN_STATE), readState(BRIDGE_STATE), ownDown]) {
+      if (!isObj(st) || typeof st.downgradedAt !== 'string') continue
+      const t = Date.parse(st.downgradedAt)
+      if (!Number.isFinite(t) || (rearm !== null && !(t > rearm))) continue
+      levels.push(A.AUTO_AUDIT.includes(st.downgradeLevel) ? st.downgradeLevel : 'uncertain-only')
+      if (t > atMs) { atMs = t; at = st.downgradedAt.slice(0, 40) }
+    }
+    if (levels.length === 0) return { level: null, at: null }
+    return { level: levels.includes('uncertain-only') ? 'uncertain-only' : 'all', at }
+  }
+  function downgradeNow(exec, sid, J, reason) {
+    const at = isoAt(nowMs())
+    const level = A.AUTO_AUDIT.includes(J.cfg?.autoAudit) ? J.cfg.autoAudit : 'uncertain-only'
+    const rule = typeof J.v?.rule === 'string' ? J.v.rule : null
+    const doc = { schema: 1, writer: 'plugin', at, downgradedAt: at, downgradeLevel: level, downgradeReason: reason, downgradeRule: rule }
+    ownDown = doc
+    let ok = false
+    if (OWN_STATE !== null && rootPresent()) {
+      try { nodeFs.mkdirSync(join(GROOT.root, 'plugin')) } catch { /* 已经有了；建不了下面写不进就算 volatile */ }
+      ok = writeJsonAtomicLocal(OWN_STATE, doc)
+    }
+    downVolatile = !ok
+    enqueueGate({
+      type: 'gate-op', action: 'gate-downgrade', sid, callId: exec?.callId, tool: toolOf(exec), status: 'downgraded',
+      fields: { level, reason, rule, kinds: J.gate.kinds.slice(), mode: J.cfg?.mode ?? null },
+    })
+    return level
+  }
+
+  // ---------------------------------------------------------------- 桥发布的、heard
+  function bridgeGate() {
+    try {
+      const b = globalThis[BRIDGE_GATE_SYM]
+      return isObj(b) && b.v === 1 ? b : null
+    } catch {
+      return null
+    }
+  }
+  function bridgeTurn(bg, sid) {
+    try { return bg !== null && bg.bySession instanceof Map ? (bg.bySession.get(sid) ?? null) : null } catch { return null }
+  }
+  function heardNow(cfg, bg) {
+    const published = bg !== null && isObj(bg.heard) ? bg.heard : null
+    return A.heardHard({ sticky: cfg.heardSticky, gateState: readState(BRIDGE_STATE), published })
+  }
+
+  // ---------------------------------------------------------------- 轮次表（session/event 同步归约，INTERFACES-p1 2.4）
+  function dropSession(sid) {
+    try {
+      if (gState === null || !(gState.sessions instanceof Map) || !gState.sessions.has(sid)) return
+      const sessions = new Map(gState.sessions)
+      sessions.delete(sid)
+      gState = { ...gState, tick: gState.tick + 1, sessions }
+    } catch {
+      gState = A !== null ? A.newState() : null
+    }
+  }
+  function ownerSums(sid) {
+    const S = gState?.sessions?.get(sid)
+    return {
+      m: (S?.turn?.ownerMismatch ?? 0) + (S?.pending?.ownerMismatch ?? 0),
+      u: (S?.turn?.ownerUnverified ?? 0) + (S?.pending?.ownerUnverified ?? 0),
+    }
+  }
+  function stashTurnGate(sid) {
+    try {
+      const g = A.turnGate(A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bridgeGate(), sid)), gateCfg())
+      turnEndGate.delete(sid)
+      turnEndGate.set(sid, { cls: g.cls, kinds: g.kinds.slice(), ownerPresent: Boolean(g.ownerPresent || g.catPresent), single: g.single !== null, uncertain: g.uncertain === true, n: intOr(g.n) })
+      while (turnEndGate.size > COLLECTORS_MAX) turnEndGate.delete(turnEndGate.keys().next().value)
+    } catch {
+      G.internalErrors++
+    }
+  }
+  function takeTurnGate(sid) {
+    const g = turnEndGate.get(sid)
+    turnEndGate.delete(sid)
+    return g ?? null
+  }
+  function reduceOne(sid, event) {
+    if (event.type === 'turn/end') stashTurnGate(sid)
+    const before = ownerSums(sid)
+    const bg = bridgeGate()
+    gState = A.turnReduce(gState, sid, event, { ownerChat: strOr(bg?.ownerChat), ownerSession: strOr(bg?.ownerSession), config: gateCfg() })
+    const after = ownerSums(sid)
+    if (after.m > before.m) G.ownerMismatch += after.m - before.m
+    if (after.u > before.u) G.ownerUnverified += after.u - before.u
+  }
+  function gateEvent(session, event) {
+    if (testThrow('gateReduce')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES-p1 11）
+    if (disposed) return
+    if (event === null || typeof event !== 'object' || typeof event.type !== 'string' || !GATE_EVENT_TYPES.has(event.type)) return
+    const sid = String(session?.id ?? '')
+    if (sid === '' || !isHers(sid, session)) return
+    if (gatePhase === 'starting') {
+      if (bootBuf.length >= BOOT_EVENTS_MAX) bootLost.add(bootBuf.shift().sid)
+      bootBuf.push({ sid, event })
+      return
+    }
+    if (gatePhase !== 'on') return
+    try { reduceOne(sid, event) } catch { G.internalErrors++; dropSession(sid) }
+  }
+  /** 门的 session/event 监听者：漏了一条事件就把这个会话的表丢掉（下一次调用按「表丢了」，看桥的表，也没有就挡） */
+  const gateListener = (session, event) => {
+    try {
+      gateEvent(session, event)
+    } catch {
+      G.internalErrors++
+      try { dropSession(String(session?.id ?? '')) } catch { /* 怪形状的会话 */ }
+    }
+  }
+
+  // ---------------------------------------------------------------- 一次调用（INTERFACES-p1 2.6、2.7、5.1）
+  function execSession(exec) {
+    try {
+      const session = exec?.agent?.session
+      const sid = String(session?.id ?? '')
+      if (sid === '') return { sid: '', hers: false }
+      return { sid, hers: isHers(sid, session) }
+    } catch {
+      return { sid: '', hers: false }
+    }
+  }
+  function visibleFor(exec) {
+    return (nm) => {
+      let svc
+      try { svc = ctx?.tools } catch { return true } // 注入拿不到：按看得到（按表判，偏严）
+      if (svc === null || svc === undefined || typeof svc.get !== 'function') return true
+      try { return svc.get(nm, exec?.agent, exec?.toolSet) !== undefined } catch { return true }
+    }
+  }
+  function judge(exec, sid, given, urlCheck) {
+    const cfg = gateCfg()
+    const bg = bridgeGate()
+    const own = A.turnOf(gState, sid)
+    const br = bridgeTurn(bg, sid)
+    const merged = A.mergeTurns(own, br)
+    const gate = A.turnGate(merged, cfg)
+    const heard = heardNow(cfg, bg)
+    const down = downgradeOf(cfg)
+    const v = A.toolVerdict({ name: exec?.name, arguments: exec?.arguments }, gate, {
+      config: cfg, heard, visible: visibleFor(exec), hidden: bg !== null ? bg.hidden : undefined, media: gState.media,
+      path: LOCAL_PATH, home: HOME, fishHome: FISH_HOME, mediaDir: MEDIA_DIR, doubaoDir: DOUBAO_DIR, memeDirs: MEME_DIRS, urlCheck,
+    }, given)
+    const action = A.finalVerdict(v, gate, { mode: cfg.mode, downgrade: down.level })
+    return { cfg, bg, own, br, merged, gate, heard, down, v, action, disagree: A.disagreeOf(own, br, cfg) === true, oneSided: br === null }
+  }
+  function verdictMap() {
+    try {
+      let m = globalThis[GATE_VERDICTS_SYM]
+      if (m === undefined || m === null) {
+        m = new WeakMap()
+        globalThis[GATE_VERDICTS_SYM] = m
+      }
+      if (m instanceof WeakMap) return m
+    } catch {
+      /* 挂不上全局：留在自己这里（桥看不到，按「没有判定」自己判） */
+    }
+    return (localVerdicts ??= new WeakMap())
+  }
+  function verdictOf(exec) {
+    try { return exec !== null && typeof exec === 'object' ? (verdictMap().get(exec) ?? null) : null } catch { return null }
+  }
+  /** 每一次调用都留一条判定（INTERFACES-p1 5.1，审查 S10） */
+  function leave(exec, action, rule, J, by = 'plugin-pre') {
+    try {
+      if (exec === null || typeof exec !== 'object') return
+      const g = J?.gate
+      verdictMap().set(exec, Object.freeze({
+        v: 1, by, action, rule: typeof rule === 'string' ? rule : null, cls: g?.cls ?? null,
+        kinds: Object.freeze(Array.isArray(g?.kinds) ? g.kinds.slice() : []), startSeq: g?.startSeq ?? null,
+        needArgs: J?.v?.needArgs === true, hard: J?.v?.hard === true, code: action === 'deny' ? (A?.GATE_CODES?.plugin ?? null) : null,
+      }))
+    } catch {
+      G.internalErrors++
+    }
+  }
+  function denyDecision() {
+    return { kind: 'deny', reason: A.GATE_TEXT, info: { ...A.GATE_INFO, code: A.GATE_CODES.plugin } }
+  }
+  const gateContent = () => [{ type: 'text', text: 'Error: ' + A.GATE_TEXT }]
+
+  function bump(obj, key, max) {
+    if (Object.hasOwn(obj, key)) { obj[key]++; return }
+    const keys = Object.keys(obj)
+    if (keys.length >= max) {
+      let min = keys[0]
+      for (const k of keys) if (obj[k] < obj[min]) min = k
+      delete obj[min]
+    }
+    obj[key] = 1
+  }
+  function bumpTool(tool, action) {
+    let e = G.byTool[tool]
+    if (e === undefined) {
+      const keys = Object.keys(G.byTool)
+      if (keys.length >= 60) {
+        const tot = (k) => G.byTool[k].denied + G.byTool[k].wouldDeny + G.byTool[k].allowed
+        let min = keys[0]
+        for (const k of keys) if (tot(k) < tot(min)) min = k
+        delete G.byTool[min]
+      }
+      e = G.byTool[tool] = { denied: 0, wouldDeny: 0, allowed: 0 }
+    }
+    if (action === 'deny') e.denied++
+    else if (action === 'would-deny') e.wouldDeny++
+    else if (action === 'allow') e.allowed++
+  }
+  function firstInRound(sid, gate) {
+    const k = `${sid}|${gate.startSeq}`
+    if (roundsSeen.has(k)) return false
+    roundsSeen.set(k, true)
+    while (roundsSeen.size > ROUNDS_SEEN_MAX) roundsSeen.delete(roundsSeen.keys().next().value)
+    return true
+  }
+
+  /** 计数、gate-made 行、退回（INTERFACES-p1 5.4 / 6.2 / 7） */
+  function settle(exec, sid, J, by, args, executed) {
+    const { v, gate } = J
+    // 第一次主人轮误挡：这一次也照退回以后的档走（INTERFACES-p1 v1.3 ①，和桥 v1.2 ④ 一样，「误挡一出现就不再误挡」）。
+    // 归类按重算之前的 action 记（bc），各项计数、gate-made 行按重算以后的 action；J.action 改成重算以后的，preFirst / preSecond / failStep 照它留判定、回决定。
+    let bc = null
+    try { bc = A.blockClassOf(J.action, v, gate) } catch { bc = null }
+    const normBc = bc === 'catMisblock' ? 'ownerMisblock' : bc === 'catPresentBlocked' ? 'ownerPresentBlocked' : bc
+    let downReason = null
+    if (normBc === 'ownerMisblock') downReason = J.oneSided ? 'misblockOneSided' : 'ownerMisblock'
+    if (downReason !== null && J.down?.level === null) {
+      const level = downgradeNow(exec, sid, J, downReason)
+      J.down = { level, at: isoAt(nowMs()) }
+      try { J.action = A.finalVerdict(v, gate, { mode: J.cfg?.mode, downgrade: level }) } catch { /* 重算出错：照原来的 action */ }
+    }
+    const action = J.action
+    G.decided++
+    if (action === 'off') G.offCalls++
+    else if (action === 'pass') G.passed++
+    else if (action === 'allow') G.allowed++
+    else if (action === 'deny') G.denied++
+    else if (action === 'would-deny') G.wouldDeny++
+    if (Object.hasOwn(G.byClass, gate.cls)) G.byClass[gate.cls]++
+    if (firstInRound(sid, gate)) {
+      for (const k of gate.kinds) if (Object.hasOwn(G.byKind, k)) G.byKind[k]++
+      if (gate.uncertain === true && Array.isArray(gate.uncertainKinds)) for (const u of gate.uncertainKinds) bump(G.uncertainKinds, String(u).slice(0, 90), 50)
+    }
+    if (gate.uncertain === true) G.uncertain++
+    if (J.disagree) G.disagree++
+    if (isObj(J.merged) && J.merged.skew === true) G.skew++
+    if (J.bg !== null && J.bg !== undefined && typeof J.bg.audienceVersion === 'string' && J.bg.audienceVersion !== A.AUDIENCE_VERSION) G.versionSkew++
+    if (action !== 'off' && typeof v.rule === 'string') bump(G.byRule, v.rule, 100)
+    const tool = toolOf(exec)
+    if (v.miss === true) bump(G.tableMiss, tool, 100)
+    if (action === 'deny' || action === 'would-deny' || action === 'allow') bumpTool(tool, action)
+    if (normBc === 'ownerMisblock') {
+      if (J.oneSided) G.misblockOneSided++
+      else G.ownerMisblock++
+    } else if (normBc === 'ownerPresentBlocked') G.ownerPresentBlocked++
+    else if (normBc === 'uncertainBlocked') {
+      G.uncertainBlocked++
+      if (gate.retryNoSnap === true) G.retryNoSnapBlocked++
+    }
+    if (action === 'deny') G.lastDenyAt = isoAt(nowMs())
+    if (action === 'deny' || action === 'would-deny') {
+      enqueueGate({
+        type: 'gate-made', sid, callId: exec?.callId, tool, turn: gate.n, by, status: action === 'deny' ? 'denied' : 'would-deny',
+        hasArgs: args !== undefined, args,
+        fields: {
+          mode: J.cfg?.mode ?? null, cls: gate.cls, kinds: gate.kinds.slice(), rule: typeof v.rule === 'string' ? v.rule : null, row: v.row ?? null,
+          miss: v.miss === true, hard: v.hard === true, ownerPresent: Boolean(gate.ownerPresent || gate.catPresent), blockClass: normBc, uncertain: gate.uncertain === true,
+          disagree: J.disagree === true, failClosed: v.failClosed === true, downgrade: J.down?.level ?? null, textId: A.GATE_TEXT_ID,
+          executed: by === 'plugin-post' ? executed !== false : false,
+        },
+      })
+    }
+  }
+  function enqueueGate(data) {
+    if (disposed) return
+    if (!(phase === 'starting' || (phase === 'ready' && usable))) return
+    const bytes = 512 + (typeof data.args === 'string' ? data.args.length * 2 : 0)
+    enqueue({ sid: typeof data.sid === 'string' ? data.sid : '', hers: true, type: data.type, seq: null, time: nowMs(), data, bytes })
+  }
+  /** op/gate-mode：开机第一次读到开关、之后 mode / source / rearm / autoAudit 变了。心跳里直接写，pre-execute 里排队写 */
+  function noteMode(direct) {
+    if (gatePhase !== 'on' || A === null) return
+    const cfg = gateCfg()
+    const k = `${cfg.mode}|${cfg.source}|${cfg.rearm}|${cfg.autoAudit}`
+    if (modeSeen !== null && modeSeen.k === k) return
+    const fields = { from: modeSeen === null ? null : modeSeen.mode, to: cfg.mode, source: cfg.source, by: cfg.by, bad: cfg.bad, rearm: cfg.rearm, autoAudit: cfg.autoAudit }
+    if (direct) {
+      if (phase !== 'ready' || writer === null) return
+      let st = null
+      try { st = writer.state().state } catch { st = null }
+      if (st !== 'on') return // 写者没开：下一次心跳再看
+      writer.append('op', { ref: { layer: 'gate', action: 'gate-mode' }, data: fields, author: 'plugin', occurredAt: isoAt(nowMs()), status: 'changed' })
+    } else {
+      if (disposed || !(phase === 'starting' || (phase === 'ready' && usable))) return
+      enqueueGate({ type: 'gate-op', action: 'gate-mode', fields, status: 'changed' })
+    }
+    modeSeen = { k, mode: cfg.mode }
+  }
+
+  // ---------------------------------------------------------------- tools/pre-execute（prepend，最外层）
+  function preFirst(exec) {
+    if (testThrow('gateJudge')) throw new Error('fish-ledger test throw') // 测试：判定代码自己出错（内层 try 里面）
+    if (gatePhase !== 'on' || A === null) {
+      const err = gatePhase === 'error'
+      leave(exec, err ? 'error' : 'no-audience', err ? 'gate-error' : 'no-audience', null)
+      return NEXT
+    }
+    const { sid, hers } = execSession(exec)
+    if (!hers) { leave(exec, 'pass', 'not-hers', null); return NEXT }
+    const J = judge(exec, sid, undefined)
+    try { noteMode(false) } catch { G.internalErrors++ }
+    // 按参数判的：先让里面的人改完参数（桥补路径），再拿最后的参数判；第 0 步、off 档用不着等
+    if (J.v.needArgs === true && J.v.hard !== true && J.action !== 'off') return { kind: 'wait', sid, given: exec?.arguments }
+    settle(exec, sid, J, 'plugin-pre', exec?.arguments, false)
+    leave(exec, J.action, J.v.rule, J)
+    return J.action === 'deny' ? DENY : NEXT
+  }
+  function preSecond(exec, step, urlCheck) {
+    const J = judge(exec, step.sid, step.given, urlCheck)
+    // audience 1.4.0：公网地址核验（判定带 resolveUrl）、尚未附带 urlCheck、门不是 off：先不记、不留判定，由 preExecute 取回记录后再判一次
+    if (urlCheck === undefined && typeof J.v.resolveUrl === 'string' && J.action !== 'off' && typeof A.resolveUrlPublic === 'function') return { kind: 'resolve', url: J.v.resolveUrl }
+    settle(exec, step.sid, J, 'plugin-pre', step.given, false)
+    leave(exec, J.action, J.v.rule, J)
+    return J.action === 'deny' ? DENY : NEXT
+  }
+  /** 我们自己的判定代码出了错（不是 toolVerdict 的 failClosed）：桥的表说 open → 交给桥；否则按档位挡（DESIGN 6 第 8 行） */
+  function failStep(exec) {
+    if (A === null || gatePhase !== 'on') { leave(exec, 'no-audience', 'no-audience', null); return NEXT }
+    let action = 'deny'
+    let J = null
+    try {
+      const { sid, hers } = execSession(exec)
+      if (!hers) { leave(exec, 'pass', 'not-hers', null); return NEXT }
+      const bg = bridgeGate()
+      const br = bridgeTurn(bg, sid)
+      let fresh = null
+      try { fresh = gateCfg() } catch { fresh = gcache.cfg } // 开关尽量现读（档位要对），读不出用上一次的
+      const gate = A.turnGate(br, fresh ?? undefined)
+      if (gate.cls === 'open') { leave(exec, 'error', 'internal-error', { gate }); return NEXT }
+      const cfg = fresh ?? { mode: GROOT.why === 'live' ? 'enforce' : 'off', autoAudit: 'uncertain-only' }
+      let down = { level: null, at: null }
+      if (fresh !== null) { try { down = downgradeOf(fresh) } catch { /* 按没退回 */ } }
+      const v = { verdict: 'deny', rule: 'internal-error', needArgs: false, hard: false, miss: false, failClosed: true, step: null, row: null, origin: null }
+      action = A.finalVerdict(v, gate, { mode: cfg.mode, downgrade: down.level })
+      J = { cfg, bg, own: null, br, merged: br, gate, heard: false, down, v, action, disagree: false, oneSided: br === null }
+      settle(exec, sid, J, 'plugin-pre', exec?.arguments, false)
+      action = J.action // 第一次主人轮误挡时 settle 退回以后重算过（v1.3 ①）
+    } catch {
+      action = 'deny'
+    }
+    if (action === 'deny') { leave(exec, 'deny', 'internal-error', J); return DENY }
+    leave(exec, 'error', 'internal-error', J) // 只记 / off：桥看到 error 会自己再判一次
+    return NEXT
+  }
+  async function preExecute(exec, next) {
+    if (testThrow('gatePre')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES-p1 11）
+    let step
+    try { step = preFirst(exec) } catch { G.internalErrors++; step = failStep(exec) }
+    if (step === DENY) return denyDecision()
+    if (step.kind !== 'wait') return next()
+    const d = await next() // 里面的人（桥补参数、dsh-fish 的 doing、宿主的等待）跑完；它们的错原样往外传
+    if (!isObj(d) || d.kind !== 'allow') {
+      // 里面已经是 deny / cancel / ask：更严的（或别人的）说了算，原样返回
+      leave(exec, 'pass', 'inner:' + (isObj(d) && (d.kind === 'deny' || d.kind === 'cancel' || d.kind === 'ask') ? d.kind : 'other'), null)
+      return d
+    }
+    let r
+    try { r = preSecond(exec, step) } catch { G.internalErrors++; r = failStep(exec) }
+    if (r !== null && typeof r === 'object' && r.kind === 'resolve') {
+      // audience 1.4.0：解析（永不 reject；超时、出错都记成不放），再拿记录判一次。解析器自己出错按「我们的判定代码出错」走 failStep
+      let rec = null
+      try {
+        G.urlResolve.asked++
+        const sh = urlLookOf(exec)
+        if (sh !== null) G.urlResolve.shared++
+        rec = await A.resolveUrlPublic(r.url, sh?.look ?? urlResolver(), { timeoutMs: sh?.left ?? URL_TIMEOUT_MS })
+        G.urlResolve[rec.ok ? 'public' : rec.why === 'dns-local' ? 'local' : rec.why === 'dns-timeout' ? 'timeout' : 'failed']++
+      } catch { G.internalErrors++; rec = null }
+      try { r = rec === null ? failStep(exec) : preSecond(exec, step, rec) } catch { G.internalErrors++; r = failStep(exec) }
+    }
+    return r === DENY ? denyDecision() : d
+  }
+
+  // ---------------------------------------------------------------- tools/post-execute（prepend；绝不抛、绝不回 value）
+  function sameGateText(blocks) {
+    return Array.isArray(blocks) && blocks.length === 1 && isObj(blocks[0]) && blocks[0].type === 'text' && blocks[0].text === 'Error: ' + A.GATE_TEXT
+  }
+  /** 我们挡下的：正文必须还是那句固定话；被里面改了就换回去，保留里面加的 additionalContexts（repeat-tool-reminder 的提醒挂在那里） */
+  function fixText(d) {
+    if (!isObj(d)) return d
+    if (d.kind === 'block') {
+      if (sameGateText(d.feedback) && isObj(d.info) && d.info.name === A.GATE_INFO.name && GATE_CODE_RE.test(String(d.info.code))) return d
+      G.textFixed++
+      const out = { kind: 'block', feedback: gateContent(), info: { ...A.GATE_INFO, code: A.GATE_CODES.plugin } }
+      if (Array.isArray(d.additionalContexts) && d.additionalContexts.length > 0) out.additionalContexts = d.additionalContexts
+      return out
+    }
+    if (d.kind === 'accept') {
+      const hasContent = Object.hasOwn(d, 'content') && d.content !== undefined
+      const hasValue = Object.hasOwn(d, 'value')
+      if (!hasContent && !hasValue) return d
+      if (hasContent && !hasValue && sameGateText(d.content)) return d
+      G.textFixed++
+      const out = { kind: 'accept', content: gateContent() } // 不带 value：失败的结果上换 value 宿主会抛 TypeError
+      if (Array.isArray(d.additionalContexts) && d.additionalContexts.length > 0) out.additionalContexts = d.additionalContexts
+      return out
+    }
+    return d
+  }
+  // ---------------------------------------------------------------- 0.2.3：D-02 单调撤回墓碑 + 内生受众过滤（独立于 gate.json）
+  const ENDOGENOUS_TOOLS = new Set(['her_recall', 'her_diary', 'her_people', 'her_note'])
+  const ENDOGENOUS_FALLBACK = '这一轮的权限拿不到或没有记录，没拿到不等于没有'
+  const BACKUPS_PATH_RE = /(?:^|[\\/])backups(?:[\\/]|$)/i
+
+  function appendReadersRow(row) {
+    try {
+      const dir = root !== null ? join(root, 'readers') : READERS_DIR
+      if (!isStrNE(dir) || BACKUPS_PATH_RE.test(dir)) return
+      if (!isStrNE(row.msgId) && !isStrNE(row.rpcId) && !isStrNE(row.ledgerId)) return
+      nodeFs.mkdirSync(dir, { recursive: true })
+      const line = JSON.stringify({
+        v: 1,
+        ...(isStrNE(row.msgId) && row.msgId !== '?' ? { msgId: row.msgId } : {}),
+        ...(isStrNE(row.rpcId) && row.rpcId !== '?' ? { rpcId: row.rpcId } : {}),
+        ...(isStrNE(row.ledgerId) ? { id: row.ledgerId } : {}),
+        readers: row.readers,
+        at: row.occurredAt,
+      }) + '\n'
+      nodeFs.appendFileSync(join(dir, 'readers.jsonl'), line, 'utf8')
+      G.endogenous.readersWritten++
+    } catch {
+      /* 写不进不影响主链 */
+    }
+  }
+
+  let tombCache = { sig: '', ids: new Set(), markers: [] }
+  function loadTombstoneIndex() {
+    const dir = TOMBSTONES_DIR ?? (root !== null ? join(root, 'tombstones') : null)
+    if (!isStrNE(dir) || BACKUPS_PATH_RE.test(dir)) return { ids: new Set(), markers: [] }
+    let names = []
+    try {
+      names = nodeFs.readdirSync(dir).filter((f) => f.endsWith('.jsonl') || f.endsWith('.json')).sort()
+    } catch {
+      return { ids: new Set(), markers: [] }
+    }
+    if (names.length === 0) return { ids: new Set(), markers: [] }
+    const parts = []
+    for (const f of names) {
+      const fp = join(dir, f)
+      if (BACKUPS_PATH_RE.test(fp)) continue
+      parts.push(`${f}:${statKey(fp)}`)
+    }
+    const sig = parts.join('|')
+    if (sig === tombCache.sig) return tombCache
+    const ids = new Set()
+    const markers = []
+    for (const f of names) {
+      const fp = join(dir, f)
+      if (BACKUPS_PATH_RE.test(fp)) continue
+      let raw = ''
+      try { raw = nodeFs.readFileSync(fp, 'utf8') } catch { continue }
+      if (f.endsWith('.json')) {
+        try {
+          const obj = JSON.parse(raw)
+          const arr = Array.isArray(obj)
+            ? obj
+            : Array.isArray(obj?.seedTombstoneEventIds)
+              ? obj.seedTombstoneEventIds.map((id) => ({ eventId: id }))
+              : Array.isArray(obj?.items)
+                ? obj.items
+                : []
+          for (const it of arr) collectTombEntry(it, ids, markers)
+        } catch { /* ignore */ }
+        continue
+      }
+      for (const line of raw.split('\n')) {
+        const s = line.trim()
+        if (!s) continue
+        try { collectTombEntry(JSON.parse(s), ids, markers) } catch { /* ignore */ }
+      }
+    }
+    tombCache = { sig, ids, markers }
+    return tombCache
+  }
+  function collectTombEntry(it, ids, markers) {
+    if (!isObj(it)) return
+    if (it.recalled === false || it.active === false) return
+    for (const k of ['eventId', 'msgId', 'onebotMsgId', 'id', 'ref', 'noteId']) {
+      const v = it[k]
+      if (typeof v === 'string' && v.trim() !== '') ids.add(v.trim())
+      else if (typeof v === 'number' && Number.isFinite(v)) ids.add(String(v))
+    }
+    if (typeof it.marker === 'string' && it.marker.trim().length >= 2) markers.push(it.marker.trim())
+    if (Array.isArray(it.markers)) {
+      for (const m of it.markers) if (typeof m === 'string' && m.trim().length >= 2) markers.push(m.trim())
+    }
+  }
+
+  let readersCache = { sig: '', byId: new Map() }
+  function loadReadersIndex() {
+    const dir = READERS_DIR ?? (root !== null ? join(root, 'readers') : null)
+    if (!isStrNE(dir) || BACKUPS_PATH_RE.test(dir)) return new Map()
+    let names = []
+    try {
+      names = nodeFs.readdirSync(dir).filter((f) => /^readers.*\.jsonl$/i.test(f)).sort()
+    } catch {
+      return new Map()
+    }
+    if (names.length === 0) return new Map()
+    const sig = names.map((f) => `${f}:${statKey(join(dir, f))}`).join('|')
+    if (sig === readersCache.sig) return readersCache.byId
+    const byId = new Map()
+    for (const f of names) {
+      let raw = ''
+      try { raw = nodeFs.readFileSync(join(dir, f), 'utf8') } catch { continue }
+      for (const line of raw.split('\n')) {
+        const s = line.trim()
+        if (!s) continue
+        try {
+          const r = JSON.parse(s)
+          if (!isObj(r) || !Array.isArray(r.readers)) continue
+          const rds = r.readers.filter((x) => typeof x === 'string' && x !== '').map((x) => (x === 'cat' ? 'owner' : x))
+          for (const k of ['eventId', 'id', 'msgId', 'rpcId', 'noteId', 'ref']) {
+            if (typeof r[k] === 'string' && r[k].trim() !== '') byId.set(r[k].trim(), rds)
+          }
+        } catch { /* ignore */ }
+      }
+    }
+    readersCache = { sig, byId }
+    return byId
+  }
+
+  function extractResultText(d, result) {
+    if (isObj(d) && Array.isArray(d.content)) {
+      const parts = d.content.filter((b) => isObj(b) && b.type === 'text' && typeof b.text === 'string').map((b) => b.text)
+      if (parts.length > 0) return parts.join('\n')
+    }
+    if (isObj(result) && Array.isArray(result.content)) {
+      const parts = result.content.filter((b) => isObj(b) && b.type === 'text' && typeof b.text === 'string').map((b) => b.text)
+      if (parts.length > 0) return parts.join('\n')
+    }
+    if (isObj(result?.value) && typeof result.value.text === 'string') return result.value.text
+    return null
+  }
+  function replaceAcceptText(d, text) {
+    if (!isObj(d) || d.kind !== 'accept') return d
+    const out = { kind: 'accept', content: [{ type: 'text', text }] }
+    if (Array.isArray(d.additionalContexts) && d.additionalContexts.length > 0) out.additionalContexts = d.additionalContexts
+    return out
+  }
+  function parseBulletBlocks(text) {
+    const lines = String(text ?? '').split('\n')
+    const head = []
+    const blocks = []
+    const tail = []
+    let cur = null
+    let inOps = false
+    for (const line of lines) {
+      if (/^(?:另外|不过)，你自己的本子上记着（便条与约定）：/.test(line)) {
+        if (cur !== null) { blocks.push(cur); cur = null }
+        inOps = true
+        blocks.push({ kind: 'ops-head', lines: [line], id: null })
+        continue
+      }
+      if (line.startsWith('- ')) {
+        if (cur !== null) blocks.push(cur)
+        const idMatch = /（([^（）\s]{2,80})）\s*$/.exec(line)
+        const noteMatch = /^- (#[0-9a-zA-Z_-]{2,32})\b/.exec(line)
+        cur = {
+          kind: inOps ? 'ops' : 'row',
+          lines: [line],
+          id: idMatch ? idMatch[1] : noteMatch ? noteMatch[1] : null,
+        }
+        continue
+      }
+      if (cur !== null && (line.startsWith('  ') || line.startsWith('\t'))) {
+        cur.lines.push(line)
+        continue
+      }
+      if (cur !== null) {
+        blocks.push(cur)
+        cur = null
+      }
+      if (blocks.length === 0) head.push(line)
+      else tail.push(line)
+    }
+    if (cur !== null) blocks.push(cur)
+    return { head, blocks, tail }
+  }
+  function blockTombstoned(blk, tomb) {
+    if (tomb.ids.size === 0 && tomb.markers.length === 0) return false
+    if (blk.id !== null && tomb.ids.has(blk.id)) return true
+    const joined = blk.lines.join('\n')
+    for (const id of tomb.ids) {
+      if (id.length >= 4 && (joined.includes(`（${id}）`) || joined.includes(id))) return true
+    }
+    for (const m of tomb.markers) {
+      if (joined.includes(m)) return true
+    }
+    return false
+  }
+  function readersCoverTurn(rowReaders, singleAudience) {
+    if (!Array.isArray(rowReaders) || rowReaders.length === 0) return false
+    if (rowReaders.includes('*') || rowReaders.includes('public')) return true
+    if (typeof singleAudience === 'string' && singleAudience !== '') return rowReaders.includes(singleAudience)
+    return false
+  }
+  function bumpEndogenous(tool, field, delta = 1) {
+    G.endogenous[field] = (G.endogenous[field] ?? 0) + delta
+    let b = G.endogenous.byTool[tool]
+    if (b === undefined) b = G.endogenous.byTool[tool] = { checked: 0, tombstoned: 0, filteredRows: 0, fallback: 0 }
+    if (field === 'checked') b.checked += delta
+    else if (field === 'tombstoned') b.tombstoned += delta
+    else if (field === 'filteredRows') b.filteredRows += delta
+    else if (field === 'fallbackReplaced') b.fallback += delta
+  }
+
+  /**
+   * D-02 内生工具结果过滤：独立于 gate.json（off / audit / enforce 一律生效）。
+   * 1) 所有轮（含主人私聊与她自己的轮）过滤 tombstones.jsonl 里已撤回 / 墓碑化的条目（含历史撤回条目与标记短语）；
+   * 2) 非私密轮（rawGate.cls !== 'open' || rawGate.uncertain || rawGate.lost）执行 readers <= currentAudience：
+   *    - her_diary / her_recall(kind=diary)：私密日记，直接回退诚实句；
+   *    - her_people：缺逐条公开 readers 证明时回退诚实句；
+   *    - her_note：仅记新便条（noteAddOnly）放行，其余读/改历史便条若无覆盖当前受众的 readers 则回退诚实句；
+   *    - her_recall：逐条核对 readersIndex，剥除无 readers 或不覆盖当前轮受众的行及本子段；无剩余行时回退诚实句。
+   */
+  function endogenousPostFilter(exec, result, d) {
+    if (gatePhase !== 'on' || A === null) return d
+    const tool = typeof exec?.name === 'string' ? exec.name : ''
+    if (!ENDOGENOUS_TOOLS.has(tool)) return d
+    if (!isObj(d) || d.kind !== 'accept' || Object.hasOwn(d, 'value')) return d
+    if (result?.isError === true) return d
+    const { sid, hers } = execSession(exec)
+    if (!hers) return d
+
+    const rawText = extractResultText(d, result)
+    if (typeof rawText !== 'string' || rawText === '') return d
+
+    bumpEndogenous(tool, 'checked', 1)
+    const bg = bridgeGate()
+    const merged = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
+    const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
+    const isPrivateTurn = rawGate.cls === 'open' && rawGate.uncertain !== true && rawGate.lost !== true
+    const singleAud = rawGate.single
+
+    // 1. 单调墓碑过滤（主人轮与非主人轮一视同仁）
+    const tomb = loadTombstoneIndex()
+    let workingText = rawText
+    let tombRemoved = 0
+    if (tomb.ids.size > 0 || tomb.markers.length > 0) {
+      const parsed = parseBulletBlocks(workingText)
+      const rowBlocks = parsed.blocks.filter((b) => b.kind === 'row' || b.kind === 'ops')
+      if (rowBlocks.length > 0) {
+        const keptBlocks = []
+        for (const blk of parsed.blocks) {
+          if ((blk.kind === 'row' || blk.kind === 'ops') && blockTombstoned(blk, tomb)) {
+            tombRemoved++
+            continue
+          }
+          keptBlocks.push(blk)
+        }
+        if (tombRemoved > 0) {
+          bumpEndogenous(tool, 'tombstoned', tombRemoved)
+          const stillHasOps = keptBlocks.some((b) => b.kind === 'ops')
+          const cleanedBlocks = keptBlocks.filter((b) => b.kind !== 'ops-head' || stillHasOps)
+          const stillHasAny = cleanedBlocks.some((b) => b.kind === 'row' || b.kind === 'ops')
+          if (!stillHasAny) {
+            workingText = isPrivateTurn && tool === 'her_recall' ? '你翻了，没翻到。' : ENDOGENOUS_FALLBACK
+            if (!isPrivateTurn || tool !== 'her_recall') bumpEndogenous(tool, 'fallbackReplaced', 1)
+            return replaceAcceptText(d, workingText)
+          }
+          workingText = [...parsed.head, ...cleanedBlocks.flatMap((b) => b.lines), ...parsed.tail].join('\n')
+        }
+      } else {
+        for (const m of tomb.markers) {
+          if (workingText.includes(m)) {
+            bumpEndogenous(tool, 'tombstoned', 1)
+            bumpEndogenous(tool, 'fallbackReplaced', 1)
+            return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+          }
+        }
+      }
+    }
+
+    // 私密轮（主人私聊 / desk / 她自己的轮）墓碑剥除后直接放行
+    if (isPrivateTurn) {
+      return tombRemoved > 0 ? replaceAcceptText(d, workingText) : d
+    }
+
+    // 2. 非私密轮：内生 readers <= currentAudience
+    if (tool === 'her_diary') {
+      bumpEndogenous(tool, 'fallbackReplaced', 1)
+      return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+    }
+    if (tool === 'her_note') {
+      if (A.noteAddOnly(exec?.arguments)) {
+        return tombRemoved > 0 ? replaceAcceptText(d, workingText) : d
+      }
+      const rIndex = loadReadersIndex()
+      const parsed = parseBulletBlocks(workingText)
+      const noteRows = parsed.blocks.filter((b) => b.kind === 'row')
+      if (noteRows.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const kept = []
+      let dropped = 0
+      for (const blk of noteRows) {
+        const rds = blk.id !== null ? rIndex.get(blk.id) : undefined
+        if (readersCoverTurn(rds, singleAud)) kept.push(blk)
+        else dropped++
+      }
+      if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
+      if (kept.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const rebuilt = [...parsed.head, ...kept.flatMap((b) => b.lines), ...parsed.tail].join('\n')
+      return replaceAcceptText(d, rebuilt)
+    }
+    if (tool === 'her_people') {
+      const rIndex = loadReadersIndex()
+      const parsed = parseBulletBlocks(workingText)
+      const pRows = parsed.blocks.filter((b) => b.kind === 'row')
+      if (pRows.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const kept = pRows.filter((b) => b.id !== null && readersCoverTurn(rIndex.get(b.id), singleAud))
+      const dropped = pRows.length - kept.length
+      if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
+      if (kept.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      return replaceAcceptText(d, [...parsed.head, ...kept.flatMap((b) => b.lines), ...parsed.tail].join('\n'))
+    }
+    if (tool === 'her_recall') {
+      const wantKind = String(exec?.arguments?.kind ?? '').trim()
+      if (wantKind === 'diary') {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const rIndex = loadReadersIndex()
+      const parsed = parseBulletBlocks(workingText)
+      const rowBlocks = parsed.blocks.filter((b) => b.kind === 'row')
+      const opsBlocks = parsed.blocks.filter((b) => b.kind === 'ops')
+      if (rowBlocks.length === 0 && opsBlocks.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const kept = []
+      let dropped = opsBlocks.length
+      for (const blk of rowBlocks) {
+        const rds = blk.id !== null ? rIndex.get(blk.id) : undefined
+        if (readersCoverTurn(rds, singleAud)) kept.push(blk)
+        else dropped++
+      }
+      if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
+      if (kept.length === 0) {
+        bumpEndogenous(tool, 'fallbackReplaced', 1)
+        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+      }
+      const rebuilt = [...parsed.head, ...kept.flatMap((b) => b.lines), ...parsed.tail].join('\n')
+      return replaceAcceptText(d, rebuilt)
+    }
+    return d
+  }
+
+  function postCheck(exec, result, d) {
+    if (gatePhase !== 'on' || A === null) return d
+    const rec = verdictOf(exec)
+    if (rec !== null && rec.by === 'plugin-pre' && rec.action === 'deny') return fixText(d)
+    if (rec !== null && rec.action !== 'error' && rec.action !== 'no-audience') return endogenousPostFilter(exec, result, d) // 判过了，再过内生与墓碑过滤
+    // 没有我们的判定（被外层绕过、出过错、开机那一下）：桥在就是桥的 guard 兜过了；桥也不在才是这里最后一道
+    if (bridgeGate() !== null) return endogenousPostFilter(exec, result, d)
+    const { sid, hers } = execSession(exec)
+    if (!hers) return d
+    const J = judge(exec, sid, undefined)
+    const executed = hooks['tools/execute'] ? (typeof exec?.callId === 'string' && execSeen.has(exec.callId)) : true
+    settle(exec, sid, J, 'plugin-post', exec?.arguments, executed)
+    if (J.action !== 'deny') return endogenousPostFilter(exec, result, d)
+    G.backstop++
+    const out = { kind: 'block', feedback: gateContent(), info: { ...A.GATE_INFO, code: A.GATE_CODES.post } }
+    if (isObj(d) && Array.isArray(d.additionalContexts) && d.additionalContexts.length > 0) out.additionalContexts = d.additionalContexts
+    return out
+  }
+  async function postExecute(exec, result, next) {
+    const d = await next() // 别人的错照原样往外传
+    try {
+      if (testThrow('gatePost')) throw new Error('fish-ledger test throw') // 内层 try 之内的第一行（INTERFACES-p1 11）
+      return postCheck(exec, result, d)
+    } catch {
+      G.internalErrors++
+      return d
+    }
+  }
+
+  // ---------------------------------------------------------------- tools/execute、tools/result（只看）
+  function executeHook(exec, next) {
+    if (testThrow('gateExecute')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
+    try {
+      const id = exec?.callId
+      if (typeof id === 'string' && id !== '') {
+        execSeen.delete(id)
+        execSeen.set(id, true)
+        while (execSeen.size > EXEC_SEEN_MAX) execSeen.delete(execSeen.keys().next().value)
+      }
+    } catch {
+      G.internalErrors++
+    }
+    return next()
+  }
+  function resultHook(exec, result) {
+    if (testThrow('gateResult')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（宿主兜住）
+    try {
+      const id = exec?.callId
+      if (typeof id !== 'string' || id === '') return undefined
+      const executed = hooks['tools/execute'] ? execSeen.has(id) : null
+      execSeen.delete(id)
+      resultFacts.delete(id)
+      resultFacts.set(id, { executed })
+      while (resultFacts.size > EXEC_SEEN_MAX) resultFacts.delete(resultFacts.keys().next().value)
+    } catch {
+      G.internalErrors++
+    }
+    return undefined
+  }
+  /** tool-result 那行的 gate.executed（INTERFACES-p1 6.4）：tools/execute 看到过 true；没看到 false；没挂上 null */
+  function takeExecuted(callId) {
+    if (typeof callId !== 'string') return hooks['tools/execute'] ? false : null
+    const f = resultFacts.get(callId)
+    resultFacts.delete(callId)
+    const seen = execSeen.has(callId)
+    execSeen.delete(callId)
+    if (f !== undefined) return f.executed
+    if (seen) return true
+    return hooks['tools/execute'] ? false : null
+  }
+  /** P0 op/turn 的读者表要不要跳过这一条（只在 P0 认成 origin host 时问）：audience 也认成 ignore 才跳过 */
+  function hostContext(d, kindRaw) {
+    if (A === null) return kindRaw !== 'retry'
+    try { return A.audienceOfMessage(d, { ownerChat: strOr(bridgeGate()?.ownerChat) }).kind === 'ignore' } catch { return false }
+  }
+
+  // ---------------------------------------------------------------- 状态（心跳的 gate 键，INTERFACES-p1 第 7 节）
+  function gateStatus() {
+    const on = gatePhase === 'on' && A !== null
+    const cfg = on ? gateCfg() : null
+    const down = cfg !== null ? downgradeOf(cfg) : { level: null, at: null }
+    const bg = bridgeGate()
+    const mode = cfg?.mode ?? null
+    const copy = (o) => Object.assign({}, o)
+    return {
+      v: 1,
+      state: on ? (mode === 'off' ? 'off' : 'on') : gatePhase,
+      mode,
+      effective: cfg === null ? null : mode === 'enforce' && down.level !== null ? `enforce+${down.level}` : mode,
+      source: cfg?.source ?? null,
+      root: GROOT.why,
+      audience: { version: A?.AUDIENCE_VERSION ?? null, sha: audSha },
+      selfTest: selfTestResult,
+      downgradedAt: down.at, downgradeLevel: down.level, downgradeVolatile: downVolatile, rearmAt: cfg !== null && typeof cfg.rearm === 'number' ? isoAt(cfg.rearm) : null,
+      heardHard: cfg !== null ? heardNow(cfg, bg) : null,
+      dirGuard: null, // 桥才有
+      decided: G.decided, passed: G.passed, allowed: G.allowed, denied: G.denied, wouldDeny: G.wouldDeny, offCalls: G.offCalls,
+      byClass: copy(G.byClass), byKind: copy(G.byKind),
+      byTool: Object.fromEntries(Object.entries(G.byTool).map(([k, e]) => [k, copy(e)])), byRule: copy(G.byRule), tableMiss: copy(G.tableMiss),
+      ownerMisblock: G.ownerMisblock, misblockOneSided: G.misblockOneSided, ownerPresentBlocked: G.ownerPresentBlocked, uncertain: G.uncertain,
+      uncertainBlocked: G.uncertainBlocked, retryNoSnapBlocked: G.retryNoSnapBlocked, uncertainKinds: copy(G.uncertainKinds),
+      disagree: G.disagree, skew: G.skew, versionSkew: G.versionSkew, switchBad: G.switchBad, ownerMismatch: G.ownerMismatch, ownerUnverified: G.ownerUnverified,
+      backstop: G.backstop, textFixed: G.textFixed,
+      noVerdict: null, fallbackDenied: null, fallback: null, // 桥才有
+      internalErrors: G.internalErrors, lastDenyAt: G.lastDenyAt,
+      urlResolve: copy(G.urlResolve),
+      endogenous: {
+        checked: G.endogenous.checked,
+        tombstoned: G.endogenous.tombstoned,
+        filteredRows: G.endogenous.filteredRows,
+        fallbackReplaced: G.endogenous.fallbackReplaced,
+        readersWritten: G.endogenous.readersWritten,
+        byTool: Object.fromEntries(Object.entries(G.endogenous.byTool).map(([k, e]) => [k, copy(e)])),
+      },
+    }
+  }
+  function gateStatusSafe() {
+    try { return gateStatus() } catch { G.internalErrors++; return { v: 1, state: 'error' } }
+  }
+  /** 测试钩子（FISH_LEDGER_TEST=1）：globalThis[SYM.test].peek(api) 拿到门的状态和根判定，不经心跳（INTERFACES-p1 11，v1.1） */
+  function peek() {
+    const h = testHook()
+    if (h !== null && typeof h.peek === 'function') {
+      h.peek(Object.freeze({ status: gateStatusSafe, rootOf: gateRootOf, root: () => ({ ...GROOT }), table: () => gState, hooks: () => ({ ...hooks, gateEvent: gateEventHooked }) }))
+    }
+  }
+
+  return {
+    listener,
+    gateListener,
+    preExecute,
+    postExecute,
+    execute: executeHook,
+    result: resultHook,
+    start,
+    peek,
+    hooked(which) {
+      if (which === 'gate-event') gateEventHooked = true
+      else if (Object.hasOwn(hooks, which)) hooks[which] = true
+    },
+  }
+}

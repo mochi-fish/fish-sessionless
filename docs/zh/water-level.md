@@ -2,7 +2,7 @@
 
 一个陪伴体的历史每天都在长。每次请求都带着全部历史，就会越来越贵、越来越慢，最后放不下。水位管的是：**每次请求带进去的历史有多大，上限是多少，越线了怎么办。**
 
-水位做在压缩代理里（billion-context 的 fork，第三批发）。第一批只发它用的中文规则包 0.2。为什么用 fork，见 [ADR 0008](../adr/0008-water-level-via-forked-proxy.md)。
+水位做在压缩代理里（陪伴向分支 [`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) 已公开，`v0.1.213-fish.1129` 起），配套的中文规则包在本仓库 `packages/fish-pack-zh`（`0.4.0`）。为什么用 fork，见 [ADR 0008](../adr/0008-water-level-via-forked-proxy.md)。
 
 ## 原则：摘要由她自己写
 
@@ -68,10 +68,10 @@
 
 ## 中文规则包
 
-规则包（`packages/fish-pack-zh`）构建出两份文件：一份包文件，压缩代理每次请求现读；一份压缩配置块，放进代理的配置。0.2 版包括：
+规则包（`packages/fish-pack-zh`）运行 `node build.mjs` 构建出两份文件（`dist/` 构建产物不入 Git）：`dist/fish.json` 为完整规则包（含四段压缩规则、上下文读摘要说明、催压抬头与三工具说明），压缩代理每次请求现读；`dist/compress-block.json` 可选放入代理配置的 `"compress"` 键。`0.4.0` 消融精简版包括：
 
-- 怎么写摘要、怎么读摘要、第二层和第三层怎么并；
-- 催压提示的几段：两档指引、平常和紧急两种抬头，中文；
-- compress、decompress、search_context 三个工具的中文说明。
+- 保留「看不出日子不要猜」「原话不改写」与第一人称亲笔记忆底线，移除诱发压缩拒收的死板字数条数配额、压前串调便条工具指令与真号码抄写要求；
+- 催压提示的两档指引、平常和紧急两种中文抬头；
+- `compress`、`decompress`（子块目录、`offset`/`limit` 内联分页、按在场读者与撤回墓碑过滤）、`search_context`（中文同义词、UTC+9 发生日期抬头、近期未折对话检索、`around` 前后文展开）三个工具的中文说明。
 
-它改写自 billion-context 的提示词。主人和维护助手的称呼在构建时填，见那个包的说明。分层的紧急催压要用包里的紧急抬头，这一条要配 fork 才生效。
+它改写自 billion-context 的提示词。主人和维护助手的称呼在构建时通过 `--owner` / `--maintainer` 填入，见那个包的说明。

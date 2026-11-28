@@ -1,7 +1,7 @@
 {
   "name": "fish-pack-zh",
-  "version": "0.2.0",
-  "description": "billion-context 的中文养成向规则包：给长期陪伴的 AI 用的摘要写法、读法和催压说明",
+  "version": "0.4.0",
+  "description": "billion-context / trillion-context 的中文养成向规则包（0.4.0）：给长期陪伴的 AI 用的摘要写法、读法、催压与检索展开说明",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -13,9 +13,15 @@
   ],
   "scripts": {
     "build": "node build.mjs",
+    "prepack": "node build.mjs",
     "test": "node test/test-pack.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-pack-zh"
   }
 }

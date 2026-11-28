@@ -3,7 +3,7 @@
 //   不给就在系统临时目录里新建一个，跑完删掉；给的话要在系统临时目录下面、名字以 recorder-test- 开头（会先清空）。
 import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, writeFileSync, utimesSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { start, isPrivateAddr, fromDshProfile, localDay, loadRawForward } from '../recorder.mjs'
@@ -120,11 +120,11 @@ ob.on('upgrade', (req, sock) => {
   })
   sock.on('error', () => {})
   sock.on('close', () => { c.closed = true })
-  c.text(JSON.stringify({ time: 1, self_id: 10001, post_type: 'meta_event', meta_event_type: 'lifecycle', sub_type: 'connect' }))
-  sentRaw.push(JSON.stringify({ time: 1, self_id: 10001, post_type: 'meta_event', meta_event_type: 'lifecycle', sub_type: 'connect' }))
+  c.text(JSON.stringify({ time: 1, self_id: 10000001, post_type: 'meta_event', meta_event_type: 'lifecycle', sub_type: 'connect' }))
+  sentRaw.push(JSON.stringify({ time: 1, self_id: 10000001, post_type: 'meta_event', meta_event_type: 'lifecycle', sub_type: 'connect' }))
 })
 const API = {
-  get_login_info: () => ({ user_id: 10001, nickname: 'bot' }),
+  get_login_info: () => ({ user_id: 10000001, nickname: 'bot' }),
   get_version_info: () => ({ app_name: 'Fake', protocol_version: 'v11' }),
   get_status: () => ({ online: true, good: true }),
   get_friend_list: () => [{ user_id: 30001, nickname: 'f' }],
@@ -204,11 +204,11 @@ ok(lockErr?.code === 'LOCKED', 'b3 同一个目录开第二个录制器会被拒
 ok(await until(() => apiReqs.filter((r) => r.action === 'get_group_member_list').length === 2), 'b4 连上就拍快照，两个群的成员列表都取了')
 
 const c0 = conns[0]
-const weird = '{"post_type":"message","message_type":"group","sub_type":"normal","message_id":1,"group_id":20011,"user_id":30007,"time":2,"self_id":10001,  "message":[{"type":"text","data":{"text":"原样\\u2028😀 \\"引号\\""}}],"raw_message":"x","font":0,"sender":{"user_id":30007,"nickname":"甲"}}'
+const weird = '{"post_type":"message","message_type":"group","sub_type":"normal","message_id":1,"group_id":20011,"user_id":30007,"time":2,"self_id":10000001,  "message":[{"type":"text","data":{"text":"原样\\u2028😀 \\"引号\\""}}],"raw_message":"x","font":0,"sender":{"user_id":30007,"nickname":"甲"}}'
 c0.event(weird)
-c0.event(JSON.stringify({ time: 3, self_id: 10001, post_type: 'meta_event', meta_event_type: 'heartbeat', interval: 30000, status: { online: true } }))
+c0.event(JSON.stringify({ time: 3, self_id: 10000001, post_type: 'meta_event', meta_event_type: 'heartbeat', interval: 30000, status: { online: true } }))
 c0.event(JSON.stringify({
-  time: 4, self_id: 10001, post_type: 'message', message_type: 'group', sub_type: 'normal', message_id: 2, group_id: 20011, user_id: 30008,
+  time: 4, self_id: 10000001, post_type: 'message', message_type: 'group', sub_type: 'normal', message_id: 2, group_id: 20011, user_id: 30008,
   message: [
     { type: 'text', data: { text: 'hi' } },
     { type: 'image', data: { file: 'a.png', url: M + '/img1', summary: '' } },
@@ -227,9 +227,9 @@ c0.event(JSON.stringify({
 }))
 c0.event('这不是 JSON')
 c0.bin(Buffer.from([0, 1, 2, 255]))
-c0.event(JSON.stringify({ time: 5, self_id: 10001, post_type: 'notice', notice_type: 'group_upload', group_id: 20022, user_id: 30009, file: { id: 'fid2', name: 'b.zip', size: 8, busid: 102 } }))
-c0.event(JSON.stringify({ time: 6, self_id: 10001, post_type: 'message', message_type: 'private', sub_type: 'friend', message_id: 3, user_id: 30009, message: [{ type: 'forward', data: { id: 'F9' } }, { type: 'file', data: { file: 'v.silk', file_id: 'fid3' } }, { type: 'record', data: { file: 'r.silk', url: M + '/voice' } }], sender: { user_id: 30009 } }))
-c0.event(JSON.stringify({ time: 7, self_id: 10001, post_type: 'request', request_type: 'friend', user_id: 30010, comment: 'hello', flag: 'f1' }))
+c0.event(JSON.stringify({ time: 5, self_id: 10000001, post_type: 'notice', notice_type: 'group_upload', group_id: 20022, user_id: 30009, file: { id: 'fid2', name: 'b.zip', size: 8, busid: 102 } }))
+c0.event(JSON.stringify({ time: 6, self_id: 10000001, post_type: 'message', message_type: 'private', sub_type: 'friend', message_id: 3, user_id: 30009, message: [{ type: 'forward', data: { id: 'F9' } }, { type: 'file', data: { file: 'v.silk', file_id: 'fid3' } }, { type: 'record', data: { file: 'r.silk', url: M + '/voice' } }], sender: { user_id: 30009 } }))
+c0.event(JSON.stringify({ time: 7, self_id: 10000001, post_type: 'request', request_type: 'friend', user_id: 30010, comment: 'hello', flag: 'f1' }))
 
 const idxFile = () => join(dataDir, 'media', 'index', localDay(Date.now()) + '.jsonl')
 const idx = () => existsSync(idxFile()) ? readFileSync(idxFile(), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
@@ -242,7 +242,7 @@ c0.close(1001)
 ok(await until(() => conns.length === 2 && !conns[1].closed), 'd1 被断开以后自己重连')
 ok(conns[1].auth === 'Bearer test-token', 'd2 重连也带口令')
 await sleep(200)
-conns[1].event(JSON.stringify({ time: 8, self_id: 10001, post_type: 'message', message_type: 'group', message_id: 4, group_id: 20011, user_id: 30007, message: [{ type: 'text', data: { text: 'after' } }] }))
+conns[1].event(JSON.stringify({ time: 8, self_id: 10000001, post_type: 'message', message_type: 'group', message_id: 4, group_id: 20011, user_id: 30007, message: [{ type: 'text', data: { text: 'after' } }] }))
 await sleep(300)
 await rec.stop()
 
@@ -299,7 +299,7 @@ ok(true, 'g15 盘上的文件和 sha 对得上')
 {
   const f1 = join(dataDir, 'forward', fwdDir('F1'))
   const exp = existsSync(join(f1, 'expanded.json')) ? JSON.parse(readFileSync(join(f1, 'expanded.json'), 'utf8')) : null
-  ok(exp && exp.resId === 'F1' && exp.ref?.message_id === 2 && exp.selfUid === 'u_10001' && exp.title === '转发 2' && exp.got === 'ok', 'i1 消息里的合并转发交给外挂模块展开（带来源、自己的号、标题）', JSON.stringify(exp))
+  ok(exp && exp.resId === 'F1' && exp.ref?.message_id === 2 && exp.selfUid === 'u_10000001' && exp.title === '转发 2' && exp.got === 'ok', 'i1 消息里的合并转发交给外挂模块展开（带来源、自己的号、标题）', JSON.stringify(exp))
   ok(!existsSync(join(dataDir, 'forward', fwdDir('F2'))), 'i2 转发里面套的转发不另交（由模块自己处理）')
   ok(calls('get_forward_msg').filter((l) => l.why === 'forward-raw').length === 1 && calls('get_login_info').filter((l) => l.why === 'forward-raw').length === 1, 'i3 模块经录制器的接口调用（记成 forward-raw），自己的号只取一次')
   ok(rec.stats.fwdRaw === 1 && rec.stats.fwdRawFail === 1 && rec.stats.fwdRawMsgs === 2, 'i4 计数（F1 成、F9 败）', JSON.stringify([rec.stats.fwdRaw, rec.stats.fwdRawFail, rec.stats.fwdRawMsgs]))
@@ -317,6 +317,21 @@ const rec2 = await start({ url: 'ws://127.0.0.1:1', accessToken: 'x', dataDir, q
 await sleep(200)
 await rec2.stop()
 ok(true, 'h2 死进程留下的锁不挡')
+
+// 0 字节旧锁与坏 pid 类型（"" / true）也能自愈，刚建的 0 字节锁在写盘窗口内照拦
+const lp = join(dataDir, '.recorder.lock')
+writeFileSync(lp, '')
+let midWriteBlocked = false
+try { await start({ url: 'ws://127.0.0.1:1', accessToken: 'x', dataDir, quiet: true, statusEveryMin: 0, snapshot: { everyHours: 0 } }) } catch (e) { midWriteBlocked = e?.code === 'LOCKED' }
+ok(midWriteBlocked, 'h3 刚建的 0 字节锁在写盘窗口内照拦')
+const oldSec = (Date.now() - 10_000) / 1000
+utimesSync(lp, oldSec, oldSec)
+const rec3 = await start({ url: 'ws://127.0.0.1:1', accessToken: 'x', dataDir, quiet: true, statusEveryMin: 0, snapshot: { everyHours: 0 } })
+await rec3.stop()
+writeFileSync(lp, JSON.stringify({ pid: true }))
+const rec4 = await start({ url: 'ws://127.0.0.1:1', accessToken: 'x', dataDir, quiet: true, statusEveryMin: 0, snapshot: { everyHours: 0 } })
+await rec4.stop()
+ok(!existsSync(lp), 'h4 超过窗口的 0 字节旧锁和坏 pid 类型都能自愈并放锁')
 
 media.close(); ob.close()
 for (const c of conns) c.sock.destroy()

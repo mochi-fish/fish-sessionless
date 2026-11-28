@@ -1,0 +1,33 @@
+{
+  "name": "@mochi-fish/reldate",
+  "version": "0.3.0",
+  "description": "中文相对日期内联注记：纯整数日历、确定性语境跳过与事件锚点换算，零外部依赖。",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "exports": {
+    ".": "./reldate.mjs",
+    "./anchor-from-row": "./anchor-from-row.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "reldate.mjs",
+    "reldate.sha256",
+    "anchor-from-row.mjs",
+    "reldate-cases.json",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node test-reldate.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/reldate"
+  }
+}

@@ -36,8 +36,10 @@
   off                有这个文件就停写（内容不看）
   gate.json          工具的门的开关（见门那一篇）
   bridge/            桥：writer.lock、seq.json、ledger-YYYY-MM.jsonl …
-  plugin/            插件：同上，另有 heartbeat.json、usage-daily.json
+  plugin/            插件：同上，另有 heartbeat.json、usage-daily.json、gate-state.json
   proxy/             代理：同上，另有 enabled、heartbeat.json
+  readers/           顶层消息与条目读者索引（readers.jsonl，供内生受众过滤核对）
+  tombstones/        单调撤回墓碑账本（tombstones.jsonl，只增不减、不从 backups/ 读）
   reports/           只有离线工具写
 ```
 

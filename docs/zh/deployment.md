@@ -38,8 +38,8 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 | 项 | 要求 |
 |---|---|
-| 版本 | billion-context 0.1.213 起；水位、出口哈希、中文检索要 fork（trillion-context，第三批发） |
-| 中文规则包 0.2 | 在上游版本上就能用（催压和工具说明的中文）；分层的紧急抬头要 fork |
+| 版本 | 上游 billion-context 0.1.213 起；水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤需要陪伴向分支 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（已公开，`v0.1.213-fish.1129` 起） |
+| 中文规则包 0.4.0 | 先在 `packages/fish-pack-zh` 下运行 `node build.mjs` 生成 `dist/fish.json`（构建产物不随 Git 跟踪），拷入代理的 `packs/` 目录；完整分层催压与子块分页说明配合 `trillion-context` 生效 |
 
 注意：
 
@@ -50,18 +50,18 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关着（见[记忆和原话](memory.md#外部记忆库mem)）。
 
-## 第一批能单独用什么
+## 当前仓库（`v0.2.0`）能单独用什么
 
 | 东西 | 单独能用吗 |
 |---|---|
-| `packages/ledger-core`、`packages/audience` | 能。纯 JS，只用 Node 自带模块，可以拿去做别的项目 |
-| `packages/config` | 能。只读一份 JSON |
-| `packages/fish-ledger` | 能装，能记账（落盘以后的事件、工具结果、用量）。工具的门也能判，但群和来客的认人要靠桥打的信封，没有桥时，所有轮都认不出来，按最严算 |
-| `packages/fish-pack-zh` | 能。放进压缩代理的规则包目录 |
-| `tools/` | 能。隐私扫描、离线守卫、测试排队这些和宿主无关 |
+| `packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.1`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
+| `packages/config`（`0.1.0`） | 能。只读一份 JSON，缺省或校验失败一律按「没有主人」处理 |
+| `packages/fish-ledger`（`0.2.3`） | 能装，能记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），并执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥时，未识别轮次一律按最严拦截 |
+| `packages/fish-pack-zh`（`0.4.0`） | 能。运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/` 后放进压缩代理的规则包目录 |
+| `tools/` | 能。隐私扫描、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |
 | `recorder/` | 能。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
-| 认人、送消息、请求改写、发话 | 不能。这些在桥里，第二批发 |
+| 认人、送消息、请求改写、发话 | 不能。这些在桥（`bridge/`）里，完成模块化拆分后在第二批公开 |
 
 ## 装之前
 

@@ -36,7 +36,7 @@
 📐 **[阅读最初完整设计稿与交互式架构图（baka.studio）](https://baka.studio/p/sessionless-architecture/)** —— 包含可按来话类型切换的交互式河道总览图、主链与受众链对比、四层记忆与原话回溯、改约事项卡、换册父链以及二十余个开源项目的洁净室取舍详录。
 
 > [!NOTE]
-> **状态：早期阶段，自用为主。** 接口、文件格式与目录都还会变，没有版本承诺。当前公开的是**第一批（Batch 1）**不碰线上单文件桥的独立组件、规范文档、隐私扫描与合成评测架子；负责认人、路由与请求改写的模块化桥排在第二批公开。
+> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.1.1`、`audience 1.4.1`、`fish-ledger 0.2.3`）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的模块化桥（`bridge/`）排在第二批公开。
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="fish-sessionless 河道流向与主链受众链分流图" width="100%">
@@ -89,28 +89,31 @@
 
 ## 📦 当前仓库内容与开源批次
 
-单独安装第一批组件尚不能拼成可直接聊天的完整系统（认人、送消息与请求改写位于 `bridge/`，第二批公开）。**第一批可直接独立使用的包括：共用身份配置包、中文压缩规则包、多视图隐私扫描器、两套合成评测架子、运行守卫与 OneBot 录制器。**
+单独安装当前仓库组件尚不能拼成可直接聊天的完整系统（认人、送消息与请求改写位于 `bridge/`，第二批公开）。**目前已可直接独立使用的包括：共用身份配置包、中文压缩规则包 `0.4.0`、相对日期内联注记包 `reldate v3`、证据账核心 `ledger-core`、受众与工具门纯函数 `audience`、DSH 记账把门插件 `fish-ledger`、多视图隐私扫描器、两套合成评测架子、运行守卫与 OneBot 录制器。**
 
 | 路径 | 状态 | 说明 |
 |---|---|---|
 | [`docs/`](docs/zh/README.md) | ✅ 已就绪 | 中文正本（7 篇机制文档）、[英文摘要](docs/en/README.md)、[8 篇 ADR 决策记录](docs/adr/README.md)、[仓内静态架构图页](docs/architecture/index.html) |
 | [`packages/config`](packages/config/) | ✅ 已就绪 | `v0.1.0` 共用身份配置：主人各渠道账号与称呼、陪伴体名、主动开口白名单、主会话识别与账本根；缺省或核验失败一律按「没有主人」从严处理 |
-| [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ 已就绪 | `v0.2.0` 压缩代理中文规则包：越线催压提示词，以及压缩、检索、展开三工具的中文说明与 SHA-256 清单 |
+| [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ 已就绪 | `v0.4.0` 压缩代理中文规则包（消融精简版）：保留「看不出日子不要猜」「原话不改写」与亲笔记忆底线，补齐子块目录、`offset`/`limit` 内联分页、UTC+9 日期抬头与在场读者/撤回墓碑过滤说明（运行 `build.mjs` 按需生成 `dist/`） |
+| [`packages/reldate`](packages/reldate/) | ✅ 已就绪 | `v0.3.0`（`RELDATE_VERSION = '3'`）中文相对日期内联注记：纯整数日历、确定性语境跳过（引号、转述、习惯、惯用语、过去叙述、凌晨日界）与事件真实锚点换算 |
+| [`packages/ledger-core`](packages/ledger-core/) | ✅ 已就绪 | `v0.1.1` 岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导（规范角色键 `'owner'`）、单写者租约追加日志、半行隔离与三方对账 |
+| [`packages/audience`](packages/audience/) | ✅ 已就绪 | `v1.4.1` 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
+| [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | `v0.2.3` DSH 记账与受众把门插件：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ 已就绪 | 发布前隐私与指纹扫描器：支持工作树 / Git 历史多视图扫描、路径用户名与私网地址拦截、虚构号白名单校验与本机私有指纹库挂接 |
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ 已就绪 | 合成世界开卷记忆评测与多协议转发沙盒（Anthropic / OpenAI / Gemini / DeepSeek），带盲测锁与出站隐私门 |
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ 已就绪 | 基于合成事件流与合成日记的回忆命中评测尺子 |
 | [`recorder/`](recorder/README.md) | ✅ 已就绪 | OneBot 全量原始帧与媒体归档录制器（独立第二 WebSocket 客户端，媒体按 SHA-256 去重，不含任何第三方协议定义） |
 | [`bridge/_slice/`](bridge/_slice/MANIFEST.md) | 🔨 切片基建 | 单文件桥切片清单与逐字节拼回构建器，用于第二批模块化拆桥前的等价性证明 |
-| `packages/{ledger-core, audience, fish-ledger}` | 🚧 整理合入中 | 纯 Node 内置模块证据账核心、纯函数受众与工具门判定、DSH 记账把门插件（完成中性化键名迁移后合入，详见 [`packages/README.md`](packages/README.md)） |
 
 ### 分批公开计划
 
 | 批次 | 公开内容 |
 |---|---|
-| **第一批（当前）** | 设计文档、ADR 与架构图页；`packages/config`、`packages/fish-pack-zh`；`tools/privacy-scan` 与运行守卫；两套合成评测架子；OneBot 录制器；（及中性化后的 `ledger-core` / `audience` / `fish-ledger`） |
+| **第一批与 `v0.2.0`（已公开）** | 设计文档、ADR 与架构图页；`packages/config`、`packages/fish-pack-zh`（`0.4.0`）、`packages/reldate`（`v3`）、`packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.1`）、`packages/fish-ledger`（`0.2.3`）；`tools/privacy-scan` 与运行守卫；两套合成评测架子；OneBot 录制器；以及配套上下文管理代理 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`） |
 | **第二批** | 模块化拆分并证明逐字节等价后的 `bridge/`（个人值全部进配置，保留单文件构建产物）、教学审批面板、`golden-request` 请求对照工具、上游锚点表、小插件与第三方补丁 `patches/` |
-| **第三批** | 陪伴向上下文管理代理完整线（[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)）与中文规则包 `0.3.x`、上线编排库与假家目录演练架子（`ops/`）、可选扩展模块（教学审批、留言板、帮手挡板、回复器、QQ 空间写等，统一缺省关闭） |
+| **第三批** | 上线编排库与假家目录演练架子（`ops/`）、可选扩展模块（教学审批、留言板、帮手挡板、回复器、QQ 空间写等，统一缺省关闭） |
 
 ## 🚀 快速开始与测试
 
@@ -120,19 +123,19 @@
 git clone https://github.com/mochi-fish/fish-sessionless.git
 cd fish-sessionless
 
-# 1. 共用身份配置包单元测试
+# 1. 共用身份配置包、相对日期注记与中文规则包测试
 node --test "packages/config/test/*.test.mjs"
-
-# 2. 中文压缩规则包校验测试
+node packages/reldate/test-reldate.mjs
 node packages/fish-pack-zh/test/test-pack.mjs
 
-# 3. 隐私扫描器多视图与自检测试套件
+# 2. 证据账核心、受众工具门与 DSH 插件单元测试
+node --test "packages/ledger-core/test/*.test.mjs"
+node --test "packages/audience/test/*.test.mjs"
+node --test "packages/fish-ledger/test/*.test.mjs"
+
+# 3. 隐私扫描器、运行守卫与 OneBot 录制器测试
 node --test "tools/privacy-scan/test/*.test.mjs"
-
-# 4. 网络/离线/临时目录守卫与多模型切换门禁测试
 node tools/test/run-all.mjs
-
-# 5. OneBot 录制器模拟服务端测试
 node recorder/test/test-recorder.mjs
 ```
 

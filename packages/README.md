@@ -5,9 +5,11 @@
 | 包 | 版本 | 在不在 | 做什么 |
 |---|---|---|---|
 | [config](config/) | 0.1.0 | 在 | 身份配置：谁是主人、主人在各渠道的号和称呼，陪伴体叫什么（缺省「大肥鱼」），可以主动开口的聊天，主会话怎么认，证据账放在哪。读不到或者写得不对，就当没有主人 |
-| ledger-core | 0.1.1 | 还没放进来 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看 |
-| audience | 1.4.0 | 还没放进来 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用。纯函数，不读写盘 |
-| fish-ledger | 0.2.2 | 还没放进来 | DSH 插件：从宿主的会话事件记账，并在工具调用前后按 audience 的判定把门。账本核心和 audience 从旁边的目录载入 |
+| [fish-pack-zh](fish-pack-zh/) | 0.4.0 | 在 | 压缩代理的中文养成向规则包（消融精简版）：摘要写读规则、两档催压提示与 `compress` / `decompress` / `search_context` 中文说明；运行 `node build.mjs` 按需生成 `dist/` |
+| [reldate](reldate/) | 0.3.0 | 在 | 中文相对日期内联注记（`RELDATE_VERSION = '3'`）：纯整数日历、确定性语境跳过与事件真实发生时刻锚点换算 |
+| [ledger-core](ledger-core/) | 0.1.1 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`） |
+| [audience](audience/) | 1.4.1 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
+| [fish-ledger](fish-ledger/) | 0.2.3 | 在 | DSH 插件：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
 
 ## 它们怎么连
 
@@ -21,16 +23,17 @@
         │               │
         │  audience：这一轮谁在场、哪些工具能用
         │  ledger-core：写证据账、算假名
+        │  reldate：翻旧话时按事件时刻附相对日期注记
         ▼               ▼
             证据账根目录（ledgerRoot）
 ```
 
-- 桥和 fish-ledger 各自判一遍、各自记账，两边对不上时往严里错。
-- 身份只有一个来源：主人的号、称呼都从 config 来，代码里不写死。
-- 桥现在把 audience 整份嵌在自己的单文件里；以后改成直接用这里的包，构建时再打成单文件。
+- 桥和 `fish-ledger` 各自判一遍、各自记账，两边对不上时往严里错。
+- 身份只有一个来源：主人的号、称呼都从 `config` 来，代码里不写死；公开模块里主人的角色与读者键统一写 `'owner'`（读取开关或旧状态时兼容旧别名）。
+- 桥（第二批）在模块化前把 `audience` 与 `reldate` 嵌在单文件里核 SHA-256；`fish-ledger` 直接从同级包目录或 `fish-ledger-core/` 动态载入 `ledger-core` 与 `audience`。
 
 ## 约定
 
 - 读不到配置、核不过、模块版本对不上，一律往严里错：没有主人，别人的话照别人的算，门照挡。
 - 测试一律用编的号（见 `tools/privacy-scan/fake-ids.json`）和编的句子；测试的临时目录或被测的模块在 `~/.dsh`、`~/.dsh-fish`、`~/.dsh-fish-ledger` 下面时直接拒跑。
-- 跑某个包的测试：`node --test "packages/<包>/test/*.test.mjs"`。
+- 跑某个包的测试：`node --test "packages/<包>/test/*.test.mjs"`（`fish-pack-zh` 用 `node packages/fish-pack-zh/test/test-pack.mjs`，`reldate` 用 `node packages/reldate/test-reldate.mjs`）。

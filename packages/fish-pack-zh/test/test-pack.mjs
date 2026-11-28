@@ -1,7 +1,7 @@
-// fish-pack-zh 的测试：拼出来的两份文件对不对、称呼能不能换、坏称呼会不会拒、仓库里的 dist/ 是不是最新的。
+// fish-pack-zh 的测试：拼出来的两份文件对不对、称呼能不能换、坏称呼会不会拒；若 dist/ 已构建则核对它与 texts/ 一致。
 // 用法：node test/test-pack.mjs        （看 PASS / FAIL 行，有失败退 1）
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,9 +26,11 @@ try {
   let r = build(['--out', a])
   check('1', r.status === 0, '缺省称呼能拼出来', r.stderr.slice(0, 200))
   const A = load(a)
-  check('2', JSON.stringify(Object.keys(A.pack)) === JSON.stringify(['name', 'version', 'description', 'promptSections', 'nudgeSections', 'toolPrompts']) && A.pack.name === 'fish' && A.pack.version === '0.2.0', '包的键和顺序、名字、版本')
+  check('2', JSON.stringify(Object.keys(A.pack)) === JSON.stringify(['name', 'version', 'description', 'prompts', 'promptSections', 'nudgeSections', 'toolPrompts']) && A.pack.name === 'fish' && A.pack.version === '0.4.0', '包的键和顺序、名字、版本 0.4.0')
+  check('2b', A.pack.toolPrompts.search_context.description.includes('UTC+9') && A.pack.toolPrompts.search_context.description.includes('在场读者') && typeof A.pack.toolPrompts.search_context.paramDescriptions?.around === 'string', '0.4.0 search_context 说明（UTC+9 日期抬头、在场读者过滤、around 参数）齐全')
+  check('2c', A.pack.toolPrompts.decompress.description.includes('offset / limit') && A.pack.toolPrompts.decompress.description.includes('直接子块目录') && typeof A.pack.toolPrompts.decompress.paramDescriptions?.offset === 'string' && typeof A.pack.toolPrompts.decompress.paramDescriptions?.limit === 'string', '0.4.0 decompress 子块目录与 offset/limit 内联翻页说明齐全')
   check('3', JSON.stringify(Object.keys(A.pack.nudgeSections)) === JSON.stringify(['t2Guidance', 't3Guidance', 'efficiencyNote', 'emergencyHeader']), 'nudgeSections 的四格')
-  check('4', A.block.acknowledgePromptsRisk === true && A.block.promptPack === 'fish' && JSON.stringify(Object.keys(A.block.prompts)) === JSON.stringify(['compressPhilosophy', 'howToCompressRules', 'tier2DistillRules', 'tier3CondenseRules']), 'compress 块：确认覆盖、包名、四段')
+  check('4', A.block.acknowledgePromptsRisk === true && A.block.promptPack === 'fish' && JSON.stringify(Object.keys(A.block.prompts)) === JSON.stringify(['compressPhilosophy', 'howToCompressRules', 'tier2DistillRules', 'tier3CondenseRules']) && JSON.stringify(A.pack.prompts) === JSON.stringify(A.block.prompts), 'compress 块与包内 prompts 四段完全一致')
   const phil = A.block.prompts.compressPhilosophy
   check('5', A.pack.nudgeSections.efficiencyNote.endsWith('\n\n' + phil) && A.pack.nudgeSections.emergencyHeader.endsWith('\n\n' + phil), '两个抬头末尾接的是 compressPhilosophy 原文')
   const all = JSON.stringify(A.pack) + JSON.stringify(A.block)
@@ -40,8 +42,14 @@ try {
   r = build(['--out', b, '--owner', '阿明', '--maintainer', '小助手'])
   const B = load(b)
   const allB = JSON.stringify(B.pack) + JSON.stringify(B.block)
-  check('9', r.status === 0 && allB.includes('阿明') && allB.includes('小助手') && !allB.includes('主人') && !allB.includes('维护助手'), '换称呼：全换过去了')
+  check('9', r.status === 0 && allB.includes('阿明') && allB.includes('小助手') && !allB.includes('主人') && !allB.includes('维护助手'), '换称呼（阿明 / 小助手）：全换过去了')
   check('10', allB.split('阿明').length === all.split('主人').length, '换称呼：点名的处数不变', `${allB.split('阿明').length - 1} vs ${all.split('主人').length - 1}`)
+
+  const b2 = join(T, 'b2')
+  r = build(['--out', b2, '--owner', '兔'])
+  const B2 = load(b2)
+  const allB2 = JSON.stringify(B2.pack) + JSON.stringify(B2.block)
+  check('10b', r.status === 0 && allB2.includes('兔') && !allB2.includes('主人') && allB2.split('兔').length === all.split('主人').length, '中性单字称呼（兔）：全换过去了且处数一致')
 
   const c = join(T, 'c')
   build(['--out', c])
@@ -61,8 +69,14 @@ try {
   r = build(['--check'])
   check('18', r.status === 0, '--check 只检查、能过')
 
-  // 仓库里的 dist/ 是用缺省称呼拼的最新结果
-  check('19', load(join(PKG, 'dist')).raw.equals(A.raw) && load(join(PKG, 'dist')).rawBlock.equals(A.rawBlock), 'dist/ 和现在的 texts/ 拼出来的一致（改了正文要重新 node build.mjs）')
+  // 若 dist/ 已在本地或 CI 里构建，核对它和当前 texts/ 拼出来的一致
+  const distDir = join(PKG, 'dist')
+  if (existsSync(join(distDir, 'fish.json')) && existsSync(join(distDir, 'compress-block.json'))) {
+    check('19', load(distDir).raw.equals(A.raw) && load(distDir).rawBlock.equals(A.rawBlock), 'dist/ 和现在的 texts/ 拼出来的一致（改了正文要重新 node build.mjs）')
+  } else {
+    const shaTxt = readFileSync(join(a, 'sha256.txt'), 'utf8')
+    check('19', shaTxt.includes('fish.json ') && shaTxt.includes('compress-block.json '), 'sha256.txt 清单齐全（dist/ 未预先生成时也能独立跑过）')
+  }
 } finally {
   try { rmSync(T, { recursive: true, force: true }) } catch { /* */ }
 }

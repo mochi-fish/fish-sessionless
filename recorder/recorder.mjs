@@ -14,7 +14,7 @@
 //
 // 用法见同目录 README.md。也能当模块用：import { start } from './recorder.mjs'。
 
-import { openSync, writeSync, closeSync, mkdirSync, readFileSync, existsSync, renameSync, unlinkSync, readdirSync, createWriteStream } from 'node:fs'
+import { openSync, writeSync, closeSync, mkdirSync, readFileSync, existsSync, renameSync, unlinkSync, readdirSync, statSync, createWriteStream } from 'node:fs'
 import { join, extname, dirname, resolve as resolvePath } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash, randomBytes } from 'node:crypto'
@@ -710,22 +710,36 @@ export function statusLine(s) {
     ` 连上 ${s.opens} 次、断开 ${s.closes} 次`
 }
 
+function readLockPid(p) {
+  try {
+    const raw = readFileSync(p, 'utf8')
+    if (!raw.trim()) return { pid: NaN, empty: true }
+    const j = JSON.parse(raw)
+    const pid = typeof j?.pid === 'number' && Number.isInteger(j.pid) && j.pid > 1 ? j.pid : NaN
+    return { pid, empty: false }
+  } catch {
+    return { pid: NaN, empty: false }
+  }
+}
+
 function takeLock(p) {
   if (existsSync(p)) {
-    let pid = NaN
-    try { pid = Number(JSON.parse(readFileSync(p, 'utf8')).pid) } catch {}
+    const { pid, empty } = readLockPid(p)
     let alive = false
     if (pid === process.pid) alive = true  // 同一个进程里又开一个
-    else if (Number.isInteger(pid) && pid > 0) { try { process.kill(pid, 0); alive = true } catch (e) { alive = e?.code === 'EPERM' } }
-    if (alive) throw Object.assign(new Error(`已经有一个录制器在写这个目录（pid ${pid}）`), { code: 'LOCKED' })
+    else if (Number.isInteger(pid)) { try { process.kill(pid, 0); alive = true } catch (e) { alive = e?.code === 'EPERM' } }
+    else if (empty) {
+      // 刚建出来还没写完的 0 字节锁给 5 秒写盘窗口；超过 5 秒当崩溃残留清掉（防 Number('')===0 空锁死锁）
+      try { alive = Date.now() - statSync(p).mtimeMs < 5000 } catch { alive = false }
+    }
+    if (alive) throw Object.assign(new Error(`已经有一个录制器在写这个目录（pid ${Number.isInteger(pid) ? pid : 'writing'}）`), { code: 'LOCKED' })
     try { unlinkSync(p) } catch {}
   }
   const fd = openSync(p, 'wx')
-  writeSync(fd, JSON.stringify({ pid: process.pid, since: new Date().toISOString() }))
-  closeSync(fd)
+  try { writeSync(fd, JSON.stringify({ pid: process.pid, since: new Date().toISOString() })) } finally { closeSync(fd) }
 }
 function releaseLock(p) {
-  try { if (Number(JSON.parse(readFileSync(p, 'utf8')).pid) === process.pid) unlinkSync(p) } catch {}
+  try { if (readLockPid(p).pid === process.pid) unlinkSync(p) } catch {}
 }
 
 // ---------- 命令行 ----------
