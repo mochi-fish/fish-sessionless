@@ -35,11 +35,12 @@ export const AUDIENCE_EXPORTS = Object.freeze([
 ])
 
 /**
- * 门那句话（DESIGN 4.1，gate-v2）。她看到的是宿主拼上的「Error: 」再接这一句。
+ * 门那句话（DESIGN 4.1）。她看到的是宿主拼上的「Error: 」再接这一句。
  * 不点名「这个工具」：按参数判的那几样换个参数同一轮照样能用，「这个工具在这一轮不开」对它们不是真话（gate-v1 的第一句）。
+ * 编号记进账本的 textId，一个编号只对一句话：gate-v2 是更早那句提到主人的话，这句不提主人，编号是 gate-v3（1.4.3 起；1.4.1、1.4.2 沿用过 gate-v2）。
  */
 export const GATE_TEXT = '这一下在这一轮不开（这一轮里有别人的话，或者认不清是谁的话），没有结果给你。没拿到不等于没有，别把这一下记成「查过、没有」。'
-export const GATE_TEXT_ID = 'gate-v2'
+export const GATE_TEXT_ID = 'gate-v3'
 /** 墓碑（P3.5 才用；P1 只放常量，不接线）。 */
 export const TOMBSTONE_TEXT = '这一条后来被撤回了，原话不再提供。'
 /** 日志里的机器记号：name 固定，code 由调用方从 GATE_CODES 里挑（DESIGN 4.3）。 */

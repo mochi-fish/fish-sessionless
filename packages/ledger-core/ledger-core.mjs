@@ -21,6 +21,8 @@
 //
 // 0.2.0（中性版）：主人的角色键一律是 'owner'。旧账里的 'cat'（以前的叫法）读的时候认成 'owner'（unionReaders、intersectReaders、
 // normalizeRow、readRows({ normalize: true })），写的时候改成 'owner'（openWriter 写出的行的 author、readers）。
+// 同一本账里新旧两种行可以混着：接着旧账写不用迁移，旧行在盘上原样不动；normalizeRow 认 author、readers，
+// 以及 data（和 data.gate）里的读者表、门记的类别、「主人在不在」、真挡归类这几处。
 // 接口没删、没改名，只加了 OWNER_ROLE、LEGACY_OWNER_ROLES、normReaders、normalizeRow 和 readRows 的 normalize 选项。
 
 import nodeFs from 'node:fs'
@@ -1088,22 +1090,55 @@ export function normReaders(r) {
   }
 }
 
+// data 里带角色键的地方（旧账里见过旧别名的那几处）：读者表、门记下的这一轮的类别、「主人在不在」、真挡归哪一类
+const ROLE_LIST_KEYS = Object.freeze(['envelopeReaders', 'readersUnion', 'readersStrict'])
+const KIND_LIST_KEYS = Object.freeze(['kinds', 'gatedBy', 'uncertainKinds'])
+const LEGACY_PRESENT_KEYS = Object.freeze(LEGACY_OWNER_ROLES.map((r) => r + 'Present'))
+const LEGACY_BLOCK_CLASS = Object.freeze(Object.fromEntries(LEGACY_OWNER_ROLES.flatMap((r) => [[r + 'Misblock', 'ownerMisblock'], [r + 'PresentBlocked', 'ownerPresentBlocked']])))
+const hasLegacyRole = (a) => Array.isArray(a) && a.some((x) => LEGACY_OWNER_ROLES.includes(x))
+/** 类别表：旧别名改成 'owner'、去重、排序（门写的类别表本来就是排好的） */
+const normKindList = (a) => [...new Set(a.filter((x) => typeof x === 'string').map(normReaderRole))].sort()
+
+/** data（或 data.gate）这一层 → 规整过的浅拷贝；没有要改的回 null */
+function normRoleFields(o) {
+  let out = null
+  const put = (k, v) => { out ??= { ...o }; out[k] = v }
+  for (const k of ROLE_LIST_KEYS) if (hasLegacyRole(o[k])) put(k, normReaders(o[k]))
+  for (const k of KIND_LIST_KEYS) if (hasLegacyRole(o[k])) put(k, normKindList(o[k]))
+  for (const k of LEGACY_PRESENT_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(o, k)) continue
+    out ??= { ...o }
+    out.ownerPresent = o.ownerPresent === true || o[k] === true
+    delete out[k]
+  }
+  if (typeof o.blockClass === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_BLOCK_CLASS, o.blockClass)) put('blockClass', LEGACY_BLOCK_CLASS[o.blockClass])
+  return out
+}
+
 /**
- * 读出来的一行 → 角色键规整过的浅拷贝（author、readers、data.envelopeReaders 里的旧别名改成 'owner'）；
- * 没有要改的就原样回同一个对象；不是对象回 null。不抛。只给读的人用：写进去的行 openWriter 已经规整过。
+ * 读出来的一行 → 角色键规整过的浅拷贝；没有要改的就原样回同一个对象；不是对象回 null。不抛。
+ * 只给读的人用：openWriter 写的行，author、readers 已经规整过；data 里的东西是调用方给的，照原样写。
+ * 改的地方（旧账里主人的旧别名出现过的全部位置）：
+ *   - author、readers；
+ *   - data 和 data.gate 里的 envelopeReaders、readersUnion、readersStrict（读者表）；kinds、gatedBy、uncertainKinds（门记的类别）；
+ *     旧的「主人在不在」键改成 ownerPresent（两样都有时任一为 true 就是 true）；blockClass 的两个旧名改成 ownerMisblock、ownerPresentBlocked。
  */
 export function normalizeRow(row) {
   try {
     if (!isObj(row)) return null
     const fixAuthor = typeof row.author === 'string' && LEGACY_OWNER_ROLES.includes(row.author)
-    const hasLegacy = (a) => Array.isArray(a) && a.some((x) => LEGACY_OWNER_ROLES.includes(x))
-    const fixReaders = hasLegacy(row.readers)
-    const fixEnv = isObj(row.data) && hasLegacy(row.data.envelopeReaders)
-    if (!fixAuthor && !fixReaders && !fixEnv) return row
+    const fixReaders = hasLegacyRole(row.readers)
+    let data = null
+    if (isObj(row.data)) {
+      const d = normRoleFields(row.data)
+      const g = isObj(row.data.gate) ? normRoleFields(row.data.gate) : null
+      if (d !== null || g !== null) data = { ...(d ?? row.data), ...(g !== null ? { gate: g } : {}) }
+    }
+    if (!fixAuthor && !fixReaders && data === null) return row
     const out = { ...row }
     if (fixAuthor) out.author = OWNER_ROLE
     if (fixReaders) out.readers = normReaders(row.readers)
-    if (fixEnv) out.data = { ...row.data, envelopeReaders: normReaders(row.data.envelopeReaders) }
+    if (data !== null) out.data = data
     return out
   } catch {
     return null

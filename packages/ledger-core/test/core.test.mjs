@@ -1852,6 +1852,176 @@ describe('旧账里主人的旧别名（0.2.0）', () => {
   })
 })
 
+// ================================================================ 旧账接着写：同一本账里新旧两种行混着（0.2.0）
+
+describe('旧账接着写（0.2.0）：0.1.x 写的行和 0.2.0 写的行在同一本账、同一个文件里', () => {
+  const LEGACY = 'c' + 'at'
+  const NL = String.fromCharCode(10)
+  // 0.1.x 写者写出的一行：字段和顺序同 openWriter 的 buildRow，只是主人的角色键是旧别名（data 是调用方给的，照原样）
+  const oldRow = (writer, lseq, kind, f = {}) => JSON.stringify({
+    schema: 1, writer, epoch: 1, lseq, id: `${C.WRITERS[writer]}1-${lseq}`, kind, ref: f.ref ?? {}, data: f.data ?? null,
+    author: f.author ?? null, relayer: null, readers: f.readers ?? null, readersBy: f.readersBy ?? 'n/a', occurredAt: null,
+    learnedAt: f.learnedAt ?? '2026-11-19T03:00:00.000Z', derivedFrom: [], supersedes: null, status: f.status ?? null, hash: f.hash ?? null, size: null,
+  })
+  /** 一行里旧别名出现的位置（值是旧别名、键是旧的「主人在不在」、真挡归类是旧名）；空数组 = 没有 */
+  function legacyAt(x, p = '') {
+    const out = []
+    if (Array.isArray(x)) x.forEach((v, i) => out.push(...legacyAt(v, `${p}[${i}]`)))
+    else if (x !== null && typeof x === 'object') {
+      for (const [k, v] of Object.entries(x)) {
+        if (k.startsWith(LEGACY)) out.push(`${p}.${k}(键)`)
+        out.push(...legacyAt(v, `${p}.${k}`))
+      }
+    } else if (x === LEGACY || x === LEGACY + 'Misblock' || x === LEGACY + 'PresentBlocked') out.push(p)
+    return out
+  }
+  const H1 = 'u'.repeat(64)
+  const H2 = 'v'.repeat(64)
+  const G_ADDR = 'qq:group:' + C.pseudoId(KEY, 'qq:group', GROUP_QQ)
+
+  // 旧账：桥 5 行、插件 4 行（形状照第一只线上账本里带旧别名的那几种：桥的来话 / 送达，插件的来话 / 这一轮 / 门的判定）
+  function seedOld(root) {
+    const bridge = [
+      oldRow('bridge', 1, 'op', { ref: { layer: 'writer', action: 'writer-start', file: 'ledger-2026-11.jsonl' }, data: { lseqFrom: 1 } }),
+      oldRow('bridge', 2, 'utterance', { ref: { layer: 'route', rpcId: 'sys-im-qq-1-1-a' }, author: LEGACY, readers: [LEGACY, 'fish'], readersBy: 'route', hash: H1 }),
+      oldRow('bridge', 3, 'op', { ref: { layer: 'route', action: 'route', rpcId: 'sys-im-qq-1-1-a' }, status: 'routed' }),
+      oldRow('bridge', 4, 'delivery', { ref: { layer: 'deliver', callId: 'c-old' }, readers: [LEGACY, 'fish'] }),
+      oldRow('bridge', 5, 'op', { ref: { layer: 'deliver', action: 'deliver', callId: 'c-old' }, status: 'sent' }),
+    ]
+    const plugin = [
+      oldRow('plugin', 1, 'op', { ref: { layer: 'writer', action: 'writer-start', file: 'ledger-2026-11.jsonl' }, data: { lseqFrom: 1 } }),
+      oldRow('plugin', 2, 'utterance', { ref: { layer: 'dsh', rpcId: 'sys-im-qq-1-1-a' }, author: LEGACY, readers: [LEGACY, 'fish'], data: { origin: 'route', envelopeReaders: [LEGACY, 'fish'] }, hash: H1 }),
+      oldRow('plugin', 3, 'op', { ref: { layer: 'dsh', action: 'turn' }, data: { readersUnion: [LEGACY, 'fish'], readersStrict: [LEGACY, 'fish'], mixed: false, gate: { cls: 'open', kinds: [LEGACY, 'self'], [LEGACY + 'Present']: true, single: true, uncertain: false, n: 1 } } }),
+      oldRow('plugin', 4, 'gate-made', { ref: { layer: 'gate', tool: 'her_recall' }, data: { action: 'deny', kinds: [LEGACY, 'group'], [LEGACY + 'Present']: true, blockClass: LEGACY + 'PresentBlocked' } }),
+    ]
+    for (const [w, lines] of [['bridge', bridge], ['plugin', plugin]]) {
+      writeLedger(root, 'ledger-2026-11.jsonl', lines, { writer: w })
+      fs.writeFileSync(path.join(root, w, 'seq.json'), JSON.stringify({ schema: 1, writer: w, epoch: 1, lseq: lines.length, at: '2026-11-19T03:00:00.000Z' }))
+    }
+    return { bridge: bridge.join(NL) + NL, plugin: plugin.join(NL) + NL }
+  }
+  // 0.2.0 接着写：同样几种行，主人一律 'owner'
+  function appendNew(root, cl, tag) {
+    const bw = W({ root, now: cl.now, writer: 'bridge' })
+    const pw = W({ root, now: cl.now, writer: 'plugin' })
+    const rpc = `sys-im-qq-2-${tag}-a`
+    bw.append('utterance', { ref: { layer: 'route', rpcId: rpc }, author: 'owner', readers: ['fish', 'owner'], readersBy: 'route', hash: H2 })
+    bw.append('op', { ref: { layer: 'route', action: 'route', rpcId: rpc }, status: 'routed' })
+    bw.append('utterance', { ref: { layer: 'route', rpcId: `sys-im-qq-3-${tag}-m` }, author: G_ADDR, readers: ['fish', G_ADDR], readersBy: 'route', hash: H1 })
+    pw.append('utterance', { ref: { layer: 'dsh', rpcId: rpc }, author: 'owner', readers: ['fish', 'owner'], data: { origin: 'route', envelopeReaders: ['fish', 'owner'] }, hash: H2 })
+    pw.append('op', { ref: { layer: 'dsh', action: 'turn' }, data: { readersUnion: ['fish', 'owner'], readersStrict: ['fish', 'owner'], mixed: false, gate: { cls: 'open', kinds: ['owner', 'self'], ownerPresent: true, single: true, uncertain: false, n: 2 } } })
+    pw.append('gate-made', { ref: { layer: 'gate', tool: 'her_recall' }, data: { action: 'deny', kinds: ['group', 'owner'], ownerPresent: true, blockClass: 'ownerPresentBlocked' } })
+    const st = [bw.state(), pw.state()]
+    bw.close('x')
+    pw.close('x')
+    return st
+  }
+
+  test('接着写：lseq 从旧账的尾巴接着数、写进同一个文件，旧行在盘上一个字节不动；新行里没有旧别名', () => {
+    const root = mkRoot('legacy-continue')
+    const before = seedOld(root)
+    const cl = clock('2026-11-20T03:00:00.000Z')
+    const [bs, ps] = appendNew(root, cl, 'a')
+    for (const st of [bs, ps]) assert.ok(['tail', 'seq'].includes(st.seqFrom), String(st.seqFrom))
+    for (const w of ['bridge', 'plugin']) {
+      const { rows, bad, torn, files } = readAll(root, w)
+      assert.deepEqual(files.map((f) => f.name), ['ledger-2026-11.jsonl'], '新旧行在同一个文件里')
+      assert.equal(bad.length, 0)
+      assert.equal(torn.length, 0)
+      assertContinuous(rows, w)
+      const disk = fs.readFileSync(path.join(root, w, 'ledger-2026-11.jsonl'), 'utf8')
+      assert.ok(disk.startsWith(before[w]), `${w}：旧行原样留着（不迁移、不改写）`)
+      const nOld = w === 'bridge' ? 5 : 4
+      assert.equal(rows[nOld].lseq, nOld + 1, `${w}：第一条新行的 lseq 接着旧账`)
+      assert.equal(rows[nOld].ref.action, 'writer-start')
+      assert.ok(rows.slice(0, nOld).some((r) => legacyAt(r).length > 0), `${w}：旧行里确实有旧别名`)
+      for (const r of rows.slice(nOld)) assert.deepEqual(legacyAt(r), [], `${w} ${r.id}：新行里没有旧别名`)
+      assert.deepEqual(C.tailSeq(path.join(root, w)), { lseq: rows.length, file: 'ledger-2026-11.jsonl', from: 'tail' })
+    }
+    // 再关再开一次，照样接着数
+    appendNew(root, cl, 'b')
+    for (const w of ['bridge', 'plugin']) assertContinuous(readAll(root, w).rows, w + ' 第二次接着写')
+  })
+
+  test('读：readRows({ normalize: true }) 读出来新旧两种行一个样；原样读时旧行照旧（normalize 只在读的人这边）', () => {
+    const root = mkRoot('legacy-mixed-read')
+    seedOld(root)
+    appendNew(root, clock('2026-11-20T03:00:00.000Z'), 'a')
+    const read = (w, normalize) => C.listLedgerFiles(path.join(root, w)).flatMap((f) => C.readRows(f.file, { normalize }).rows)
+    for (const w of ['bridge', 'plugin']) {
+      const raw = read(w, false)
+      const norm = read(w, true)
+      assert.equal(norm.length, raw.length)
+      for (const r of norm) assert.deepEqual(legacyAt(r), [], `${w} ${r.id}：规整以后没有旧别名`)
+      for (let i = 0; i < raw.length; i++) {
+        if (legacyAt(raw[i]).length === 0) assert.equal(C.normalizeRow(raw[i]), raw[i], '新行规整时原样回同一个')
+        assert.deepEqual(C.normalizeRow(norm[i]), norm[i], '规整两次和一次一样')
+      }
+    }
+    const bn = read('bridge', true)
+    const pn = read('plugin', true)
+    const uttB = bn.filter((r) => r.kind === 'utterance' && r.readers.includes('owner'))
+    assert.equal(uttB.length, 2, '旧的、新的主人来话各一条')
+    assert.deepEqual(uttB.map((r) => [r.author, r.readers]), [['owner', ['fish', 'owner']], ['owner', ['fish', 'owner']]])
+    assert.deepEqual(bn.filter((r) => r.kind === 'delivery')[0].readers, ['fish', 'owner'])
+    const turns = pn.filter((r) => r.kind === 'op' && r.ref?.action === 'turn').map((r) => r.data)
+    assert.equal(turns.length, 2)
+    const shape = (d) => ({ u: d.readersUnion, s: d.readersStrict, k: d.gate.kinds, p: d.gate.ownerPresent, keys: Object.keys(d.gate).sort() })
+    assert.deepEqual(shape(turns[0]), shape(turns[1]), '旧的这一轮和新的这一轮规整以后形状一样')
+    assert.deepEqual(shape(turns[0]).u, ['fish', 'owner'])
+    assert.deepEqual(shape(turns[0]).k, ['owner', 'self'])
+    const gm = pn.filter((r) => r.kind === 'gate-made').map((r) => r.data)
+    assert.deepEqual(gm[0], gm[1], '旧的门判定和新的规整以后逐字段一样')
+    assert.deepEqual(pn.filter((r) => r.kind === 'utterance')[0].data.envelopeReaders, ['fish', 'owner'])
+  })
+
+  test('读：读者并集 / 交集、对账在新旧混着的账上照常（原样读的行直接交给它们也一样）', () => {
+    const root = mkRoot('legacy-mixed-recon')
+    seedOld(root)
+    appendNew(root, clock('2026-11-20T03:00:00.000Z'), 'a')
+    const read = (w, normalize) => C.listLedgerFiles(path.join(root, w)).flatMap((f) => C.readRows(f.file, { normalize }).rows)
+    const raw = { b: read('bridge', false), p: read('plugin', false) }
+    const ownerReaders = raw.b.filter((r) => r.kind === 'utterance' && r.author !== G_ADDR).map((r) => r.readers)
+    assert.equal(ownerReaders.length, 2)
+    assert.notDeepEqual(ownerReaders[0], ownerReaders[1], '盘上一旧一新')
+    assert.deepEqual(C.unionReaders(ownerReaders), ['fish', 'owner'])
+    assert.deepEqual(C.intersectReaders(ownerReaders), ['fish', 'owner'])
+    assert.deepEqual(C.intersectReaders([ownerReaders[0], ['fish', G_ADDR]]), ['fish'])
+    const recRaw = C.reconcile({ bridgeRows: raw.b, pluginRows: raw.p })
+    const recNorm = C.reconcile({ bridgeRows: read('bridge', true), pluginRows: read('plugin', true) })
+    assert.deepEqual(recRaw, recNorm, '规不规整，对账结果一样')
+    assert.equal(recRaw.counts['seq-gap'], 0, '新旧交界处没有序号缺口')
+    assert.equal(recRaw.counts['seq-gap:dup'] ?? 0, 0)
+    assert.equal(recRaw.counts['route-count'], 2)
+    assert.equal(recRaw.counts['route-unpaired'], 1, '只有那条没落地的群来话配不上（旧的主人来话、新的主人来话都配上了）')
+    assert.equal(recRaw.counts['landed-vs-routed'], 0)
+  })
+
+  test('normalizeRow：data 和 data.gate 里的读者表、类别、「主人在不在」、真挡归类；不改原对象', () => {
+    const P = LEGACY + 'Present'
+    const row = {
+      schema: 1, id: 'p1-9', kind: 'op', author: null, readers: null,
+      data: { readersUnion: ['fish', LEGACY, 'owner'], readersStrict: null, kinds: [LEGACY, 'owner', 'group'], [P]: false, ownerPresent: true, blockClass: LEGACY + 'Misblock', uncertainKinds: [LEGACY], other: [LEGACY], gate: { gatedBy: [LEGACY], [P]: true, cls: 'gate' } },
+    }
+    const copy = structuredClone(row)
+    const n = C.normalizeRow(row)
+    assert.deepEqual(row, copy, '原对象不动')
+    assert.deepEqual(n.data.readersUnion, ['fish', 'owner'])
+    assert.equal(n.data.readersStrict, null)
+    assert.deepEqual(n.data.kinds, ['group', 'owner'], '去重、排序')
+    assert.equal(n.data.ownerPresent, true, '两样都有时任一为 true')
+    assert.ok(!Object.hasOwn(n.data, P))
+    assert.equal(n.data.blockClass, 'ownerMisblock')
+    assert.deepEqual(n.data.uncertainKinds, ['owner'])
+    assert.deepEqual(n.data.other, [LEGACY], '不认得的字段不碰')
+    assert.deepEqual(n.data.gate, { gatedBy: ['owner'], cls: 'gate', ownerPresent: true })
+    const onlyFalse = C.normalizeRow({ data: { gate: { [P]: false } } })
+    assert.deepEqual(onlyFalse.data.gate, { ownerPresent: false })
+    const untouched = { data: { gate: { kinds: ['group'], ownerPresent: false }, blockClass: 'uncertainBlocked' }, readers: ['fish'] }
+    assert.equal(C.normalizeRow(untouched), untouched)
+  })
+})
+
 // ================================================================ 不抛
 
 describe('导出函数都不抛', () => {

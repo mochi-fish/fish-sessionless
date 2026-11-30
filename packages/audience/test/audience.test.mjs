@@ -773,7 +773,7 @@ describe('T1-e GATE_TEXT', () => {
     assert.ok(!/等(?!于)/.test(A.GATE_TEXT), '等')
     for (const w of ['再用', '换个时候', '之后', '以后', '稍后', '晚点', '回头', '只有你自己']) assert.ok(!A.GATE_TEXT.includes(w), w)
     assert.ok(!/[A-Za-z_]{3,}/.test(A.GATE_TEXT), '没有英文名字')
-    assert.equal(A.GATE_TEXT_ID, 'gate-v2')
+    assert.equal(A.GATE_TEXT_ID, 'gate-v3') // 一个编号只对一句话：gate-v2 是以前提到主人的那句
     assert.deepEqual({ ...A.GATE_INFO }, { name: 'FishAudienceGate' })
     assert.deepEqual({ ...A.GATE_CODES }, { plugin: 'AUDIENCE_GATE', bridge: 'AUDIENCE_GATE_BRIDGE', post: 'AUDIENCE_GATE_POST' })
     assert.ok(Object.isFrozen(A.GATE_INFO) && Object.isFrozen(A.GATE_TABLE) && Object.isFrozen(A.POLICY_DEFAULT))

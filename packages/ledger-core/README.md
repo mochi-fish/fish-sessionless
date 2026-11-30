@@ -17,7 +17,7 @@ import { ledgerRoot, openWriter, utteranceHash } from '@mochi-fish/ledger-core'
 1. **零原文落盘**：账本只存消息与调用编号、带盐 HMAC-SHA256 哈希、渠道假名（`h` + 16 位十六进制）、字数、Token 计数与模型名；不存正文、工具参数、工具输出、昵称或真实绝对路径。
 2. **绝不向外抛异常**：所有导出函数在坏参数、坏 JSON、锁冲突或磁盘报错时均返回约定的安全值（`null`、空数组或带 `error` 状态的写者），不阻塞宿主主链。
 3. **单写者租约与半行隔离**：`openWriter` 通过 `writer.lock`（5 分钟租约、死进程与超时接管）、`seq.json` 检查点与末尾换行符校验保证 `lseq` 严格递增；遇到断电或强杀留下的半行自动补换行并记录 `op/torn-tail`。
-4. **中性角色键**：主人的角色键（作者、读者）一律是 `'owner'`（`OWNER_ROLE`），如主人的私聊或桌面打字推导为 `readers: ['fish', 'owner']`。旧账里的别名（`LEGACY_OWNER_ROLES`，只有 `'cat'`）读的时候认成 `'owner'`：`unionReaders`、`intersectReaders`、`normReaders`、`normalizeRow` 都这样认，`readRows(file, { normalize: true })` 读出来就是规整过的；`openWriter` 写出的行的 `author`、`readers` 里有旧别名也改成 `'owner'`。`readRows` 缺省照文件原样读（对账、核哈希用）。
+4. **中性角色键**：主人的角色键（作者、读者）一律是 `'owner'`（`OWNER_ROLE`），如主人的私聊或桌面打字推导为 `readers: ['fish', 'owner']`。旧账里的别名（`LEGACY_OWNER_ROLES`，只有 `'cat'`）读的时候认成 `'owner'`：`unionReaders`、`intersectReaders`、`normReaders`、`normalizeRow` 都这样认，`readRows(file, { normalize: true })` 读出来就是规整过的；`openWriter` 写出的行的 `author`、`readers` 里有旧别名也改成 `'owner'`。`readRows` 缺省照文件原样读（对账、核哈希用）。`normalizeRow` 除了 `author`、`readers`，还规整 `data` 和 `data.gate` 里的读者表（`envelopeReaders`、`readersUnion`、`readersStrict`）、门记的类别（`kinds`、`gatedBy`、`uncertainKinds`）、旧的「主人在不在」键（改成 `ownerPresent`）和 `blockClass` 的两个旧名。旧账不用迁移：0.2.0 接着旧账写，新旧两种行在同一个文件里混着，读的时候规整就是一个样。
 
 ## 主要导出
 
