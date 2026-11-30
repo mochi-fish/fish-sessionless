@@ -18,6 +18,10 @@
 //   （那几个 lseq 别的实例可能已经用了）；再拿到锁时 next = max(文件尾, seq.json, 自己发出去过的最大) + 1。
 // - close() 冲缓冲时不管退避、最后试一次；还写不出去的计进 dropped。close 以后 state 是 off、reason 'closed'。
 // - state() 比 INTERFACES 10.1 多回 state、reason 和 skipped（按 state 数的「没写」次数）。
+//
+// 0.2.0（中性版）：主人的角色键一律是 'owner'。旧账里的 'cat'（以前的叫法）读的时候认成 'owner'（unionReaders、intersectReaders、
+// normalizeRow、readRows({ normalize: true })），写的时候改成 'owner'（openWriter 写出的行的 author、readers）。
+// 接口没删、没改名，只加了 OWNER_ROLE、LEGACY_OWNER_ROLES、normReaders、normalizeRow 和 readRows 的 normalize 选项。
 
 import nodeFs from 'node:fs'
 import path from 'node:path'
@@ -28,7 +32,11 @@ import { performance } from 'node:perf_hooks'
 // ---------------------------------------------------------------- 3.1 常量
 
 export const SCHEMA = 1
-export const VERSION = '0.1.1' // 桥、插件只认 SCHEMA === 1 且 VERSION 以 '0.1.' 开头；否则 state 'mismatch'
+export const VERSION = '0.2.0' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
+/** 主人的角色键（读者、作者）。 */
+export const OWNER_ROLE = 'owner'
+/** 旧账里主人的别名：读的时候认成 OWNER_ROLE，写的时候改掉。 */
+export const LEGACY_OWNER_ROLES = Object.freeze(['cat'])
 export const WRITERS = Object.freeze({ bridge: 'b', plugin: 'p', proxy: 'g' })
 export const KINDS = Object.freeze(['utterance', 'tool-result', 'request-manifest', 'usage', 'delivery', 'op', 'gate-made'])
 export const LIMITS = Object.freeze({
@@ -533,7 +541,8 @@ export function gateOf(rpcId) {
 
 const sortReaders = (a) => [...new Set(a)].sort()
 
-const normReaderRole = (r) => (r === 'cat' ? 'owner' : r)
+/** 一个角色键：旧别名 → 'owner'，别的原样 */
+const normReaderRole = (r) => (LEGACY_OWNER_ROLES.includes(r) ? OWNER_ROLE : r)
 
 export function readersOfChat(key, opts) {
   const { channel, chat, ownerPseudo } = O(opts)
@@ -643,7 +652,7 @@ export function unionReaders(lists) {
   try {
     if (!Array.isArray(lists)) return null
     const s = new Set()
-    for (const l of lists) if (Array.isArray(l)) for (const r of l) if (typeof r === 'string') s.add(r)
+    for (const l of lists) if (Array.isArray(l)) for (const r of l) if (typeof r === 'string') s.add(normReaderRole(r))
     return [...s].sort()
   } catch {
     return null
@@ -655,9 +664,9 @@ export function intersectReaders(lists) {
     if (!Array.isArray(lists)) return null
     const arrs = lists.filter(Array.isArray)
     if (arrs.length === 0) return null
-    let cur = new Set(arrs[0].filter((x) => typeof x === 'string'))
+    let cur = new Set(arrs[0].filter((x) => typeof x === 'string').map(normReaderRole))
     for (const l of arrs.slice(1)) {
-      const ls = new Set(l)
+      const ls = new Set(l.filter((x) => typeof x === 'string').map(normReaderRole))
       cur = new Set([...cur].filter((x) => ls.has(x)))
     }
     cur.add('fish')
@@ -828,7 +837,7 @@ export function tailSeq(dir, opts) {
 }
 
 export function readRows(file, opts) {
-  const { fs, from = 0 } = O(opts)
+  const { fs, from = 0, normalize = false } = O(opts)
   const start = Number.isSafeInteger(from) && from >= 0 ? from : 0
   try {
     const F = pickFs(fs)
@@ -853,7 +862,7 @@ export function readRows(file, opts) {
         let o
         try { o = JSON.parse(lineBuf.toString('utf8')) } catch { bad.push({ offset, reason: 'json' }); return }
         if (!isObj(o) || o.schema === undefined || typeof o.id !== 'string' || typeof o.kind !== 'string') { bad.push({ offset, reason: 'shape' }); return }
-        rows.push(o)
+        rows.push(normalize === true ? normalizeRow(o) : o) // normalize：旧账的 'cat' 读成 'owner'（0.2.0）
       }
       while (pos < size) {
         const n = F.readSync(fd, chunk, 0, Math.min(CH, size - pos), pos)
@@ -1069,9 +1078,36 @@ function pidAlive(pid) {
   }
 }
 
-function normReaders(r) {
-  if (!Array.isArray(r)) return null
-  return [...new Set(r.filter((x) => typeof x === 'string'))].sort()
+/** 读者表：只留字符串、旧别名改成 'owner'、去重、排序；不是数组回 null。不抛。 */
+export function normReaders(r) {
+  try {
+    if (!Array.isArray(r)) return null
+    return [...new Set(r.filter((x) => typeof x === 'string').map(normReaderRole))].sort()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 读出来的一行 → 角色键规整过的浅拷贝（author、readers、data.envelopeReaders 里的旧别名改成 'owner'）；
+ * 没有要改的就原样回同一个对象；不是对象回 null。不抛。只给读的人用：写进去的行 openWriter 已经规整过。
+ */
+export function normalizeRow(row) {
+  try {
+    if (!isObj(row)) return null
+    const fixAuthor = typeof row.author === 'string' && LEGACY_OWNER_ROLES.includes(row.author)
+    const hasLegacy = (a) => Array.isArray(a) && a.some((x) => LEGACY_OWNER_ROLES.includes(x))
+    const fixReaders = hasLegacy(row.readers)
+    const fixEnv = isObj(row.data) && hasLegacy(row.data.envelopeReaders)
+    if (!fixAuthor && !fixReaders && !fixEnv) return row
+    const out = { ...row }
+    if (fixAuthor) out.author = OWNER_ROLE
+    if (fixReaders) out.readers = normReaders(row.readers)
+    if (fixEnv) out.data = { ...row.data, envelopeReaders: normReaders(row.data.envelopeReaders) }
+    return out
+  } catch {
+    return null
+  }
 }
 
 const cleanReason = (r) => (typeof r === 'string' && /^[A-Za-z0-9._:-]{1,40}$/.test(r) ? r : null)
@@ -1426,7 +1462,7 @@ function makeWriter(opts) {
       kind,
       ref: isObj(f.ref) ? f.ref : {},
       data: f.data !== null && typeof f.data === 'object' ? f.data : null,
-      author: strOrNull(f.author),
+      author: normReaderRole(strOrNull(f.author)),
       relayer: strOrNull(f.relayer),
       readers: normReaders(f.readers),
       readersBy: typeof f.readersBy === 'string' ? f.readersBy : 'n/a',

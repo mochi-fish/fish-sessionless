@@ -4,17 +4,36 @@
 // 读不到、不是 JSON、有一处不对，结果就是「没有主人」：所有来话都按别人的话算。
 // 不猜写法：认不得的键、写成数字的号、相对路径，一律算不对。
 // 没有依赖，只用 node 内置模块；任何输入都不抛错。格式见 SCHEMA.md。
+//
+// schema 2 = schema 1 + 一个 bridge 段（桥用的：叫法、群、帮手模型、回复器、隐私开关、功能开关）。schema 1 的文件照读，bridge 当没有。
+// 给桥的视图用 bridgeView(loadIdentity(...))：形状固定、整份冻住；哪一处对不上，桥这边就没有主人、功能全关。
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const SCHEMA = 1
+export const SCHEMA = 2 // 最新的写法；读的时候 1 和 2 都认（SCHEMAS）
+export const SCHEMAS = Object.freeze([1, 2])
 export const ENV_VAR = 'FISH_IDENTITY_FILE'
 export const DEFAULT_OWNER_NAME = '主人'
 export const DEFAULT_COMPANION_NAME = '大肥鱼'
 export const MAX_BYTES = 64 * 1024
-export const LIMITS = Object.freeze({ channels: 16, idsPerChannel: 16, chats: 32, nameChars: 32, idChars: 128, sessionIdChars: 256 })
+export const LIMITS = Object.freeze({
+  channels: 16, idsPerChannel: 16, chats: 32, nameChars: 32, idChars: 128, sessionIdChars: 256,
+  // bridge 段
+  labelChars: 8, marks: 16, groups: 200, nameTrigger: 400, helperField: 120, replierName: 40, replierNicknames: 200, replierPersona: 1000,
+  urlChars: 400, privateDirs: 32,
+})
+/** 桥的可选功能（bridge.features 的键）。全部缺省关。 */
+export const BRIDGE_FEATURES = Object.freeze([
+  'helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark',
+  'vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare',
+])
+/** bridgeView 的键，顺序固定（测试核） */
+export const BRIDGE_VIEW_KEYS = Object.freeze([
+  'ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
+  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features',
+])
 
 const CHANNEL_RE = /^[a-z][a-z0-9-]{0,23}$/
 const GENERIC_ID_RE = /^[\x21-\x7e]{1,128}$/
@@ -30,8 +49,14 @@ const CHAT_RULES = Object.freeze({
 // 名字里不许有的字：控制字符、代理项、私用区、没分配的码位、行 / 段分隔符、改变文字方向的控制符
 const BAD_NAME_CHAR = /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 const SESSION_ID_RE = /^[\x21-\x7e]{1,256}$/
+// 桥认的叫法（给陪伴体看的字里怎么叫主人，以及她自己的名字）：1–8 个字；不许有空白、看不见的字、各种括号和引号、
+// 标签里当分隔符用的「·」「:」、路径和正则里有意思的符号；也不许正好是代词
+const BRIDGE_LABEL_BAD = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Mn}\p{Me}()（）[\]［］{}｛｝【】〔〕〖〗〘〙⦅⦆❨❩⟮⟯「」『』《》〈〉⟨⟩﹙﹚⁽⁾₍₎｟｠<>＜＞·・:：;；,，、。.．!！?？"'“”‘’`\\/|@#$%^&*=+~]/u
+const BRIDGE_LABEL_NOT = new Set(['他', '她', 'TA', 'Ta', 'ta', '它', '你', '我', '您'])
+const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
 const MADE = new WeakSet() // 只认本模块造出来的结果：别处拼的、拷贝过的对象一律按「没有主人」算
+const META = new WeakMap() // 结果 → { ownerNameSet, companionNameSet }：名字是配置里写的，还是缺省填的（bridgeView 要分）
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
@@ -45,20 +70,23 @@ function deepFreeze (v) {
   return v
 }
 
-function result (fields) {
+function result (fields, meta) {
   const r = deepFreeze({
     ok: false,
     why: 'invalid',
     source: null,
     problems: [],
+    schema: null,
     owner: null,
     companion: { name: DEFAULT_COMPANION_NAME, ids: Object.create(null) },
     proactiveChats: [],
     mainSession: null,
     ledgerRoot: null,
+    bridge: null,
     ...fields,
   })
   MADE.add(r)
+  META.set(r, Object.freeze({ ownerNameSet: meta?.ownerNameSet === true, companionNameSet: meta?.companionNameSet === true }))
   return r
 }
 
@@ -195,6 +223,188 @@ function checkLedgerRoot (v, home, P) {
   return p
 }
 
+// ---------------------------------------------------------------- bridge 段（schema 2）
+
+/** 桥认的叫法：NFC 以后 1–8 个字、没有 BRIDGE_LABEL_BAD 里的字、不是代词；不对回 null */
+function labelOf (v) {
+  if (!isStr(v)) return null
+  const s = v.normalize('NFC')
+  const n = [...s].length
+  if (n < 1 || n > LIMITS.labelChars || BRIDGE_LABEL_BAD.test(s) || BRIDGE_LABEL_NOT.has(s)) return null
+  return s
+}
+
+/** 是不是一个桥认得的叫法（给调用方核自己的缺省值用） */
+export const isBridgeLabel = (v) => labelOf(v) !== null
+
+const LABEL_WHY = `要 1–${LIMITS.labelChars} 个字，不许有空白、括号、引号、标点和路径符号，也不能只是代词`
+
+function checkLabel (v, at, P) {
+  const s = labelOf(v)
+  if (s === null) P.add(at, LABEL_WHY)
+  return s
+}
+
+/** 冒充记号：1–16 个单字，每个字照叫法的规矩 */
+function checkMarks (v, at, P) {
+  const ok = Array.isArray(v) && v.length >= 1 && v.length <= LIMITS.marks &&
+    v.every((c) => isStr(c) && [...c].length === 1 && !BRIDGE_LABEL_BAD.test(c))
+  if (!ok) { P.add(at, `要 1–${LIMITS.marks} 个单字的数组，每个字照叫法的规矩`); return null }
+  return v.slice()
+}
+
+function checkText (v, max, at, P, { empty = false } = {}) {
+  if (!isStr(v) || (!empty && v === '') || v.length > max) { P.add(at, empty ? `要最多 ${max} 个字的字符串` : `要 1–${max} 个字的字符串`); return null }
+  return v
+}
+
+function checkOwnerLabel (v, P) {
+  if (v === undefined) return { fallback: DEFAULT_OWNER_NAME, fullName: null, marks: null, shownLike: null }
+  if (!isPlain(v)) { P.add('bridge.ownerLabel', '要对象'); return null }
+  checkKeys(v, ['fallback', 'fullName', 'marks', 'shownLike'], 'bridge.ownerLabel', P)
+  const fallback = hasOwn(v, 'fallback') ? checkLabel(v.fallback, 'bridge.ownerLabel.fallback', P) : DEFAULT_OWNER_NAME
+  const fullName = hasOwn(v, 'fullName') ? checkLabel(v.fullName, 'bridge.ownerLabel.fullName', P) : null
+  const marks = hasOwn(v, 'marks') ? checkMarks(v.marks, 'bridge.ownerLabel.marks', P) : null
+  const shownLike = hasOwn(v, 'shownLike') ? checkMarks(v.shownLike, 'bridge.ownerLabel.shownLike', P) : null
+  if (hasOwn(v, 'shownLike') && !hasOwn(v, 'marks')) P.add('bridge.ownerLabel.shownLike', '要先写 marks')
+  return { fallback, fullName, marks, shownLike }
+}
+
+function checkGroups (v, P) {
+  if (v === undefined) return { allow: null, example: null, nameTrigger: null }
+  if (!isPlain(v)) { P.add('bridge.groups', '要对象'); return null }
+  checkKeys(v, ['allow', 'example', 'nameTrigger'], 'bridge.groups', P)
+  let allow = null
+  if (hasOwn(v, 'allow')) {
+    const a = v.allow
+    if (!Array.isArray(a) || a.length > LIMITS.groups) P.add('bridge.groups.allow', `要群号的数组，最多 ${LIMITS.groups} 个`)
+    else {
+      const seen = new Set()
+      a.forEach((g, i) => {
+        if (!isStr(g) || !ID_RULES.qq.re.test(g)) { P.add(`bridge.groups.allow[${i}]`, '群号要写成字符串：' + ID_RULES.qq.why); return }
+        if (seen.has(g)) { P.add(`bridge.groups.allow[${i}]`, '重复了'); return }
+        seen.add(g)
+      })
+      allow = [...seen]
+    }
+  }
+  let example = null
+  if (hasOwn(v, 'example')) {
+    if (!isStr(v.example) || !ID_RULES.qq.re.test(v.example)) P.add('bridge.groups.example', '群号要写成字符串：' + ID_RULES.qq.why)
+    else if (hasOwn(v, 'allow') && !(allow ?? []).includes(v.example)) P.add('bridge.groups.example', '要是 allow 里的一个')
+    else example = v.example
+  }
+  let nameTrigger = null
+  if (hasOwn(v, 'nameTrigger')) {
+    const s = checkText(v.nameTrigger, LIMITS.nameTrigger, 'bridge.groups.nameTrigger', P)
+    if (s !== null) {
+      try { RegExp(s, 'i'); nameTrigger = s } catch { P.add('bridge.groups.nameTrigger', '不是合法的正则') }
+    }
+  }
+  return { allow, example, nameTrigger }
+}
+
+function checkHelper (v, P) {
+  if (v === undefined) return { model: null }
+  if (!isPlain(v)) { P.add('bridge.helper', '要对象'); return null }
+  checkKeys(v, ['model'], 'bridge.helper', P)
+  if (!hasOwn(v, 'model')) return { model: null }
+  const m = v.model
+  if (!isPlain(m)) { P.add('bridge.helper.model', '要 { provider, model }'); return null }
+  checkKeys(m, ['provider', 'model'], 'bridge.helper.model', P)
+  const provider = checkText(m.provider, LIMITS.helperField, 'bridge.helper.model.provider', P)
+  const model = checkText(m.model, LIMITS.helperField, 'bridge.helper.model.model', P)
+  return { model: provider !== null && model !== null ? { provider, model } : null }
+}
+
+/** http(s) 网址，不带用户名口令；原样留着 */
+function checkUrl (v, at, P) {
+  if (!isStr(v) || v === '' || v.length > LIMITS.urlChars) { P.add(at, `要 1–${LIMITS.urlChars} 个字的网址`); return null }
+  try {
+    const u = new URL(v)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') { P.add(at, '只认 http 或 https'); return null }
+    if (u.username !== '' || u.password !== '') { P.add(at, '网址里不要写用户名口令'); return null }
+    return v
+  } catch {
+    P.add(at, '不是合法的网址')
+    return null
+  }
+}
+
+function checkReplier (v, P) {
+  if (v === undefined || v === null) return null
+  if (!isPlain(v)) { P.add('bridge.replier', '要对象，或者 null（不开回复器）'); return null }
+  checkKeys(v, ['name', 'nicknames', 'persona', 'baseUrl'], 'bridge.replier', P)
+  const name = checkText(v.name, LIMITS.replierName, 'bridge.replier.name', P)
+  const nicknames = hasOwn(v, 'nicknames') ? checkText(v.nicknames, LIMITS.replierNicknames, 'bridge.replier.nicknames', P, { empty: true }) : ''
+  const persona = hasOwn(v, 'persona') ? checkText(v.persona, LIMITS.replierPersona, 'bridge.replier.persona', P, { empty: true }) : ''
+  const baseUrl = hasOwn(v, 'baseUrl') ? checkUrl(v.baseUrl, 'bridge.replier.baseUrl', P) : null
+  return { name, nicknames, persona, baseUrl }
+}
+
+function checkPrivacy (v, P) {
+  if (v === undefined) return { blockBridgeDir: true }
+  if (!isPlain(v)) { P.add('bridge.privacy', '要对象'); return null }
+  checkKeys(v, ['blockBridgeDir'], 'bridge.privacy', P)
+  if (hasOwn(v, 'blockBridgeDir') && typeof v.blockBridgeDir !== 'boolean') { P.add('bridge.privacy.blockBridgeDir', '要 true 或 false'); return null }
+  return { blockBridgeDir: v.blockBridgeDir !== false }
+}
+
+function checkPrivateDirs (v, home, P) {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || v.length > LIMITS.privateDirs) { P.add('bridge.privateDirs', `要路径的数组，最多 ${LIMITS.privateDirs} 个`); return [] }
+  const out = []
+  v.forEach((d, i) => {
+    const p = absPath(d, home)
+    if (p === null) { P.add(`bridge.privateDirs[${i}]`, '要绝对路径或 ~/ 开头'); return }
+    if (!out.includes(p)) out.push(p)
+  })
+  return out
+}
+
+function checkFeatures (v, P) {
+  const out = Object.create(null)
+  for (const k of BRIDGE_FEATURES) out[k] = false
+  if (v === undefined) return out
+  if (!isPlain(v)) { P.add('bridge.features', '要对象：{ 功能名: true | false }'); return out }
+  checkKeys(v, BRIDGE_FEATURES, 'bridge.features', P)
+  for (const k of BRIDGE_FEATURES) {
+    if (!hasOwn(v, k)) continue
+    if (typeof v[k] !== 'boolean') { P.add(`bridge.features.${k}`, '要 true 或 false'); continue }
+    out[k] = v[k]
+  }
+  return out
+}
+
+/**
+ * bridge 段 → 规整后的对象；不写回 null。
+ * ctx：{ ownerNameSet, companionNameSet, owner, companion }（和主人、陪伴体那两段对着核）
+ */
+function checkBridge (v, home, ctx, P) {
+  if (v === undefined || v === null) return null
+  if (!isPlain(v)) { P.add('bridge', '要对象，或者 null'); return null }
+  checkKeys(v, ['profile', 'ownerLabel', 'groups', 'helper', 'replier', 'privacy', 'privateDirs', 'features'], 'bridge', P)
+  let profile = null
+  if (hasOwn(v, 'profile')) {
+    if (!isStr(v.profile) || !PROFILE_RE.test(v.profile)) P.add('bridge.profile', '要字母或数字开头，只用字母、数字、_ 和 -，最长 64')
+    else profile = v.profile
+  }
+  const ownerLabel = checkOwnerLabel(v.ownerLabel, P)
+  const groups = checkGroups(v.groups, P)
+  const helper = checkHelper(v.helper, P)
+  const replier = checkReplier(v.replier, P)
+  const privacy = checkPrivacy(v.privacy, P)
+  const privateDirs = checkPrivateDirs(v.privateDirs, home, P)
+  const features = checkFeatures(v.features, P)
+  // 和主人、陪伴体那两段对着核：写了 bridge 段，名字就要是桥认得的叫法；全名、单字记号只给写死叫法（写了 displayName）的用
+  if (ctx.ownerNameSet && ctx.owner) checkLabel(ctx.owner.displayName, 'owner.displayName', P)
+  if (ctx.companionNameSet && ctx.companion) checkLabel(ctx.companion.name, 'companion.name', P)
+  const fixed = ctx.ownerNameSet && ctx.owner !== null
+  if (ownerLabel && ownerLabel.fullName !== null && !fixed) P.add('bridge.ownerLabel.fullName', '要先在 owner 里写 displayName')
+  if (ownerLabel && ownerLabel.marks !== null && !fixed) P.add('bridge.ownerLabel.marks', '要先在 owner 里写 displayName')
+  return { profile, ownerLabel, groups, helper, replier, privacy, privateDirs, features }
+}
+
 /**
  * 从已经解析好的对象核出身份。不抛错。
  * opts：{ home }（展开 ~ 用，缺省是 os.homedir()）、{ source }（只是记在结果里）。
@@ -205,8 +415,11 @@ export function validateIdentity (obj, opts = {}) {
     const home = isStr(opts?.home) ? opts.home : os.homedir()
     const P = new Problems()
     if (!isPlain(obj)) return fail('invalid', source, ['整份要是一个 JSON 对象'])
-    checkKeys(obj, ['schema', 'owner', 'companion', 'proactiveChats', 'mainSession', 'ledgerRoot'], '', P)
-    if (obj.schema !== SCHEMA) P.add('schema', `要写 ${SCHEMA}`)
+    const schema = SCHEMAS.includes(obj.schema) ? obj.schema : null
+    const top = ['schema', 'owner', 'companion', 'proactiveChats', 'mainSession', 'ledgerRoot']
+    if (schema === 2) top.push('bridge') // schema 1 不认 bridge 段：要写它就得升到 2
+    checkKeys(obj, top, '', P)
+    if (schema === null) P.add('schema', `要写 ${SCHEMAS.join(' 或 ')}`)
     if (!hasOwn(obj, 'owner')) P.add('owner', '要明写：对象，或者 null（没有主人）')
     const owner = hasOwn(obj, 'owner') ? checkOwner(obj.owner, P) : null
     const companion = checkCompanion(obj.companion, P)
@@ -219,8 +432,13 @@ export function validateIdentity (obj, opts = {}) {
         if (owner.ids[ch].some((id) => theirs.includes(id))) P.add(`companion.ids.${ch}`, '和 owner 的号重了')
       }
     }
+    const meta = {
+      ownerNameSet: isPlain(obj.owner) && hasOwn(obj.owner, 'displayName'),
+      companionNameSet: isPlain(obj.companion) && hasOwn(obj.companion, 'name'),
+    }
+    const bridge = schema === 2 && hasOwn(obj, 'bridge') ? checkBridge(obj.bridge, home, { ...meta, owner, companion }, P) : null
     if (P.list.length > 0) return fail('invalid', source, P.list)
-    return result({ ok: true, why: 'ok', source, problems: [], owner, companion, proactiveChats, mainSession, ledgerRoot })
+    return result({ ok: true, why: 'ok', source, problems: [], schema, owner, companion, proactiveChats, mainSession, ledgerRoot, bridge }, meta)
   } catch {
     return fail('invalid', source, ['核对时出错'])
   }
@@ -338,3 +556,158 @@ export function mainSessionId (identity, opts = {}) {
 
 /** 是不是本模块造出来的结果。 */
 export const isIdentity = (v) => MADE.has(v)
+
+// ---------------------------------------------------------------- 给桥的视图（schema 2 的 bridge 段）
+
+const featuresOff = () => Object.freeze(Object.fromEntries(BRIDGE_FEATURES.map((k) => [k, false])))
+
+/** 宿主的 profile：配置里写的 → 命令行 --profile X → 环境变量 DSH_PROFILE → desktop */
+function profileOf (written, argv, env) {
+  if (isStr(written) && PROFILE_RE.test(written)) return written
+  const a = Array.isArray(argv) ? argv : []
+  const at = a.indexOf('--profile')
+  const fromArgv = at >= 0 ? a[at + 1] : undefined
+  if (isStr(fromArgv) && PROFILE_RE.test(fromArgv)) return fromArgv
+  const fromEnv = env !== null && typeof env === 'object' ? env.DSH_PROFILE : undefined
+  if (isStr(fromEnv) && PROFILE_RE.test(fromEnv)) return fromEnv
+  return 'desktop'
+}
+
+/**
+ * 给桥的视图：键和顺序见 BRIDGE_VIEW_KEYS，整份冻住，任何输入都不抛错。
+ *
+ * ok 只在这几样都成立时是 true：结果是本模块造的、整份核过（identity.ok）、有主人、主人的 qq 号正好一个、
+ * 写了的叫法（owner.displayName、companion.name）都是桥认得的叫法。ok 是 false 时（why 说是哪一样）：
+ * 没有主人（ownerQq '0'）、功能全关、叫法用缺省「主人」、blockBridgeDir 是 true；
+ * 只有 profile、ledgerRoot、privateDirs 照配置给（和有没有主人无关：桥和 fish-ledger 要用同一个根，多封的目录只会更严）。
+ *
+ * label 是 null = 没写死叫法（照 dsh-fish 认出的称呼走，还没认出用 fallback）。
+ * nameTrigger 每次现编一个 RegExp（不分大小写）；groups 是 null = 没写 allow。
+ * opts：{ argv, env }（缺省 process.argv、process.env），只用来定 profile。
+ */
+export function bridgeView (identity, opts = {}) {
+  let argv
+  let env
+  try { argv = Array.isArray(opts?.argv) ? opts.argv : process.argv } catch { argv = [] }
+  try { env = opts?.env ?? process.env ?? {} } catch { env = {} }
+  const made = (() => { try { return MADE.has(identity) } catch { return false } })()
+  const parsed = made && identity.ok === true
+  const B = parsed ? identity.bridge : null
+  const base = {
+    ok: false,
+    why: null,
+    ownerQq: '0',
+    label: DEFAULT_OWNER_NAME,
+    fallback: DEFAULT_OWNER_NAME,
+    fullName: null,
+    marks: null,
+    shownLike: null,
+    selfQq: '0',
+    selfName: null,
+    nameTrigger: null,
+    profile: 'desktop',
+    groups: null,
+    exampleGroup: null,
+    helperModel: null,
+    replier: null,
+    ledgerRoot: null,
+    blockBridgeDir: true,
+    privateDirs: Object.freeze([]),
+    features: featuresOff(),
+  }
+  const done = (fields) => {
+    const v = { ...base, ...fields }
+    const out = {}
+    for (const k of BRIDGE_VIEW_KEYS) out[k] = v[k]
+    return Object.freeze(out)
+  }
+  try {
+    base.profile = profileOf(B?.profile ?? null, argv, env)
+    if (parsed) {
+      base.ledgerRoot = identity.ledgerRoot ?? null
+      base.privateDirs = Object.freeze((B?.privateDirs ?? []).slice())
+    }
+    if (!made) return done({ why: 'not-identity' })
+    if (!identity.ok) return done({ why: isStr(identity.why) && identity.why !== 'ok' ? identity.why : 'invalid' })
+    if (identity.owner === null) return done({ why: 'no-owner' })
+    const qq = identity.owner.ids.qq ?? []
+    if (qq.length !== 1) return done({ why: 'owner-qq' })
+    const meta = META.get(identity) ?? { ownerNameSet: false, companionNameSet: false }
+    const label = meta.ownerNameSet ? labelOf(identity.owner.displayName) : null
+    if (meta.ownerNameSet && label === null) return done({ why: 'owner.displayName' })
+    const selfName = meta.companionNameSet ? labelOf(identity.companion.name) : null
+    if (meta.companionNameSet && selfName === null) return done({ why: 'companion.name' })
+    const herQq = identity.companion.ids.qq ?? []
+    const ol = B?.ownerLabel ?? null
+    const g = B?.groups ?? null
+    const marks = label !== null && ol?.marks ? Object.freeze(ol.marks.slice()) : null
+    let nameTrigger = null
+    if (isStr(g?.nameTrigger)) nameTrigger = new RegExp(g.nameTrigger, 'i')
+    const rp = B?.replier ?? null
+    const hm = B?.helper?.model ?? null
+    return done({
+      ok: true,
+      why: null,
+      ownerQq: qq[0],
+      label,
+      fallback: ol?.fallback ?? DEFAULT_OWNER_NAME,
+      fullName: label !== null ? (ol?.fullName ?? null) : null,
+      marks,
+      shownLike: marks !== null && ol?.shownLike ? Object.freeze(ol.shownLike.slice()) : null,
+      selfQq: herQq.length === 1 ? herQq[0] : '0',
+      selfName,
+      nameTrigger,
+      groups: Array.isArray(g?.allow) ? Object.freeze(g.allow.slice()) : null,
+      exampleGroup: g?.example ?? null,
+      helperModel: hm !== null ? Object.freeze({ provider: hm.provider, model: hm.model }) : null,
+      replier: rp !== null ? Object.freeze({ name: rp.name, nicknames: rp.nicknames, persona: rp.persona, baseUrl: rp.baseUrl }) : null,
+      blockBridgeDir: B?.privacy ? B.privacy.blockBridgeDir !== false : true,
+      features: B?.features ? Object.freeze(Object.fromEntries(BRIDGE_FEATURES.map((k) => [k, B.features[k] === true]))) : featuresOff(),
+    })
+  } catch {
+    try { return done({ ok: false, why: 'error', ownerQq: '0', features: featuresOff() }) } catch { return Object.freeze({ ok: false, why: 'error' }) }
+  }
+}
+
+// ---------------------------------------------------------------- 证据账的根（桥和 fish-ledger 用同一个认法）
+
+export const DEFAULT_LEDGER_DIR = '.dsh-fish-ledger'
+
+const sameDir = (a, b) => {
+  const x = path.resolve(a)
+  const y = path.resolve(b)
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
+}
+
+/**
+ * 证据账的根 → 冻住的 { root, why }；root 是 null = 没有根（不写账，门照判）。不抛错。
+ * 次序：
+ *   1. 配置写了 ledgerRoot（identity.ok）：环境变量 FISH_LEDGER_DIR 也给了而且指的不是同一个目录 → null（why 'conflict'）；否则用配置的（'identity'）。
+ *   2. 只有 FISH_LEDGER_DIR：绝对路径就用（'env'），不是 → null（'env-relative'）。
+ *   3. 缺省 <家目录>/.dsh-fish-ledger（'default'）；但 DSH_HOME 指到别处（'dsh-home'）、设了 DSH_FISH_HOME（'fish-home'）时没有缺省根
+ *      （这两样多半是测试或另一份副本，不往家目录里的那本账写）。
+ * opts：{ env, home }（缺省 process.env、os.homedir()）。
+ */
+export function ledgerRootOf (identity, opts = {}) {
+  const out = (root, why) => Object.freeze({ root, why })
+  try {
+    const env = opts?.env ?? process.env ?? {}
+    const home = isStr(opts?.home) ? opts.home : os.homedir()
+    const configured = MADE.has(identity) && identity.ok === true && isStr(identity.ledgerRoot) ? identity.ledgerRoot : null
+    const d = isStr(env.FISH_LEDGER_DIR) && env.FISH_LEDGER_DIR !== '' ? env.FISH_LEDGER_DIR : null
+    if (configured !== null) {
+      if (d !== null && !(path.isAbsolute(d) && sameDir(d, configured))) return out(null, 'conflict')
+      return out(configured, 'identity')
+    }
+    if (d !== null) return path.isAbsolute(d) ? out(path.resolve(d), 'env') : out(null, 'env-relative')
+    if (!isStr(home) || !path.isAbsolute(home)) return out(null, 'no-home')
+    if (isStr(env.DSH_HOME) && env.DSH_HOME !== '') {
+      const dh = absPath(env.DSH_HOME, home)
+      if (dh === null || !sameDir(dh, path.join(home, '.dsh'))) return out(null, 'dsh-home')
+    }
+    if (isStr(env.DSH_FISH_HOME) && env.DSH_FISH_HOME !== '') return out(null, 'fish-home')
+    return out(path.join(home, DEFAULT_LEDGER_DIR), 'default')
+  } catch {
+    return out(null, 'error')
+  }
+}

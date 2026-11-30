@@ -1,5 +1,6 @@
 // stranger.test.mjs 起的子进程：在一份假的 node_modules 里载入插件，跑一个「陪伴体自己的会话、群里来的一轮」，把看到的打成一行 JSON。
 // 用法：node stranger-run.mjs <插件 index.mjs 的绝对路径> <她的会话 cwd>
+// STRANGER_PLUGIN_CONFIG（JSON）给了就当插件配置（apply 的第二个参数）传进去（0.2.5）。
 // 只在 FISH_LEDGER_TEST=1 时拿得到门的状态（测试钩子）；别的环境变量由父进程决定。
 import { pathToFileURL } from 'node:url'
 import { createMiniContext } from '../helpers/mini-cordis.mjs'
@@ -13,7 +14,7 @@ globalThis[Symbol.for('fish-ledger/test')] = { peek(api) { peekApi = api } }
 const toolsView = new Map(['her_recall', 'her_diary', 'web_fetch', 'read'].map((n) => [n, { name: n }]))
 const ctx = createMiniContext({ toolsView })
 const mod = await import(pathToFileURL(pluginPath).href)
-mod.apply(ctx)
+mod.apply(ctx, process.env.STRANGER_PLUGIN_CONFIG ? JSON.parse(process.env.STRANGER_PLUGIN_CONFIG) : undefined)
 
 const t0 = Date.now()
 while (Date.now() - t0 < 8000) {
@@ -62,7 +63,7 @@ if (process.env.STRANGER_WAIT_FILE) {
 }
 const st = peekApi?.status() ?? null
 out.status = st === null ? null : {
-  state: st.state, mode: st.mode, source: st.source, root: st.root,
+  state: st.state, mode: st.mode, source: st.source, root: st.root, identity: st.identity ?? null,
   audience: st.audience?.version ?? null, denied: st.denied, wouldDeny: st.wouldDeny,
   endogenousChecked: st.endogenous?.checked ?? null, urlResolve: st.urlResolve,
 }

@@ -1,7 +1,7 @@
 {
   "name": "@mochi-fish/config",
-  "version": "0.1.0",
-  "description": "主人和陪伴体的身份配置：读一份 JSON、核过、冻住；读不到或不对就当没有主人。",
+  "version": "0.2.0",
+  "description": "主人和陪伴体的身份配置（含桥用的 bridge 段）：读一份 JSON、核过、冻住；读不到或不对就当没有主人。",
   "keywords": [
     "companion-ai",
     "identity",
@@ -29,6 +29,7 @@
     "SCHEMA.md",
     "example.identity.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {

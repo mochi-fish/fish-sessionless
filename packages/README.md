@@ -4,12 +4,12 @@
 
 | npm 包 | 版本 | 在不在 | 做什么 |
 |---|---|---|---|
-| [`@mochi-fish/config`](config/) | 0.1.0 | 在 | 身份配置：谁是主人、主人在各渠道的号和称呼，陪伴体叫什么（缺省「大肥鱼」），可以主动开口的聊天，主会话怎么认，证据账放在哪。读不到或者写得不对，就当没有主人 |
+| [`@mochi-fish/config`](config/) | 0.2.0 | 在 | 身份配置：谁是主人、主人在各渠道的号和称呼，陪伴体叫什么（缺省「大肥鱼」），可以主动开口的聊天，主会话怎么认，证据账放在哪；schema 2 多一个桥用的 `bridge` 段（`bridgeView` 给桥一份固定形状的视图，`ledgerRootOf` 定证据账根）。读不到或者写得不对，就当没有主人 |
 | [`@mochi-fish/fish-pack-zh`](fish-pack-zh/) | 0.4.0 | 在 | 压缩代理的中文养成向规则包（消融精简版）：摘要写读规则、两档催压提示与 `compress` / `decompress` / `search_context` 中文说明；npm 包里带缺省称呼构建好的 `dist/`，换称呼用 `build.mjs --out` |
 | [`@mochi-fish/reldate`](reldate/) | 0.3.0 | 在 | 中文相对日期内联注记（`RELDATE_VERSION = '3'`）：纯整数日历、确定性语境跳过与事件真实发生时刻锚点换算 |
-| [`@mochi-fish/ledger-core`](ledger-core/) | 0.1.1 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`） |
-| [`@mochi-fish/audience`](audience/) | 1.4.2 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
-| [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.2.4 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
+| [`@mochi-fish/ledger-core`](ledger-core/) | 0.2.0 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`；读旧账时旧别名认作 `'owner'`） |
+| [`@mochi-fish/audience`](audience/) | 1.4.3 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（图名表只收结构化附件；含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
+| [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.2.5 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根、门按线上算）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
 
 ## 它们怎么连
 

@@ -10,7 +10,7 @@
 | `ledger-core-v` | `packages/ledger-core` | `@mochi-fish/ledger-core` | 库 |
 | `audience-v` | `packages/audience` | `@mochi-fish/audience` | 库 |
 | `reldate-v` | `packages/reldate` | `@mochi-fish/reldate` | 库 |
-| `fish-ledger-v` | `packages/fish-ledger` | `@mochi-fish/fish-ledger` | DSH 插件（依赖上面两个） |
+| `fish-ledger-v` | `packages/fish-ledger` | `@mochi-fish/fish-ledger` | DSH 插件（依赖 `config`、`ledger-core`、`audience`） |
 | `fish-pack-zh-v` | `packages/fish-pack-zh` | `@mochi-fish/fish-pack-zh` | 规则包（`prepack` 现构建 `dist/`） |
 | `privacy-scan-v` | `tools/privacy-scan` | `@mochi-fish/privacy-scan` | 命令行 `privacy-scan` |
 | `onebot-recorder-v` | `recorder` | `@mochi-fish/onebot-recorder` | 命令行 `onebot-recorder`、`onebot-recorder-dump` |
@@ -20,7 +20,7 @@
 ## 版本怎么定
 
 - 改了包里会发出去的代码（含注释）：版本号最后一位加一。只改 `package.json` 的描述性字段、README：不加。
-- `fish-ledger` 的 `dependencies` 钉的是 `ledger-core`、`audience` 的**精确版本**。这两个发了新版、`fish-ledger` 要跟，就改它的依赖版本、它自己也加一，并且先发依赖、再发 `fish-ledger`（依赖在 npm 上还没有时，装 `fish-ledger` 会失败）。
+- `fish-ledger` 的 `dependencies` 钉的是 `config`、`ledger-core`、`audience` 的**精确版本**（`config` 从 `fish-ledger` 0.2.5 起）。这几个发了新版、`fish-ledger` 要跟，就改它的依赖版本、它自己也加一，并且先发依赖、再发 `fish-ledger`（依赖在 npm 上还没有时，装 `fish-ledger` 会失败）。
 - DSH 装插件用 pnpm，pnpm 有「最短发布时长」：刚发出来的版本，不带版本号的 `dsh plugin add` 要过一阵（缺省一天）才会选中。急用就写精确版本。
 
 ## 第一次发（每个包一次，在维护者本机）
@@ -30,7 +30,7 @@ npm 的可信发布者只能配在**已经存在**的包上，所以每个包的
 1. `@mochi-fish` 要是 npm 上的组织（在 npm 网页上建，名字就是 scope），发包的账号是组织成员、有发包权限。
 2. 发之前在本机打包、解开看一遍、过隐私扫描（维护者另有一个本机发包入口做这几步并记账，不在本仓库里）。
 3. 发：在包目录里 `npm publish --access public`。账号开着两步验证：用验证器 App 的账号加 `--otp <六位码>`；用通行密钥的账号，npm 会给一个网址去浏览器里确认。也可以用一枚临时的、只给这几个包写权限的细粒度令牌（发完就撤）。
-4. 依赖顺序：`ledger-core`、`audience` 先于 `fish-ledger`。
+4. 依赖顺序：`config`、`ledger-core`、`audience` 先于 `fish-ledger`。
 
 ## 配可信发布者（每个包一次，第一次发之后）
 

@@ -96,6 +96,7 @@ async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup }
   }
 
   process.env.FISH_LEDGER_TEST = '1'
+  delete process.env.FISH_IDENTITY_FILE // 0.2.5：这一组走 0.2.4 的老路（根只认 FISH_LEDGER_DIR），不进身份配置模式
   process.env.FISH_LEDGER_DIR = ledgerRoot
   process.env.DSH_HOME = dshHome
   process.env.DSH_FISH_HOME = fishRoot
@@ -274,7 +275,8 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.2')
+    assert.equal(st.audience.version, '1.4.3')
+    assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
     assert.equal(st.urlResolve['local'], 1)

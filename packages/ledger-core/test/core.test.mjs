@@ -1775,6 +1775,83 @@ describe('readRows 的增量游标停在完整行末尾（审查 N6）', () => {
   })
 })
 
+// ================================================================ 中性版：旧账里的 'cat'（0.2.0）
+
+describe('旧账里主人的旧别名（0.2.0）', () => {
+  const LEGACY = 'c' + 'at' // 旧账里的写法；新写的行不该再有它
+  test('版本和常量', () => {
+    assert.equal(C.VERSION, '0.2.0')
+    assert.equal(C.SCHEMA, 1)
+    assert.equal(C.OWNER_ROLE, 'owner')
+    assert.deepEqual([...C.LEGACY_OWNER_ROLES], [LEGACY])
+    assert.ok(Object.isFrozen(C.LEGACY_OWNER_ROLES))
+  })
+  test('写：作者、读者里的旧别名写成 owner', () => {
+    const root = mkRoot('legacy-write')
+    const cl = clock()
+    const w = W({ root, now: cl.now })
+    const a = w.append('utterance', { ref: { layer: 'route', rpcId: 'sys-im-qq-1-1-a' }, author: LEGACY, readers: [LEGACY, 'fish', 'owner'] })
+    const b = w.append('utterance', { ref: { layer: 'route', rpcId: 'sys-im-qq-1-2-m' }, author: 'qq:group:h1', readers: ['qq:group:h1', 'fish'] })
+    w.close('x')
+    const rows = readAll(root).rows
+    const ra = rows.find((x) => x.id === a.id)
+    const rb = rows.find((x) => x.id === b.id)
+    assert.equal(ra.author, 'owner')
+    assert.deepEqual(ra.readers, ['fish', 'owner'])
+    assert.equal(rb.author, 'qq:group:h1')
+    assert.deepEqual(rb.readers, ['fish', 'qq:group:h1'])
+    for (const f of C.listLedgerFiles(path.join(root, 'bridge'))) assert.ok(!fs.readFileSync(f.file, 'utf8').includes('"' + LEGACY + '"'), '新写的行里没有旧别名')
+  })
+  test('读者代数把旧别名当 owner', () => {
+    assert.deepEqual(C.unionReaders([['fish', LEGACY], ['owner']]), ['fish', 'owner'])
+    assert.deepEqual(C.intersectReaders([['fish', LEGACY], ['fish', 'owner']]), ['fish', 'owner'])
+    assert.deepEqual(C.intersectReaders([['fish', 'owner'], [LEGACY]]), ['fish', 'owner'])
+    assert.deepEqual(C.intersectReaders([[LEGACY], ['qq:group:h1']]), ['fish'])
+    assert.deepEqual(C.normReaders([LEGACY, 'owner', 'fish', 1, null, 'fish']), ['fish', 'owner'])
+    assert.equal(C.normReaders('owner'), null)
+    assert.equal(C.normReaderRole(LEGACY), 'owner')
+    assert.equal(C.normReaderRole('qq:group:h1'), 'qq:group:h1')
+  })
+  test('normalizeRow：浅拷贝、不改原对象；没有旧别名就原样回同一个', () => {
+    const old = { schema: 1, id: 'b1-1', kind: 'utterance', author: LEGACY, readers: [LEGACY, 'fish'], data: { envelopeReaders: ['fish', LEGACY], origin: 'route' } }
+    const frozen = JSON.parse(JSON.stringify(old))
+    const n = C.normalizeRow(old)
+    assert.notEqual(n, old)
+    assert.deepEqual(old, frozen, '原对象没动')
+    assert.equal(n.author, 'owner')
+    assert.deepEqual(n.readers, ['fish', 'owner'])
+    assert.deepEqual(n.data, { envelopeReaders: ['fish', 'owner'], origin: 'route' })
+    const fresh = { schema: 1, id: 'b1-2', kind: 'op', author: 'plugin', readers: null, data: null }
+    assert.equal(C.normalizeRow(fresh), fresh)
+    const onlyEnv = C.normalizeRow({ schema: 1, id: 'b1-3', kind: 'utterance', author: 'owner', readers: ['fish'], data: { envelopeReaders: [LEGACY] } })
+    assert.deepEqual(onlyEnv.data.envelopeReaders, ['owner'])
+    for (const x of [null, undefined, 1, 'x', []]) assert.equal(C.normalizeRow(x), null)
+  })
+  test('readRows：缺省原样读；normalize: true 时旧别名读成 owner', () => {
+    const dir = path.join(TMP, 'legacy-read')
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, 'ledger-2026-11.jsonl')
+    const NL = String.fromCharCode(10)
+    fs.writeFileSync(file, craft(1, { kind: 'utterance', author: LEGACY, readers: [LEGACY, 'fish'] }) + NL + craft(2, { author: 'plugin', readers: null }) + NL)
+    const raw = C.readRows(file)
+    assert.equal(raw.rows[0].author, LEGACY)
+    const norm = C.readRows(file, { normalize: true })
+    assert.equal(norm.rows[0].author, 'owner')
+    assert.deepEqual(norm.rows[0].readers, ['fish', 'owner'])
+    assert.equal(norm.rows[1].author, 'plugin')
+    assert.equal(norm.end, raw.end)
+  })
+  test('分类函数只出 owner，不出旧别名', () => {
+    const outs = [
+      C.readersOfChat(KEY, { channel: 'qq', chat: 'private:' + OWNER_QQ, ownerPseudo: OWNER }),
+      C.classifyRoute(KEY, { channel: 'qq', chat: 'private:' + OWNER_QQ, ownerPseudo: OWNER, requestId: 'sys-im-qq-1-2-a' }),
+      C.classifyRoute(KEY, { channel: 'qq', chat: 'private:' + OWNER_QQ, ownerPseudo: OWNER, requestId: 'im-qq-1-2' }),
+      C.classifyUserMessage(KEY, { sourceKind: 'user', clientTimeZone: 'Asia/Tokyo', blocks: 'x' }),
+    ]
+    for (const o of outs) assert.ok(!JSON.stringify(o).includes('"' + LEGACY + '"'))
+  })
+})
+
 // ================================================================ 不抛
 
 describe('导出函数都不抛', () => {

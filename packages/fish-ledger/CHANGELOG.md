@@ -1,5 +1,16 @@
 # 改动记录
 
+## 0.2.5
+
+和桥（`@mochi-fish/fish-bridge`）一起装时用同一份身份配置。
+
+- **身份配置模式**：插件配置写了 `identityFile`，或者没写而环境变量 `FISH_IDENTITY_FILE` 有值，就用 `@mochi-fish/config` 读那份身份配置，证据账根用 `ledgerRootOf` 定（和桥同一个算法），并按线上算：`gate.json` 不在、读不出、根不在或算不出根，门都按 `enforce`，「门配过」成立、内生过滤照做。`@mochi-fish/config` 载不上、身份配置读不出也往严里错。
+- 两样都没有时和 0.2.4 逐条一样：什么都不配 = 不写文件、门 `off`、不改工具结果。
+- `apply` 收第二个参数（插件配置），只认 `identityFile` 这一个键。
+- 门的状态多一项 `identity`（老样子时是 `null`）。
+- `ledger-core` 认 `0.1.x` 和 `0.2.x`。
+- `dependencies` 钉 `@mochi-fish/ledger-core@0.2.0`、`@mochi-fish/audience@1.4.3`、`@mochi-fish/config@0.2.0`（精确版本）。
+
 ## 0.2.4
 
 能当 npm 包 `@mochi-fish/fish-ledger` 装（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`）。

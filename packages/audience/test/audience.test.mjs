@@ -49,6 +49,11 @@ const imMsg = (channel, chat, gate, body = '你好', label = '标签') =>
   userMsg(`（${label} · ${channel}:${chat}）\n${body}`, `sys-im-${channel}-1700000000000-${++n}${gate === null ? '' : '-' + gate}`)
 const qqGroup = (num, gate = 'm', body) => imMsg('qq', 'group:' + num, gate, body)
 const qqPrivate = (num, gate, body) => imMsg('qq', 'private:' + num, gate, body)
+// 1.4.3：图名表只收结构化附件。真的图是消息 / 工具结果里的 image 块（宿主的 ImageBlock 形状），正文里的字样不算
+const imgBlock = (name, type = 'image') => ({
+  type, attachment: { attachmentId: 'att-' + ++n, mediaType: 'image/jpeg', bytes: 1, ...(type === 'image' ? { width: 1, height: 1 } : {}), name },
+})
+const withMedia = (m, ...names) => ({ ...m, content: [...m.content, ...names.map((x) => imgBlock(x))] })
 
 class Sim {
   constructor(ctx = { ownerChat: OWNER }, sid = 'session-main') {
@@ -66,8 +71,9 @@ class Sim {
   user(m, sid) { return this.ev('user/message', m, sid) }
   answer(interrupted = false, sid) { return this.ev('assistant/message', { message: { content: [] }, ...(interrupted ? { interrupted: true } : {}) }, sid) }
   call(name, args, callId, sid) { return this.ev('tool/call', { callId, name, arguments: JSON.stringify(args) }, sid) }
-  result(callId, text, isError = false, sid) {
-    return this.ev('tool/result', { message: { toolCallId: callId, content: [{ type: 'text', text }], isError }, ...(isError ? { error: { name: 'X', code: 'Y' } } : {}) }, sid)
+  result(callId, text, isError = false, sid, media = []) {
+    const content = [{ type: 'text', text }, ...media.map((x) => imgBlock(x))]
+    return this.ev('tool/result', { message: { toolCallId: callId, content, isError }, ...(isError ? { error: { name: 'X', code: 'Y' } } : {}) }, sid)
   }
   turn(sid = this.sid) { return A.turnOf(this.s, sid) }
   gate(policy, sid = this.sid) { return A.turnGate(this.turn(sid), policy) }
@@ -81,7 +87,7 @@ const final = (sim, name, args, opts = { mode: 'enforce' }, extra = {}, given) =
   const g = sim.gate(extra.config)
   return A.finalVerdict(A.toolVerdict({ name, arguments: args }, g, vctx(sim, extra), given), g, opts)
 }
-const groupTurn = (num = 10001, body = '你好') => new Sim().start().user(qqGroup(num, 'm', body))
+const groupTurn = (num = 10001, body = '你好', media = []) => new Sim().start().user(withMedia(qqGroup(num, 'm', body), ...media))
 const ownerTurn = () => new Sim().start().user(qqPrivate(20002, 'a'))
 
 // ---------------------------------------------------------------- T1-a 一条消息 → 受众记录（DESIGN 2.2，逐行）
@@ -117,7 +123,7 @@ describe('T1-a audienceOfMessage', () => {
     }
   })
   test('第 4 行：QQ 群（门字母 m / a / x）', () => {
-    const r = A.audienceOfMessage(qqGroup(10001, 'm', '[图片:MEDIA_1731000000001_0000ABC1.jpg] 看 [表情包:C:\\x\\y\\Media_1731000000002_000051C2.GIF]'), { ownerChat: OWNER })
+    const r = A.audienceOfMessage(withMedia(qqGroup(10001, 'm', '[图片] 看 [表情包]'), 'MEDIA_1731000000001_0000ABC1.jpg', 'C:\\x\\y\\Media_1731000000002_000051C2.GIF'), { ownerChat: OWNER })
     assert.equal(r.kind, 'group')
     assert.equal(r.address, G1)
     assert.equal(r.ownerHere, false)
@@ -543,9 +549,9 @@ describe('T1-d 参数的边界', () => {
     assert.equal(verdict(new Sim().start().user(qqPrivate(30003, 'm')), 'qq_group_switch', { chat: GUEST }).verdict, 'deny')
   })
   test('read_image：在媒体目录或豆包目录里，并且文件名是这个聊天的', () => {
-    const s = groupTurn(10001, '看 [图片:media_1731000000001_0000abc1.jpg]')
-    s.user(qqGroup(10003, 'm', '[图片:media_1731000000003_00000a02.jpg]'))
-    const one = groupTurn(10001, '看 [图片:media_1731000000001_0000abc1.jpg] [表情包:MEDIA_1731000000004_0000AB04.GIF]')
+    const s = groupTurn(10001, '看 [图片]', ['media_1731000000001_0000abc1.jpg'])
+    s.user(withMedia(qqGroup(10003, 'm', '[图片]'), 'media_1731000000003_00000a02.jpg'))
+    const one = groupTurn(10001, '看 [图片] [表情包]', ['media_1731000000001_0000abc1.jpg', 'MEDIA_1731000000004_0000AB04.GIF'])
     assert.equal(verdict(one, 'read_image', { file_path: MEDIA + '\\media_1731000000001_0000abc1.jpg' }).verdict, 'allow')
     assert.equal(verdict(one, 'read_image', { path: MEDIA + '\\MEDIA_1731000000001_0000ABC1.JPG' }).verdict, 'allow', '大小写不分')
     assert.equal(verdict(one, 'read_image', { file_path: MEDIA + '\\media_1731000000004_0000ab04.gif' }).verdict, 'allow')
@@ -567,11 +573,11 @@ describe('T1-d 参数的边界', () => {
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000001_0000abc1.jpg' }).verdict, 'deny', '两个群在场')
   })
   test('read_image：别的聊天、主人私聊的图不带进来；混合轮里只认那一个外人聊天', () => {
-    const s = new Sim().start().user(qqPrivate(20002, 'a', '[图片:media_1731000000006_00ab0006.jpg]')).user(qqPrivate(30003, 'm', '[图片:media_1731000000007_00ab0007.jpg]'))
+    const s = new Sim().start().user(withMedia(qqPrivate(20002, 'a', '[图片]'), 'media_1731000000006_00ab0006.jpg')).user(withMedia(qqPrivate(30003, 'm', '[图片]'), 'media_1731000000007_00ab0007.jpg'))
     assert.equal(s.gate().single, GUEST)
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000007_00ab0007.jpg' }).verdict, 'allow')
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000006_00ab0006.jpg' }).verdict, 'deny')
-    const t = new Sim().start().user(qqGroup(10003, 'm', '[图片:media_1731000000003_00000a02.jpg]')).end().start(2).user(qqGroup(10001))
+    const t = new Sim().start().user(withMedia(qqGroup(10003, 'm', '[图片]'), 'media_1731000000003_00000a02.jpg')).end().start(2).user(qqGroup(10001))
     assert.equal(verdict(t, 'read_image', { file_path: MEDIA + '\\media_1731000000003_00000a02.jpg' }).verdict, 'deny', '别的群出现过的图')
   })
   test('这一轮给这个聊天画的图照用；以前画的、给别处画的不行', () => {
@@ -593,28 +599,29 @@ describe('T1-d 参数的边界', () => {
   })
   test('qq_history 翻到的图记在那个聊天名下', () => {
     const s = groupTurn()
-    s.call('qq_history', { chat: G1 }, 'h1').result('h1', '某人：[图片:media_1731000000008_00ab0008.jpg]\n某人：[表情包:media_1731000000009_00ab0009.gif]')
+    s.call('qq_history', { chat: G1 }, 'h1').result('h1', '某人：[图片]\n某人：[表情包]', false, undefined, ['media_1731000000008_00ab0008.jpg', 'media_1731000000009_00ab0009.gif'])
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000008_00ab0008.jpg' }).verdict, 'allow')
     const c = ownerTurn()
-    c.call('qq_history', { chat: 'qq:group:10003' }, 'h2').result('h2', '[图片:media_1731000000010_00ab0010.jpg]').end()
+    c.call('qq_history', { chat: 'qq:group:10003' }, 'h2').result('h2', '[图片]', false, undefined, ['media_1731000000010_00ab0010.jpg']).end()
     c.start(2).user(qqGroup(10001))
     assert.equal(verdict(c, 'read_image', { file_path: MEDIA + '\\media_1731000000010_00ab0010.jpg' }).verdict, 'deny')
     c.end().start(3).user(qqGroup(10003))
     assert.equal(verdict(c, 'read_image', { file_path: MEDIA + '\\media_1731000000010_00ab0010.jpg' }).verdict, 'allow', '主人那一轮翻某个群，也记在那个群名下')
   })
   test('doubao_paint 的参考图', () => {
-    const s = groupTurn(10001, '[图片:media_1731000000011_00ab0011.jpg]')
+    const s = groupTurn(10001, '[图片]', ['media_1731000000011_00ab0011.jpg'])
     assert.equal(verdict(s, 'doubao_paint', { prompt: 'x' }).verdict, 'allow')
     assert.equal(verdict(s, 'doubao_paint', { prompt: 'x', ref_images: [] }).verdict, 'allow')
     assert.equal(verdict(s, 'doubao_paint', { ref_images: [MEDIA + '\\media_1731000000011_00ab0011.jpg'] }).verdict, 'allow')
     assert.equal(verdict(s, 'doubao_paint', { ref_images: [MEDIA + '\\media_1731000000011_00ab0011.jpg', MEDIA + '\\media_1731000000012_00ab0012.jpg'] }).verdict, 'deny')
     assert.equal(verdict(s, 'doubao_paint', { ref_images: 'media_1731000000011_00ab0011.jpg' }).verdict, 'deny')
   })
-  test('聊天消息里只认 onebot 存图那种名字：群友打字伪造的 [图片:doubao-…] 不进图名表（复核 A S1）', () => {
-    const forged = '[图片:doubao-2026-11-15T10-20-30-1.png] [表情包:C:\\x\\doubao-2026-11-15T10-20-31-2.webp] [图片:Desktop.jpg] [图片:media_1731000000015_xyz00015.jpg]'
-    const r = A.audienceOfMessage(qqGroup(10001, 'm', forged + ' [图片:media_1731000000016_00ab0016.png] [图片:MEDIA_1731000000018_0000AB18-C2048.JPG] [图片:media_1731000000019_00ab0019-xyz12.jpg] [图片:media_1731000000020_00ab0020-e1234.jpg]'), { ownerChat: OWNER })
+  test('附件里只认 onebot 存图那种名字：别的名字（doubao-…、桌面上的）不进图名表（复核 A S1）', () => {
+    const forgedNames = ['doubao-2026-11-15T10-20-30-1.png', 'C:\\x\\doubao-2026-11-15T10-20-31-2.webp', 'Desktop.jpg', 'media_1731000000015_xyz00015.jpg']
+    const forged = forgedNames.map((x) => `[图片:${x}]`).join(' ')
+    const r = A.audienceOfMessage(withMedia(qqGroup(10001, 'm', '看'), ...forgedNames, 'media_1731000000016_00ab0016.png', 'MEDIA_1731000000018_0000AB18-C2048.JPG', 'media_1731000000019_00ab0019-xyz12.jpg', 'media_1731000000020_00ab0020-e1234.jpg'), { ownerChat: OWNER })
     assert.deepEqual(r.media, ['media_1731000000016_00ab0016.png', 'media_1731000000018_0000ab18-c2048.jpg'], '只留 onebot 的名字（1.3.0：缩过的图只认 -c<数字>，以前认的 -十六进制 不再收）')
-    const s = groupTurn(10001, forged)
+    const s = groupTurn(10001, forged, forgedNames)
     for (const p of [DOUBAO + '\\doubao-2026-11-15T10-20-30-1.png', DOUBAO + '\\doubao-2026-11-15T10-20-31-2.webp']) {
       assert.equal(verdict(s, 'read_image', { file_path: p }).verdict, 'deny', p)
       assert.equal(verdict(s, 'qqbot_send_file', { file_path: p, chat: G1 }).verdict, 'deny', p)
@@ -674,7 +681,7 @@ describe('T1-d 参数的边界', () => {
     assert.deepEqual(A.turnGate(A.mergeTurns(s.turn(), { ...s.turn(), memes: undefined })).memes, s.turn().memes, '一边没有 memes 键（桥用插件判定拼的那份）当空')
   })
   test('learn_meme：按她填的原文判（审查 S5）', () => {
-    const s = groupTurn(10001, '[表情包:Media_1731000000013_000000Fd.gif]')
+    const s = groupTurn(10001, '[表情包]', ['Media_1731000000013_000000Fd.gif'])
     const rewritten = { imageUrl: 'http://local-bridge.invalid/meme/media_1731000000013_000000fd.gif' }
     assert.equal(verdict(s, 'learn_meme', rewritten, {}, { imageUrl: 'media_1731000000013_000000fd.gif' }).verdict, 'allow', '桥改写成本地 URL 以后照原文放')
     assert.equal(verdict(s, 'learn_meme', { imageUrl: 'https://multimedia.nt.qq.com.cn/x' }, {}, { imageUrl: '[表情包:Media_1731000000013_000000Fd.gif]' }).verdict, 'allow', '改写成 QQ 链接')
@@ -813,7 +820,7 @@ describe('T1-f 模块的形状', () => {
       let s = M.newState()
       const ev = (type, data) => { s = M.turnReduce(s, 'x', { type, seq: out.length, data }, { ownerChat: OWNER }) }
       ev('turn/start', { turn: 1 })
-      ev('user/message', qqGroup(10001, 'm', '[图片:media_1731000000014_00ab0014.jpg]'))
+      ev('user/message', withMedia(qqGroup(10001, 'm', '[图片]'), 'media_1731000000014_00ab0014.jpg'))
       const g = M.turnGate(M.turnOf(s, 'x'))
       for (const name of fixture) {
         for (const args of [{}, { scope: 'uncompressed' }, { file_path: MEDIA + '\\p.jpg' }, { chat: G1 }, { action: 'list' }]) {
@@ -1182,12 +1189,12 @@ describe('P1B-3 方案 A：正向认图库根；图名后缀（第 3 项，复�
     assert.equal(verdict(wide, 'qqbot_send_file', { file_path: DOUBAO + '\\doubao-2026-11-15T10-20-30-1.png', chat: G1 }, { memeDirs: [HOME + '\\.dsh'] }).verdict, 'deny')
   })
   test('图名后缀：只认 onebot image-shrink 的 -c<2 到 6 位数字>（她拷贝里的 83 个全是 -c2048）', () => {
-    const names = (t) => A.audienceOfMessage(qqGroup(10001, 'm', t), { ownerChat: OWNER }).media
+    const names = (t) => A.audienceOfMessage(withMedia(qqGroup(10001, 'm', '看'), ...[...t.matchAll(/\[图片:([^\]]+)\]/g)].map((m) => m[1])), { ownerChat: OWNER }).media
     assert.deepEqual(names('[图片:media_1731000000020_0000ab20-c2048.jpg] [图片:MEDIA_1731000000021_0000AB21-C2048.PNG] [图片:media_1731000000022_0000ab22-c96.jpg] [图片:media_1731000000023_0000ab23-c999999.jpg]'),
       ['media_1731000000020_0000ab20-c2048.jpg', 'media_1731000000021_0000ab21-c2048.png', 'media_1731000000022_0000ab22-c96.jpg', 'media_1731000000023_0000ab23-c999999.jpg'])
     assert.deepEqual(names('[图片:media_1731000000024_0000ab24-e1234.jpg] [图片:media_1731000000025_0000ab25-c1.jpg] [图片:media_1731000000026_0000ab26-c1234567.jpg] [图片:media_1731000000027_0000ab27-abcd.jpg] [图片:media_1731000000028_0000ab28-c2048-c2048.jpg] [图片:media_1731000000029_0000ab29-frames.png]'), [],
       '别的后缀（以前「多一段十六进制」认的 -e1234、-abcd）、太短太长的、两段的、gif 分帧的都不收')
-    const s = groupTurn(10001, '看 [图片:media_1731000000020_0000ab20-c2048.jpg]')
+    const s = groupTurn(10001, '看 [图片]', ['media_1731000000020_0000ab20-c2048.jpg'])
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000020_0000ab20-c2048.jpg' }).verdict, 'allow', '本群缩过的图照旧读得到')
     assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\media_1731000000020_0000ab20.jpg' }).verdict, 'deny', '缩之前的原图名字不一样，不跟着放')
   })
@@ -1355,7 +1362,7 @@ describe('1.4.1 中性角色键 owner、旧别名兼容与 POSIX 路径模式', 
     const cfg = A.gateConfig({ schema: 1, mode: 'enforce', allowPaths: [pFish + '/public'] }, { why: 'env' })
     assert.deepEqual(cfg.allowPaths, [pFish + '/public'])
 
-    const s = groupTurn(10001, '看 [图片:media_1731000000088_0000ab88.jpg]')
+    const s = groupTurn(10001, '看 [图片]', ['media_1731000000088_0000ab88.jpg'])
     s.call('send_meme', {}, 'sm-posix').result('sm-posix', `1. 开心 | absPath: ${pMemes[0]}/pack1/happy.png`)
     const pctx = {
       config: cfg, heard: false, visible: () => true, hidden: [], media: s.s.media,
@@ -1367,5 +1374,77 @@ describe('1.4.1 中性角色键 owner、旧别名兼容与 POSIX 路径模式', 
     assert.equal(A.toolVerdict({ name: 'read_image', arguments: { file_path: pMedia + '/media_1731000000088_0000ab88.jpg' } }, g, pctx).verdict, 'allow')
     assert.equal(A.toolVerdict({ name: 'read_image', arguments: { file_path: pMedia + '/media_1731000000099_0000ab99.jpg' } }, g, pctx).verdict, 'deny')
     assert.equal(A.toolVerdict({ name: 'qqbot_send_file', arguments: { file_path: pMemes[0] + '/pack1/happy.png', chat: G1 } }, g, pctx).verdict, 'allow')
+  })
+})
+
+describe('1.4.3 图名表只收结构化附件', () => {
+  const TYPED = ['media_1731000000101_00ab0101.jpg', 'MEDIA_1731000000102_00AB0102.GIF', 'media_1731000000103_00ab0103-c2048.png']
+  const typedText = (xs = TYPED) => xs.map((x, i) => (i % 2 === 0 ? `[图片:${x}]` : `[表情包:C:\\x\\${x}]`)).join(' ')
+  const REAL = 'media_1731000000104_00ab0104.jpg'
+  test('没有附件块的消息，图名表是空的：群、外人私聊、主人私聊、桌面打字都一样', () => {
+    for (const m of [qqGroup(10001, 'm', typedText()), qqPrivate(30003, 'm', typedText()), qqPrivate(20002, 'a', typedText())]) {
+      const r = A.audienceOfMessage(m, { ownerChat: OWNER })
+      assert.deepEqual(r.media, [], r.kind)
+    }
+    const desk = A.audienceOfMessage(userMsg(typedText(), undefined, { clientTimeZone: 'UTC' }), {})
+    assert.equal(desk.kind, 'owner')
+    assert.deepEqual(desk.media, [])
+  })
+  test('没有附件块时 read_image / qqbot_send_file / doubao_paint / learn_meme 都不放', () => {
+    const s = groupTurn(10001, typedText())
+    assert.equal(s.s.media.size, 0)
+    for (const x of TYPED) {
+      const p = MEDIA + '\\' + x.toLowerCase()
+      assert.equal(verdict(s, 'read_image', { file_path: p }).verdict, 'deny', x)
+      assert.equal(verdict(s, 'qqbot_send_file', { file_path: p, chat: G1 }).verdict, 'deny', x)
+      assert.equal(verdict(s, 'doubao_paint', { ref_images: [p] }).verdict, 'deny', x)
+      assert.equal(verdict(s, 'learn_meme', { imageUrl: x }).verdict, 'deny', x)
+    }
+  })
+  test('消息里的 image / file 块照进表；只收附件块里的那张', () => {
+    const s = groupTurn(10001, typedText() + ' [图片]', [REAL])
+    assert.deepEqual([...s.s.media.get(G1)], [REAL])
+    assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\' + REAL }).verdict, 'allow')
+    for (const x of TYPED) assert.equal(verdict(s, 'read_image', { file_path: MEDIA + '\\' + x.toLowerCase() }).verdict, 'deny', x)
+    const f = A.audienceOfMessage({ ...qqGroup(10001, 'm', '[文件]'), content: [{ type: 'text', text: '（标签 · qq:group:10001）\n[文件]' }, imgBlock('media_1731000000105_00ab0105.png', 'file')] }, {})
+    assert.deepEqual(f.media, ['media_1731000000105_00ab0105.png'], 'file 块也算')
+    const odd = A.audienceOfMessage({ ...qqGroup(10001, 'm'), content: [{ type: 'text', text: '（标签 · qq:group:10001）\n你好' },
+      { type: 'text', attachment: { name: REAL } }, { type: 'image' }, { type: 'image', attachment: { name: 5 } }, { type: 'image', attachment: null }, null, 'x'] }, {})
+    assert.deepEqual(odd.media, [], '不是 image / file 块、没有 attachment.name 的都不算')
+  })
+  test('qq_history：结果里的 image 块进那个聊天名下，没有附件块时不记', () => {
+    const s = groupTurn()
+    s.call('qq_history', { chat: G1 }, 'h1').result('h1', '某人：' + typedText())
+    assert.equal(s.s.media.size, 0)
+    s.call('qq_history', { chat: G1 }, 'h2').result('h2', '某人：[图片]', false, undefined, [REAL])
+    assert.deepEqual([...s.s.media.get(G1)], [REAL])
+    s.call('qq_history', { chat: G1 }, 'h3').result('h3', '某人：[图片]', true, undefined, ['media_1731000000106_00ab0106.jpg'])
+    assert.deepEqual([...s.s.media.get(G1)], [REAL], '出错的结果不记')
+  })
+  test('ctx.mediaOf：调用方交来的附件名进表', () => {
+    const seen = []
+    const mediaOf = (src) => {
+      seen.push(src.type === 'message' ? ['message', src.data.source.rpcId] : [src.type, src.tool, src.callId, src.chat])
+      assert.ok(Object.isFrozen(src))
+      if (src.type === 'message') return src.data.source.rpcId.endsWith('-m') ? [MEDIA + '\\' + REAL.toUpperCase(), 'Desktop.jpg'] : []
+      return ['media_1731000000107_00ab0107.gif']
+    }
+    const s = new Sim({ ownerChat: OWNER, mediaOf }).start().user(qqGroup(10001, 'm', typedText()))
+    assert.deepEqual([...s.s.media.get(G1)], [REAL], '只收 onebot 那种名字，路径取文件名、小写')
+    s.call('qq_history', { chat: G2 }, 'h1').result('h1', typedText())
+    assert.deepEqual([...s.s.media.get(G2)], ['media_1731000000107_00ab0107.gif'])
+    assert.deepEqual(seen.map((x) => x[0]), ['message', 'result'])
+    assert.deepEqual(seen[1], ['result', 'qq_history', 'h1', G2])
+  })
+  test('ctx.mediaOf 抛错、回的不是数组、回很多：按没有算或截断，不抛', () => {
+    for (const mediaOf of [() => { throw new Error('x') }, () => 'media_1731000000108_00ab0108.jpg', () => null, () => ({ length: 1, 0: REAL }), 5]) {
+      const s = new Sim({ ownerChat: OWNER, mediaOf }).start().user(qqGroup(10001, 'm', typedText()))
+      assert.equal(s.s.media.size, 0, String(mediaOf))
+    }
+    const many = Array.from({ length: 500 }, (_, i) => `media_17310000${String(i).padStart(5, '0')}_00ab0000.jpg`)
+    const r = A.audienceOfMessage(qqGroup(10001, 'm'), { mediaOf: () => many })
+    assert.equal(r.media.length, A.LIMITS.mediaPerMessage)
+    const junk = [...Array.from({ length: 1000 }, () => 'x.jpg'), REAL]
+    assert.deepEqual(A.audienceOfMessage(qqGroup(10001, 'm'), { mediaOf: () => junk }).media, [], '只看前面有限几项')
   })
 })

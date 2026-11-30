@@ -272,8 +272,12 @@ describe('写得不对就没有主人', () => {
     }
   })
 
-  test('schema 不是 1、owner 没写', () => {
-    invalidWith((o) => { o.schema = 2 })
+  test('schema 不是 1 或 2、owner 没写；schema 1 不认 bridge 段', () => {
+    invalidWith((o) => { o.schema = 3 })
+    invalidWith((o) => { o.schema = 0 })
+    invalidWith((o) => { o.schema = 2.5 })
+    invalidWith((o) => { o.bridge = {} })
+    invalidWith((o) => { o.bridge = null })
     invalidWith((o) => { o.schema = '1' })
     invalidWith((o) => { delete o.schema })
     invalidWith((o) => { delete o.owner })
@@ -489,12 +493,12 @@ describe('模块本身', () => {
     for (const code of [0x2028, 0x2029, 0xfeff]) assert.ok(!src.includes(String.fromCharCode(code)))
   })
 
-  test('package.json：MIT、公开发到 npm（@mochi-fish/config）、版本 0.1.0、没有依赖', () => {
+  test('package.json：MIT、公开发到 npm（@mochi-fish/config）、版本 0.2.0、没有依赖', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(MOD), 'package.json'), 'utf8'))
     assert.equal(pkg.name, '@mochi-fish/config')
     assert.equal(pkg.license, 'MIT')
     assert.notEqual(pkg.private, true)
-    assert.equal(pkg.version, '0.1.0')
+    assert.equal(pkg.version, '0.2.0')
     assert.equal(pkg.publishConfig?.access, 'public')
     assert.equal(pkg.dependencies, undefined)
   })

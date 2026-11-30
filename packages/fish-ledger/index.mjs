@@ -1,4 +1,4 @@
-// fish-ledger 0.2.4（底 0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
+// fish-ledger 0.2.5（底 0.2.4；0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
 // 名字、字段、文件格式以那两份为准，这里不改。底是 P0 的 0.1.0（sha 记在 ../BASE.txt），P1 加的段落都标了「P1」。
 //
 // P1（门）：
@@ -51,6 +51,13 @@
 // - 内生过滤（her_recall 等四样的后置过滤）只在门「配过」时做：门的根是线上那个，或者根下有一份 gate.json（任何档、坏的也算）。
 //   没有根、或者根是 FISH_LEDGER_DIR 给的但根下没有 gate.json：工具结果原样不动。
 //   陌生人装上、什么都没配时：没有根 → 不写任何文件，门是 off（只在内存里计数），工具结果一个字不改。
+//
+// 0.2.5（和桥 @mochi-fish/fish-bridge 一起装的部署；改动见 CHANGELOG.md）：
+// - 身份配置模式：插件配置写了 identityFile，或者没写而环境变量 FISH_IDENTITY_FILE 有值，就按 @mochi-fish/config 读那份身份配置，
+//   证据账根用 config.ledgerRootOf（和桥同一个算法、同一份配置，两边落在同一个根），并且按线上算：gate.json 不在、读不出、根不在
+//   （或算不出根）门都按 enforce，内生过滤照做（「门配过」成立）。config 载不上也按线上、没有根（往严里错）。
+// - 两样都没有：和 0.2.4 逐条一样（根只认 FISH_LEDGER_DIR 或本机老位置；什么都不配 = 什么都不做）。
+// - ledger-core 认 0.1.x 和 0.2.x（0.2.0 只是主人角色键中性化，导出没少）。
 
 import nodeFs from 'node:fs'
 import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
@@ -65,7 +72,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到，DESIGN 3.1 第 2 步）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.4' // 0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
+const PLUGIN_VERSION = '0.2.5' // 0.2.5：身份配置模式（identityFile / FISH_IDENTITY_FILE → 和桥同一个根、按线上）；0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -209,6 +216,21 @@ function gateRootOf(opts) {
     return { root: null, why: 'not-live' }
   }
 }
+/**
+ * 0.2.5：身份配置从哪儿来 → null（没有：0.2.4 的老路）| { from: 'config' | 'env', file }。
+ * 插件配置（apply 的第二个参数）里有 identityFile 这个键就只认它（不是非空字符串时 file 是 null，按配错了算）；没有这个键再看环境变量。
+ */
+function identitySourceOf(config, env) {
+  try {
+    if (isObj(config) && Object.hasOwn(config, 'identityFile')) {
+      return { from: 'config', file: isStrNE(config.identityFile) ? config.identityFile : null }
+    }
+    const e = env ?? {}
+    return isStrNE(e.FISH_IDENTITY_FILE) ? { from: 'env', file: e.FISH_IDENTITY_FILE } : null
+  } catch {
+    return null
+  }
+}
 /** 写到旁边再改名（gate-state.json 不经 P0 的写者、不拿锁，INTERFACES-p1 第 4 节）。成功回 true。 */
 function writeJsonAtomicLocal(p, obj) {
   const tmp = `${p}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`
@@ -222,8 +244,8 @@ function writeJsonAtomicLocal(p, obj) {
   }
 }
 
-export function apply(ctx) {
-  const P = createLedgerPlugin(ctx)
+export function apply(ctx, config) {
+  const P = createLedgerPlugin(ctx, config)
   // P1：门的 session/event 监听者排在记账那个前面（同一条事件，先更新轮次表，turn/end 时先存下这一轮的类别给 op/turn 用）
   try {
     ctx.on('session/event', P.gateListener)
@@ -251,11 +273,14 @@ export function apply(ctx) {
   }
 }
 
-function createLedgerPlugin(ctx) {
+function createLedgerPlugin(ctx, config) {
   const SELF = fileURLToPath(import.meta.url)
   const HOME = homedir()
   // 定根要的几个环境变量在 apply 那一刻取下来（和 HOME、FISH_HOME 同一刻），核心载完以后不再看 process.env
   const ENV = Object.freeze({ FISH_LEDGER_DIR: process.env.FISH_LEDGER_DIR, DSH_HOME: process.env.DSH_HOME, DSH_FISH_HOME: process.env.DSH_FISH_HOME, DSH_MEME_HOME: process.env.DSH_MEME_HOME })
+  // 0.2.5：身份配置模式（null = 0.2.4 的老路）。也在 apply 那一刻定
+  const ID_SRC = identitySourceOf(config, process.env)
+  let idState = ID_SRC === null ? null : 'starting' // ok | 'no-config' | loadIdentity 的 why | 'bad-config' | 'error'
   const LIVE = join(HOME, '.dsh', 'local-plugins', 'fish-ledger', 'index.mjs')
   // 她的会话：和桥 inFishWorkspace 同一个判断（local-bridge.mjs:590、826、1324-1343）
   const FISH_HOME = join(ENV.DSH_FISH_HOME || join(HOME, '.dsh-fish'), 'home')
@@ -794,7 +819,7 @@ function createLedgerPlugin(ctx) {
 
   // ---------------------------------------------------------------- 起、停
   function coreOk(core) {
-    if (!core || core.SCHEMA !== 1 || typeof core.VERSION !== 'string' || !core.VERSION.startsWith('0.1.')) return false
+    if (!core || core.SCHEMA !== 1 || typeof core.VERSION !== 'string' || !(core.VERSION.startsWith('0.1.') || core.VERSION.startsWith('0.2.'))) return false
     const need = ['ledgerRoot', 'openWriter', 'classifyUserMessage', 'utteranceHash', 'contentHash', 'argsHash', 'sessionRef', 'unionReaders',
       'intersectReaders', 'isoOf', 'localDay', 'readConfig', 'readJson', 'writeJsonAtomic', 'listLedgerFiles', 'readRows', 'rollupUsage',
       'maskPath', 'randomInstance', 'procStartIso', 'derivedOfTool']
@@ -804,7 +829,8 @@ function createLedgerPlugin(ctx) {
     if (disposed) return
     if (!coreOk(core)) { phase = 'mismatch'; clearQueue(); return }
     C = core
-    const r = C.ledgerRoot({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
+    // 0.2.5：身份配置模式下账和门用同一个根（onIdentity 定的，可能是 null = 不写账）；否则照旧问核心
+    const r = ID_SRC !== null ? { root: GROOT.root } : C.ledgerRoot({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
     if (!isObj(r) || typeof r.root !== 'string') { phase = 'no-root'; clearQueue(); return }
     root = r.root
     phase = 'ready'
@@ -834,8 +860,10 @@ function createLedgerPlugin(ctx) {
   function resolveDep(envName, legacyFile, bareName, pkgDir, pkgFile) {
     const fromEnv = process.env[envName]
     if (fromEnv) return fromEnv
-    const legacy = join(dirname(SELF), '..', 'fish-ledger-core', legacyFile)
-    if (nodeFs.existsSync(legacy)) return legacy
+    if (legacyFile !== null) {
+      const legacy = join(dirname(SELF), '..', 'fish-ledger-core', legacyFile)
+      if (nodeFs.existsSync(legacy)) return legacy
+    }
     const bare = resolveBare(bareName)
     if (bare !== null) return bare
     return join(dirname(SELF), '..', pkgDir, pkgFile)
@@ -845,11 +873,47 @@ function createLedgerPlugin(ctx) {
     if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_CORE must be absolute'))
     return import(pathToFileURL(p).href)
   }
+  // 0.2.5：身份配置模式要的 @mochi-fish/config（FISH_LEDGER_CONFIG 只给测试；没有本机老布局那一步）
+  function loadConfigMod() {
+    const p = resolveDep('FISH_LEDGER_CONFIG', null, '@mochi-fish/config', 'config', 'index.mjs')
+    if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_CONFIG must be absolute'))
+    return import(pathToFileURL(p).href)
+  }
+  /** 0.2.5：读身份配置、定根（门和账同一个）。出什么错都按线上、没有根（门 enforce、不写账） */
+  function onIdentity(m) {
+    if (disposed) return
+    let r = null
+    try {
+      if (!m || typeof m.loadIdentity !== 'function' || typeof m.ledgerRootOf !== 'function') {
+        idState = 'no-config'
+      } else if (ID_SRC.file === null) {
+        idState = 'bad-config'
+      } else {
+        const id = m.loadIdentity({ file: ID_SRC.file, home: HOME, env: {} })
+        idState = id?.ok === true ? 'ok' : (typeof id?.why === 'string' && REASON_RE.test(id.why) ? id.why : 'bad')
+        // 身份配置读不出（没有主人）时 ledgerRootOf 不认它写的根，落到缺省根；和桥同一个算法，两边还是同一个根
+        r = m.ledgerRootOf(id, { env: ENV, home: HOME })
+      }
+    } catch {
+      idState = 'error'
+      r = null
+    }
+    const root = isObj(r) && isStrNE(r.root) && isAbsolute(r.root) ? resolve(r.root) : null
+    const why = isObj(r) && typeof r.why === 'string' && REASON_RE.test(r.why) ? r.why : (idState === 'error' ? 'error' : 'no-config')
+    setGateRoot({ root, why, live: true })
+  }
   function start() {
     // P1：先载 audience（门不依赖账），载完（或确定载不上）再载核心：这样核心好了以后头一次心跳里就有门的状态、
     // 开机那一行 op/gate-mode 在心跳之前写进去，次序是定的。audience 是本机的一个文件、没有顶层 await，不会卡住核心。
+    // 0.2.5：身份配置模式在这之前先载 config、定根（门第一次读开关以前根就定了）
     let aud
-    try { aud = loadAudience() } catch (e) { aud = Promise.reject(e) }
+    if (ID_SRC === null) {
+      try { aud = loadAudience() } catch (e) { aud = Promise.reject(e) }
+    } else {
+      let idp
+      try { idp = loadConfigMod() } catch (e) { idp = Promise.reject(e) }
+      aud = idp.then((m) => { try { onIdentity(m) } catch { onIdentity(null) } }, () => { onIdentity(null) }).then(() => loadAudience())
+    }
     aud.then(
       (m) => { try { onAudience(m) } catch { gateFail('error') } },
       () => { gateFail('no-audience') },
@@ -887,20 +951,21 @@ function createLedgerPlugin(ctx) {
   // bundledPacksDir 那两个缺省位置，和桥第 52 条的 GATE_MEME_DIRS 逐个相同（两边判断要一致）。设置里另配的 packsDir、memeRoot 不认（往严的方向错）
   const MEME_DIRS = Object.freeze([join(ENV.DSH_MEME_HOME || HOME, '.dsh', 'meme-packs'), join(DSH_HOME_DIR, 'profiles', 'desktop', 'node_modules', 'dsh-meme', 'memes')])
   const LOCAL_PATH = Object.freeze(WIN ? { resolve: win32.resolve, sep: win32.sep } : { resolve, sep })
-  const GROOT = gateRootOf({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
-  const GATE_FILE = GROOT.root === null ? null : join(GROOT.root, 'gate.json')
-  const OWN_STATE = GROOT.root === null ? null : join(GROOT.root, 'plugin', 'gate-state.json')
-  const BRIDGE_STATE = GROOT.root === null ? null : join(GROOT.root, 'bridge', 'gate-state.json')
-  const TOMBSTONES_DIR = isStrNE(process.env.FISH_TOMBSTONES_DIR)
-    ? resolve(process.env.FISH_TOMBSTONES_DIR)
-    : GROOT.root !== null
-      ? join(GROOT.root, 'tombstones')
-      : null
-  const READERS_DIR = isStrNE(process.env.FISH_READERS_DIR)
-    ? resolve(process.env.FISH_READERS_DIR)
-    : GROOT.root !== null
-      ? join(GROOT.root, 'readers')
-      : null
+  // 门的根：{ root, why, live }。live 是「按线上算」（gate.json 不在 / 读不出 / 根不在都按 enforce，门算配过）。
+  // 0.2.4 的老路 live 只在 why 是 'live' 时为真；0.2.5 的身份配置模式一律 live，根在 onIdentity 里定（定之前是 null、why 'starting'）
+  const TOMBSTONES_ENV = isStrNE(process.env.FISH_TOMBSTONES_DIR) ? resolve(process.env.FISH_TOMBSTONES_DIR) : null
+  const READERS_ENV = isStrNE(process.env.FISH_READERS_DIR) ? resolve(process.env.FISH_READERS_DIR) : null
+  let GROOT, GATE_FILE, OWN_STATE, BRIDGE_STATE, TOMBSTONES_DIR, READERS_DIR
+  function setGateRoot(g) {
+    GROOT = Object.freeze({ root: g.root, why: g.why, live: g.live === true })
+    GATE_FILE = GROOT.root === null ? null : join(GROOT.root, 'gate.json')
+    OWN_STATE = GROOT.root === null ? null : join(GROOT.root, 'plugin', 'gate-state.json')
+    BRIDGE_STATE = GROOT.root === null ? null : join(GROOT.root, 'bridge', 'gate-state.json')
+    TOMBSTONES_DIR = TOMBSTONES_ENV ?? (GROOT.root !== null ? join(GROOT.root, 'tombstones') : null)
+    READERS_DIR = READERS_ENV ?? (GROOT.root !== null ? join(GROOT.root, 'readers') : null)
+    gcache.key = null
+    gcache.cfg = null
+  }
 
   let A = null // audience 模块
   let gatePhase = 'starting' // starting | on | no-audience | error | disposed
@@ -1006,6 +1071,13 @@ function createLedgerPlugin(ctx) {
 
   // ---------------------------------------------------------------- 开关 gate.json（INTERFACES-p1 第 3 节：每次 statSync，变了才重读）
   const gcache = { key: null, cfg: null }
+  // 根的初值（0.2.4 的老路当场定；身份配置模式先是 null，onIdentity 再定）
+  if (ID_SRC === null) {
+    const g = gateRootOf({ env: ENV, selfFile: SELF, liveFile: LIVE, home: HOME })
+    setGateRoot({ root: g.root, why: g.why, live: g.why === 'live' })
+  } else {
+    setGateRoot({ root: null, why: 'starting', live: true })
+  }
   function statKey(p) {
     try {
       const s = nodeFs.statSync(p)
@@ -1022,15 +1094,18 @@ function createLedgerPlugin(ctx) {
     let rootMissing = false
     let key = 'no-root-path'
     if (GATE_FILE !== null) {
-      rootMissing = GROOT.why === 'live' && !rootPresent()
+      rootMissing = GROOT.live && !rootPresent()
       key = rootMissing ? 'root-missing' : statKey(GATE_FILE)
+    } else if (GROOT.live) {
+      rootMissing = true // 0.2.5：按线上算、却没有根（身份配置模式里算不出根）：和根不在一样，门 enforce
+      key = 'root-missing'
     }
     if (gcache.cfg !== null && gcache.key === key) return gcache.cfg
     let raw = null
     if (GATE_FILE !== null && !rootMissing && key !== 'none') {
       try { raw = nodeFs.readFileSync(GATE_FILE, 'utf8') } catch (e) { raw = e && e.code === 'ENOENT' ? null : false }
     }
-    const cfg = A.gateConfig(raw, { why: GROOT.why, rootMissing })
+    const cfg = A.gateConfig(raw, { why: GROOT.live ? 'live' : GROOT.why, rootMissing })
     if (cfg.bad > 0 || cfg.source === 'bad') G.switchBad++
     gcache.key = key
     gcache.cfg = cfg
@@ -1405,7 +1480,7 @@ function createLedgerPlugin(ctx) {
       try { fresh = gateCfg() } catch { fresh = gcache.cfg } // 开关尽量现读（档位要对），读不出用上一次的
       const gate = A.turnGate(br, fresh ?? undefined)
       if (gate.cls === 'open') { leave(exec, 'error', 'internal-error', { gate }); return NEXT }
-      const cfg = fresh ?? { mode: GROOT.why === 'live' ? 'enforce' : 'off', autoAudit: 'uncertain-only' }
+      const cfg = fresh ?? { mode: GROOT.live ? 'enforce' : 'off', autoAudit: 'uncertain-only' }
       let down = { level: null, at: null }
       if (fresh !== null) { try { down = downgradeOf(fresh) } catch { /* 按没退回 */ } }
       const v = { verdict: 'deny', rule: 'internal-error', needArgs: false, hard: false, miss: false, failClosed: true, step: null, row: null, origin: null }
@@ -1696,10 +1771,11 @@ function createLedgerPlugin(ctx) {
   /**
    * 0.2.4：门配过没有。gateConfig 的 source 是 'not-live' 就是没配过：没有根（npm 装上、没设 FISH_LEDGER_DIR），
    * 或者根是 FISH_LEDGER_DIR 给的、根下没有 gate.json。线上那个根（live）一律算配过（gate.json 不在也算，和门按 enforce 一样往严里错）。
+   * 0.2.5：身份配置模式（和桥一起装）也按线上算，一律配过。
    * 读开关出错：线上的根算配过，别的不算。
    */
   function gateConfigured() {
-    try { return gateCfg().source !== 'not-live' } catch { return GROOT.why === 'live' }
+    try { return gateCfg().source !== 'not-live' } catch { return GROOT.live }
   }
   function endogenousPostFilter(exec, result, d) {
     if (gatePhase !== 'on' || A === null) return d
@@ -1936,6 +2012,7 @@ function createLedgerPlugin(ctx) {
       effective: cfg === null ? null : mode === 'enforce' && down.level !== null ? `enforce+${down.level}` : mode,
       source: cfg?.source ?? null,
       root: GROOT.why,
+      identity: ID_SRC === null ? null : { from: ID_SRC.from, state: idState }, // 0.2.5：身份配置模式（null = 老路）
       audience: { version: A?.AUDIENCE_VERSION ?? null, sha: audSha },
       selfTest: selfTestResult,
       downgradedAt: down.at, downgradeLevel: down.level, downgradeVolatile: downVolatile, rearmAt: cfg !== null && typeof cfg.rearm === 'number' ? isoAt(cfg.rearm) : null,

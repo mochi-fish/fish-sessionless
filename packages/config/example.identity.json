@@ -1,6 +1,6 @@
 {
   "$comment": "示例：号、名字、路径全是编的。照 SCHEMA.md 改成自己的，放在仓库外面，用 FISH_IDENTITY_FILE 指过去。",
-  "schema": 1,
+  "schema": 2,
   "owner": {
     "displayName": "主人",
     "ids": {
@@ -19,5 +19,39 @@
     { "channel": "qq", "chat": "private:10001" }
   ],
   "mainSession": { "by": "fish-home", "file": "~/.dsh-fish/home.json" },
-  "ledgerRoot": "~/.dsh-fish-ledger"
+  "ledgerRoot": "~/.dsh-fish-ledger",
+  "bridge": {
+    "$comment": "只有装了桥（@mochi-fish/fish-bridge）才用得上这一段；不写就是功能全关。",
+    "profile": "desktop",
+    "ownerLabel": { "fallback": "主人" },
+    "groups": { "allow": ["30001", "30002"], "example": "30001", "nameTrigger": "大肥鱼" },
+    "helper": { "model": { "provider": "example-provider", "model": "example-model" } },
+    "replier": null,
+    "privacy": { "blockBridgeDir": true },
+    "privateDirs": [],
+    "features": {
+      "helper": false,
+      "sts": false,
+      "mc": false,
+      "doubao": false,
+      "watch": false,
+      "wincu": false,
+      "teach": false,
+      "replier": false,
+      "qzoneRead": false,
+      "qzoneWrite": false,
+      "bilingual": false,
+      "desk": false,
+      "modelPin": false,
+      "life": false,
+      "heMark": false,
+      "vrc": false,
+      "wakeWords": false,
+      "memNarrow": false,
+      "biliHumanismOnly": false,
+      "memewikiTrim": false,
+      "changeLog": false,
+      "shadowCompare": false
+    }
+  }
 }

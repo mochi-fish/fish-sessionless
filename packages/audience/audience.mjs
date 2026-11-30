@@ -10,7 +10,9 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.2'
+export const AUDIENCE_VERSION = '1.4.3'
+// 1.4.3：图名表只收结构化附件：消息和 qq_history 结果里 image / file 块的 attachment.name，以及调用方经 ctx.mediaOf 交来的附件名
+//        （见 turnReduce 的说明）。别的判定、导出、给她看的字和 1.4.2 相同。
 // 1.4.2：只改注释（去掉开发记录式的日期和来由），判定、导出、给她看的字都和 1.4.1 逐字相同。
 // 1.4.1：合入 qq 操作工具行（别人引起的那一轮也放），主人的规范角色键统一为 'owner'（兼容旧配置与桥状态里的旧别名），url-public 先解析再判与 1.4.0 一致。
 // 1.3.0：MCP 资源三件有明行；sessionRec 认 onebot 另起的带 36 进制后缀的会话 id；
@@ -273,21 +275,49 @@ function teachLines(text) {
   return n
 }
 
-const MEDIA_TOKEN = /\[(?:图片|表情包|视频|文件):([^\]\n]{1,1024})\]/g
 /**
  * onebot 落盘媒体的标准文件名（media_<毫秒时刻>_<uuid 前 8 位>[-c<缩图长边上限>].<扩展名>）。
- * 聊天正文与历史记录里只把符合这一形状的文件名记入当轮聊天媒体表；豆包当轮生成的图只经 paintedNames 登记。
+ * 只把符合这一形状的附件名记入当轮聊天媒体表；豆包当轮生成的图只经 paintedNames 登记。
  */
 const ONEBOT_MEDIA_NAME = /^media_\d{1,16}_[0-9a-f]{8}(?:-c\d{2,6})?\.[a-z0-9]{1,5}$/
-/** 一段字里 [图片:…]、[表情包:…]、[视频:…]、[文件:…] 的文件名（小写，去重，最多 mediaPerMessage 个；只收 onebot 存图那种名字） */
-function mediaNames(text) {
-  const out = new Set()
-  if (!isStr(text) || text === '') return []
-  for (const m of text.matchAll(MEDIA_TOKEN)) {
-    const n = baseName(m[1].trim()).toLowerCase()
+/** 一串附件名或路径 → 文件名（小写，去重，最多 mediaPerMessage 个；只收 onebot 存图那种名字；最多看 mediaPerMessage × 4 项） */
+function mediaNamesOf(list, out = new Set()) {
+  if (!Array.isArray(list)) return out
+  let seen = 0
+  for (const x of list) {
+    if (out.size >= LIMITS.mediaPerMessage || seen >= LIMITS.mediaPerMessage * 4) break
+    seen += 1
+    if (!isStr(x) || x === '' || x.length > LIMITS.pathMax) continue
+    const n = baseName(x.trim()).toLowerCase()
     if (ONEBOT_MEDIA_NAME.test(n)) out.add(n)
-    if (out.size >= LIMITS.mediaPerMessage) break
   }
+  return out
+}
+/** 内容块里的结构化附件：image / file 块的 attachment.name（1.4.3） */
+function blockMediaNames(content, out = new Set()) {
+  if (!Array.isArray(content)) return out
+  const names = []
+  for (const b of content) {
+    if (!isObj(b) || (b.type !== 'image' && b.type !== 'file') || !isObj(b.attachment) || !isStr(b.attachment.name)) continue
+    names.push(b.attachment.name)
+    if (names.length >= LIMITS.mediaPerMessage) break
+  }
+  return mediaNamesOf(names, out)
+}
+/** 调用方担保的附件名（ctx.mediaOf；没给、抛错、回的不是数组都按没有） */
+function hookedMediaNames(ctx, src, out = new Set()) {
+  try {
+    const f = isObj(ctx) ? ctx.mediaOf : undefined
+    if (typeof f !== 'function') return out
+    return mediaNamesOf(f(src), out)
+  } catch {
+    return out
+  }
+}
+/** 一条消息的结构化附件名：内容块 + 调用方担保的 */
+function messageMediaNames(d, ctx) {
+  const out = blockMediaNames(d.content)
+  hookedMediaNames(ctx, Object.freeze({ type: 'message', data: d }), out)
   return [...out]
 }
 const MEME_LINE = /^\d{1,3}\. [^\n]* \| absPath: ([^\n]{1,4096})$/
@@ -373,7 +403,7 @@ export function audienceOfMessage(data, ctx) {
       const env = envelopeOf(text)
       if (env === null || env.channel !== im[1]) return R('unknown', { why: 'envelope', gate })
       const teach = teachLines(text)
-      const media = mediaNames(allText(d.content))
+      const media = messageMediaNames(d, ctx)
       if (env.channel === 'qq') {
         const m = /^(group|private):(\d{1,20})$/.exec(env.chat)
         if (m === null) return R('unknown', { why: 'qq-chat', gate, teach })
@@ -392,7 +422,7 @@ export function audienceOfMessage(data, ctx) {
       return R('unknown', { why: 'channel', gate, teach })
     }
     // 5. 桌面打字
-    if (sk === 'user' && Boolean(src.clientTimeZone)) return R('owner', { why: 'desk', media: mediaNames(allText(d.content)) })
+    if (sk === 'user' && Boolean(src.clientTimeZone)) return R('owner', { why: 'desk', media: messageMediaNames(d, ctx) })
     // 5′. 主人在 dsh-fish 页面上用 /say 说的一句
     if (sk === 'user' && SAY_RE.test(rpc)) return R('owner', { why: 'say' })
     // 5″. /goal 起的每一轮、会话引用
@@ -537,7 +567,11 @@ const QQ_ADDR_LOOSE = /^(?:qq:)?(group|private):(\d{5,12})$/
 
 /**
  * 归约：吃一条 session/event，回新的状态（不改入参）。只管调用方认定的「她的会话」。
- * ctx：{ ownerChat, ownerSession, config }（config 是 gateConfig 的结果，只用它的 classes 算调用那一刻的 single）。
+ * ctx：{ ownerChat, ownerSession, config, mediaOf }（config 是 gateConfig 的结果，只用它的 classes 算调用那一刻的 single）。
+ * 图名表（1.4.3）只收结构化附件：消息里 image / file 块的 attachment.name，加上 ctx.mediaOf 回的名字或路径。
+ * mediaOf(src) 由调用方给（可省）：src 是 { type: 'message', data }（一条 user/message 的 data）或
+ * { type: 'result', tool: 'qq_history', callId, chat, data }（qq_history 的 tool/result）；回这条消息、这次结果里的附件
+ * （宿主或 onebot 交来的附件段）的文件名或路径数组。只收 onebot 存图那种名字；抛错、回的不是数组都按没有。
  * 出错时把这个会话的表整个丢掉（下一次调用落到「表丢了」，按严）。
  */
 export function turnReduce(state, sessionId, event, ctx) {
@@ -604,7 +638,11 @@ export function turnReduce(state, sessionId, event, ctx) {
         S = { ...S, calls }
         if (msg.isError === true || d.error !== undefined) break
         const text = allText(msg.content)
-        if (call.name === 'qq_history' && call.chat !== null) media = addMedia(media, call.chat, mediaNames(text))
+        if (call.name === 'qq_history' && call.chat !== null) {
+          const got = blockMediaNames(msg.content)
+          hookedMediaNames(ctx, Object.freeze({ type: 'result', tool: 'qq_history', callId, chat: call.chat, data: d }), got)
+          media = addMedia(media, call.chat, [...got])
+        }
         if (call.name === 'doubao_paint' && isStr(call.single)) media = addMedia(media, call.single, paintedNames(text))
         // send_meme：这一轮给出的图库路径记进这一轮（turn/start 开新的一轮就没了），qqbot_send_file 只放正好是它们的
         if (call.name === 'send_meme' && S.turn !== null) {
