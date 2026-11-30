@@ -45,11 +45,11 @@ const FAKE_HOME = path.join(TMP, 'home')
 fs.mkdirSync(FAKE_HOME)
 const NOARGS = { argv: [], env: {} }
 
-// 视图的键（顺序也算）：第 54 条 LB_ID 的 18 个键，加上 groups、privateDirs
+// 视图的键（顺序也算）：第 54 条 LB_ID 的 18 个键，加上 groups、privateDirs、memSyncedUntil
 const LB_ID_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
   'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'features']
 const VIEW_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
-  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features']
+  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil']
 // 第 54 条的 15 个功能开关，加上 7 个新的
 const OLD_FEATURES = ['helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark']
 const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare']
@@ -69,6 +69,7 @@ const full = () => ({
     privacy: { blockBridgeDir: false },
     privateDirs: ['~/secret', '~/secret/', path.join(TMP, 'other')],
     features: { helper: true, sts: false, vrc: true, shadowCompare: true },
+    memSyncedUntil: '2030-01-31',
   },
 })
 
@@ -85,6 +86,7 @@ const mutated = (fn) => { const o = full(); fn(o); return o }
 function assertInvalid (fn) {
   const r = load(mutated(fn))
   assert.equal(r.ok, false)
+  assert.equal(C.bridgeView(r, NOARGS).memSyncedUntil, null)
   assert.equal(r.owner, null)
   assert.equal(r.bridge, null)
   assert.ok(r.problems.length > 0)
@@ -161,6 +163,8 @@ describe('视图的形状', () => {
     assert.deepEqual([...v.privateDirs], [path.join(FAKE_HOME, 'secret'), path.resolve(path.join(TMP, 'other'))])
     assert.deepEqual(Object.keys(v.features), [...OLD_FEATURES, ...NEW_FEATURES])
     for (const k of C.BRIDGE_FEATURES) assert.equal(v.features[k], ['helper', 'vrc', 'shadowCompare'].includes(k), k)
+    assert.equal(v.memSyncedUntil, '2030-01-31')
+    assert.equal(r.bridge.memSyncedUntil, '2030-01-31')
   })
 
   test('冻住：视图和里面的数组、对象', () => {
@@ -213,6 +217,7 @@ describe('schema 1 的老文件', () => {
     assert.equal(v.replier, null)
     assert.equal(v.ledgerRoot, path.join(FAKE_HOME, 'ledger'))
     assert.ok(Object.values(v.features).every((x) => x === false))
+    assert.equal(v.memSyncedUntil, null)
   })
 
   test('schema 1 写的 displayName 不是桥认得的叫法：身份照认，桥这边没有主人', () => {
@@ -233,8 +238,10 @@ describe('schema 1 的老文件', () => {
     assert.equal(v.ok, true)
     assert.equal(v.label, '店长')
     assert.ok(Object.values(v.features).every((x) => x === false))
+    assert.equal(v.memSyncedUntil, null)
     const o2 = { ...o, bridge: null }
     assert.equal(view(o2).ok, true)
+    assert.equal(view(o2).memSyncedUntil, null)
   })
 })
 
@@ -248,6 +255,7 @@ describe('桥这边没有主人', () => {
     assert.equal(v.ledgerRoot, path.join(FAKE_HOME, 'ledger'))
     assert.equal(v.profile, 'fishy')
     assert.equal(v.privateDirs.length, 2)
+    assert.equal(v.memSyncedUntil, '2030-01-31')
   })
 
   test('主人的 qq 号不是正好一个', () => {
@@ -393,6 +401,37 @@ describe('bridge 段的规矩', () => {
     assert.equal(view(mutated((o) => { delete o.bridge.replier })).replier, null)
   })
 
+  test('memSyncedUntil：YYYY-MM-DD 而且日历上有这一天；没写、null、写得不合格都是 null，不算错、不影响有没有主人', () => {
+    const ok = (val) => {
+      const o = mutated((x) => { x.bridge.memSyncedUntil = val })
+      const r = load(o)
+      assert.equal(r.ok, true, `${JSON.stringify(val)}：整份照认 ${r.problems.join('；')}`)
+      assert.deepEqual(r.problems, [])
+      const v = C.bridgeView(r, NOARGS)
+      assert.equal(v.ok, true, JSON.stringify(val))
+      assert.equal(v.ownerQq, OWNER_QQ)
+      assert.equal(v.label, '兔')
+      assert.equal(v.features.helper, true)
+      return v.memSyncedUntil
+    }
+    for (const d of ['2030-01-31', '2028-02-29', '2031-12-31', '2030-04-30']) assert.equal(ok(d), d)
+    const bad = [
+      null, '', '2027-02-29', '2030-02-30', '2030-04-31', '2030-13-01', '2030-00-10', '2030-01-00', '2030-01-32',
+      '2030-1-5', '30-01-31', '20300131', '2030/01/31', '2030.01.31', ' 2030-01-31', '2030-01-31 ', '2030-01-31\n',
+      '2030-01-31T00:00:00Z', '2030-01-31Z', '０２０３０-０１-３１', '2030－01－31', '0099-01-01', '0000-01-01',
+      20300131, 0, true, false, {}, [], ['2030-01-31'], { day: '2030-01-31' },
+    ]
+    for (const d of bad) assert.equal(ok(d), null, JSON.stringify(d))
+    const absent = mutated((x) => { delete x.bridge.memSyncedUntil })
+    assert.equal(view(absent).ok, true)
+    assert.equal(view(absent).memSyncedUntil, null)
+    // 写错的 memSyncedUntil 不掩盖别处真的错
+    const both = load(mutated((x) => { x.bridge.memSyncedUntil = 'x'; x.bridge.profile = '-bad' }))
+    assert.equal(both.ok, false)
+    assert.ok(both.problems.some((p) => p.includes('bridge.profile')))
+    assert.ok(!both.problems.some((p) => p.includes('memSyncedUntil')))
+  })
+
   test('privacy.blockBridgeDir：缺省 true，只认布尔', () => {
     assert.equal(view(mutated((o) => { delete o.bridge.privacy })).blockBridgeDir, true)
     assert.equal(view(mutated((o) => { o.bridge.privacy = {} })).blockBridgeDir, true)
@@ -488,5 +527,6 @@ describe('示例文件', () => {
     assert.deepEqual(Object.keys(v.features), C.BRIDGE_FEATURES.slice())
     assert.ok(Object.values(v.features).every((x) => x === false))
     assert.equal(v.blockBridgeDir, true)
+    assert.equal(v.memSyncedUntil, null)
   })
 })

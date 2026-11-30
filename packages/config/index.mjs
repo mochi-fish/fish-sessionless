@@ -32,7 +32,7 @@ export const BRIDGE_FEATURES = Object.freeze([
 /** bridgeView 的键，顺序固定（测试核） */
 export const BRIDGE_VIEW_KEYS = Object.freeze([
   'ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
-  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features',
+  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil',
 ])
 
 const CHANNEL_RE = /^[a-z][a-z0-9-]{0,23}$/
@@ -54,6 +54,7 @@ const SESSION_ID_RE = /^[\x21-\x7e]{1,256}$/
 const BRIDGE_LABEL_BAD = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Mn}\p{Me}()（）[\]［］{}｛｝【】〔〕〖〗〘〙⦅⦆❨❩⟮⟯「」『』《》〈〉⟨⟩﹙﹚⁽⁾₍₎｟｠<>＜＞·・:：;；,，、。.．!！?？"'“”‘’`\\/|@#$%^&*=+~]/u
 const BRIDGE_LABEL_NOT = new Set(['他', '她', 'TA', 'Ta', 'ta', '它', '你', '我', '您'])
 const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 const MADE = new WeakSet() // 只认本模块造出来的结果：别处拼的、拷贝过的对象一律按「没有主人」算
 const META = new WeakMap() // 结果 → { ownerNameSet, companionNameSet }：名字是配置里写的，还是缺省填的（bridgeView 要分）
@@ -376,6 +377,17 @@ function checkFeatures (v, P) {
   return out
 }
 
+/** "YYYY-MM-DD" 而且是日历上真有的那一天 → 原样；别的（不是字符串、格式不对、没有这一天）→ null。不记错。 */
+function dayOrNull (v) {
+  if (!isStr(v)) return null
+  const m = DAY_RE.exec(v)
+  if (m === null) return null
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (y < 1000 || mo < 1 || mo > 12 || d < 1) return null
+  const t = new Date(Date.UTC(y, mo - 1, d))
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? v : null
+}
+
 /**
  * bridge 段 → 规整后的对象；不写回 null。
  * ctx：{ ownerNameSet, companionNameSet, owner, companion }（和主人、陪伴体那两段对着核）
@@ -383,7 +395,7 @@ function checkFeatures (v, P) {
 function checkBridge (v, home, ctx, P) {
   if (v === undefined || v === null) return null
   if (!isPlain(v)) { P.add('bridge', '要对象，或者 null'); return null }
-  checkKeys(v, ['profile', 'ownerLabel', 'groups', 'helper', 'replier', 'privacy', 'privateDirs', 'features'], 'bridge', P)
+  checkKeys(v, ['profile', 'ownerLabel', 'groups', 'helper', 'replier', 'privacy', 'privateDirs', 'features', 'memSyncedUntil'], 'bridge', P)
   let profile = null
   if (hasOwn(v, 'profile')) {
     if (!isStr(v.profile) || !PROFILE_RE.test(v.profile)) P.add('bridge.profile', '要字母或数字开头，只用字母、数字、_ 和 -，最长 64')
@@ -396,13 +408,15 @@ function checkBridge (v, home, ctx, P) {
   const privacy = checkPrivacy(v.privacy, P)
   const privateDirs = checkPrivateDirs(v.privateDirs, home, P)
   const features = checkFeatures(v.features, P)
+  // Mem 自动存到哪一天：只是给她看的一句话里的日期，写错了当没写（null），不记错，不连累整份
+  const memSyncedUntil = dayOrNull(v.memSyncedUntil)
   // 和主人、陪伴体那两段对着核：写了 bridge 段，名字就要是桥认得的叫法；全名、单字记号只给写死叫法（写了 displayName）的用
   if (ctx.ownerNameSet && ctx.owner) checkLabel(ctx.owner.displayName, 'owner.displayName', P)
   if (ctx.companionNameSet && ctx.companion) checkLabel(ctx.companion.name, 'companion.name', P)
   const fixed = ctx.ownerNameSet && ctx.owner !== null
   if (ownerLabel && ownerLabel.fullName !== null && !fixed) P.add('bridge.ownerLabel.fullName', '要先在 owner 里写 displayName')
   if (ownerLabel && ownerLabel.marks !== null && !fixed) P.add('bridge.ownerLabel.marks', '要先在 owner 里写 displayName')
-  return { profile, ownerLabel, groups, helper, replier, privacy, privateDirs, features }
+  return { profile, ownerLabel, groups, helper, replier, privacy, privateDirs, features, memSyncedUntil }
 }
 
 /**
@@ -579,7 +593,10 @@ function profileOf (written, argv, env) {
  * ok 只在这几样都成立时是 true：结果是本模块造的、整份核过（identity.ok）、有主人、主人的 qq 号正好一个、
  * 写了的叫法（owner.displayName、companion.name）都是桥认得的叫法。ok 是 false 时（why 说是哪一样）：
  * 没有主人（ownerQq '0'）、功能全关、叫法用缺省「主人」、blockBridgeDir 是 true；
- * 只有 profile、ledgerRoot、privateDirs 照配置给（和有没有主人无关：桥和 fish-ledger 要用同一个根，多封的目录只会更严）。
+ * 只有 profile、ledgerRoot、privateDirs、memSyncedUntil 照配置给（和有没有主人无关：桥和 fish-ledger 要用同一个根，多封的目录只会更严，
+ * Mem 存到哪一天只是一句实话里的日期）。
+ *
+ * memSyncedUntil 是 "YYYY-MM-DD" 或 null：没写、写 null、写得不合格都是 null（写错不算错，不影响有没有主人）。
  *
  * label 是 null = 没写死叫法（照 dsh-fish 认出的称呼走，还没认出用 fallback）。
  * nameTrigger 每次现编一个 RegExp（不分大小写）；groups 是 null = 没写 allow。
@@ -614,6 +631,7 @@ export function bridgeView (identity, opts = {}) {
     blockBridgeDir: true,
     privateDirs: Object.freeze([]),
     features: featuresOff(),
+    memSyncedUntil: null,
   }
   const done = (fields) => {
     const v = { ...base, ...fields }
@@ -626,6 +644,7 @@ export function bridgeView (identity, opts = {}) {
     if (parsed) {
       base.ledgerRoot = identity.ledgerRoot ?? null
       base.privateDirs = Object.freeze((B?.privateDirs ?? []).slice())
+      base.memSyncedUntil = B?.memSyncedUntil ?? null
     }
     if (!made) return done({ why: 'not-identity' })
     if (!identity.ok) return done({ why: isStr(identity.why) && identity.why !== 'ok' ? identity.why : 'invalid' })

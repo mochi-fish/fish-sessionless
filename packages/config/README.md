@@ -54,10 +54,10 @@ import { loadIdentity, bridgeView } from '@mochi-fish/config'
 
 const LB_ID = bridgeView(loadIdentity())
 // { ok, why, ownerQq, label, fallback, fullName, marks, shownLike, selfQq, selfName, nameTrigger, profile,
-//   groups, exampleGroup, helperModel, replier, ledgerRoot, blockBridgeDir, privateDirs, features }
+//   groups, exampleGroup, helperModel, replier, ledgerRoot, blockBridgeDir, privateDirs, features, memSyncedUntil }
 ```
 
-整份冻住，键固定（`BRIDGE_VIEW_KEYS`），任何输入都不抛错。`ok` 是 `false` 时（`why` 说是哪一样：`not-identity`、读文件那几种、`no-owner`、`owner-qq`、`owner.displayName`、`companion.name`）桥这边没有主人：`ownerQq` 是 `'0'`、功能全关、叫法用「主人」、`blockBridgeDir` 是 `true`；只有 `profile`、`ledgerRoot`、`privateDirs` 照配置给。`label` 是 `null` 表示没写死叫法；`nameTrigger` 每次现编一个不分大小写的 `RegExp`；`groups` 是 `null` 表示没写 `allow`。
+整份冻住，键固定（`BRIDGE_VIEW_KEYS`），任何输入都不抛错。`ok` 是 `false` 时（`why` 说是哪一样：`not-identity`、读文件那几种、`no-owner`、`owner-qq`、`owner.displayName`、`companion.name`）桥这边没有主人：`ownerQq` 是 `'0'`、功能全关、叫法用「主人」、`blockBridgeDir` 是 `true`；只有 `profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。`memSyncedUntil` 是 `"YYYY-MM-DD"` 或 `null`（没写、写得不合格都是 `null`，写错不算错）。`label` 是 `null` 表示没写死叫法；`nameTrigger` 每次现编一个不分大小写的 `RegExp`；`groups` 是 `null` 表示没写 `allow`。
 
 只认本模块造出来的结果：自己拼的、拷贝过的对象交给 `speakerOf`，一律回 `other`。
 

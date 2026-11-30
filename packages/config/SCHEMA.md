@@ -72,7 +72,7 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 
 ## `bridge`（schema 2）
 
-不写，或者写 `null`：桥的可选功能全关、`blockBridgeDir` 是 true，别的都按缺省。每一层都可以写 `$comment`，别的认不得的键都算错。
+不写，或者写 `null`：桥的可选功能全关、`blockBridgeDir` 是 true，别的都按缺省。每一层都可以写 `$comment`，别的认不得的键都算错。写得不对的值也算错（整份不认），只有 `memSyncedUntil` 例外：写错了当没写。
 
 | 键 | 必填 | 说明 |
 |---|---|---|
@@ -84,6 +84,7 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 | `privacy` | 否 | `{ "blockBridgeDir": true \| false }`：她的文件工具碰不碰得到桥的状态目录。缺省 `true`（碰不到） |
 | `privateDirs` | 否 | 另外不许她的文件工具碰的目录：绝对路径或 `~/` 开头，最多 32 个，重复的去掉 |
 | `features` | 否 | `{ 功能名: true \| false }`，只认下面 22 个名字，不写的都是 `false` |
+| `memSyncedUntil` | 否 | 聊天记录自动存进 Mem 存到哪一天（含这一天）：`"YYYY-MM-DD"`，要是日历上真有的日子；或者 `null`。桥在 Mem 那一段告诉陪伴体「只存到哪一天」时用这个日期。不写、写 `null`、写得不合格（不是字符串、格式不对、没有这一天）都当 `null`，**不算错**：不会让整份不认，也不影响桥这边有没有主人 |
 
 ### `ownerLabel`
 
@@ -118,7 +119,7 @@ schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`�
 
 ### 桥这边什么时候算有主人
 
-`bridgeView(loadIdentity())` 的 `ok` 只在这几样都成立时是 `true`：整份核过、`owner` 不是 `null`、主人的 `qq` 号**正好一个**、写了的 `displayName` / `name` 是桥认得的叫法。不成立时桥这边没有主人（QQ 来话一律按别人的话算）、功能全关。
+`bridgeView(loadIdentity())` 的 `ok` 只在这几样都成立时是 `true`：整份核过、`owner` 不是 `null`、主人的 `qq` 号**正好一个**、写了的 `displayName` / `name` 是桥认得的叫法。不成立时桥这边没有主人（QQ 来话一律按别人的话算）、功能全关；整份核过的话，`profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。
 
 ## 证据账的根
 

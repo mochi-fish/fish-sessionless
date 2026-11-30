@@ -29,6 +29,7 @@
     "replier": null,
     "privacy": { "blockBridgeDir": true },
     "privateDirs": [],
+    "memSyncedUntil": null,
     "features": {
       "helper": false,
       "sts": false,
