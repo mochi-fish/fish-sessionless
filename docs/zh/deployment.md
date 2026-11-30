@@ -8,7 +8,7 @@
 |---|---|
 | DSH 版本 | 0.2.2-rc.3 到 0.2.2-rc.5 跑过。更早、更新的都没验过 |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
-| 加载方式 | 本地插件按路径加载：放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行 |
+| 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂 |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |
 
 宿主升级时要注意的几件事：
@@ -54,13 +54,13 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 
 | 东西 | 单独能用吗 |
 |---|---|
-| `packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.1`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
+| `packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.2`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
 | `packages/config`（`0.1.0`） | 能。只读一份 JSON，缺省或校验失败一律按「没有主人」处理 |
-| `packages/fish-ledger`（`0.2.3`） | 能装，能记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），并执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥时，未识别轮次一律按最严拦截 |
-| `packages/fish-pack-zh`（`0.4.0`） | 能。运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/` 后放进压缩代理的规则包目录 |
-| `tools/` | 能。隐私扫描、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
+| `packages/fish-ledger`（`0.2.4`，npm `@mochi-fish/fish-ledger`） | 能装。什么都不配时不写任何文件、门按 `off` 不挡、不改工具结果；设了账本根（`FISH_LEDGER_DIR`，根下事先放好 `meta.json`、`salt`）才记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），根下有 `gate.json` 才执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥而门开着时，未识别轮次一律按最严拦截 |
+| `packages/fish-pack-zh`（`0.4.0`，npm `@mochi-fish/fish-pack-zh`） | 能。npm 包里带缺省称呼构建好的 `dist/`；从仓库用时运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/`，放进压缩代理的规则包目录 |
+| `tools/` | 能。隐私扫描（npm `@mochi-fish/privacy-scan`）、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |
-| `recorder/` | 能。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
+| `recorder/` | 能（npm `@mochi-fish/onebot-recorder`）。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
 | 认人、送消息、请求改写、发话 | 不能。这些在桥（`bridge/`）里，完成模块化拆分后在第二批公开 |
 
 ## 装之前

@@ -37,8 +37,8 @@
 | `packages/config` | 共用身份配置：主人是谁、她叫什么、主人的私聊是哪个、账本根在哪。读不到就当「没有主人」，所有来话都按别人的话算 | 已公开（`0.1.0`） |
 | `packages/reldate` | 中文相对日期内联注记：按事件真实发生时刻把「下周三」「三天后」换算成公历日期，语境不确定就跳过 | 已公开（`0.3.0` / `v3`） |
 | `packages/ledger-core` | 证据账的纯 JS 核心：写行、序号、分卷、半行隔离、HMAC 和假名（主人规范角色键 `'owner'`） | 已公开（`0.1.1`） |
-| `packages/audience` | 受众的纯函数：一条消息是谁的、一轮归哪类、一个工具放不放（含先解析再判的 `url-public` 与 `qq` 操作行） | 已公开（`1.4.1`） |
-| `packages/fish-ledger` | DSH 插件：在宿主落盘以后记账；在工具执行前后挂门、过滤撤回墓碑并按 `readers <= currentAudience` 过滤内生回忆结果 | 已公开（`0.2.3`） |
+| `packages/audience` | 受众的纯函数：一条消息是谁的、一轮归哪类、一个工具放不放（含先解析再判的 `url-public` 与 `qq` 操作行） | 已公开（`1.4.2`） |
+| `packages/fish-ledger` | DSH 插件：在宿主落盘以后记账；在工具执行前后挂门、过滤撤回墓碑并按 `readers <= currentAudience` 过滤内生回忆结果 | 已公开（`0.2.4`） |
 | `packages/fish-pack-zh` | 压缩代理的中文养成向规则包（消融精简版） | 已公开（`0.4.0`） |
 | 压缩代理分支 `trillion-context` | 按会话的水位上限、不代写、出口哈希、中文单双字检索、内联分页与受众/墓碑过滤 | 已公开（[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) `v0.1.213-fish.1129`） |
 | 桥 `bridge/` | 认人、打信封、送消息、请求改写、发话、门的兜底 | 第二批（模块化拆分后公开） |

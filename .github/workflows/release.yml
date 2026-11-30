@@ -1,0 +1,109 @@
+# fish-sessionless 的发包：推一个 <包短名>-v<版本> 的标签，就把那一个包发到 npm（可信发布 + 出处证明）。
+# 不用任何 secret、不用 npm 令牌：npm 那边给每个包配好「可信发布者」（本仓库、本文件 release.yml、环境 npm）以后，
+# npm 凭 GitHub 给这次运行签的 OIDC 令牌认人。第一次发某个包不能走这里（包在 npm 上还不存在时配不了可信发布者），
+# 第一次在本机发，之后才配。步骤见 docs/zh/npm-release.md。
+#
+# 标签和目录：
+#   config-v*           packages/config            @mochi-fish/config
+#   ledger-core-v*      packages/ledger-core       @mochi-fish/ledger-core
+#   audience-v*         packages/audience          @mochi-fish/audience
+#   reldate-v*          packages/reldate           @mochi-fish/reldate
+#   fish-ledger-v*      packages/fish-ledger       @mochi-fish/fish-ledger
+#   fish-pack-zh-v*     packages/fish-pack-zh      @mochi-fish/fish-pack-zh
+#   privacy-scan-v*     tools/privacy-scan         @mochi-fish/privacy-scan
+#   onebot-recorder-v*  recorder                   @mochi-fish/onebot-recorder
+# 标签里的版本要和那个目录 package.json 的 version 一字不差；标签指的提交要在 main 上。
+#
+# 钉住的版本（和 ci.yml 一样，用 gh api 只读查的）：
+#   actions/checkout   v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
+#   actions/setup-node v7.1.0  949feb2413d6458794dcd2491c4babbbce0c15c1
+# Node 用 24：可信发布要 npm 11.5.1 起、Node 22.14.0 起，Node 24 自带的 npm 够；下面另核一次 npm 的版本。
+name: release
+
+on:
+  push:
+    tags:
+      - 'config-v*'
+      - 'ledger-core-v*'
+      - 'audience-v*'
+      - 'reldate-v*'
+      - 'fish-ledger-v*'
+      - 'fish-pack-zh-v*'
+      - 'privacy-scan-v*'
+      - 'onebot-recorder-v*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # 环境名要和 npm 可信发布者里填的一样；要发包前有人点头，就在仓库设置里给这个环境加必需的审核人
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: checkout（全部历史，核标签在不在 main 上）
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: 认标签：哪个包、哪个版本
+        id: pkg
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          short="${TAG%-v*}"
+          version="${TAG#"$short"-v}"
+          case "$short" in
+            config|ledger-core|audience|reldate|fish-ledger|fish-pack-zh) dir="packages/$short" ;;
+            privacy-scan) dir="tools/privacy-scan" ;;
+            onebot-recorder) dir="recorder" ;;
+            *) echo "认不出的标签：$TAG"; exit 1 ;;
+          esac
+          name="$(node -p "require('./$dir/package.json').name")"
+          have="$(node -p "require('./$dir/package.json').version")"
+          if [ "$name" != "@mochi-fish/$short" ]; then echo "包名不对：$name"; exit 1; fi
+          if [ "$have" != "$version" ]; then echo "标签版本 $version 和 package.json 的 $have 不一样"; exit 1; fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "标签指的提交不在 main 上"; exit 1; }
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: 核 npm 版本（可信发布要 11.5.1 起）
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="$(npm --version)"
+          echo "npm $v"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v"
+
+      - name: privacy-scan（公开规则，这个包的目录）
+        run: node tools/privacy-scan/scan.mjs "${{ steps.pkg.outputs.dir }}"
+
+      - name: 跑这个包的测试
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        run: npm test
+
+      - name: 看要发的文件
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        run: npm pack --dry-run
+
+      - name: 发包（可信发布，带出处证明）
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        run: npm publish --provenance --access public

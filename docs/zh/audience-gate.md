@@ -75,7 +75,7 @@
 - 帮手、定时任务、以前画的图、听到的原话这类。
 - 表里没有的。
 
-此外，`fish-ledger` `0.2.3` 在「工具执行后」独立于 `gate.json` 档位对 `her_recall`、`her_diary`、`her_people`、`her_note` 再做一道内生过滤：所有轮次剥除命中 `tombstones/` 的已撤回记录；非 `open` 轮次逐条核对 `readers/readers.jsonl`，只保留覆盖当前单一聊天受众的条目，无可见条目时回退诚实说明。
+此外，`fish-ledger` `0.2.3` 起在「工具执行后」不看 `gate.json` 的档位，对 `her_recall`、`her_diary`、`her_people`、`her_note` 再做一道内生过滤（`0.2.4` 起前提是门配过：账本根是部署那份，或者根下有一份 `gate.json`；没配过时这四样的结果原样交回，免得装了插件却没配的人被换掉别的插件的结果）：所有轮次剥除命中 `tombstones/` 的已撤回记录；非 `open` 轮次逐条核对 `readers/readers.jsonl`，只保留覆盖当前单一聊天受众的条目，无可见条目时回退诚实说明。
 
 ## 挡下时回什么
 
