@@ -53,6 +53,7 @@ npm 装上、没设下面任何一个环境变量、插件配置里也没写 `id
 - **门按线上算**：`gate.json` 不在、读不出，门都按 `enforce`；根不在、算不出根、`@mochi-fish/config` 载不上，门也按 `enforce`（`source` 是 `no-root`）。所以「门配过」成立，内生过滤照做。
 - **账**：写进同一个根（根要事先有 `meta.json` 和 `salt`，插件照旧不建根）；没有根就不写。
 - 状态里多一项 `identity: { from: 'config' | 'env', state }`（`state` 是 `ok`，或者读不出的原因）；老样子时是 `null`。
+- 图名表（`audience` 1.4.3 起只收结构化附件）：桥在它发布的门对象（`Symbol.for('fish-ledger/bridge-gate')`）上放了 `mediaOf` 时，插件归约时交给 `audience`，两边的图名表一致；桥没放就只有消息内容块里的附件。这一条不分模式。
 
 设环境变量最省事：桥和这个插件都认 `FISH_IDENTITY_FILE`。只在桥的插件配置里写 `identityFile` 的话，这个插件看不到，要在它自己那一项里也写一遍。
 

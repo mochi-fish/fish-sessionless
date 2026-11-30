@@ -284,6 +284,41 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     h.ctx.dispose()
   })
 
+  test('0.2.5：图名表只收结构化附件；桥发布的 mediaOf 交给 audience，群里的图照样读得到', async () => {
+    const h = await bootHarness()
+    const MEDIA = path.join(h.dshHome, 'media', 'onebot')
+    const N1 = 'media_1731000000201_00ab0201.jpg'
+    const N2 = 'media_1731000000202_00ab0202.jpg'
+    const RPC1 = 'sys-im-qq-1700000000020-1-m'
+    const RPC2 = 'sys-im-qq-1700000000021-2-m'
+    const groupMsg = (id, rpcId, body) => ({ id, content: [{ type: 'text', text: `（QQ 群 · qq:group:${GROUP_G1}）\n${body}` }], source: { kind: 'user', rpcId } })
+    const readImg = async (name) => (await h.ctx.runPreExecute(h.makeExec('read_image', { file_path: path.join(MEDIA, name) }))).kind
+
+    // 桥没发布 mediaOf：只有正文的消息不进图名表
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', groupMsg('msg-img-1', RPC1, `看 [图片:${N1}]`))
+    assert.equal(await readImg(N1), 'deny')
+    h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    // 桥发布了 mediaOf：它记下的附件名进表（消息和 qq_history 结果都是）
+    const seen = []
+    globalThis[Symbol.for('fish-ledger/bridge-gate')].mediaOf = (src) => {
+      seen.push(src.type)
+      if (src.type === 'message') return src.data?.source?.rpcId === RPC2 ? [N1] : []
+      return src.tool === 'qq_history' && src.chat === `qq:group:${GROUP_G1}` ? [N2] : []
+    }
+    h.emit('turn/start', { turn: 2 })
+    h.emit('user/message', groupMsg('msg-img-2', RPC2, '看 [图片]'))
+    assert.equal(await readImg(N1), 'allow')
+    assert.equal(await readImg(N2), 'deny')
+    h.emit('tool/call', { callId: 'c-hist-1', name: 'qq_history', arguments: JSON.stringify({ chat: `qq:group:${GROUP_G1}` }) })
+    h.emit('tool/result', { turn: 2, step: 1, message: { toolCallId: 'c-hist-1', content: [{ type: 'text', text: '某人：[图片]' }], isError: false } })
+    assert.equal(await readImg(N2), 'allow')
+    assert.ok(seen.includes('message') && seen.includes('result'))
+    delete globalThis[Symbol.for('fish-ledger/bridge-gate')].mediaOf
+    h.ctx.dispose()
+  })
+
   test('P1 主人轮误挡自动退回（ownerMisblock）：未识别来源混入主人轮时自动退回 uncertain-only、本次不误挡', async () => {
     const h = await bootHarness({ gateJson: { schema: 1, mode: 'enforce', autoAudit: 'uncertain-only' } })
     h.emit('turn/start', { turn: 1 })

@@ -8,6 +8,7 @@
 - 两样都没有时和 0.2.4 逐条一样：什么都不配 = 不写文件、门 `off`、不改工具结果。
 - `apply` 收第二个参数（插件配置），只认 `identityFile` 这一个键。
 - 门的状态多一项 `identity`（老样子时是 `null`）。
+- 配 `audience` 1.4.3（图名表只收结构化附件）：桥在它发布的门对象上放了 `mediaOf` 时，归约时交给 `audience`，插件和桥的图名表一致；桥没放就只有内容块里的附件。
 - `ledger-core` 认 `0.1.x` 和 `0.2.x`。
 - `dependencies` 钉 `@mochi-fish/ledger-core@0.2.0`、`@mochi-fish/audience@1.4.3`、`@mochi-fish/config@0.2.0`（精确版本）。
 

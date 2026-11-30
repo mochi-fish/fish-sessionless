@@ -58,6 +58,8 @@
 //   （或算不出根）门都按 enforce，内生过滤照做（「门配过」成立）。config 载不上也按线上、没有根（往严里错）。
 // - 两样都没有：和 0.2.4 逐条一样（根只认 FISH_LEDGER_DIR 或本机老位置；什么都不配 = 什么都不做）。
 // - ledger-core 认 0.1.x 和 0.2.x（0.2.0 只是主人角色键中性化，导出没少）。
+// - audience 1.4.3 起图名表只收结构化附件：桥在它发布的对象（Symbol.for('fish-ledger/bridge-gate')）上放了 mediaOf 时，
+//   归约时交给 audience（ctx.mediaOf），两边的图名表一致；桥没放就只有内容块里的附件。
 
 import nodeFs from 'node:fs'
 import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
@@ -1220,11 +1222,20 @@ function createLedgerPlugin(ctx, config) {
     turnEndGate.delete(sid)
     return g ?? null
   }
+  /** 0.2.5：桥发布的 mediaOf（audience 1.4.3 的 ctx.mediaOf：桥路由消息、翻记录时记下的附件名）；没有就 undefined */
+  function bridgeMediaOf(bg) {
+    try {
+      const f = bg !== null ? bg.mediaOf : undefined
+      return typeof f === 'function' ? (src) => f(src) : undefined
+    } catch {
+      return undefined
+    }
+  }
   function reduceOne(sid, event) {
     if (event.type === 'turn/end') stashTurnGate(sid)
     const before = ownerSums(sid)
     const bg = bridgeGate()
-    gState = A.turnReduce(gState, sid, event, { ownerChat: strOr(bg?.ownerChat), ownerSession: strOr(bg?.ownerSession), config: gateCfg() })
+    gState = A.turnReduce(gState, sid, event, { ownerChat: strOr(bg?.ownerChat), ownerSession: strOr(bg?.ownerSession), config: gateCfg(), mediaOf: bridgeMediaOf(bg) })
     const after = ownerSums(sid)
     if (after.m > before.m) G.ownerMismatch += after.m - before.m
     if (after.u > before.u) G.ownerUnverified += after.u - before.u
