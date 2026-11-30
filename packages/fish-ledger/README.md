@@ -1,14 +1,69 @@
 # @mochi-fish/fish-ledger
 
-挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.3`）。零第三方运行时依赖，动态加载 [`@mochi-fish/ledger-core`](../ledger-core/) 与 [`@mochi-fish/audience`](../audience/)（兼容仓库 `packages/` 布局、`~/.dsh/local-plugins/fish-ledger-core/` 布局以及环境变量 `FISH_LEDGER_CORE` / `FISH_LEDGER_AUDIENCE`）。
+挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.4`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/) 与 [`@mochi-fish/audience`](../audience/)（`dependencies` 里钉了精确版本），启动时动态加载它们。
+
+## 安装
+
+用 DSH 自带的命令行装进某个 profile（`--profile` 必须写；桌面版的 `desktop` profile 要在桌面版完全退出时，用桌面版自带的那份 CLI 装）：
+
+```sh
+dsh plugin --profile <名字> add @mochi-fish/fish-ledger
+```
+
+也可以在 DSH 的「插件 → 添加插件」里填包名。包里带 `dsh.bundle.patch`（`cordis.patch.yml`），装上以后 profile 里多一行 `id: fish-ledger` 的条目，不写任何配置。
+
+- 要求：Node 22 起；`engines.dsh` 写的是 `>=0.2.2-rc.3 <0.3.0-0`，DSH 不在这个范围里时会跳过这个插件。
+- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.4`）。
+- 没有安装脚本。
+
+## 什么都不配时它做什么
+
+npm 装上、没设下面任何一个环境变量时：
+
+- **不写任何文件。** 账本根只有两种来路：环境变量 `FISH_LEDGER_DIR`（绝对路径），或者插件文件正好是部署那台机器上按路径挂的 `~/.dsh/local-plugins/fish-ledger/index.mjs`。npm 装的包在 `node_modules` 里，两样都不是，所以没有根：证据账、心跳、用量汇总、读者索引、门的状态文件一个都不写，也不建目录。
+- **门不挡。** 没有根时不读 `gate.json`，门按 `off` 算（只在内存里计数），任何工具调用都照常放行，也不为 `url-public` 去问 DNS。
+- **不改工具结果。** `her_recall`、`her_diary`、`her_people`、`her_note` 的内生过滤（见下面「职责分层」第 3 条）只在门配过时做；没配过时这四样的结果原样交回，一个字不改。
+- **会看的路径**：`~/.dsh/local-plugins/fish-ledger/index.mjs` 的真实路径（判断自己是不是部署那份，文件不在也没关系），以及 `~/.dsh-fish/home`（或 `DSH_FISH_HOME` 下的 `home`）的真实路径（认「这是不是陪伴体自己的会话」）。都只是取路径，不读内容、不写。
+
+所以陌生人装上以后，它只是挂着、数数；想让它真的记账、把门，要按下面「配置」自己准备账本根。
+
+## 配置
+
+都是环境变量，在起 DSH 之前设好：
+
+| 变量 | 作用 |
+|---|---|
+| `FISH_LEDGER_DIR` | 账本根（绝对路径；相对路径按没给算）。根要事先建好，放好 `meta.json` 和 `salt`（格式见仓库 `docs/zh/evidence-ledger.md`）；插件从不建根。根下有 `gate.json` 时门按它的档位（`off` / `audit` / `enforce`）走，没有就按 `off`、内生过滤也不做。 |
+| `FISH_LEDGER_CORE`、`FISH_LEDGER_AUDIENCE` | 指定 `ledger-core.mjs`、`audience.mjs` 的绝对路径（给了就只认它，见下面的查找顺序）。 |
+| `FISH_TOMBSTONES_DIR`、`FISH_READERS_DIR` | 墓碑、读者索引另放的目录（缺省是根下的 `tombstones/`、`readers/`）。 |
+| `DSH_FISH_HOME` | 陪伴体的家目录（缺省 `~/.dsh-fish`），用来认她自己的会话。 |
+
+`gate.json` 的写法、各档的意思见仓库 `docs/zh/audience-gate.md`。
+
+## 怎么找到两个依赖
+
+找 `ledger-core` 和 `audience` 的顺序（前一步找到就不往下）：
+
+1. 环境变量 `FISH_LEDGER_CORE` / `FISH_LEDGER_AUDIENCE`：给了就只认它；不是绝对路径就当载不上。
+2. 本地插件的旧布局：本文件上一级的 `fish-ledger-core/` 里的 `ledger-core.mjs`、`audience.mjs`。
+3. npm 装的包：按 Node 的规则从本文件的位置解析 `@mochi-fish/ledger-core`、`@mochi-fish/audience`。
+4. 仓库 `packages/` 布局：本文件上一级的 `ledger-core/ledger-core.mjs`、`audience/audience.mjs`。
+
+载上来的模块还要核版本和导出，对不上就按没有：没有核心时不记账，没有 `audience` 时门不工作（不挡）。
+
+## 从按路径挂的本地插件换成 npm 包
+
+DSH 按条目的 `id` 合并 profile 层和 bundle 层，同一个 `id` 以 profile 层为准。所以 profile 自己的 `cordis.patch.yml` 里已经按路径挂着 `id: fish-ledger` 的话，装了 npm 包也还是跑原来那份。要换，在同一次停机里装包、删掉 profile 里那一行，不要两份同时挂（会记两遍账）。按路径挂的那份认得出自己是部署那份（账本根是 `~/.dsh-fish-ledger`），npm 装的认不出：换过去以后要设 `FISH_LEDGER_DIR` 指到原来的根。
 
 ## 职责分层
 
 1. **`P0` 证据账与用量汇总**：监听 `session/event`，在 `setImmediate` 时间片队列（单片 ≤ 10 ms）中把消息、工具结果、轮次闭合与模型用量写成只含编号和带盐 HMAC 哈希的追加账行，并在每分钟心跳中更新 `plugin/heartbeat.json`、`plugin/usage-daily.json` 与 `readers/readers.jsonl` 顶层读者索引。
 2. **`P1` 受众工具门**：在 `tools/pre-execute`（最外层 `prepend`）与 `tools/post-execute` 执行受众与参数检查；对加入 `allowTools` 的 `web_fetch` 先经 `node:dns`（或与桥共享的解析器）执行 `resolveUrlPublic` 再放行；支持 `off` / `audit` / `enforce` 三档与 `ownerMisblock` 自动退回。
-3. **`0.2.3` 单调撤回墓碑与内生受众过滤**：独立于 `gate.json` 档位，在 `tools/post-execute` 中对 `her_recall`、`her_diary`、`her_people`、`her_note` 执行两道后置过滤：
+3. **`0.2.3` 单调撤回墓碑与内生受众过滤**：不看 `gate.json` 的档位（`0.2.4` 起要门配过才做：根是部署那份，或者根下有 `gate.json`），在 `tools/post-execute` 中对 `her_recall`、`her_diary`、`her_people`、`her_note` 执行两道后置过滤：
    - **单调墓碑遮罩**：所有轮次（含主人私聊与自醒轮）一律剥除命中 `tombstones/*.jsonl`（拒绝读取任何 `backups/` 子路径）的已撤回条目；
    - **内生 `readers <= currentAudience`**：非私密轮逐条核对 `readers/readers.jsonl`，仅保留覆盖当前单一外人聊天受众或显式公开的记录，无可见记录时回退诚实说明而非谎称「没翻到」。
+
+改动记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 测试
 

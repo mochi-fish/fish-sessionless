@@ -1,4 +1,4 @@
-// fish-ledger 0.2.3（2026-11-27，D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引；底 0.2.2）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
+// fish-ledger 0.2.4（底 0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
 // 名字、字段、文件格式以那两份为准，这里不改。底是 P0 的 0.1.0（sha 记在 ../BASE.txt），P1 加的段落都标了「P1」。
 //
 // P1（门）：
@@ -45,12 +45,19 @@
 // - 两边的表只有我们这一边（桥没发布这个会话）时的主人轮误挡计 misblockOneSided，同样触发退回。
 // - gate-made 的 executed：plugin-post 那条路按 tools/execute 有没有看到这次调用填（没挂上按 true）。
 // - op/gate-mode：心跳里看到的直接写，pre-execute 里看到的排队写（不在记账监听者的队列计数里多出一项）。
+//
+// 0.2.4（能当 npm 包 @mochi-fish/fish-ledger 装，经 `dsh plugin add`；改动见同目录 CHANGELOG.md）：
+// - 找 ledger-core / audience 多认一种：npm 装的包按 Node 的规则解析裸名（顺序见 resolveDep 上面的注释）。
+// - 内生过滤（her_recall 等四样的后置过滤）只在门「配过」时做：门的根是线上那个，或者根下有一份 gate.json（任何档、坏的也算）。
+//   没有根、或者根是 FISH_LEDGER_DIR 给的但根下没有 gate.json：工具结果原样不动。
+//   陌生人装上、什么都没配时：没有根 → 不写任何文件，门是 off（只在内存里计数），工具结果一个字不改。
 
 import nodeFs from 'node:fs'
 import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
 import { join, dirname, resolve, isAbsolute, sep, win32 } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module' // 0.2.4：没有 import.meta.resolve 的运行时用它解析裸名
 import { performance } from 'node:perf_hooks'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -58,7 +65,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到，DESIGN 3.1 第 2 步）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.3' // 0.2.3（2026-11-27，golive1127 D-02 内生 readers <= currentAudience + 墓碑过滤）；0.2.2（2026-11-24，audience-urlpublic-1121、urlpub1124）：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）； 0.2.1（2026-11-19，preenforce-1119 track A）：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
+const PLUGIN_VERSION = '0.2.4' // 0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -805,13 +812,36 @@ function createLedgerPlugin(ctx) {
     try { beat() } catch { counts.internalErrors++ } // 启动时马上写一次心跳
     schedule()
   }
-  function resolveDefaultSibling(legacyFile, pkgDir, pkgFile) {
-    const lp = join(dirname(SELF), '..', 'fish-ledger-core', legacyFile)
-    if (nodeFs.existsSync(lp)) return lp
+  // 找 ledger-core / audience 的顺序（0.2.4；前一步找到了就不往下）：
+  //   1. 环境变量 FISH_LEDGER_CORE / FISH_LEDGER_AUDIENCE：给了就只认它；不是绝对路径就当载不上（不往下找）。
+  //   2. 本地插件旧布局：本文件上一级的 fish-ledger-core/ 里的 ledger-core.mjs、audience.mjs（文件在才算）。
+  //   3. npm 装的包：从本文件的位置按 Node 的规则解析裸名 @mochi-fish/ledger-core、@mochi-fish/audience
+  //      （package.json 的 dependencies 钉的那个版本；解析不出来、解析出来的文件不在都往下走）。
+  //   4. 仓库 packages/ 布局：本文件上一级的 ledger-core/ledger-core.mjs、audience/audience.mjs（最后一步，载不上就按没有核心 / 没有 audience）。
+  // 载上来的模块照旧要过 coreOk / audienceOk（版本、导出都核），对不上一样按没有。
+  function resolveBare(spec) {
+    try {
+      const url = typeof import.meta.resolve === 'function'
+        ? import.meta.resolve(spec)
+        : pathToFileURL(createRequire(import.meta.url).resolve(spec)).href
+      if (typeof url !== 'string' || !url.startsWith('file:')) return null
+      const p = fileURLToPath(url)
+      return nodeFs.existsSync(p) ? p : null
+    } catch {
+      return null
+    }
+  }
+  function resolveDep(envName, legacyFile, bareName, pkgDir, pkgFile) {
+    const fromEnv = process.env[envName]
+    if (fromEnv) return fromEnv
+    const legacy = join(dirname(SELF), '..', 'fish-ledger-core', legacyFile)
+    if (nodeFs.existsSync(legacy)) return legacy
+    const bare = resolveBare(bareName)
+    if (bare !== null) return bare
     return join(dirname(SELF), '..', pkgDir, pkgFile)
   }
   function loadCore() {
-    const p = process.env.FISH_LEDGER_CORE || resolveDefaultSibling('ledger-core.mjs', 'ledger-core', 'ledger-core.mjs')
+    const p = resolveDep('FISH_LEDGER_CORE', 'ledger-core.mjs', '@mochi-fish/ledger-core', 'ledger-core', 'ledger-core.mjs')
     if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_CORE must be absolute'))
     return import(pathToFileURL(p).href)
   }
@@ -906,7 +936,7 @@ function createLedgerPlugin(ctx) {
       byTool: Object.create(null),
     },
   }
-  // audience 1.4.0（audience-urlpublic-1121）：url-public 的解析器。node:dns 的 promises.lookup 每次现取（测试的 netguard 换得掉），
+  // audience 1.4.0 起：url-public 的解析器。node:dns 的 promises.lookup 每次现取（测试的 netguard 换得掉），
   // A 和 AAAA 都问（A.lookupResolver）；FISH_LEDGER_TEST=1 时测试钩子可给 lookup
   const URL_TIMEOUT_MS = 2500
   let urlResolverMemo = null
@@ -915,7 +945,7 @@ function createLedgerPlugin(ctx) {
     if (typeof h?.lookup === 'function') return A.lookupResolver(h.lookup)
     return (urlResolverMemo ??= A.lookupResolver((host, o) => nodeDns.promises.lookup(host, o)))
   }
-  // 0.2.2（2026-11-24，urlpub1124 复核）：桥（local-bridge 第 59 条）在时，同一次调用借它那一份解析（globalThis[Symbol.for('local-bridge/url-look')]）：
+  // 0.2.2：桥（local-bridge 第 59 条）在时，同一次调用借它那一份解析（globalThis[Symbol.for('local-bridge/url-look')]）：
   // 桥已经问过这个名字就接着用那一个结果，不另起 getaddrinfo（DNS 卡住时不多占 libuv 的线程）；超时也共用桥那一份剩下的（群轮最坏约 2.5 秒，不是 5 秒）。
   // 借来的只是地址表，判定照旧是这里的 A.resolveUrlPublic；桥不在、借不到就自己问（和原来一样）。计数 urlResolve.shared
   const URL_SHARE = Symbol.for('local-bridge/url-look')
@@ -939,7 +969,7 @@ function createLedgerPlugin(ctx) {
 
   // ---------------------------------------------------------------- 载 audience（INTERFACES-p1 第 1 节）
   function loadAudience() {
-    const p = process.env.FISH_LEDGER_AUDIENCE || resolveDefaultSibling('audience.mjs', 'audience', 'audience.mjs')
+    const p = resolveDep('FISH_LEDGER_AUDIENCE', 'audience.mjs', '@mochi-fish/audience', 'audience', 'audience.mjs')
     if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_AUDIENCE must be absolute'))
     audPath = p
     return import(pathToFileURL(p).href)
@@ -1445,7 +1475,7 @@ function createLedgerPlugin(ctx) {
     }
     return d
   }
-  // ---------------------------------------------------------------- 0.2.3：D-02 单调撤回墓碑 + 内生受众过滤（独立于 gate.json）
+  // ---------------------------------------------------------------- 0.2.3：D-02 单调撤回墓碑 + 内生受众过滤（不看 gate.json 的档位；0.2.4 起要门配过才做）
   const ENDOGENOUS_TOOLS = new Set(['her_recall', 'her_diary', 'her_people', 'her_note'])
   const ENDOGENOUS_FALLBACK = '这一轮的权限拿不到或没有记录，没拿到不等于没有'
   const BACKUPS_PATH_RE = /(?:^|[\\/])backups(?:[\\/]|$)/i
@@ -1654,7 +1684,8 @@ function createLedgerPlugin(ctx) {
   }
 
   /**
-   * D-02 内生工具结果过滤：独立于 gate.json（off / audit / enforce 一律生效）。
+   * D-02 内生工具结果过滤：不看 gate.json 的档位（off / audit / enforce 一律生效）。
+   * 0.2.4 起多一个前提：门配过（gateConfigured，见下）。没配过时工具结果原样不动。
    * 1) 所有轮（含主人私聊与她自己的轮）过滤 tombstones.jsonl 里已撤回 / 墓碑化的条目（含历史撤回条目与标记短语）；
    * 2) 非私密轮（rawGate.cls !== 'open' || rawGate.uncertain || rawGate.lost）执行 readers <= currentAudience：
    *    - her_diary / her_recall(kind=diary)：私密日记，直接回退诚实句；
@@ -1662,8 +1693,17 @@ function createLedgerPlugin(ctx) {
    *    - her_note：仅记新便条（noteAddOnly）放行，其余读/改历史便条若无覆盖当前受众的 readers 则回退诚实句；
    *    - her_recall：逐条核对 readersIndex，剥除无 readers 或不覆盖当前轮受众的行及本子段；无剩余行时回退诚实句。
    */
+  /**
+   * 0.2.4：门配过没有。gateConfig 的 source 是 'not-live' 就是没配过：没有根（npm 装上、没设 FISH_LEDGER_DIR），
+   * 或者根是 FISH_LEDGER_DIR 给的、根下没有 gate.json。线上那个根（live）一律算配过（gate.json 不在也算，和门按 enforce 一样往严里错）。
+   * 读开关出错：线上的根算配过，别的不算。
+   */
+  function gateConfigured() {
+    try { return gateCfg().source !== 'not-live' } catch { return GROOT.why === 'live' }
+  }
   function endogenousPostFilter(exec, result, d) {
     if (gatePhase !== 'on' || A === null) return d
+    if (!gateConfigured()) return d // 0.2.4：没配过（陌生人装上什么都没写）就一个字不改
     const tool = typeof exec?.name === 'string' ? exec.name : ''
     if (!ENDOGENOUS_TOOLS.has(tool)) return d
     if (!isObj(d) || d.kind !== 'accept' || Object.hasOwn(d, 'value')) return d
