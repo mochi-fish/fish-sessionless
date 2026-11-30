@@ -45,7 +45,8 @@
     defaultPreset: __FISH_PERMISSION_PRESET__
 
 # QQ：经转发容器连 OneBot 的正向 WebSocket。
-# 私聊：dmPolicy open = 只有 adminUsers（主人）能私聊进来；allowlist = 再加 allowFrom 里的号。
+# 私聊：dmPolicy open = 只有 adminUsers（主人）能私聊进来（allowAllUsers 是 false 时）；
+#       allowlist = 只认 allowFrom（装配置时主人总在里面，再加 FISH_DM_ALLOW 里的号）。
 # 群：只进 groupAllowFrom 里的群（缺省一个都没有）。
 - id: dsh-onebot
   name: "dsh-onebot-qq"

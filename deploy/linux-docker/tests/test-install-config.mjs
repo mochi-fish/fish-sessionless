@@ -122,7 +122,8 @@ for (const [what, over] of [
   ['称呼里带「她」', { FISH_OWNER_NAME: '她' }],
   ['群号写法不对', { FISH_GROUPS: '12a' }],
   ['没有口令', { FISH_ONEBOT_TOKEN: '' }],
-  ['allowlist 但没写号', { FISH_DM_POLICY: 'allowlist', FISH_DM_ALLOW: '' }],
+  ['私聊策略不认', { FISH_DM_POLICY: 'everyone' }],
+  ['私聊白名单里的号写法不对', { FISH_DM_POLICY: 'allowlist', FISH_DM_ALLOW: '1x' }],
 ]) {
   r = install(over)
   ok(r.status === 1 && sha(patchFile) === before.patch, `参数不对退 1、什么都不写：${what}`, `退 ${r.status}`)
@@ -132,6 +133,11 @@ for (const [what, over] of [
 r = install({ FISH_GROUPS: '20001,20002' })
 ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes('groupAllowFrom: ["20001","20002"]'), '改群：cordis.patch.yml 换了')
 ok(fs.readdirSync(P).some((f) => f.startsWith('cordis.patch.yml.bak-')), '换之前的留了备份')
+// 私聊白名单：dsh-onebot-qq 的 allowlist 只认 allowFrom，主人要总在里面
+r = install({ FISH_DM_POLICY: 'allowlist', FISH_DM_ALLOW: '10002' })
+ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes(`allowFrom: ${JSON.stringify([envEx.FISH_OWNER_QQ, '10002'])}`), '私聊白名单：主人总在 allowFrom 里')
+r = install({ FISH_DM_POLICY: 'allowlist', FISH_DM_ALLOW: '' })
+ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes(`allowFrom: ${JSON.stringify([envEx.FISH_OWNER_QQ])}`), '私聊白名单没写号：只有主人')
 
 // ---- 有桥：加上桥那一项（排在证据账插件前面）、防抖设置只在没有时放 ----
 fs.mkdirSync(path.join(PKGS, 'bridge'))

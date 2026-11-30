@@ -93,7 +93,6 @@ const V = {
 if (V.ownerQQ && V.ownerQQ === V.botQQ) bad.push('FISH_OWNER_QQ 和 FISH_BOT_QQ 不能一样')
 if (V.ownerName && V.ownerName === V.companionName) bad.push('FISH_OWNER_NAME 和 FISH_COMPANION_NAME 不能一样')
 if (V.ownerName === '维护助手') bad.push('FISH_OWNER_NAME 不能叫「维护助手」（规则包里那是照看部署的助手）')
-if (V.dmPolicy === 'allowlist' && V.dmAllow.length === 0) bad.push('FISH_DM_POLICY=allowlist 时 FISH_DM_ALLOW 至少写一个号')
 const ctx = Number(V.contextLimit)
 if (V.contextLimit && (ctx < 32000 || ctx > 2000000)) bad.push('FISH_CONTEXT_LIMIT 要在 32000 到 2000000 之间')
 const maxImg = Number(V.maxImages)
@@ -132,7 +131,8 @@ const values = {
   __FISH_WORKSPACE__: path.join(HOME, '.dsh-fish', 'home'),
   __FISH_DM_POLICY__: V.dmPolicy,
   __FISH_ALLOW_ALL_USERS__: V.allowAllUsers === 'true',
-  __FISH_DM_ALLOW_FROM__: V.dmAllow,
+  // dsh-onebot-qq 的 allowlist 只认 allowFrom（不自动带上管理员），所以主人总在里面
+  __FISH_DM_ALLOW_FROM__: V.dmPolicy === 'allowlist' ? [...new Set([V.ownerQQ, ...V.dmAllow])] : V.dmAllow,
   __FISH_GROUPS__: V.groups,
   __FISH_LEDGER_PLUGIN__: path.join(LP, 'fish-ledger', 'index.mjs'),
   __FISH_MODEL_KEY_ENV__: V.keyEnv,
