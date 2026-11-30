@@ -149,7 +149,8 @@ test('三个写者同时各写 2 万行，另一边一直 readRows：读到的�
 
 test('写 200 KB 的大行时被强杀 → 接手的写者隔离半行、续写、lseq 不重（慢盘模拟，保证杀在写到一半）', async () => {
   const root = mkRoot('kill-mid')
-  const file = path.join(root, 'bridge', 'ledger-2026-11.jsonl')
+  // 卷名按写者那一刻的年月起，不能写死月份：取 bridge/ 下最新的那一卷
+  const fileNow = () => { const fl = C.listLedgerFiles(path.join(root, 'bridge')); return fl.length ? fl[fl.length - 1].file : null }
   let tornTotal = 0
   for (let attempt = 0; attempt < 3; attempt++) {
     const c = startChild({ ROOT: root, WRITER: 'bridge', PAD: '200000', SLOW: '1', DELAY: '0', LIMITS: FAST })
@@ -157,6 +158,8 @@ test('写 200 KB 的大行时被强杀 → 接手的写者隔离半行、续写�
     // 等文件尾巴不是 \n（正在写一行的半截）再杀
     await until(() => {
       try {
+        const file = fileNow()
+        if (file === null) return false
         const st = fs.statSync(file)
         const fd = fs.openSync(file, 'r')
         const b = Buffer.alloc(1)

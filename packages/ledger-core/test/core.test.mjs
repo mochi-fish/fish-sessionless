@@ -1783,8 +1783,15 @@ describe('导出函数都不抛', () => {
     cyc.c = cyc
     const junk = [undefined, null, 0, -1, NaN, '', 'x', {}, [], cyc, Symbol('s'), () => 1, 10n, Buffer.alloc(3)]
     const fns = Object.entries(C).filter(([, v]) => typeof v === 'function' && v !== C.openWriter)
-    for (const [name, fn] of fns) for (const a of junk) for (const b of junk.slice(0, 8)) assert.doesNotThrow(() => fn(a, b), `${name}(${String(typeof a)}, ${String(typeof b)})`)
-    for (const a of junk) assert.doesNotThrow(() => { const w = C.openWriter(a); opened.push(w); w.append(a, a); w.tick(); w.flush(); w.state(); w.close(a) })
+    // 乱给的路径（比如 'x'）是相对路径：换到临时目录里跑，别在跑测试的目录里留下文件
+    const prevCwd = process.cwd()
+    process.chdir(mkRoot('junk-cwd'))
+    try {
+      for (const [name, fn] of fns) for (const a of junk) for (const b of junk.slice(0, 8)) assert.doesNotThrow(() => fn(a, b), `${name}(${String(typeof a)}, ${String(typeof b)})`)
+      for (const a of junk) assert.doesNotThrow(() => { const w = C.openWriter(a); opened.push(w); w.append(a, a); w.tick(); w.flush(); w.state(); w.close(a) })
+    } finally {
+      process.chdir(prevCwd)
+    }
   })
 })
 
