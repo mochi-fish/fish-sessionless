@@ -1,0 +1,13 @@
+# 要装进 DSH profile 的插件包：bin/fetch-pkgs.sh 照这张表下载、核 sha256，再按这个顺序 dsh plugin add。
+# 每行六列（空白分隔）：kind  包名  版本  下载地址  sha256  存成的文件名
+# kind 现在只有 plugin。顺序就是装的顺序（压缩代理要先装，它的 bundle 接管原生压缩）。
+# 改版本：同时改这一行的四列（版本、地址、sha256、文件名），sha256 自己从发布页 / npm 核过再填。
+#
+# billion-context 的 fork（trillion-context），GitHub Release 上的 tgz（包名照旧是 billion-context，MIT）。
+plugin billion-context 0.1.213-fish.1129 https://github.com/mochi-fish/trillion-context/releases/download/v0.1.213-fish.1129/trillion-context-0.1.213-fish.1129-oss.tgz 848fd11171c5b672ff549ef144a0c8c5fed3311c29c96303976cb3572bcc2578 trillion-context-0.1.213-fish.1129-oss.tgz
+# QQ：OneBot v11 适配（BSD-3-Clause）。
+plugin dsh-onebot-qq 0.11.2 https://registry.npmjs.org/dsh-onebot-qq/-/dsh-onebot-qq-0.11.2.tgz c2ff2353063b11ad5d1bd628302eed236ccc785bcbdfe4ca195951bfd7105059 dsh-onebot-qq-0.11.2.tgz
+# 大肥鱼本体（MIT）。
+plugin @ssamurias/dsh-fish 1.1.5 https://registry.npmjs.org/@ssamurias/dsh-fish/-/dsh-fish-1.1.5.tgz c714c1c9dfd9b610888085232f5d03b93e84b49d82c9531450d79db3e0dfcbbb dsh-fish-1.1.5.tgz
+# 桥（local-bridge）：TODO，公开版还没发。发了以后在这里加一行（kind bridge），fetch-pkgs.sh 放进 pkgs/bridge/local-bridge.mjs，
+# install-config.sh 看到它才会装、才会往 cordis.patch.yml 里加桥那一项。

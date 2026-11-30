@@ -1,0 +1,14 @@
+{
+  "growthDays": 180,
+  "wakesPerDay": 4,
+  "window": ["10:00", "23:00"],
+  "owner": { "pronoun": "TA" },
+  "proactive": { "enabled": false },
+  "browse": { "enabled": false },
+  "bili": { "enabled": false },
+  "video": { "enabled": false },
+  "notify": { "enabled": false },
+  "comment": { "enabled": false },
+  "observe": { "enabled": true, "port": 0 },
+  "bridge": { "port": 0, "claim": false, "token": "" }
+}

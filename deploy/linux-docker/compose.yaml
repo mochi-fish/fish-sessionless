@@ -1,0 +1,188 @@
+# 大肥鱼的参考部署（Linux + Docker）。所有可调的值都在 .env（从 .env.example 拷）；要 Docker Compose 2.24 以上。
+#
+# 三个容器，都用 bin/build-image.sh 构建的同一个镜像、同一个非 root 用户、不带任何能力：
+#   <名字>-dsh     DSH 宿主 + 插件 + 压缩代理。只接内部网络 <名字>-int（internal：没有缺省路由，宿主网桥上也不配地址），
+#                  所以不通外网、局域网、宿主；只够得着旁边两个容器。
+#   <名字>-egress  固定的 TCP 转发：DSH → OneBot 的 WS / HTTP 两条；宿主 127.0.0.1 上发布的网页口 → DSH。只认配置里写死的来源。
+#   <名字>-proxy   出网代理：HTTP 代理（CONNECT 走 https，明文只许 GET/HEAD）+ 只答公网地址的 DNS。
+#                  连之前先解析、每个地址都核是公网，只连核过的那个地址；IPv6 不出。
+# OneBot（QQ 那一头）不在这里：见 onebot/compose.yaml，它建 FISH_ONEBOT_NET 这张网，这里当外部网络接上。
+#
+# 起：  docker compose up -d            （DSH 要等 bin/init-home.sh 建好 profile 才会真起）
+# 停：  docker compose stop             （入口脚本先停 dsh、再停压缩代理并等它真退出）
+# 急停：bin/estop.sh
+# 不要 docker compose down -v、不要 prune：她的数据在 FISH_DATA 下面的绑定目录里，不在卷里，但别养成习惯。
+name: ${FISH_NAME:?在 .env 里设 FISH_NAME}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-hardening: &hardening
+  user: "${FISH_UID:?}:${FISH_GID:?}"
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  egress:
+    <<: *hardening
+    image: ${FISH_IMAGE:?}
+    container_name: ${FISH_NAME}-egress
+    restart: unless-stopped
+    stop_grace_period: 10s
+    entrypoint: ["node", "/opt/fish/bin/fish-forward.mjs", "/etc/fish/forward.json"]
+    working_dir: /
+    read_only: true
+    mem_limit: 256m
+    pids_limit: 64
+    configs:
+      - source: forward
+        target: /etc/fish/forward.json
+    networks:
+      int:
+        ipv4_address: ${FISH_EGRESS_IP:?}
+      onebot: {}
+    ports:
+      - "127.0.0.1:${FISH_WEB_PORT:-3080}:3080"
+    healthcheck:
+      test: ["CMD", "node", "/opt/fish/bin/fish-forward.mjs", "--check", "/etc/fish/forward.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging: *logging
+
+  proxy:
+    <<: *hardening
+    image: ${FISH_IMAGE:?}
+    container_name: ${FISH_NAME}-proxy
+    restart: unless-stopped
+    stop_grace_period: 10s
+    entrypoint: ["node", "/opt/fish/bin/fish-webproxy.mjs", "/etc/fish/webproxy.json"]
+    working_dir: /
+    read_only: true
+    # DNS 要听 53：不给 CAP_NET_BIND_SERVICE，只在这个容器自己的网络命名空间里放低特权端口的下限。
+    # 它接着两张网：命名空间里不转发包，只有代理进程自己的连接出得去。
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "53"
+      net.ipv4.ip_forward: "0"
+    mem_limit: 256m
+    pids_limit: 64
+    configs:
+      - source: webproxy
+        target: /etc/fish/webproxy.json
+    networks:
+      int:
+        ipv4_address: ${FISH_PROXY_IP:?}
+      web: {}
+    healthcheck:
+      test: ["CMD", "node", "/opt/fish/bin/fish-webproxy.mjs", "--check", "/etc/fish/webproxy.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging: *logging
+
+  dsh:
+    <<: *hardening
+    image: ${FISH_IMAGE:?}
+    container_name: ${FISH_NAME}-dsh
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    # 要装得下入口脚本最坏的停机时间：等 dsh 10 + KILL 后 5 + 等压缩代理 35 + KILL 后 5 = 55 秒。
+    stop_grace_period: 60s
+    depends_on:
+      - egress
+      - proxy
+    working_dir: /var/lib/fish/workspace
+    mem_limit: ${FISH_DSH_MEM:-16g}
+    pids_limit: ${FISH_DSH_PIDS:-4096}
+    # 模型的 key（比如 GEMINI_API_KEY=…）。只有这一个文件带 key，权限 600、属主 root。
+    env_file:
+      - ${FISH_DATA:?}/secrets/model.env
+    environment:
+      HOME: /var/lib/fish
+      TZ: ${TZ:-UTC}
+      DSH_TELEMETRY_MODE: DISABLED
+      DSH_PERMISSION_MODE: ${FISH_PERMISSION_PRESET:-danger-full-access}
+      FISH_DSH_PROFILE: ${FISH_DSH_PROFILE:?}
+      FISH_DSH_HOST: ${FISH_DSH_IP:?}
+      FISH_DSH_PORT: "3080"
+      FISH_DSH_TRUSTED_HOSTS: ${FISH_DSH_TRUSTED_HOSTS:-}
+      FISH_STOP_DSH_WAIT_S: "10"
+      FISH_STOP_PROXY_WAIT_S: "35"
+      FISH_IDENTITY_FILE: /var/lib/fish/.config/fish/identity.json
+      # 公网只经出网代理；OneBot（转发容器）和回环直连。DSH 起子进程（压缩代理等）时照样传下去；
+      # NODE_USE_ENV_PROXY 让直接用 node 自带 fetch / http 的也走代理。
+      HTTP_PROXY: http://${FISH_PROXY_IP}:3128
+      HTTPS_PROXY: http://${FISH_PROXY_IP}:3128
+      http_proxy: http://${FISH_PROXY_IP}:3128
+      https_proxy: http://${FISH_PROXY_IP}:3128
+      NO_PROXY: localhost,127.0.0.1,::1,${FISH_NAME}-egress,${FISH_EGRESS_IP},${FISH_DSH_IP}
+      no_proxy: localhost,127.0.0.1,::1,${FISH_NAME}-egress,${FISH_EGRESS_IP},${FISH_DSH_IP}
+      NODE_USE_ENV_PROXY: "1"
+    # 名字解析：容器自己的 127.0.0.11 照旧认同一个 compose 里的容器名，外面的名字转给出网代理的 DNS（只答公网地址）。
+    dns: ["${FISH_PROXY_IP}"]
+    volumes:
+      - ${FISH_DATA}/home:/var/lib/fish
+      - ${FISH_DATA}/pkgs:/opt/fish-pkgs:ro
+    networks:
+      int:
+        ipv4_address: ${FISH_DSH_IP:?}
+    healthcheck:
+      test: ["CMD", "node", "/opt/fish/bin/fish-listening.mjs", "3080"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+      start_interval: 5s
+    logging: *logging
+
+configs:
+  forward:
+    content: |
+      {
+        "routes": [
+          { "name": "onebot-ws", "listen": { "host": "${FISH_EGRESS_IP}", "port": ${FISH_ONEBOT_WS_PORT:-4002} }, "target": { "host": "${FISH_ONEBOT_HOST:?}", "port": ${FISH_ONEBOT_WS_PORT:-4002} }, "allowFrom": ["${FISH_DSH_IP}"] },
+          { "name": "onebot-http", "listen": { "host": "${FISH_EGRESS_IP}", "port": ${FISH_ONEBOT_HTTP_PORT:-3000} }, "target": { "host": "${FISH_ONEBOT_HOST}", "port": ${FISH_ONEBOT_HTTP_PORT:-3000} }, "allowFrom": ["${FISH_DSH_IP}"] },
+          { "name": "webui", "listen": { "host": "0.0.0.0", "port": 3080 }, "target": { "host": "${FISH_DSH_IP}", "port": 3080 }, "allowFrom": ["@default-gateway"] }
+        ]
+      }
+  webproxy:
+    content: |
+      {
+        "listen": { "host": "${FISH_PROXY_IP}", "port": 3128 },
+        "dns": { "host": "${FISH_PROXY_IP}", "port": 53, "ttl": 30 },
+        "allowFrom": ["${FISH_DSH_IP}"],
+        "connectPorts": [80, 443, 8080, 8443],
+        "httpPorts": [80, 8080],
+        "httpMethods": ["GET", "HEAD"],
+        "denyCidrs": ${FISH_PROXY_DENY_CIDRS:-[]},
+        "wanSelf": { "enabled": true, "everyS": 600, "retryS": 30, "resolver": "208.67.222.222", "name": "myip.opendns.com" },
+        "limits": { "maxConns": 64, "connectTimeoutMs": 10000, "idleTimeoutMs": 120000, "tunnelMaxMs": 900000, "headersTimeoutMs": 15000, "maxAddrs": 3 }
+      }
+
+networks:
+  int:
+    name: ${FISH_NAME}-int
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-${FISH_NAME}-int
+      com.docker.network.bridge.inhibit_ipv4: "true"
+    ipam:
+      config:
+        - subnet: ${FISH_INT_SUBNET:?}
+          gateway: ${FISH_INT_GATEWAY:?}
+  web:
+    name: ${FISH_NAME}-web
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-${FISH_NAME}-web
+      com.docker.network.bridge.enable_icc: "false"
+  onebot:
+    name: ${FISH_ONEBOT_NET:?}
+    external: true

@@ -1,0 +1,71 @@
+# OneBot（QQ 那一头）的参考写法：用 SnowLuma 的 Docker 镜像。
+#
+# SnowLuma 是第三方项目，不是这个仓库的一部分：这里只写怎么拉它的官方镜像、怎么配，不打包、不改它的任何东西。
+# 它的源码许可只许非商业使用，二进制另受它的 EULA 和隐私说明约束，自带的原生组件是专有的。用之前自己去读它的
+# LICENSE、EULA.md、PRIVACY.md（github.com/SnowLuma/SnowLuma），同意了才在 .env 里写 SNOWLUMA_ACCEPT_EULA=1。
+# 换别的 OneBot v11 实现也行：只要它在 ONEBOT_NET 这张网上、名字是 ONEBOT_NAME、开着正向 WebSocket（4002）和 HTTP（3000），
+# 都带 access token。
+#
+# 用法：cd onebot && cp .env.example .env && chmod 600 .env && （改 .env） && docker compose up -d
+#   扫码登录：ssh -L 6081:127.0.0.1:6081 <服务器>，浏览器开 http://127.0.0.1:6081 （noVNC，口令是 VNC_PASSWD）
+#   管理面板：ssh -L 5099:127.0.0.1:5099 <服务器>，开 http://127.0.0.1:5099 （初始密码在 docker logs 里）
+# 端口只发布在宿主的 127.0.0.1 上；OneBot 的 WS / HTTP 不发布，大肥鱼那边经 docker 网络连。
+name: ${ONEBOT_NAME:-fish-onebot}
+
+services:
+  onebot:
+    image: ${SNOWLUMA_IMAGE:?在 .env 里设 SNOWLUMA_IMAGE（带 digest）}
+    container_name: ${ONEBOT_NAME:-fish-onebot}
+    restart: unless-stopped
+    shm_size: 1gb
+    # 打开文件数的上限：64Ki（写成 16 进制）。
+    ulimits:
+      nofile:
+        soft: 0x10000
+        hard: 0x10000
+    # QQ 客户端和它的注入要这两样（见 SnowLuma 的部署说明）。这个容器的隔离因此比大肥鱼那三个弱：
+    # 只给它这一个用途、不挂宿主别的目录。
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp=unconfined
+    environment:
+      VNC_PASSWD: ${VNC_PASSWD:?在 .env 里设 VNC_PASSWD}
+      TZ: ${TZ:-UTC}
+      SNOWLUMA_UID: ${SNOWLUMA_UID:-1000}
+      SNOWLUMA_GID: ${SNOWLUMA_GID:-1000}
+      SNOWLUMA_WEBUI_HOST: 0.0.0.0
+      SNOWLUMA_WEBUI_PORT: 5099
+      SNOWLUMA_LOG_LEVEL: info
+      SNOWLUMA_SCREEN: 1920x1080x24
+      SNOWLUMA_HOOK_AUTOLOAD: 1
+      SNOWLUMA_QQ_FLAGS: "--disable-gpu --disable-software-rasterizer --disable-gpu-compositing"
+      SNOWLUMA_ACCEPT_EULA: ${SNOWLUMA_ACCEPT_EULA:?读过 SnowLuma 的 EULA 并同意以后在 .env 里写 SNOWLUMA_ACCEPT_EULA=1}
+      SNOWLUMA_ACCEPT_PRIVACY: ${SNOWLUMA_ACCEPT_PRIVACY:?读过 SnowLuma 的 PRIVACY 并同意以后在 .env 里写 SNOWLUMA_ACCEPT_PRIVACY=1}
+      SNOWLUMA_TELEMETRY: 0
+    ports:
+      - "127.0.0.1:${ONEBOT_VNC_PORT:-5901}:5900"
+      - "127.0.0.1:${ONEBOT_NOVNC_PORT:-6081}:6081"
+      - "127.0.0.1:${ONEBOT_PANEL_PORT:-5099}:5099"
+    networks:
+      - onebot
+    volumes:
+      - ./data/gateway:/app/data
+      - ./data/qq-config:/app/.config
+      - ./data/qq-data:/app/.local/share
+      - ./healthcheck.cjs:/opt/fish-health/healthcheck.cjs:ro
+    healthcheck:
+      test: ["CMD", "node", "/opt/fish-health/healthcheck.cjs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  onebot:
+    name: ${ONEBOT_NET:-fish-onebot}

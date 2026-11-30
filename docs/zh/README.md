@@ -9,7 +9,7 @@
 | [受众和工具的门](audience-gate.md) | 这一轮谁在听、哪些工具挡、门坏了怎么办 |
 | [水位](water-level.md) | 每次请求带多少历史、越线怎么办、为什么不让别的模型代写 |
 | [记忆和原话](memory.md) | 她为什么会忘、原话在哪、怎么找回来、约定和淡忘、换册 |
-| [部署前提](deployment.md) | 要什么版本的 DSH、靠哪些插件、第一批能单独用什么 |
+| [部署前提](deployment.md) | 要什么版本的 DSH、靠哪些插件、第一批能单独用什么、Linux + Docker 参考部署在哪 |
 | [已知局限](known-limitations.md) | 现在做不到或有代价的地方，以及怎么缓解 |
 | [npm 发包](npm-release.md) | 八个 `@mochi-fish/` 包怎么发：第一次本地发、之后用 GitHub Actions 的可信发布 |
 

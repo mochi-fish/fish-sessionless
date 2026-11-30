@@ -1,0 +1,5 @@
+# 本机的东西（.env 在仓库根的 .gitignore 里已经挡了，这里再写一遍，免得只拷这个目录时漏掉）
+.env
+onebot/.env
+# OneBot 容器的数据：QQ 的登录态、聊天数据库、账号配置（带 access token）
+onebot/data/

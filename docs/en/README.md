@@ -36,6 +36,10 @@ Docs and architecture page, shared identity config (`0.2.0`), deterministic rela
 
 DSH 0.2.2-rc.3 to rc.5; dsh-fish 1.0.x; dsh-onebot-qq 0.10 to 0.11; billion-context 0.1.213 or later (the fork for water level). Node 22 for tests (`node --test`).
 
+## Reference deployment (Linux + Docker)
+
+[`deploy/linux-docker/`](../../deploy/linux-docker/README.md) runs one companion on a Linux server: DSH, a fixed forwarder and an egress proxy in three containers, plus a separately started OneBot. Scripts cover image build, package fetch, home setup, config, upgrade, rollback, emergency stop and a read-only monitor. That exact version combination has not yet been run end-to-end on a real Docker host, and the bridge install step is a placeholder until the bridge is public. See its README (English summary at the end).
+
 ## Design records
 
 See [`docs/adr/`](../adr/README.md). Known limitations are listed (in Chinese) in [`docs/zh/known-limitations.md`](../zh/known-limitations.md).

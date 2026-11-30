@@ -63,6 +63,15 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 | `recorder/` | 能（npm `@mochi-fish/onebot-recorder`）。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
 | 认人、送消息、请求改写、发话 | 不能。这些在桥（`bridge/`）里，完成模块化拆分后在第二批公开 |
 
+## 在 Linux + Docker 上从零起一只
+
+[`deploy/linux-docker/`](../../deploy/linux-docker/README.md) 是一套参考部署：三个容器（DSH 宿主、固定转发、出网代理）加一个单独起的 OneBot，
+从建镜像、备插件包、建家目录、放配置到升级、退回、急停、巡检都有脚本。DSH 容器只接一张没有出口的内部网络，出公网只经一个先解析再核地址的代理。
+隔离做了什么、没做什么，写在它的 README 里。
+
+那一套用的版本组合（DSH 0.2.2-rc.5、dsh-fish 1.1.5、dsh-onebot-qq 0.11.2、`trillion-context` `v0.1.213-fish.1129`）还没有整套在真的 Docker 宿主上起过；
+桥公开之前，装桥那一步是占位。
+
 ## 装之前
 
 - 先在副本上跑：把 profile 整份拷到别处，用 `DSH_HOME` 指过去起一个副本宿主。证据账在副本上不会写进真账（见[证据账](evidence-ledger.md#副本写不进真账)）。

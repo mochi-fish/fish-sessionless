@@ -1,0 +1,52 @@
+{
+  "autoUpdate": false,
+  "advisoryCheck": false,
+  "releaseNotesCheck": false,
+  "compress": {
+    "modelContextLimit": "__FISH_CONTEXT_LIMIT__",
+    "noGhostwrite": true,
+    "epochMajorityGuard": true,
+    "requireUsageSampleForTruncate": true,
+    "search": {
+      "engine": "cjk",
+      "around": true,
+      "budget": 1000,
+      "maxHits": 5,
+      "hubs": ["她", "我", "你", "__FISH_OWNER_NAME__"],
+      "aliases": [
+        ["MC", "我的世界", "minecraft"],
+        ["B站", "bilibili", "哔哩哔哩"]
+      ],
+      "headPatterns": [
+        "^（(?<label>[^\\n]*?) · (?<lane>[a-z][a-z0-9]*:[^\\n）]*)）[ \\t]*(?:\\r?\\n|$)"
+      ],
+      "envelopePattern": "<user_message(?<attrs>[^>\\n]*)>\\r?\\n?(?<text>[\\s\\S]*?)\\r?\\n?</user_message>",
+      "mediaPattern": "\\[(?<kind>图片|表情包|语音|视频|文件|卡片|分享|联系人|位置|戳一戳|引用里的图片)(?:[:：][^\\]\\n]*)?\\]",
+      "dropPatterns": [
+        "^Time sampled while",
+        "^\\[model changed:",
+        "^You are repeating ",
+        "^Current runtime co",
+        "^background job ",
+        "^\\[SCHEDULE REMINDER"
+      ],
+      "speakerAttr": "nickname",
+      "idAttr": "qq",
+      "ownerIds": ["__FISH_OWNER_QQ__"],
+      "ownerName": "__FISH_OWNER_NAME__",
+      "ownerLabels": [],
+      "selfName": "你",
+      "laneLabels": {
+        "qq:group:": "QQ 群 {id}"
+      },
+      "includeReasoning": false,
+      "includeSts": false,
+      "promiseFlip": false
+    }
+  },
+  "fish": {
+    "dateNotes": {
+      "enabled": false
+    }
+  }
+}

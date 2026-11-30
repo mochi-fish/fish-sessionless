@@ -1,0 +1,99 @@
+# 大肥鱼的 profile 补丁层。fish-install-config.mjs 照这份模板写进 ~/.dsh/profiles/<profile>/cordis.patch.yml。
+#
+# - 双下划线包着的 __FISH_…__ 是占位，装的时候按 .env 和 secrets/ 换成 JSON 写法的值（YAML 认这种写法）。
+#   换完以后还剩占位，安装脚本整份不写。
+# - 一个 patch 行会整份替换那一行的 config（不做深合并），所以每一行都写全。
+# - 原生压缩（compaction-basic）这里不写：压缩代理的 bundle 层自己接管，前提是它在这个 profile 的
+#   dsh.profile.bundles 里（init-home.sh 装它时会自动加进去）。
+# - OneBot 的口令会以明文落在这份文件里（插件就是这么存的）。这份文件只有她的 uid 能读。
+
+# 默认模型
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: __FISH_MODEL_PROVIDER__
+    model: __FISH_MODEL__
+    reasoningEffort: __FISH_REASONING_EFFORT__
+
+# 设置向导记成已完成（不然新 profile 一打开先进向导、要挑账号）
+- id: ui-settings-account
+  name: "@deepseek-ai/dsh-client-ui-settings-account"
+  config:
+    version: 1
+    step: done
+    purpose: both
+    process: detailed
+    completion: completed
+    usage: detailed
+    developerTools: true
+
+# 权限：缺省 danger-full-access（approval never），她的一轮不会停在等人点批准上。
+# 边界是容器、只放行几个口的转发和出网代理、证据账插件的门。
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: __FISH_PERMISSION_PRESET__
+
+# QQ：经转发容器连 OneBot 的正向 WebSocket。
+# 私聊：dmPolicy open = 只有 adminUsers（主人）能私聊进来；allowlist = 再加 allowFrom 里的号。
+# 群：只进 groupAllowFrom 里的群（缺省一个都没有）。
+- id: dsh-onebot
+  name: "dsh-onebot-qq"
+  config:
+    mode: forward
+    url: __FISH_ONEBOT_WS_URL__
+    accessToken: __FISH_ONEBOT_TOKEN__
+    adminUsers: __FISH_ADMIN_USERS__
+    allowPrivateHosts: false
+    workspacePath: __FISH_WORKSPACE__
+    dmPolicy: __FISH_DM_POLICY__
+    allowAllUsers: __FISH_ALLOW_ALL_USERS__
+    allowFrom: __FISH_DM_ALLOW_FROM__
+    groupPolicy: allowlist
+    groupAllowFrom: __FISH_GROUPS__
+    injectEnabled: false
+    injectDryRun: true
+    pokeEnabled: false
+
+# 宿主自己的产品分析关掉
+- id: product-analytics
+  name: "@deepseek-ai/dsh-client-product-analytics"
+  config:
+    enabled: false
+
+- id: ui-conversation
+  name: "@deepseek-ai/dsh-client-ui-conversation"
+  config:
+    busyEnter: steer
+
+# 本地插件（按绝对路径加载）。证据账的核心（fish-ledger-core/）不是插件，插件按 ../fish-ledger-core/ 找它。
+# 桥装上以后，安装脚本在下面那行注释的位置插进桥的一项（排在证据账插件前面）。
+- insert:
+    # @@bridge-entry@@
+    - id: fish-ledger
+      name: __FISH_LEDGER_PLUGIN__
+
+# 模型的路线：只配这一条（patch 整份替换 llm-pi-ai 的 config）。
+# key 不写在这里：apiKeyEnv 指一个环境变量名，值在 secrets/model.env 里，由 compose 交给容器。
+# 图片上限：每次请求最多带多少张、超了一次摘几张。超了会把最老的那批图永久换成占位文字，
+# 所以按提供方真能收的放宽；像素和字节预算防单张图太大。
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      __FISH_MODEL_PROVIDER_KEY__:
+        apiKeyEnv: __FISH_MODEL_KEY_ENV__
+        maxRequestImages: __FISH_MAX_REQUEST_IMAGES__
+        imageOffloadCountQuantum: 10
+        maxRequestImageBytes: 100663296
+        requestImagePixelBudget: 1048576

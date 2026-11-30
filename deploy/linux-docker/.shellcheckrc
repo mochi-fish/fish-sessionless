@@ -1,0 +1,5 @@
+# shellcheck 的设置（从脚本所在目录往上找到这个文件）。
+# bin/*.sh 都引用同目录的 lib.sh：按脚本所在目录找。
+source-path=SCRIPTDIR
+# 「[ 条件 ] && [ 条件 ] || die …」是有意的写法：die 一定退出，条件不成立才走到它。
+disable=SC2015

@@ -1,0 +1,17 @@
+{
+  "$comment": "fish-install-config.mjs 照这份写进 ~/.config/fish/identity.json（格式见仓库 packages/config/SCHEMA.md）。占位按 .env 换。",
+  "schema": 1,
+  "owner": {
+    "displayName": "__FISH_OWNER_NAME__",
+    "ids": { "qq": ["__FISH_OWNER_QQ__"] }
+  },
+  "companion": {
+    "name": "__FISH_COMPANION_NAME__",
+    "ids": { "qq": ["__FISH_BOT_QQ__"] }
+  },
+  "proactiveChats": [
+    { "channel": "qq", "chat": "private:__FISH_OWNER_QQ__" }
+  ],
+  "mainSession": { "by": "fish-home", "file": "~/.dsh-fish/home.json" },
+  "ledgerRoot": "~/.dsh-fish-ledger"
+}
