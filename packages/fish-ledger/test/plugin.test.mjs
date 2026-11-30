@@ -1,4 +1,4 @@
-// plugin.test.mjs — @mochi-fish/fish-ledger 0.2.3 独立单元测试（P0 记账、P1 受众门与 url-public、0.2.3 墓碑与内生过滤）。
+// plugin.test.mjs — @mochi-fish/fish-ledger 0.2.3 起的独立单元测试（P0 记账、P1 受众门与 url-public、0.2.3 墓碑与内生过滤）。
 import { test, describe, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -274,7 +274,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.1')
+    assert.equal(st.audience.version, '1.4.2')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
     assert.equal(st.urlResolve['local'], 1)

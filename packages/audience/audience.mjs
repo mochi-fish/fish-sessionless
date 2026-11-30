@@ -10,11 +10,12 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.1'
+export const AUDIENCE_VERSION = '1.4.2'
+// 1.4.2：只改注释（去掉开发记录式的日期和来由），判定、导出、给她看的字都和 1.4.1 逐字相同。
 // 1.4.1：合入 qq 操作工具行（别人引起的那一轮也放），主人的规范角色键统一为 'owner'（兼容旧配置与桥状态里的旧别名），url-public 先解析再判与 1.4.0 一致。
-// 1.3.0（2026-11-19，preenforce-1119 track A）：MCP 资源三件有明行（第 1 项）；sessionRec 认 onebot 另起的带 36 进制后缀的会话 id（第 2 项）；
-// memeHit 正向认图库根 ctx.memeDirs、图名后缀照实写成 image-shrink 的 -c<数字>（第 3 项）。判定只看受众的事实、不看消息正文（第 5 项，测试核）。
-// 1.4.0（2026-11-21，audience-urlpublic-1121；复核 S3）：url-public 先解析再判。网址里写的是域名时，要调用方先用 resolveUrlPublic
+// 1.3.0：MCP 资源三件有明行；sessionRec 认 onebot 另起的带 36 进制后缀的会话 id；
+// memeHit 正向认图库根 ctx.memeDirs、图名后缀照实写成 image-shrink 的 -c<数字>。判定只看受众的事实、不看消息正文（测试核）。
+// 1.4.0：url-public 先解析再判。网址里写的是域名时，要调用方先用 resolveUrlPublic
 // （解析器由调用方注入，A 和 AAAA 都问，带超时，任何错都按「不是公网」）拿到这一次调用的记录、放进 ctx.urlCheck，判定才可能是 allow；
 // 没有记录、记录不是这个主机的、解析出任何一个非公网地址，一律 deny。toolVerdict 照旧是同步的：缺记录时判定里带 resolveUrl（要解析的网址），
 // 调用方解析完再判一次。字面的 IP 不用解析，分类收严（文档段、6to4、Teredo、3fff::/20 等也算非公网），1.3.0 挡的这一版都照挡（测试核）。
@@ -32,7 +33,7 @@ export const AUDIENCE_EXPORTS = Object.freeze([
 ])
 
 /**
- * 门那句话（DESIGN 4.1；11-16 复核 B 1.2 的甲句，gate-v2）。她看到的是宿主拼上的「Error: 」再接这一句。
+ * 门那句话（DESIGN 4.1，gate-v2）。她看到的是宿主拼上的「Error: 」再接这一句。
  * 不点名「这个工具」：按参数判的那几样换个参数同一轮照样能用，「这个工具在这一轮不开」对它们不是真话（gate-v1 的第一句）。
  */
 export const GATE_TEXT = '这一下在这一轮不开（这一轮里有别人的话，或者认不清是谁的话），没有结果给你。没拿到不等于没有，别把这一下记成「查过、没有」。'
@@ -88,7 +89,7 @@ export const URL_RESOLVE = Object.freeze({
     'unresolved', 'url-bad', 'scheme', 'userinfo', 'host-odd']),
 })
 
-// ---------------------------------------------------------------- 白名单表（DESIGN 3.2、3.3；按 2026-11-16 05:32 那份请求头的 101 个工具核过）
+// ---------------------------------------------------------------- 白名单表（DESIGN 3.2、3.3；按一份真实请求头里的工具清单逐个核过）
 // 每行：{ id, match:'exact'|'prefix', name|prefix, origin, v:'allow'|'deny'|'args', check?, open?, hidden? }
 //   v 'args' 时 check 是参数检查器的名字；open 是用户把它放进 allowTools 以后改用的检查器（只有 web_fetch 有）；
 //   hidden 是桥藏着的名字（她看不到；放出来以后照这一行判）。prefix 行认的名字一律另计 tableMiss（给用户看新名字）。
@@ -121,7 +122,7 @@ export const GATE_TABLE = Object.freeze([
   // DSH 自带的 MCP 资源三件（@deepseek-ai/dsh-mcp-resources，rc.3 packages/mcp/mcp-resources/src/tools.ts；配了任何一个 MCP 服务器就有，
   // 她这儿有 nowledge_mem、wincu 两个）：read_mcp_resource 的 server 参数能指到任何一个已配置的服务器（Nowledge 声明了 resources 能力，
   // wincu 有说明文档类的资源）。桥的 FISH_TOOL_HIDDEN 在她的工作区里一直藏着它们（整个工作区、每一轮都拒），藏着时第 2 步 pass；
-  // 1.3.0 起有明的一行（preenforce-1119 第 1 项）：哪天放出来，群和来客那几轮照这一行挡、不再落到 table-miss，主人的轮照旧 open
+  // 1.3.0 起有明的一行：哪天放出来，群和来客那几轮照这一行挡、不再落到 table-miss，主人的轮照旧 open
   exactRow('list_mcp_resources', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
   exactRow('list_mcp_resource_templates', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
   exactRow('read_mcp_resource', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
@@ -148,7 +149,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('qzone_write', 'local-bridge', 'deny'),
   exactRow('mc', 'local-bridge', 'args', { check: 'mc-only' }),
   exactRow('sts', 'local-bridge', 'allow'),
-  exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作（用户 11-23 定：别人引起的那一轮也放）
+  exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
   // billion-context（6，名字来自代理的 manifest，随 fork 版本变）
   exactRow('compress', 'billion-context', 'allow'),
   exactRow('acp_status', 'billion-context', 'args', { check: 'acp-uncompressed' }),
@@ -173,13 +174,13 @@ export const GATE_TABLE = Object.freeze([
   // dsh-bili-humanism（11）
   ...['read', 'visual', 'frames', 'source', 'candidates', 'journal'].map((n) => exactRow('bili_humanism_' + n, 'dsh-bili-humanism', 'allow')),
   ...['inbox', 'memory', 'personality', 'question', 'status'].map((n) => exactRow('bili_humanism_' + n, 'dsh-bili-humanism', 'deny')),
-  // Nowledge Mem（她看得到的 11 个 + 桥第 5 条藏的 8 个）：用户 11-16 定（DECISIONS 第 27 条：「如果要用mem的话在所有地方都启用就行，不需要为了群聊/私聊区分是否开启mem」），
+  // Nowledge Mem（她看得到的 11 个 + 桥第 5 条藏的 8 个）：部署方的取舍是 Mem 不按群聊 / 私聊区分开关，
   // 看得到的 11 个每一轮都放（群、来客、Claude 桌都放）；桥第 5 条藏的 8 个照旧藏着、行不变（藏着时第 2 步 pass，调不到）
   ...['find_skills', 'get_memory_by_id', 'library_add', 'mem_fs', 'memory_add', 'memory_search', 'memory_update', 'read_source_content',
     'report_skill_outcome', 'thread_fetch_messages', 'thread_search'].map((n) => exactRow(MEM + n, 'nowledge-mem', 'allow')),
   ...['read_context_bundle', 'sync_thread', 'list_timeline_reviews', 'resolve_timeline_review', 'memory_evolves_revise',
     'trigger_memory_catchup', 'check_claims', 'visibility_reason'].map((n) => exactRow(MEM + n, 'nowledge-mem', 'deny', { hidden: 'bridge-mem' })),
-  // 按出处前缀认的动态名字（长的先认）：Mem 的放（第 27 条），别的一律挡；都另计 tableMiss
+  // 按出处前缀认的动态名字（长的先认）：Mem 的放（同上），别的一律挡；都另计 tableMiss
   prefixRow(WINCU, 'dsh-computer-use-win', 'deny'),
   prefixRow('mcp__wincu__', 'dsh-computer-use-win', 'deny'),
   prefixRow(MEM, 'nowledge-mem', 'allow'),
@@ -605,7 +606,7 @@ export function turnReduce(state, sessionId, event, ctx) {
         const text = allText(msg.content)
         if (call.name === 'qq_history' && call.chat !== null) media = addMedia(media, call.chat, mediaNames(text))
         if (call.name === 'doubao_paint' && isStr(call.single)) media = addMedia(media, call.single, paintedNames(text))
-        // send_meme：这一轮给出的图库路径记进这一轮（turn/start 开新的一轮就没了），qqbot_send_file 只放正好是它们的（DECISIONS 第 21 条追加那一行）
+        // send_meme：这一轮给出的图库路径记进这一轮（turn/start 开新的一轮就没了），qqbot_send_file 只放正好是它们的
         if (call.name === 'send_meme' && S.turn !== null) {
           const ps = memePaths(text)
           const old = memesOf(S.turn)
@@ -1137,7 +1138,7 @@ export function resolveUrlPublic(url, resolver, opts) {
 
 /**
  * node:dns 的 lookup 里「这个名字没有这一族的记录」的几种错（Node 把 getaddrinfo 的 EAI_NONAME / EAI_NODATA 都报成 ENOTFOUND）。
- * 复核（11-21）补了 Windows 的两种：GetAddrInfoW 的 WSANO_DATA（名字在、没有这一族的记录，只认 A 的名字单问 AAAA 时）libuv 不当 EAI 错，
+ * 另外补了 Windows 的两种：GetAddrInfoW 的 WSANO_DATA（名字在、没有这一族的记录，只认 A 的名字单问 AAAA 时）libuv 不当 EAI 错，
  * 照系统错译成 UV_ENOENT，Node 报 ENOENT（「getaddrinfo ENOENT」）；IPv6 协议栈不在时单问 AAAA 报 EAI_FAMILY（这一族连都连不上）。
  * 不补的话，Windows 上只有 A 的公网名字（很多）三问里 AAAA 那一问必错，整个按 dns-error 挡，web 开了也用不上（往严里错）。
  * 三问都没拿到照旧 reject；别的错（EAI_AGAIN、EAI_FAIL、超时……）照旧整个 reject。
@@ -1229,7 +1230,7 @@ const CHECKS = Object.freeze({
     return ok('media:this-chat')
   },
   'media-send': (a, given, g, c) => {
-    // 正好是这一轮 send_meme 给出的某个 absPath、又不在两个媒体目录里（那两个目录照「本聊天的图」认）：放，不看 single（DECISIONS 第 21 条追加那一行，方案 A）
+    // 正好是这一轮 send_meme 给出的某个 absPath、又不在两个媒体目录里（那两个目录照「本聊天的图」认）：放，不看 single
     if (memeHit(a.file_path, g, c)) return ok('media:meme-this-turn')
     const why = mediaWhy(a.file_path, g, c, ['mediaDir', 'doubaoDir'])
     return why === null ? ok('media:this-chat') : no('media:' + why)
