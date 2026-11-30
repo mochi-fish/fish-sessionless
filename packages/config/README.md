@@ -4,6 +4,12 @@
 
 桥、fish-ledger、audience 以后都从这一份读（第二批接上）。没有依赖，Node 22 起。
 
+## 安装
+
+```sh
+npm install @mochi-fish/config
+```
+
 ## 读不到就当没有主人
 
 配置读不到、不是 JSON、有一处写得不对，结果都是「没有主人」：

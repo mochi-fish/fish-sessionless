@@ -1,4 +1,4 @@
-# fish-pack-zh：中文养成向规则包（0.4.0）
+# @mochi-fish/fish-pack-zh：中文养成向规则包（0.4.0）
 
 这是给 [mochi-fish/trillion-context](https://github.com/mochi-fish/trillion-context)（基于 [billion-context](https://github.com/ranxianglei/billion-context) 的陪伴向分支）用的一份规则包，面向长期陪伴的 AI（比如「大肥鱼」），不面向写代码的任务。
 
@@ -10,9 +10,27 @@
 - **催压的话**：平常和紧急两种中文抬头，后面都接一段「整理上下文的道理」。
 - **三个工具的说明**：`compress`、`decompress`（支持高阶块子目录展示、`offset` / `limit` 内联分页翻看、按在场读者权限与撤回墓碑过滤）、`search_context`（支持中文同义词互通、UTC+9 发生日期抬头、近期未折对话检索、`around` 前后文展开与在场读者/撤回过滤）。
 
+## 从 npm 装
+
+```bash
+npm install @mochi-fish/fish-pack-zh
+```
+
+npm 上的包已经带着用缺省称呼（主人、维护助手）构建好的 `dist/`（发包前由 `prepack` 现构建），装上就能拷：`node_modules/@mochi-fish/fish-pack-zh/dist/fish.json`、`dist/compress-block.json`。也能按包名引用：
+
+```js
+import pack from '@mochi-fish/fish-pack-zh/fish.json' with { type: 'json' }
+```
+
+要换称呼，用装好的 `build.mjs` 写到你自己的目录（别写回 `node_modules` 里）：
+
+```bash
+node node_modules/@mochi-fish/fish-pack-zh/build.mjs --owner 兔 --out ./my-pack
+```
+
 ## 用法
 
-`dist/` 是构建产物，不随 git 提交，先在包目录里运行 `build.mjs` 生成：
+从仓库拿的话，`dist/` 是构建产物，不随 git 提交，先在包目录里运行 `build.mjs` 生成：
 
 ```bash
 node build.mjs                                   # 称呼用缺省值：主人、维护助手

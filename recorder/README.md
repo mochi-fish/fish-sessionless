@@ -1,10 +1,21 @@
-# recorder：OneBot 全量录制
+# @mochi-fish/onebot-recorder：OneBot 全量录制
 
 录制器作为「又一个客户端」连到 OneBot v11 的正向 WebSocket 上。**收到的每一帧都原样存盘**：不挑，不改，也不丢。事件里拿不全的东西，再用接口补齐，接口的回包也原样存。
 
 它不碰别的客户端（比如 DSH 的 OneBot 插件）那条连接。前提是你的 OneBot 实现会把事件推给每一个连着的客户端；常见实现大多这样，用之前请自己确认一次。
 
 不依赖任何包，用的是 Node 22 自带的 WebSocket。
+
+从 npm 装（包名 `@mochi-fish/onebot-recorder`，带两个命令 `onebot-recorder`、`onebot-recorder-dump`）：
+
+```
+npm install -g @mochi-fish/onebot-recorder
+onebot-recorder --config ./my-recorder.json      # 选项和下面的 node recorder.mjs 一样
+npx @mochi-fish/onebot-recorder --url ws://127.0.0.1:3001 --data ./qq-archive
+onebot-recorder-dump --data ./qq-archive --type message
+```
+
+从仓库拿的话，在本目录里直接跑：
 
 ```
 node recorder.mjs                 # 前台跑，Ctrl+C 停（会等手上的下载做完，最多 15 秒）
@@ -15,11 +26,13 @@ node recorder.mjs --help
 
 **地址和口令**从下面几处取，后面的盖前面的：
 
-1. `config.json`：把 `config.example.json` 拷一份改；也可以用 `--config <文件>` 指别的文件。
+1. 配置文件：给了 `--config <文件>` 就读它；没给时读程序所在目录（`recorder.mjs` 旁边）的 `config.json`，那里没有就不读配置文件。从仓库跑时把 `config.example.json` 拷成 `config.json` 改；从 npm 装的，程序目录在 `node_modules` 里，请用 `--config` 指你自己的文件，不要往包目录里放。
 2. 环境变量 `ONEBOT_URL`、`ONEBOT_TOKEN`、`ONEBOT_ARCHIVE_DIR`。
 3. 命令行 `--url`、`--data`。
 
-另外，配置里给了 `dshProfile`（DSH 的 `cordis.patch.yml` 路径）而地址、口令没给时，会从那份文件里 `dsh-onebot` 那一项现读。
+另外，配置里给了 `dshProfile`（DSH 的 `cordis.patch.yml` 路径）而地址、口令没给时，会从那份文件里 `dsh-onebot` 那一项现读；不给就不读。
+
+什么都没给时，它报「没有 OneBot 地址」、退出码 2，不建目录、不写任何文件。只有拿到地址、真的开始录时，才建数据目录（默认 `~/onebot-archive/`，可以用 `--data` 或 `ONEBOT_ARCHIVE_DIR` 换）。
 
 口令不写进盘，也不打印。同一个数据目录只能有一个录制器在写（锁文件 `.recorder.lock`），第二个会退出，退出码是 3。
 
@@ -104,4 +117,4 @@ node test/test-recorder.mjs [临时目录]
 
 ## 许可
 
-MIT，见仓库根目录的 LICENSE。
+MIT，见本目录的 LICENSE（和仓库根目录的那份相同）。

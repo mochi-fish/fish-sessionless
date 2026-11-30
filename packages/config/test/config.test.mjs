@@ -489,12 +489,13 @@ describe('模块本身', () => {
     for (const code of [0x2028, 0x2029, 0xfeff]) assert.ok(!src.includes(String.fromCharCode(code)))
   })
 
-  test('package.json：MIT、公开、版本 0.1.0、没有依赖', () => {
+  test('package.json：MIT、公开发到 npm（@mochi-fish/config）、版本 0.1.0、没有依赖', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(MOD), 'package.json'), 'utf8'))
+    assert.equal(pkg.name, '@mochi-fish/config')
     assert.equal(pkg.license, 'MIT')
-    assert.equal(pkg.private, false)
+    assert.notEqual(pkg.private, true)
     assert.equal(pkg.version, '0.1.0')
-    assert.equal(pkg.publishConfig, undefined)
+    assert.equal(pkg.publishConfig?.access, 'public')
     assert.equal(pkg.dependencies, undefined)
   })
 })

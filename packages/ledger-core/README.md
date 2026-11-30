@@ -2,6 +2,16 @@
 
 岸边证据账的纯 JavaScript 核心（`SCHEMA = 1`，版本 `0.1.1`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`），供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
 
+## 安装
+
+```sh
+npm install @mochi-fish/ledger-core
+```
+
+```js
+import { ledgerRoot, openWriter, utteranceHash } from '@mochi-fish/ledger-core'
+```
+
 ## 设计边界
 
 1. **零原文落盘**：账本只存消息与调用编号、带盐 HMAC-SHA256 哈希、渠道假名（`h` + 16 位十六进制）、字数、Token 计数与模型名；不存正文、工具参数、工具输出、昵称或真实绝对路径。

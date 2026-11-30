@@ -2,8 +2,24 @@
   "name": "@mochi-fish/ledger-core",
   "version": "0.1.1",
   "description": "岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导、单写者租约追加日志与三方对账，零外部依赖。",
+  "keywords": [
+    "ledger",
+    "hmac",
+    "append-only",
+    "audit-log",
+    "companion-ai",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/ledger-core#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
   "license": "MIT",
-  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/ledger-core"
+  },
   "type": "module",
   "exports": {
     ".": "./ledger-core.mjs",
@@ -20,9 +36,7 @@
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
-    "directory": "packages/ledger-core"
+  "publishConfig": {
+    "access": "public"
   }
 }

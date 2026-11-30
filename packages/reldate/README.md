@@ -4,6 +4,12 @@
 
 只用 Node 内置模块（`reldate.mjs` 本身零 `import`），Node 22 起。
 
+## 安装
+
+```sh
+npm install @mochi-fish/reldate
+```
+
 ## 不变量
 
 1. **纯函数**：同样的 `(正文, 锚点, 选项)` 产出逐字节相同的结果。不读 `Date.now()`、进程时区、语言环境、文件或网络，不用 `Intl`、`toLocale*` 或 `new Date()`（公历换算全部走整数算法）。

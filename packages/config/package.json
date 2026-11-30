@@ -2,8 +2,23 @@
   "name": "@mochi-fish/config",
   "version": "0.1.0",
   "description": "主人和陪伴体的身份配置：读一份 JSON、核过、冻住；读不到或不对就当没有主人。",
+  "keywords": [
+    "companion-ai",
+    "identity",
+    "config",
+    "json-schema",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/config#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
   "license": "MIT",
-  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/config"
+  },
   "type": "module",
   "exports": {
     ".": "./index.mjs",
@@ -22,9 +37,7 @@
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
-    "directory": "packages/config"
+  "publishConfig": {
+    "access": "public"
   }
 }

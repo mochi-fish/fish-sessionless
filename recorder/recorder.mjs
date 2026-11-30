@@ -761,7 +761,8 @@ function parseArgs(argv) {
   return o
 }
 
-async function main() {
+/** 命令行入口（npm 装的 bin/onebot-recorder.mjs 调它；直接 node recorder.mjs 时下面那段也调它）。 */
+export async function main() {
   let args, fileCfg = {}
   try {
     args = parseArgs(process.argv.slice(2))

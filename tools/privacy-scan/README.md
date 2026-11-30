@@ -1,4 +1,4 @@
-# privacy-scan
+# @mochi-fish/privacy-scan
 
 推送公开仓库之前的隐私扫描。没有依赖，Node 22 起。命中只报规则、位置、长度和编号，不打印命中的字。
 
@@ -10,7 +10,23 @@
 | 私有层 | 只在部署那台机器上（`--private <provider.mjs>`） | 真值：号、群、联系人、昵称、本机用户名、主机名、密钥；原话指纹。真值扫描时现生成，只在内存里交给扫描器；指纹库是带密钥的哈希。都不进任何仓库 |
 | 额外关键词 | `--terms <文件>` | 一行一个词（`#` 注释），命中报 `terms#行号`，不报词 |
 
+## 安装
+
+从 npm 装（命令名 `privacy-scan`）：
+
+```sh
+npm install -g @mochi-fish/privacy-scan
+privacy-scan --git . --head-only
+npx @mochi-fish/privacy-scan ./dist          # 不装、跑一次
+```
+
+程序接口：`import { createScanner, formatReport } from '@mochi-fish/privacy-scan'`。
+
+它只读你给的目录或仓库、被扫目录根上的 `.privacy-scan.json`（有的话）和包自带的 `fake-ids.json`；`--private`、`--terms`、`--config` 给了才读那几个文件。不写任何文件，不连网（git 模式会起本机的 `git` 读对象）。
+
 ## 用法
+
+下面用仓库里的路径写；从 npm 装的，把 `node tools/privacy-scan/scan.mjs` 换成 `privacy-scan`。
 
 ```sh
 node tools/privacy-scan/scan.mjs [目录…]                     # 扫目录树

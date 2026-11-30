@@ -1,0 +1,51 @@
+{
+  "name": "@mochi-fish/onebot-recorder",
+  "version": "0.1.0",
+  "description": "OneBot v11 全量录制：以又一个客户端连正向 WebSocket，每一帧原样存盘，接口补齐的回包和媒体本体另存。零依赖。",
+  "keywords": [
+    "onebot",
+    "onebot-v11",
+    "qq",
+    "recorder",
+    "archive",
+    "websocket",
+    "cli",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/recorder#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "recorder"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./recorder.mjs",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "onebot-recorder": "bin/onebot-recorder.mjs",
+    "onebot-recorder-dump": "dump.mjs"
+  },
+  "files": [
+    "recorder.mjs",
+    "dump.mjs",
+    "bin/",
+    "config.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node test/test-recorder.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
