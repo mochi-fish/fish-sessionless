@@ -52,7 +52,9 @@
       "biliHumanismOnly": false,
       "memewikiTrim": false,
       "changeLog": false,
-      "shadowCompare": false
+      "shadowCompare": false,
+      "dnsLimit": false,
+      "memeProbe": false
     }
   }
 }

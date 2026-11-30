@@ -50,9 +50,9 @@ const LB_ID_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'ma
   'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'features']
 const VIEW_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
   'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil']
-// 第 54 条的 15 个功能开关，加上 7 个新的
+// 第 54 条的 15 个功能开关，加上 9 个新的
 const OLD_FEATURES = ['helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark']
-const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare']
+const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare', 'dnsLimit', 'memeProbe']
 
 const full = () => ({
   schema: 2,
@@ -127,7 +127,7 @@ describe('视图的形状', () => {
     assert.deepEqual([...C.BRIDGE_VIEW_KEYS], VIEW_KEYS)
     for (const k of LB_ID_KEYS) assert.ok(VIEW_KEYS.includes(k), k)
     assert.deepEqual([...C.BRIDGE_FEATURES], [...OLD_FEATURES, ...NEW_FEATURES])
-    assert.equal(C.BRIDGE_FEATURES.length, 22)
+    assert.equal(C.BRIDGE_FEATURES.length, 24)
     assert.equal(C.SCHEMA, 2)
     assert.deepEqual([...C.SCHEMAS], [1, 2])
     assert.ok(Object.isFrozen(C.BRIDGE_FEATURES) && Object.isFrozen(C.BRIDGE_VIEW_KEYS))
@@ -181,6 +181,31 @@ describe('视图的形状', () => {
     const b = C.bridgeView(r, NOARGS)
     assert.notEqual(a.nameTrigger, b.nameTrigger)
     assert.equal(r.bridge.groups.nameTrigger, '大肥鱼|fatfish') // 身份结果里存的是字符串
+  })
+
+  test('功能开关 dnsLimit、memeProbe：缺省关，写了 true 才开，各管各的；示例文件里都写着 false', () => {
+    const v0 = view(full())
+    assert.equal(v0.features.dnsLimit, false)
+    assert.equal(v0.features.memeProbe, false)
+    const v1 = view(mutated((o) => { o.bridge.features.dnsLimit = true }))
+    assert.equal(v1.ok, true)
+    assert.equal(v1.features.dnsLimit, true)
+    assert.equal(v1.features.memeProbe, false)
+    const v2 = view(mutated((o) => { o.bridge.features.memeProbe = true }))
+    assert.equal(v2.features.dnsLimit, false)
+    assert.equal(v2.features.memeProbe, true)
+    const v3 = view(mutated((o) => { o.bridge.features = { dnsLimit: true, memeProbe: true } }))
+    assert.deepEqual(C.BRIDGE_FEATURES.filter((k) => v3.features[k]), ['dnsLimit', 'memeProbe'])
+    assertInvalid((o) => { o.bridge.features.dnsLimit = 'true' })
+    assertInvalid((o) => { o.bridge.features.memeProbe = 1 })
+    // 没有主人：写了 true 也是关的
+    const none = view(mutated((o) => { o.owner = null; delete o.bridge.ownerLabel; o.bridge.features = { dnsLimit: true, memeProbe: true } }))
+    assert.equal(none.ok, false)
+    assert.equal(none.features.dnsLimit, false)
+    assert.equal(none.features.memeProbe, false)
+    const ex = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'example.identity.json'), 'utf8'))
+    assert.deepEqual(Object.keys(ex.bridge.features), C.BRIDGE_FEATURES.slice())
+    assert.ok(Object.values(ex.bridge.features).every((x) => x === false))
   })
 
   test('功能开关：没写的都是 false；认不得的键、不是布尔的都算错', () => {

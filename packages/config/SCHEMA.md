@@ -83,7 +83,7 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 | `replier` | 否 | 群聊回复器，写 `null` 或不写 = 不开。`{ name, nicknames, persona, baseUrl }`：`name` 必填 1–40 个字；`nicknames` 最多 200 个字、`persona` 最多 1000 个字，不写是空串；`baseUrl` 是不带用户名口令的 http(s) 网址，最长 400，不写是 `null` |
 | `privacy` | 否 | `{ "blockBridgeDir": true \| false }`：她的文件工具碰不碰得到桥的状态目录。缺省 `true`（碰不到） |
 | `privateDirs` | 否 | 另外不许她的文件工具碰的目录：绝对路径或 `~/` 开头，最多 32 个，重复的去掉 |
-| `features` | 否 | `{ 功能名: true \| false }`，只认下面 22 个名字，不写的都是 `false` |
+| `features` | 否 | `{ 功能名: true \| false }`，只认下面 24 个名字，不写的都是 `false` |
 | `memSyncedUntil` | 否 | 聊天记录自动存进 Mem 存到哪一天（含这一天）：`"YYYY-MM-DD"`，要是日历上真有的日子；或者 `null`。桥在 Mem 那一段告诉陪伴体「只存到哪一天」时用这个日期。不写、写 `null`、写得不合格（不是字符串、格式不对、没有这一天）都当 `null`，**不算错**：不会让整份不认，也不影响桥这边有没有主人 |
 
 ### `ownerLabel`
@@ -113,7 +113,9 @@ schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`�
 
 ### `features`
 
-`helper`、`sts`、`mc`、`doubao`、`watch`、`wincu`、`teach`、`replier`、`qzoneRead`、`qzoneWrite`、`bilingual`、`desk`、`modelPin`、`life`、`heMark`、`vrc`、`wakeWords`、`memNarrow`、`biliHumanismOnly`、`memewikiTrim`、`changeLog`、`shadowCompare`。
+`helper`、`sts`、`mc`、`doubao`、`watch`、`wincu`、`teach`、`replier`、`qzoneRead`、`qzoneWrite`、`bilingual`、`desk`、`modelPin`、`life`、`heMark`、`vrc`、`wakeWords`、`memNarrow`、`biliHumanismOnly`、`memewikiTrim`、`changeLog`、`shadowCompare`、`dnsLimit`、`memeProbe`。
+
+其中 `dnsLimit`：桥给网址做 DNS 解析时限流、排队；`memeProbe`：梗图下载那条路定时自查一次。
 
 这里决定「能不能开」；桥的运行时开关文件决定「现在开没开」，这里关着时开关文件写什么都不算。
 
