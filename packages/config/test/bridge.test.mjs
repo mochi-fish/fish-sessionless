@@ -50,9 +50,9 @@ const LB_ID_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'ma
   'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'features']
 const VIEW_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
   'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil']
-// 第 54 条的 15 个功能开关，加上 9 个新的
+// 第 54 条的 15 个功能开关，加上 10 个新的
 const OLD_FEATURES = ['helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark']
-const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare', 'dnsLimit', 'memeProbe']
+const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare', 'dnsLimit', 'memeProbe', 'knowFirstDrop']
 
 const full = () => ({
   schema: 2,
@@ -127,7 +127,7 @@ describe('视图的形状', () => {
     assert.deepEqual([...C.BRIDGE_VIEW_KEYS], VIEW_KEYS)
     for (const k of LB_ID_KEYS) assert.ok(VIEW_KEYS.includes(k), k)
     assert.deepEqual([...C.BRIDGE_FEATURES], [...OLD_FEATURES, ...NEW_FEATURES])
-    assert.equal(C.BRIDGE_FEATURES.length, 24)
+    assert.equal(C.BRIDGE_FEATURES.length, 25)
     assert.equal(C.SCHEMA, 2)
     assert.deepEqual([...C.SCHEMAS], [1, 2])
     assert.ok(Object.isFrozen(C.BRIDGE_FEATURES) && Object.isFrozen(C.BRIDGE_VIEW_KEYS))
@@ -206,6 +206,19 @@ describe('视图的形状', () => {
     const ex = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'example.identity.json'), 'utf8'))
     assert.deepEqual(Object.keys(ex.bridge.features), C.BRIDGE_FEATURES.slice())
     assert.ok(Object.values(ex.bridge.features).every((x) => x === false))
+  })
+
+  test('功能开关 knowFirstDrop：排在 memeProbe 后面；缺省关，写了 true 才开；没有主人时是关的', () => {
+    assert.deepEqual(C.BRIDGE_FEATURES.slice(-3), ['dnsLimit', 'memeProbe', 'knowFirstDrop'])
+    assert.equal(view(full()).features.knowFirstDrop, false)
+    const on = view(mutated((o) => { o.bridge.features = { knowFirstDrop: true } }))
+    assert.equal(on.ok, true)
+    assert.deepEqual(C.BRIDGE_FEATURES.filter((k) => on.features[k]), ['knowFirstDrop'])
+    assertInvalid((o) => { o.bridge.features.knowFirstDrop = 'true' })
+    assertInvalid((o) => { o.bridge.features.knowFirstDrop = null })
+    const none = view(mutated((o) => { o.owner = null; delete o.bridge.ownerLabel; o.bridge.features = { knowFirstDrop: true } }))
+    assert.equal(none.ok, false)
+    assert.equal(none.features.knowFirstDrop, false)
   })
 
   test('功能开关：没写的都是 false；认不得的键、不是布尔的都算错', () => {

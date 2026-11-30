@@ -28,7 +28,7 @@ export const LIMITS = Object.freeze({
 export const BRIDGE_FEATURES = Object.freeze([
   'helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark',
   'vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare',
-  'dnsLimit', 'memeProbe', // 网址的 DNS 解析限流排队；梗图下载链路定时自查
+  'dnsLimit', 'memeProbe', 'knowFirstDrop', // 网址的 DNS 解析限流排队；梗图下载链路定时自查；「你认识的…」里不写「第一次说话」
 ])
 /** bridgeView 的键，顺序固定（测试核） */
 export const BRIDGE_VIEW_KEYS = Object.freeze([

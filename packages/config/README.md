@@ -43,7 +43,7 @@ mainSessionId(id) // 主会话的 id，认不出是 null
 | `bridgeView(id, { argv, env })` | 给桥的视图（见下） |
 | `ledgerRootOf(id, { env, home })` | 证据账的根 `{ root, why }`，桥和 fish-ledger 用同一个认法（见 SCHEMA.md「证据账的根」） |
 | `isBridgeLabel(v)` | 是不是桥认得的叫法 |
-| `BRIDGE_FEATURES`、`BRIDGE_VIEW_KEYS`、`SCHEMAS` | 24 个功能名、视图的键、认得的 schema |
+| `BRIDGE_FEATURES`、`BRIDGE_VIEW_KEYS`、`SCHEMAS` | 25 个功能名、视图的键、认得的 schema |
 
 结果是整份冻住的对象：`{ ok, why, source, problems, schema, owner, companion, proactiveChats, mainSession, ledgerRoot, bridge }`。`why` 是 `ok`、`no-file`、`bad-path`、`unreadable`、`too-large`、`not-utf8`、`not-json`、`invalid` 之一。
 

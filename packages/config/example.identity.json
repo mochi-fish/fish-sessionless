@@ -54,7 +54,8 @@
       "changeLog": false,
       "shadowCompare": false,
       "dnsLimit": false,
-      "memeProbe": false
+      "memeProbe": false,
+      "knowFirstDrop": false
     }
   }
 }
