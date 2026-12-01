@@ -1,5 +1,10 @@
 # 改动记录
 
+## 0.2.6
+
+- 配 `audience` 1.4.4：认 VRChat（种类 `vrc`、工具表的 `vrc` 一行）。插件这边的门、计数直接用 `audience` 的种类和表，没有另写；`byKind` 多一个 `vrc`。
+- `dependencies` 钉 `@mochi-fish/audience@1.4.4`；`ledger-core`、`config` 照旧是 `0.2.0`。
+
 ## 0.2.5
 
 和桥（`@mochi-fish/fish-bridge`）一起装时用同一份身份配置。

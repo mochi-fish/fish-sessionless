@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/audience",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "按受众与工具白名单判定的纯函数门：轮次受众归约、参数级路径与媒体边界、先解析再判的 url-public 检查，零外部依赖。",
   "keywords": [
     "access-control",

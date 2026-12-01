@@ -10,7 +10,10 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.3'
+export const AUDIENCE_VERSION = '1.4.4'
+// 1.4.4：认 VRChat（桥第 33 条，可选模块）：信封 vrc:chatbox 的消息归新种类 'vrc'（受门管，缺省 gate）；工具表多一行 vrc（按参数判：
+//        free / stop / leave 一律放，交还身体、停下动作不拦；join / do / look 只在这一轮受门管的种类全是 vrc、而且没有认不清的时候放）。
+//        turnGate 的结果多一个 onlyVrc。不涉及 vrc 的判定、导出的别的常量、给她看的字和 1.4.3 逐字相同（测试和差分核）。
 // 1.4.3：图名表只收结构化附件：消息和 qq_history 结果里 image / file 块的 attachment.name，以及调用方经 ctx.mediaOf 交来的附件名
 //        （见 turnReduce 的说明）。别的判定、导出、给她看的字和 1.4.2 相同。
 // 1.4.2：只改注释（去掉开发记录式的日期和来由），判定、导出、给她看的字都和 1.4.1 逐字相同。
@@ -50,16 +53,16 @@ export const GATE_CODES = Object.freeze({ plugin: 'AUDIENCE_GATE', bridge: 'AUDI
 /** 一条消息认成的种类（DESIGN 2.2、2.3）。另有两种不算触发的：ignore、retry（retry 换成上一轮的存档）。 */
 export const AUDIENCE_KINDS = Object.freeze([
   'owner', 'desk-cmd', 'instructions', 'self', 'note-own', 'sts', 'claude',
-  'group', 'guest', 'mc', 'after', 'note-others', 'helper-reply', 'unknown',
+  'group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply', 'unknown',
 ])
 /** 「已知该挡的」kind（DESIGN 5.4）：主人轮误挡的判断看并集里有没有它们。 */
-export const KNOWN_GATED = Object.freeze(['group', 'guest', 'mc', 'after', 'note-others', 'helper-reply'])
+export const KNOWN_GATED = Object.freeze(['group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply'])
 export const CLASS_RANK = Object.freeze({ open: 0, watch: 1, gate: 2 })
 /** 默认策略（DESIGN 2.3；gate.json 的 classes 可以逐个改）。 */
 export const POLICY_DEFAULT = Object.freeze({
   owner: 'open', 'desk-cmd': 'open', instructions: 'open', self: 'open', 'note-own': 'open', sts: 'open',
   claude: 'watch',
-  group: 'gate', guest: 'gate', mc: 'gate', after: 'gate', 'note-others': 'gate', 'helper-reply': 'gate', unknown: 'gate',
+  group: 'gate', guest: 'gate', mc: 'gate', vrc: 'gate', after: 'gate', 'note-others': 'gate', 'helper-reply': 'gate', unknown: 'gate',
 })
 export const MODES = Object.freeze(['off', 'audit', 'enforce'])
 export const AUTO_AUDIT = Object.freeze(['uncertain-only', 'all'])
@@ -141,7 +144,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('ask_pronoun', 'dsh-fish', 'deny'),
   exactRow('bring_back', 'dsh-fish', 'deny'),
   exactRow('bili_sub', 'dsh-fish', 'allow', { hidden: 'bridge-hidden' }),
-  // local-bridge（11）
+  // local-bridge（12）
   exactRow('im_send', 'local-bridge', 'allow'),
   exactRow('qqbot_send_file', 'local-bridge', 'args', { check: 'media-send' }),
   exactRow('qq_history', 'local-bridge', 'args', { check: 'qq-history' }),
@@ -151,6 +154,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('qzone_read', 'local-bridge', 'deny'),
   exactRow('qzone_write', 'local-bridge', 'deny'),
   exactRow('mc', 'local-bridge', 'args', { check: 'mc-only' }),
+  exactRow('vrc', 'local-bridge', 'args', { check: 'vrc-args' }), // 1.4.4：第 33 条（借主人开着的 VRChat）
   exactRow('sts', 'local-bridge', 'allow'),
   exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
   // billion-context（6，名字来自代理的 manifest，随 fork 版本变）
@@ -419,6 +423,8 @@ export function audienceOfMessage(data, ctx) {
       }
       if (env.channel === 'claude' && env.chat === 'desk') return R('claude', { gate, teach, media })
       if (env.channel === 'mc' && env.chat === 'chat') return R('mc', { gate, teach, media })
+      // 1.4.4：VRChat 头顶聊天框那一路（桥从游戏日志里读出来送的，里面有别人起的名字）
+      if (env.channel === 'vrc' && env.chat === 'chatbox') return R('vrc', { gate, teach, media })
       if (env.channel === 'sts' && env.chat === 'game') return R('sts', { gate, teach, media })
       return R('unknown', { why: 'channel', gate, teach })
     }
@@ -698,13 +704,14 @@ export function turnOf(state, sessionId) {
 
 const LOST_GATE = Object.freeze({
   cls: 'gate', kinds: Object.freeze(['unknown']), gatedBy: Object.freeze([]), ownerPresent: false, single: null, uncertain: true,
-  lost: true, empty: false, onlyMc: false, retryNoSnap: false, n: null, startSeq: null, reasons: Object.freeze(['unknown']),
+  lost: true, empty: false, onlyMc: false, onlyVrc: false, retryNoSnap: false, n: null, startSeq: null, reasons: Object.freeze(['unknown']),
   outside: Object.freeze([]), uncertainKinds: Object.freeze(['lost|-']), memes: Object.freeze([]),
 })
 const isGate = (g) => isObj(g) && hasOwn(CLASS_RANK, g.cls) && Array.isArray(g.kinds) && Array.isArray(g.gatedBy)
 
 /**
- * 一轮的汇总 → { cls, kinds, gatedBy, ownerPresent, single, uncertain, lost, empty, onlyMc, retryNoSnap, n, startSeq, reasons, outside, uncertainKinds, memes }。
+ * 一轮的汇总 → { cls, kinds, gatedBy, ownerPresent, single, uncertain, lost, empty, onlyMc, onlyVrc, retryNoSnap, n, startSeq, reasons, outside, uncertainKinds, memes }。
+ * onlyMc / onlyVrc：这一轮受门管的种类全是 mc（全是 vrc），而且没有认不清的（1.4.4 起有 onlyVrc）。
  * policy：classes 映射（或带 classes 的 gateConfig 结果）；缺省 POLICY_DEFAULT。turn 是 null → 「表丢了」：gate、uncertain、lost。
  * 一轮里还没有任何触发 → 按认不清算（unknown，empty:true）。
  */
@@ -725,6 +732,7 @@ export function turnGate(turn, policy) {
     return {
       cls, kinds, gatedBy, ownerPresent: ownerPresentIn(turn), single, uncertain, lost: false, empty,
       onlyMc: gatedBy.length > 0 && gatedBy.every((k) => k === 'mc') && !uncertain,
+      onlyVrc: gatedBy.length > 0 && gatedBy.every((k) => k === 'vrc') && !uncertain,
       retryNoSnap: turn.retryNoSnap === true, n: turn.n ?? null, startSeq: turn.startSeq ?? null,
       reasons: kinds.filter((k) => clsOf(k) === cls), outside: turn.outside.slice(),
       uncertainKinds: empty ? ['empty|-', ...turn.uncertainKinds] : turn.uncertainKinds.slice(),
@@ -902,6 +910,9 @@ function memeHit(p, g, c) {
 const ok = (why) => ({ ok: true, why })
 const no = (why) => ({ ok: false, why })
 const NOTE_ACTIONS = new Set(['add', 'list', 'update', 'log', 'drop', 'done'])
+/** vrc 的 action（1.4.4）：交还身体、停下动作的三样；接上、看、动身体的三样（借主人的号） */
+const VRC_RELEASE = new Set(['free', 'stop', 'leave'])
+const VRC_BORROW = new Set(['join', 'do', 'look'])
 
 // ---------------------------------------------------------------- url-public（1.4.0：先解析再判；复核 S3）
 // 同步的一半（urlTarget、addrClass）只看字；异步的一半（resolveUrlPublic）问调用方注入的解析器。判定（CHECKS['url-public']）只认
@@ -1332,6 +1343,17 @@ const CHECKS = Object.freeze({
     return s === g.single ? ok('this-group') : no('other-chat')
   },
   'mc-only': (a, given, g) => (g.onlyMc === true ? ok('mc-round') : no('not-mc-round')),
+  // 1.4.4：vrc。free / stop / leave 哪一轮都放（交还和停下不拦）；join / do / look 只在 onlyVrc 的轮放。
+  // action 要是字符串、正好是这六个词之一（桥按原样比，不去空白、不改大小写）。别的键桥不看，这里也不看：
+  // 多写一个键就挡住交还，违反「交还和停下不拦」。
+  'vrc-args': (a, given, g) => {
+    const act = a.action
+    if (act === undefined || act === null) return no('action:none')
+    if (!isStr(act)) return no('action:type')
+    if (VRC_RELEASE.has(act)) return ok('vrc-release')
+    if (VRC_BORROW.has(act)) return g.onlyVrc === true ? ok('vrc-round') : no('not-vrc-round')
+    return no('action:other')
+  },
   'acp-uncompressed': (a) => {
     const KEYS = ['scope', 'view', 'sort', 'limit', 'tool']
     for (const k of Object.keys(a)) if (!KEYS.includes(k)) return no('keys')
@@ -1629,7 +1651,10 @@ export function selfTest() {
     const web = w1.verdict === 'deny' && w1.resolveUrl === undefined && w2.verdict === 'deny' && w2.resolveUrl === rebindUrl &&
       w3.verdict === 'deny' && w4.verdict === 'allow' && w5.verdict === 'deny' && w6.verdict === 'deny' &&
       addrClass('::ffff:127.0.0.1') === 'local' && addrClass(['10', '1', '2', '3'].join('.')) === 'local' && addrClass('2606:4700::1111') === 'public'
-    return fine && web ? 'ok' : 'fail'
+    // 1.4.4：vrc 交还不拦（群轮也放），借号的几样群轮挡
+    const vv = (action) => toolVerdict({ name: 'vrc', arguments: { action } }, gg, { visible: () => true }, undefined).verdict
+    const vrcFine = vv('free') === 'allow' && vv('stop') === 'allow' && vv('leave') === 'allow' && vv('join') === 'deny' && vv('do') === 'deny'
+    return fine && web && vrcFine ? 'ok' : 'fail'
   } catch {
     return 'fail'
   }

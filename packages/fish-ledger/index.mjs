@@ -1,4 +1,4 @@
-// fish-ledger 0.2.5（底 0.2.4；0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
+// fish-ledger 0.2.6（底 0.2.5，只换 audience 1.4.4；0.2.5 底 0.2.4；0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
 // 名字、字段、文件格式以那两份为准，这里不改。底是 P0 的 0.1.0（sha 记在 ../BASE.txt），P1 加的段落都标了「P1」。
 //
 // P1（门）：
@@ -60,6 +60,9 @@
 // - ledger-core 认 0.1.x 和 0.2.x（0.2.0 只是主人角色键中性化，导出没少）。
 // - audience 1.4.3 起图名表只收结构化附件：桥在它发布的对象（Symbol.for('fish-ledger/bridge-gate')）上放了 mediaOf 时，
 //   归约时交给 audience（ctx.mediaOf），两边的图名表一致；桥没放就只有内容块里的附件。
+//
+// 0.2.6：配 audience 1.4.4（认 VRChat：种类 vrc、工具表的 vrc 一行）。插件这边不用另写：种类、表、判定都从 audience 来，
+// byKind 的计数照 AUDIENCE_KINDS 建（多一个 vrc）。和桥嵌的 audience 版本不一样时照旧计 versionSkew。
 
 import nodeFs from 'node:fs'
 import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
@@ -74,7 +77,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到，DESIGN 3.1 第 2 步）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.5' // 0.2.5：身份配置模式（identityFile / FISH_IDENTITY_FILE → 和桥同一个根、按线上）；0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
+const PLUGIN_VERSION = '0.2.6' // 0.2.6：配 audience 1.4.4（认 vrc）；0.2.5：身份配置模式（identityFile / FISH_IDENTITY_FILE → 和桥同一个根、按线上）；0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096

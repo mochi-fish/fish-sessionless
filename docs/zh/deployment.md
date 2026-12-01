@@ -54,9 +54,9 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 
 | 东西 | 单独能用吗 |
 |---|---|
-| `packages/ledger-core`（`0.2.0`）、`packages/audience`（`1.4.3`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
+| `packages/ledger-core`（`0.2.0`）、`packages/audience`（`1.4.4`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
 | `packages/config`（`0.2.0`） | 能。只读一份 JSON，缺省或校验失败一律按「没有主人」处理；schema 2 的 `bridge` 段只有桥用 |
-| `packages/fish-ledger`（`0.2.5`，npm `@mochi-fish/fish-ledger`） | 能装。什么都不配时不写任何文件、门按 `off` 不挡、不改工具结果；和桥一起装、设了 `FISH_IDENTITY_FILE` 时按同一份身份配置定根、门按线上算；设了账本根（`FISH_LEDGER_DIR`，根下事先放好 `meta.json`、`salt`）才记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），根下有 `gate.json` 才执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥而门开着时，未识别轮次一律按最严拦截 |
+| `packages/fish-ledger`（`0.2.6`，npm `@mochi-fish/fish-ledger`） | 能装。什么都不配时不写任何文件、门按 `off` 不挡、不改工具结果；和桥一起装、设了 `FISH_IDENTITY_FILE` 时按同一份身份配置定根、门按线上算；设了账本根（`FISH_LEDGER_DIR`，根下事先放好 `meta.json`、`salt`）才记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），根下有 `gate.json` 才执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥而门开着时，未识别轮次一律按最严拦截 |
 | `packages/fish-pack-zh`（`0.4.0`，npm `@mochi-fish/fish-pack-zh`） | 能。npm 包里带缺省称呼构建好的 `dist/`；从仓库用时运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/`，放进压缩代理的规则包目录 |
 | `tools/` | 能。隐私扫描（npm `@mochi-fish/privacy-scan`）、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |

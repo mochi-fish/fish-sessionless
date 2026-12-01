@@ -36,7 +36,7 @@
 📐 **[阅读最初完整设计稿与交互式架构图（baka.studio）](https://baka.studio/p/sessionless-architecture/)** —— 包含可按来话类型切换的交互式河道总览图、主链与受众链对比、四层记忆与原话回溯、改约事项卡、换册父链以及二十余个开源项目的洁净室取舍详录。
 
 > [!NOTE]
-> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.3`、`fish-ledger 0.2.5`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的模块化桥（`bridge/`）排在第二批公开。
+> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.4`、`fish-ledger 0.2.6`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的模块化桥（`bridge/`）排在第二批公开。
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="fish-sessionless 河道流向与主链受众链分流图" width="100%">
@@ -98,8 +98,8 @@
 | [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ 已就绪 | npm `@mochi-fish/fish-pack-zh` · `v0.4.0` 压缩代理中文规则包（消融精简版）：保留「看不出日子不要猜」「原话不改写」与亲笔记忆底线，补齐子块目录、`offset`/`limit` 内联分页、UTC+9 日期抬头与在场读者/撤回墓碑过滤说明（npm 包里带构建好的 `dist/`；从仓库用时运行 `build.mjs` 生成） |
 | [`packages/reldate`](packages/reldate/) | ✅ 已就绪 | npm `@mochi-fish/reldate` · `v0.3.0`（`RELDATE_VERSION = '3'`）中文相对日期内联注记：纯整数日历、确定性语境跳过（引号、转述、习惯、惯用语、过去叙述、凌晨日界）与事件真实锚点换算 |
 | [`packages/ledger-core`](packages/ledger-core/) | ✅ 已就绪 | npm `@mochi-fish/ledger-core` · `v0.2.0` 岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导（规范角色键 `'owner'`，读旧账兼容旧别名）、单写者租约追加日志、半行隔离与三方对账 |
-| [`packages/audience`](packages/audience/) | ✅ 已就绪 | npm `@mochi-fish/audience` · `v1.4.3` 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界（图名表只收结构化附件）、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
-| [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | npm `@mochi-fish/fish-ledger`（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`）· `v0.2.5` DSH 记账与受众把门插件（没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根）：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
+| [`packages/audience`](packages/audience/) | ✅ 已就绪 | npm `@mochi-fish/audience` · `v1.4.4` 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界（图名表只收结构化附件）、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
+| [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | npm `@mochi-fish/fish-ledger`（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`）· `v0.2.6` DSH 记账与受众把门插件（没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根）：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ 已就绪 | npm `@mochi-fish/privacy-scan`（命令 `privacy-scan`）· `v0.2.0` 发布前隐私与指纹扫描器：支持工作树 / Git 历史多视图扫描、路径用户名与私网地址拦截、虚构号白名单校验与本机私有指纹库挂接 |
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ 已就绪 | 合成世界开卷记忆评测与多协议转发沙盒（Anthropic / OpenAI / Gemini / DeepSeek），带盲测锁与出站隐私门 |

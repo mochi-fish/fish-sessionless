@@ -151,7 +151,7 @@ describe('T1-a audienceOfMessage', () => {
     assert.equal(kindOf(imMsg('claude', 'desk', 'm')), 'claude')
     assert.equal(kindOf(imMsg('mc', 'chat', 'm')), 'mc')
     assert.equal(kindOf(imMsg('sts', 'game', 'a')), 'sts')
-    assert.equal(kindOf(imMsg('vrc', 'chatbox', 'a')), 'unknown')
+    assert.equal(kindOf(imMsg('vrc', 'chatbox', 'a')), 'vrc', '1.4.4 起认 vrc:chatbox（以前落成 unknown）')
     assert.equal(kindOf(imMsg('claude', 'other', 'm')), 'unknown')
     assert.equal(kindOf(userMsg('没有信封', 'sys-im-qq-1-2-m')), 'unknown')
     assert.equal(kindOf(userMsg('（标签 · mc:chat）\n渠道对不上', 'sys-im-qq-1-2-m')), 'unknown')
@@ -403,8 +403,8 @@ describe('T1-d 工具表', () => {
     assert.equal(A.rowOf('bili_sub').row.v, 'allow')
     assert.equal(A.rowOf('bili_sub').row.hidden, 'bridge-hidden')
     const exact = A.GATE_TABLE.filter((r) => r.match === 'exact')
-    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined, `${r.name} 既不在 101 个里也没标藏着`)
-    assert.equal(exact.length, 102 + 8 + 1 + 3, '1.4.1：102 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件')
+    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || r.name === 'vrc', `${r.name} 既不在 101 个里也没标藏着`) // 1.4.4：vrc 是可选模块（缺省关），不在这份清单里
+    assert.equal(exact.length, 102 + 8 + 1 + 3 + 1, '1.4.1：102 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件；1.4.4 多 vrc 一行')
     assert.equal(new Set(A.GATE_TABLE.map((r) => r.id)).size, A.GATE_TABLE.length, '行 id 不重复')
   })
   test('动态名字按出处前缀认（长的先），Mem 的放、别的挡，都另计 tableMiss；表外的挡', () => {

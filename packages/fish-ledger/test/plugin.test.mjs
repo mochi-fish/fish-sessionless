@@ -120,7 +120,7 @@ async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup }
   }
 
   const toolsView = new Map(
-    ['her_recall', 'her_diary', 'her_people', 'her_note', 'qq_history', 'im_send', 'web_fetch', 'qq', 'read_image'].map((n) => [n, { name: n }]),
+    ['her_recall', 'her_diary', 'her_people', 'her_note', 'qq_history', 'im_send', 'web_fetch', 'qq', 'read_image', 'vrc'].map((n) => [n, { name: n }]),
   )
   const ctx = createMiniContext({ toolsView })
   const mod = await import(`${PLUGIN_URL}?case=${envIdx}`)
@@ -275,7 +275,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.3')
+    assert.equal(st.audience.version, '1.4.4')
     assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
@@ -316,6 +316,37 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(await readImg(N2), 'allow')
     assert.ok(seen.includes('message') && seen.includes('result'))
     delete globalThis[Symbol.for('fish-ledger/bridge-gate')].mediaOf
+    h.ctx.dispose()
+  })
+
+  test('0.2.6：配 audience 1.4.4，插件这边的门也认 vrc：交还哪一轮都放，借号的只在只有 vrc 的轮放', async () => {
+    const h = await bootHarness()
+    const kind = async (action) => (await h.ctx.runPreExecute(h.makeExec('vrc', { action }))).kind
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', {
+      id: 'msg-vg-1',
+      content: [{ type: 'text', text: `（QQ 群 · qq:group:${GROUP_G1}）\n群友一句` }],
+      source: { kind: 'user', rpcId: 'sys-im-qq-1700000000030-1-m' },
+    })
+    for (const a of ['free', 'stop', 'leave']) assert.equal(await kind(a), 'allow', '群轮交还：' + a)
+    for (const a of ['join', 'do', 'look']) {
+      const d = await h.ctx.runPreExecute(h.makeExec('vrc', { action: a }))
+      assert.equal(d.kind, 'deny', '群轮借号：' + a)
+      assert.equal(d.reason, A.GATE_TEXT)
+    }
+    h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    h.emit('turn/start', { turn: 2 })
+    h.emit('user/message', {
+      id: 'msg-vr-1',
+      content: [{ type: 'text', text: '（VRChat · vrc:chatbox）\n「某个名字」进了房间' }],
+      source: { kind: 'user', rpcId: 'sys-im-vrc-1700000000031-2-m' },
+    })
+    for (const a of ['free', 'join', 'do', 'look']) assert.equal(await kind(a), 'allow', '只有 vrc 的轮：' + a)
+    assert.equal(await kind('jump'), 'deny', '别的 action 拒')
+    const st = h.peekApi.status()
+    assert.equal(st.audience.version, '1.4.4')
+    assert.ok(Object.hasOwn(st.byKind, 'vrc'), 'byKind 里有 vrc')
+    assert.ok(st.byKind.vrc >= 1)
     h.ctx.dispose()
   })
 

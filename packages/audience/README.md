@@ -1,6 +1,6 @@
 # @mochi-fish/audience
 
-按受众判定工具调用权限的纯函数核心（`AUDIENCE_VERSION = '1.4.3'`）。模块本身零 `import`，不读文件系统、环境变量、系统时钟或随机数，可直接作为 ES Module 导入（供 [`fish-ledger`](../fish-ledger/) 使用），也可剥除行首 `export ` 后内嵌进单文件桥作同表兜底。
+按受众判定工具调用权限的纯函数核心（`AUDIENCE_VERSION = '1.4.4'`）。模块本身零 `import`，不读文件系统、环境变量、系统时钟或随机数，可直接作为 ES Module 导入（供 [`fish-ledger`](../fish-ledger/) 使用），也可剥除行首 `export ` 后内嵌进单文件桥作同表兜底。
 
 ## 安装
 
@@ -17,6 +17,7 @@ import { newState, turnReduce, toolVerdict, gateConfig } from '@mochi-fish/audie
 1. **只升不降的轮次受众归约（`turnReduce` / `turnGate`）**：按 `session/event` 归约当轮在场消息来源；群聊、来客私聊、他人便条、未核验来源或丢失 `turn/start` 一律落入 `gate`（失败即关），主人私聊、桌面输入与自醒轮为 `open`。规范角色键为 `'owner'`（`gateConfig` 与 `mergeTurns` 同时兼容旧别名 `'cat'`）。
 2. **精确白名单与参数边界（`GATE_TABLE` / `toolVerdict`）**：表外工具默认拒绝；按参数放行的工具逐项校验聊天归属（`qq_history`、`qq_group_switch`）、当轮同聊天媒体或表情包图库根（`read_image`、`qqbot_send_file`、`doubao_paint`、`learn_meme`）、显式 `allowPaths`（`read`、`glob`、`grep`）、只加不读（`her_note`）与未折叠视图（`acp_status`）；`1.4.1` 起包含 `qq` 操作工具行。
    「当轮同聊天媒体」那张图名表只收结构化附件：消息或 `qq_history` 结果里 `image` / `file` 块的 `attachment.name`，以及调用方经 `turnReduce` 的 `ctx.mediaOf` 交来的附件名（`1.4.3`）。
+   我的世界、VRChat 两个可选模块按「这一轮受门管的种类是不是只有它自己」判：`mc` 只在只有 `mc` 的轮放；`vrc` 的 `free` / `stop` / `leave`（交还身体、停下动作）哪一轮都放，`join` / `do` / `look` 只在只有 `vrc`、而且没有认不清来源的轮放（`1.4.4`）。
 3. **先解析再判的公网地址检查（`url-public`）**：当 `web_fetch` 加入 `allowTools` 时，先经 `urlTarget` 拦截回环、私网、特殊用途域名与非 HTTP(S) 协议；对域名要求调用方通过 `resolveUrlPublic` + `lookupResolver` 同时查询 A / AAAA 记录，任一返回地址非公网、超时或解析出错即拒绝。
 4. **中性诚实拒答与误挡自动退回（`GATE_TEXT` / `blockClassOf`）**：拦截时返回不含角色私名与代词的固定诚实说明，避免模型把权限拦截误记为「查过、没有」；主人轮若仅因未识别来源触发拦截（`ownerMisblock`），支持自动退回 `uncertain-only` 观察档。
 

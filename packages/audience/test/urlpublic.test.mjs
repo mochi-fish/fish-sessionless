@@ -387,7 +387,7 @@ describe('U7 模块的形状', () => {
     for (const fn of ['URL_RESOLVE', 'addrClass', 'urlTarget', 'resolveUrlPublic', 'lookupResolver']) {
       assert.ok(A.AUDIENCE_EXPORTS.includes(fn), fn)
     }
-    assert.equal(A.AUDIENCE_VERSION, '1.4.3')
+    assert.equal(A.AUDIENCE_VERSION, '1.4.4')
   })
   test('包进立即执行的函数（桥里那份的样子）以后：自检 ok、url-public 判得一样、解析也走得通', async () => {
     const body = SRC.replace(/^export (const|function) /gm, '$1 ')
