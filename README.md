@@ -94,7 +94,7 @@
 | 路径 | 状态 | 说明 |
 |---|---|---|
 | [`docs/`](docs/zh/README.md) | ✅ 已就绪 | 中文正本（7 篇机制文档）、[英文摘要](docs/en/README.md)、[8 篇 ADR 决策记录](docs/adr/README.md)、[仓内静态架构图页](docs/architecture/index.html) |
-| [`packages/config`](packages/config/) | ✅ 已就绪 | npm `@mochi-fish/config` · `v0.2.0` 共用身份配置：主人各渠道账号与称呼、陪伴体名、主动开口白名单、主会话识别与账本根，schema 2 加桥用的 `bridge` 段（`bridgeView`）；缺省或核验失败一律按「没有主人」从严处理 |
+| [`packages/config`](packages/config/) | ✅ 已就绪 | npm `@mochi-fish/config` · `v0.2.0` 共用身份配置：主人各渠道账号与称呼、陪伴体名、主会话识别与账本根（`proactiveChats` 是保留键，桥不读），schema 2 加桥用的 `bridge` 段（`bridgeView`）；缺省或核验失败一律按「没有主人」从严处理 |
 | [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ 已就绪 | npm `@mochi-fish/fish-pack-zh` · `v0.4.0` 压缩代理中文规则包（消融精简版）：保留「看不出日子不要猜」「原话不改写」与亲笔记忆底线，补齐子块目录、`offset`/`limit` 内联分页、UTC+9 日期抬头与在场读者/撤回墓碑过滤说明（npm 包里带构建好的 `dist/`；从仓库用时运行 `build.mjs` 生成） |
 | [`packages/reldate`](packages/reldate/) | ✅ 已就绪 | npm `@mochi-fish/reldate` · `v0.3.0`（`RELDATE_VERSION = '3'`）中文相对日期内联注记：纯整数日历、确定性语境跳过（引号、转述、习惯、惯用语、过去叙述、凌晨日界）与事件真实锚点换算 |
 | [`packages/ledger-core`](packages/ledger-core/) | ✅ 已就绪 | npm `@mochi-fish/ledger-core` · `v0.2.0` 岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导（规范角色键 `'owner'`，读旧账兼容旧别名）、单写者租约追加日志、半行隔离与三方对账 |

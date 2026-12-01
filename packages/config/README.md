@@ -1,6 +1,6 @@
 # @mochi-fish/config
 
-主人和陪伴体的身份配置：谁是主人、主人在各个渠道的号、怎么称呼主人；陪伴体叫什么；她可以主动开口的聊天；主会话怎么认；证据账放在哪；装了桥时桥用的设置（schema 2 的 `bridge` 段）。
+主人和陪伴体的身份配置：谁是主人、主人在各个渠道的号、怎么称呼主人；陪伴体叫什么；主会话怎么认；证据账放在哪；装了桥时桥用的设置（schema 2 的 `bridge` 段）。
 
 桥和 fish-ledger 都从这一份读。没有依赖，Node 22 起。
 
@@ -15,7 +15,7 @@ npm install @mochi-fish/config
 配置读不到、不是 JSON、有一处写得不对，结果都是「没有主人」：
 
 - `speakerOf` 永远不回 `owner`，所有来话都按别人的话算；
-- 没有主动开口的聊天，认不出主会话。
+- 认不出主会话；`proactiveChats` 当空的。
 
 不猜写法：认不得的键、写成数字的号、相对路径，都算不对。格式见 [SCHEMA.md](SCHEMA.md)，示例见 [example.identity.json](example.identity.json)（全是编的）。
 
@@ -46,6 +46,8 @@ mainSessionId(id) // 主会话的 id，认不出是 null
 | `BRIDGE_FEATURES`、`BRIDGE_VIEW_KEYS`、`SCHEMAS` | 25 个功能名、视图的键、认得的 schema |
 
 结果是整份冻住的对象：`{ ok, why, source, problems, schema, owner, companion, proactiveChats, mainSession, ledgerRoot, bridge }`。`why` 是 `ok`、`no-file`、`bad-path`、`unreadable`、`too-large`、`not-utf8`、`not-json`、`invalid` 之一。
+
+`proactiveChats` 是保留键：`@mochi-fish/fish-bridge` 0.1 不读它，主动找人只找主人的私聊；写了照样核格式（见 [SCHEMA.md](SCHEMA.md)「`proactiveChats`」）。
 
 ### 给桥的视图
 

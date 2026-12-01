@@ -9,6 +9,7 @@
 - 新导出 `ledgerRootOf(identity, { env, home })`：证据账的根，桥和 fish-ledger 用同一个认法（配置的 `ledgerRoot` → `FISH_LEDGER_DIR` → `~/.dsh-fish-ledger`；两样都给了又不是同一个目录就没有根）。
 - 新导出 `isBridgeLabel`、`BRIDGE_FEATURES`、`DEFAULT_LEDGER_DIR`；结果多了 `schema`、`bridge` 两个键。
 - `example.identity.json` 改成 schema 2（号全是编的，功能全关）。
+- 文档：`proactiveChats` 写明是保留键（`@mochi-fish/fish-bridge` 0.1 不读它，主动找人只找主人的私聊）。键和格式检查都没改，已经写了它的配置照样合法。
 
 ## 0.1.0
 
