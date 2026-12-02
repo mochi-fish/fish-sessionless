@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "dsh-fish": "npm:@ssamurias/dsh-fish@1.1.1",
+    "dsh-fish": "npm:@ssamurias/dsh-fish@1.1.7",
     "dsh-onebot-qq": "0.11.2",
     "dsh-onebot-qq-0.11.0": "npm:dsh-onebot-qq@0.11.0",
     "dsh-onebot-qq-0.10.0": "npm:dsh-onebot-qq@0.10.0"
