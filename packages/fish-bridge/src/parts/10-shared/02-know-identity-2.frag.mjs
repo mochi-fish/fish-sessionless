@@ -89,7 +89,7 @@ const fishOffLimits = (p, cwd, tool) => {
   if (samePath(abs, fishRealish(FISH_SELF_DOC))) return FISH_READ_TOOLS.has(tool) ? undefined : FISH_IDENTITY_WRITE_REASON
   if (samePath(abs, fishRealish(FISH_RULES_FILE))) return FISH_READ_TOOLS.has(tool) ? undefined : FISH_RULES_WRITE_REASON // 第 51 条
   if (samePath(abs, fishRealish(FISH_PEOPLE_FILE))) return FISH_READ_TOOLS.has(tool) ? undefined : FISH_PEOPLE_WRITE_REASON // 第 64 条
-  if ([DIKE_BC_STATE_DIR, SESSIONS_DIR, LB_STATE_DIR, ...LB_PRIVATE_DIRS].some((d) => samePath(abs, fishRealish(resolve(d))) || isInside(abs, resolve(d)))) return FISH_FILE_REASON // 第 64 条
+  if ([...DIKE_BC_STATE_DIRS, SESSIONS_DIR, LB_STATE_DIR, ...LB_PRIVATE_DIRS].some((d) => samePath(abs, fishRealish(resolve(d))) || isInside(abs, resolve(d)))) return FISH_FILE_REASON // 第 64 条
   const inState = samePath(abs, fishRealish(FISH_STATE_ROOT)) || isInside(abs, FISH_STATE_ROOT)
   const inHome = samePath(abs, fishRealish(FISH_HOME)) || isInside(abs, FISH_HOME)
   // 第 54 条：privacy.blockBridgeDir（身份配置读不出时也是开的）：桥所在的目录（身份配置、叫法、状态文件都在这里）她读写都不开
@@ -134,7 +134,7 @@ const fishPatchPaths = (patch) => {
   out.heads = heads // 第 43 条：认出了几个头行
   return out
 }
-// 第 41 条：billion-context 的 decompress 带 toFile 时，它的代理进程自己往那个路径写（绝对路径、..、不存在的目录都行，已有的文件直接覆盖），
+// 第 41 条：trillion-context（billion-context 的 fork）的 decompress 带 toFile 时，它的代理进程自己往那个路径写（绝对路径、..、不存在的目录都行，已有的文件直接覆盖），
 // 不经过宿主的写文件工具，这道门和宿主的限制都管不到。她的工作区、帮手那边一律不开（第 1 条的 guard）；不带 toFile 照常
 const DECOMPRESS_TOFILE_REASON = 'decompress 带 toFile 在这里不开：toFile 由上下文代理直接往盘上写文件，会绕过文件的门。不填 toFile 也能把原文取回来。'
 const decompressToFile = (exec) => {
@@ -405,7 +405,7 @@ lbIdStatus.memSyncedUntil = FISH_MEM_THREAD_UNTIL
 /**
  * 身份段里几样记忆的分工、旧事去哪翻；按她这一轮真实可见的工具生成，Mem 没连上就不写。mem 是 memSwitchesFrom 读出来的两个开关。
  * 第 47 条：自动同步关着，Mem 里的对话原文停在 FISH_MEM_THREAD_UNTIL，那以后的原话在 QQ 那头（qq_history），
- * 被 billion-context 折起来的原文在 search_context / decompress 那里（以前全桥没有一处提过这两样）。自动同步明写关着时，
+ * 被 trillion-context 折起来的原文在 search_context / decompress 那里（以前全桥没有一处提过这两样）。自动同步明写关着时，
  * 不再说「别人说过什么、以前发生过什么：去 Mem 里翻」，只说 Mem 里存着什么；开着、认不出照第 41、43 条的写法。
  * 指路的两行只在她这一轮看得见那几样工具时写
 */

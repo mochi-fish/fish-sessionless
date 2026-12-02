@@ -52,7 +52,7 @@
       probe.unref?.()
       return () => { stopped = true; clearTimeout(probe); if (globalThis.fetch === shim) globalThis.fetch = real }
     }
-    // billion-context 也包 fetch：等都装好之后自查一次，读不存在的图应该是 404 且不出网
+    // trillion-context（billion-context 的 fork）也包 fetch：等都装好之后自查一次，读不存在的图应该是 404 且不出网
     const probe = setTimeout(() => {
       Promise.resolve().then(() => globalThis.fetch(MEME_LOCAL_URL + '__probe__')).then((res) => { status.memeFetch = res.status === 404 ? 'ok' : `status ${res.status}` }, (err) => { status.memeFetch = `failed ${String(err?.message ?? err).slice(0, 80)}` }).finally(() => { statusDirty = true })
     }, 30_000)

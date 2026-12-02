@@ -274,7 +274,7 @@ const FISH_SHELL_OFF_LIMITS = [
   /她的身份/,
   /她认识的人/,
   /\bRULES\.md\b/i,
-  /billion-context/i,
+  /(?:billion|trillion)-context/i,
   /\.dsh[\\/]+sessions\b/i,
   ...LB_PRIVATE_DIR_RES,
   /\.dsh-fish(?:[\\/]+(?!home(?![\w.-]))|(?![\w.\\/-]))/i,

@@ -71,8 +71,9 @@ const inboxSelfNames = () => [...new Set([SELF_NAME()].filter((x) => typeof x ==
 // 第 64/65 条：D-02 安全堤、单调墓碑、v2-P4 事项卡、D-03 常驻时间目录与 D-05 答前递旧话常量
 const FISH_PEOPLE_FILE = join(FISH_HOME, '她认识的人.md')
 const FISH_PEOPLE_WRITE_REASON = '这个文件你能读，不能写：它是 dsh-fish 写的。'
-const DIKE_BC_STATE_DIR = process.env.DSH_BC_STATE_DIR || join(homedir(), '.local', 'state', 'billion-context')
-const DIKE_BC_CONFIG_DIR = process.env.DSH_BC_CONFIG_DIR || join(homedir(), '.config', 'billion-context')
+// 压缩代理的状态、配置目录：环境变量给了就只认它；没给就新旧两个名字（trillion-context、billion-context）都封，不看哪个在
+const DIKE_BC_STATE_DIRS = process.env.DSH_BC_STATE_DIR ? [process.env.DSH_BC_STATE_DIR] : ['trillion-context', 'billion-context'].map((n) => join(homedir(), '.local', 'state', n))
+const DIKE_BC_CONFIG_DIRS = process.env.DSH_BC_CONFIG_DIR ? [process.env.DSH_BC_CONFIG_DIR] : ['trillion-context', 'billion-context'].map((n) => join(homedir(), '.config', n))
 const DIKE_ATTACHMENTS_DIR = join(DSH_HOME, 'attachments')
 const CARDS_P4_FILE = stateFile('local-bridge.cards-p4.json')
 const CARDS_P4_STATE_FILE = stateFile('local-bridge.cards-p4.state.json')

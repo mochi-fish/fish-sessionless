@@ -121,7 +121,7 @@ const lbLedgerRootOf = () => {
     return { root: null, why: 'error' }
   }
 }
-/** 第 64 条：身份配置里多封的目录（bridge.privateDirs，绝对路径）；代码里只留通用的几样（DSH、证据账根、billion-context 状态、状态目录）*/
+/** 第 64 条：身份配置里多封的目录（bridge.privateDirs，绝对路径）；代码里只留通用的几样（DSH、证据账根、trillion-context / billion-context 的状态、状态目录）*/
 const LB_PRIVATE_DIRS = Object.freeze(Array.isArray(LB_ID.privateDirs) ? LB_ID.privateDirs.filter((d) => typeof d === 'string' && isAbsolute(d)) : [])
 // 关着的可选功能，她那边连工具名都藏起来（防着以后）
 const LB_FEATURE_HIDDEN_TOOLS = Object.freeze([
@@ -137,7 +137,7 @@ const lbImText = (s) => (LB_FEAT.bilingual ? s : s.replace('text_ja_jp 和 text_
 
 // 叫法：写死的就一直是它；没写死就照 dsh-fish 从她自己的事件里认出的称呼（deriveSelf.name），还没认出是「管理员」。
 // 认出过的叫法都记着（local-bridge.owner-label.json）：以前写进消息里的标签还认得出来。route 时写进消息的标签不再改；
-// 桌面打字的抬头是请求时现贴的，按消息记住第一次贴的那一份（改了会让 billion-context 给旧消息换 id）。系统提示、工具说明每次现读。
+// 桌面打字的抬头是请求时现贴的，按消息记住第一次贴的那一份（改了会让 trillion-context 给旧消息换 id）。系统提示、工具说明每次现读。
 const LB_LABEL_FILE = stateFile('local-bridge.owner-label.json')
 const LB_LABEL_SEEN_MAX = 16
 const LB_DESK_KEEP = 20000

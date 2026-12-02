@@ -36,7 +36,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 - The shared identity config (`@mochi-fish/config`, schema 2), which tells the bridge who the owner is. The bridge starts without it, but then there is no owner (see "Without configuration").
 - The gate's main judge lives in another DSH plugin, [`@mochi-fish/fish-ledger`](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger); the bridge is the fallback for the same table. Install both.
 
-Optional, each behind a feature switch that is off by default: dsh-meme, dsh-memewiki, dsh-doubao-painter, nowledge-mem-deepseek-harness, dsh-computer-use-win, dsh-watch-together, dsh-bili-humanism, and a context compression proxy (billion-context or its companion-oriented fork [trillion-context](https://github.com/mochi-fish/trillion-context)). VRChat additionally needs a separately installed body and motion server (see "The body is installed separately" below), and the gate needs `@mochi-fish/audience` 1.4.4 or later.
+Optional, each behind a feature switch that is off by default: dsh-meme, dsh-memewiki, dsh-doubao-painter, nowledge-mem-deepseek-harness, dsh-computer-use-win, dsh-watch-together, dsh-bili-humanism, and a context compression proxy ([trillion-context](https://github.com/mochi-fish/trillion-context), the companion-oriented fork of billion-context; the original billion-context works too). VRChat additionally needs a separately installed body and motion server (see "The body is installed separately" below), and the gate needs `@mochi-fish/audience` 1.4.4 or later.
 
 ## Install
 

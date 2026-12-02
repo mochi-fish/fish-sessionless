@@ -237,7 +237,7 @@
 
   // 3) D-02 九通道内生安全堤（不看 gate.json）
   const DIKE_ALWAYS_DIRS = () => [
-    DIKE_BC_STATE_DIR,
+    ...DIKE_BC_STATE_DIRS,
     SESSIONS_DIR,
     LB_STATE_DIR,
     ...LB_PRIVATE_DIRS,
@@ -245,7 +245,7 @@
   const DIKE_SHELL_ALWAYS_RE = [
     /她认识的人/,
     /\bRULES\.md\b/i,
-    /billion-context/i,
+    /(?:billion|trillion)-context/i,
     /\.dsh[\\/]+sessions\b/i,
     /\.dsh-fish-ledger\b/i,
     ...LB_PRIVATE_DIR_RES,
@@ -415,7 +415,7 @@
         return inboxEditRefusedText()
       }
       if (DIKE_SHELL_NONOWNER_RE.some((re) => re.test(cmd)) || !isAbsolute(String(cwd ?? '')) || dikePathIn(fishRealish(resolve(String(cwd))), FISH_HOME)) {
-        if (/\.md\b|cat\b|type\b|get-content\b|set-content\b|out-file\b|add-content\b|remove-item\b|copy-item\b|move-item\b|ri\b|rm\b|cp\b|mv\b|gc\b|sc\b|ac\b|>>|>|\.dsh|billion-context/i.test(cmd) || LB_PRIVATE_DIR_RES.some((re) => re.test(cmd))) {
+        if (/\.md\b|cat\b|type\b|get-content\b|set-content\b|out-file\b|add-content\b|remove-item\b|copy-item\b|move-item\b|ri\b|rm\b|cp\b|mv\b|gc\b|sc\b|ac\b|>>|>|\.dsh|(?:billion|trillion)-context/i.test(cmd) || LB_PRIVATE_DIR_RES.some((re) => re.test(cmd))) {
           status.dike.nonOwnerWriteRefused += 1
           statusDirty = true
           return '这一轮有别人的话，命令行里不读写你家目录的文件、归档和配置。'
@@ -433,7 +433,7 @@
             statusDirty = true
             return inboxEditRefusedText()
           }
-          if (dikePathIn(abs, FISH_HOME) || dikePathIn(abs, DSH_HOME) || dikePathIn(abs, FISH_STATE_ROOT) || dikePathIn(abs, DIKE_BC_CONFIG_DIR)) {
+          if (dikePathIn(abs, FISH_HOME) || dikePathIn(abs, DSH_HOME) || dikePathIn(abs, FISH_STATE_ROOT) || DIKE_BC_CONFIG_DIRS.some((d) => dikePathIn(abs, d))) {
             status.dike.nonOwnerWriteRefused += 1
             statusDirty = true
             return `这一轮有别人的话，不改你家目录和配置里的文件；${OWNER()}的轮或你自己的轮再改。`
@@ -445,7 +445,7 @@
             statusDirty = true
             return '这一轮有别人的话，不读你家目录里的私密文档；没读到不等于没有。'
           }
-          if (LB_PRIVATE_DIRS.some((d) => dikePathIn(abs, d)) || dikePathIn(abs, DIKE_BC_CONFIG_DIR)) {
+          if (LB_PRIVATE_DIRS.some((d) => dikePathIn(abs, d)) || DIKE_BC_CONFIG_DIRS.some((d) => dikePathIn(abs, d))) {
             status.dike.nonOwnerReadRefused += 1
             statusDirty = true
             return '这一轮有别人的话，这个目录不开；没读到不等于没有。'

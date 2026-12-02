@@ -34,7 +34,7 @@
 - 共用身份配置（`@mochi-fish/config` 的 schema 2）：告诉桥主人是谁。没有也能起，只是没有主人（见下面「没配置时」）。
 - 门的主判在另一个 DSH 插件 [`@mochi-fish/fish-ledger`](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger)；桥是同一张表的兜底。两样都装。
 
-可选的（每样对应一个缺省关的功能）：dsh-meme、dsh-memewiki、dsh-doubao-painter、nowledge-mem-deepseek-harness、dsh-computer-use-win、dsh-watch-together、dsh-bili-humanism、压缩代理（billion-context 或它的陪伴向分支 [trillion-context](https://github.com/mochi-fish/trillion-context)）。VRChat 还要另外装身体和动作服务器（见下面「身体要另外装」），门要 `@mochi-fish/audience` ≥ 1.4.4。
+可选的（每样对应一个缺省关的功能）：dsh-meme、dsh-memewiki、dsh-doubao-painter、nowledge-mem-deepseek-harness、dsh-computer-use-win、dsh-watch-together、dsh-bili-humanism、压缩代理（[trillion-context](https://github.com/mochi-fish/trillion-context)，billion-context 的陪伴向 fork；原版 billion-context 也能用）。VRChat 还要另外装身体和动作服务器（见下面「身体要另外装」），门要 `@mochi-fish/audience` ≥ 1.4.4。
 
 ## 装
 

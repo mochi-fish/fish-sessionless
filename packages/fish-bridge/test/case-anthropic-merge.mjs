@@ -31,7 +31,7 @@ const ctx = {
 }
 const mod = await import(pathToFileURL(pluginPath).href + '?t=' + Date.now())
 mod.apply(ctx)
-// 再挂一个普通监听者（像 billion-context），确认它照常被调用
+// 再挂一个普通监听者（像 trillion-context），确认它照常被调用
 let otherCalls = 0
 streamHooks.push((options, next) => { otherCalls += 1; return next() })
 

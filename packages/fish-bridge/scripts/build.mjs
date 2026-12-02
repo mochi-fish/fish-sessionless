@@ -10,7 +10,7 @@
 //   node build.mjs <manifest.json> --verify
 //
 //   --out <文件>   写出拼好的文件（先写到旁边的临时文件再改名）。文件已经在时要加 --force。
-//                  不写进 DSH 的数据目录（家目录下的 .dsh、.dsh-*、.config/billion-context，
+//                  不写进 DSH 的数据目录（家目录下的 .dsh、.dsh-*、.config/trillion-context、.config/billion-context，
 //                  以及 DSH_HOME）：构建只出产物，换上线是另一步。输出目录没有就建（判过不在上面这些目录里以后才建）；
 //                  判断前先把它（还没有的话取最近一层在的上级）解析成真路径（跟着 junction / 符号链接 / 8.3 短名走）；
 //                  Windows 上 \\ 或 // 开头的路径（UNC、\\?\、\\.\）和带 :流 的路径一律不收，用盘符写。
@@ -98,7 +98,7 @@ export function concat(files, { verify = false } = {}) {
 const trimSeg = (s) => (WIN ? s.replace(/[. ]+$/, '') : s)
 const realOr = (p) => { try { return realpathSync.native(p) } catch { return p } }
 const liveRoots = (home) => {
-  const roots = [join(home, '.dsh'), join(home, '.config', 'billion-context')]
+  const roots = [join(home, '.dsh'), join(home, '.config', 'trillion-context'), join(home, '.config', 'billion-context')]
   if (process.env.DSH_HOME) roots.push(resolve(process.env.DSH_HOME))
   return [...roots, ...roots.map(realOr)]
 }

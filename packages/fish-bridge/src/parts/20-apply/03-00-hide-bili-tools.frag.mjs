@@ -5,7 +5,7 @@
       if (HIDDEN.includes(exec.name)) return HIDDEN_REASON
       if (MEM_FISH_HIDDEN.includes(exec.name) && isFishAgent(exec.agent)) return MEM_HIDDEN_REASON
       if ((FISH_TOOL_HIDDEN.includes(exec.name) || lbFeatureHidden(exec.name)) && inFishWorkspace(exec.agent)) return FISH_TOOL_HIDDEN_REASON // 第 54 条：wincu 关着时按名字前缀藏
-      // 第 41 条：decompress 带 toFile 由 billion-context 的代理进程自己写盘，哪道门都管不到：她的工作区、帮手那边一律不开
+      // 第 41 条：decompress 带 toFile 由 trillion-context（billion-context 的 fork）的代理进程自己写盘，哪道门都管不到：她的工作区、帮手那边一律不开
       if (exec.name === 'decompress' && decompressToFile(exec) && (inFishWorkspace(exec.agent) || helperSide(exec.agent))) {
         status.toFileBlocked = (status.toFileBlocked ?? 0) + 1
         statusDirty = true

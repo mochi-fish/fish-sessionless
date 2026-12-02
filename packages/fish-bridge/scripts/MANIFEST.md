@@ -91,7 +91,7 @@ node scripts/build.mjs <manifest.json> --verify
 node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
 ```
 
-- `--out`：写出拼好的文件（先写临时文件再改名）。文件已经在时要加 `--force`。不往 DSH 的数据目录里写（家目录下的 `.dsh`、`.dsh-*`、`.config/billion-context` 和 `DSH_HOME`）：构建只出产物，换上线是另一步。输出目录没有就建（判过不在上面这些目录里以后才建）；判断前先把它（还没有的话取最近一层在的上级）解析成真路径（跟着 junction、符号链接、8.3 短名走，Windows 上每段末尾的点和空格去掉再比）；Windows 上 `\\` 或 `//` 开头的路径（UNC、`\\?\`、`\\.\`）和带 `:流` 的路径一律不收，用盘符写。
+- `--out`：写出拼好的文件（先写临时文件再改名）。文件已经在时要加 `--force`。不往 DSH 的数据目录里写（家目录下的 `.dsh`、`.dsh-*`、`.config/trillion-context`、`.config/billion-context` 和 `DSH_HOME`）：构建只出产物，换上线是另一步。输出目录没有就建（判过不在上面这些目录里以后才建）；判断前先把它（还没有的话取最近一层在的上级）解析成真路径（跟着 junction、符号链接、8.3 短名走，Windows 上每段末尾的点和空格去掉再比）；Windows 上 `\\` 或 `//` 开头的路径（UNC、`\\?\`、`\\.\`）和带 `:流` 的路径一律不收，用盘符写。
 - `--verify`：核对每个片段的 `sha256` / `bytes`，以及整份的 `expect.sha256` / `expect.bytes`。
 - `--node-check`：写出以后对整份跑一次 `node --check`。
 - 输出一行：整份的 sha256、字节数、片段数。
