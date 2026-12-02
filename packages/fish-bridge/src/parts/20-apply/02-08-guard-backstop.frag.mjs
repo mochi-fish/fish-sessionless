@@ -338,7 +338,7 @@
       gateStat.lastDenyAt = new Date().toISOString()
       return gateDeny()
     } catch {
-      // 复核 N-3：判定出错、这里面又出错（两层都出错）时也照档位走：只有 enforce 回门那句话；audit / off 放行（只记不挡）
+      // 判定出错、这里面又出错（两层都出错）时也照档位走：只有 enforce 回门那句话；audit / off 放行（只记不挡）
       try { return gateCfg.mode === 'enforce' ? gateDeny() : undefined } catch { return undefined }
     }
   }

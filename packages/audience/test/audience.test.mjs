@@ -83,7 +83,7 @@ const final = (sim, name, args, opts = { mode: 'enforce' }, extra = {}, given) =
 const groupTurn = (num = 10001, body = '你好', media = []) => new Sim().start().user(withMedia(qqGroup(num, 'm', body), ...media))
 const ownerTurn = () => new Sim().start().user(qqPrivate(20002, 'a'))
 
-// ---------------------------------------------------------------- T1-a 一条消息 → 受众记录（DESIGN 2.2，逐行）
+// ---------------------------------------------------------------- T1-a 一条消息 → 受众记录（逐行）
 
 describe('T1-a audienceOfMessage', () => {
   const kindOf = (m, ctx = { ownerChat: OWNER }) => A.audienceOfMessage(m, ctx).kind
@@ -265,7 +265,7 @@ describe('T1-b turnReduce / turnGate', () => {
     assert.equal(new Sim().start().user(userMsg('x', 'sys-after-1-r')).gate().cls, 'gate')
     assert.equal(new Sim().start().user(userMsg('x', 'sys-after-1')).gate().cls, 'open')
   })
-  test('塞满：开头那条群消息之后来几百条，类别仍是 gate、single 仍是 null（审查 S8）', () => {
+  test('塞满：开头那条群消息之后来几百条，类别仍是 gate、single 仍是 null', () => {
     const s = groupTurn().user(userMsg('x', 'sys-helper-reply-1'))
     for (let i = 0; i < 250; i++) s.user(qqPrivate(20002, 'a'))
     const g = s.gate()
@@ -553,7 +553,7 @@ describe('T1-d 参数的边界', () => {
     const deny = [
       { file_path: MEDIA + '\\media_1731000000005_00ab0005.jpg' }, // 别的图
       { file_path: 'media_1731000000001_0000abc1.jpg' }, // 没补成全路径
-      { file_path: HOME + '\\Desktop\\media_1731000000001_0000abc1.jpg' }, // 同名、不在媒体目录（审查 N11）
+      { file_path: HOME + '\\Desktop\\media_1731000000001_0000abc1.jpg' }, // 同名、不在媒体目录
       { file_path: MEMES + '\\media_1731000000001_0000abc1.jpg' }, // 表情包库不再算公开目录
       { file_path: MEDIA + '\\..\\..\\media_1731000000001_0000abc1.jpg' },
       { file_path: '\\\\?\\' + MEDIA + '\\media_1731000000001_0000abc1.jpg' },
@@ -673,7 +673,7 @@ describe('T1-d 参数的边界', () => {
     assert.ok(A.turnGate(merged).memes.length <= A.LIMITS.memes)
     assert.deepEqual(A.turnGate(A.mergeTurns(s.turn(), { ...s.turn(), memes: undefined })).memes, s.turn().memes, '一边没有 memes 键（桥用插件判定拼的那份）当空')
   })
-  test('learn_meme：按她填的原文判（审查 S5）', () => {
+  test('learn_meme：按她填的原文判', () => {
     const s = groupTurn(10001, '[表情包]', ['Media_1731000000013_000000Fd.gif'])
     const rewritten = { imageUrl: 'http://local-bridge.invalid/meme/media_1731000000013_000000fd.gif' }
     assert.equal(verdict(s, 'learn_meme', rewritten, {}, { imageUrl: 'media_1731000000013_000000fd.gif' }).verdict, 'allow', '桥改写成本地 URL 以后照原文放')
@@ -762,7 +762,7 @@ describe('T1-e GATE_TEXT', () => {
     for (const s of ['这一轮里有别人的话', '没拿到不等于没有']) assert.ok(A.GATE_TEXT.includes(s), s)
     for (const s of [A.GATE_TEXT, A.TOMBSTONE_TEXT]) assert.ok(!s.includes('他'))
     for (const r of A.GATE_TABLE) if (r.match === 'exact') assert.ok(!A.GATE_TEXT.includes(r.name), r.name)
-    // 「等」只许出现在「不等于」里（DESIGN 7.2 T1-e 说的是「等…再用」这类指方向的字）
+    // 「等」只许出现在「不等于」里（要防的是「等…再用」这类指方向的字）
     assert.ok(!/等(?!于)/.test(A.GATE_TEXT), '等')
     for (const w of ['再用', '换个时候', '之后', '以后', '稍后', '晚点', '回头', '只有你自己']) assert.ok(!A.GATE_TEXT.includes(w), w)
     assert.ok(!/[A-Za-z_]{3,}/.test(A.GATE_TEXT), '没有英文名字')
@@ -891,7 +891,7 @@ describe('finalVerdict / blockClassOf / mergeTurns', () => {
     const lostG = A.turnGate(null)
     assert.equal(A.finalVerdict(A.toolVerdict({ name: 'her_recall' }, lostG, {}), lostG, { mode: 'enforce', downgrade: 'uncertain-only' }), 'would-deny')
   })
-  test('计数归类（DESIGN 5.4）', () => {
+  test('计数归类', () => {
     const cls = (sim) => {
       const g = sim.gate()
       const v = A.toolVerdict({ name: 'her_recall', arguments: {} }, g, vctx(sim))
@@ -920,7 +920,7 @@ describe('finalVerdict / blockClassOf / mergeTurns', () => {
     assert.equal(g.cls, 'gate')
     assert.deepEqual(g.gatedBy, ['note-others'])
     const v = A.toolVerdict({ name: 'her_recall' }, g, {})
-    assert.equal(A.blockClassOf(A.finalVerdict(v, g, { mode: 'enforce' }), v, g), 'ownerPresentBlocked', '并集里有已知该挡的 kind，不算主人轮误挡（审查 M3(c)）')
+    assert.equal(A.blockClassOf(A.finalVerdict(v, g, { mode: 'enforce' }), v, g), 'ownerPresentBlocked', '并集里有已知该挡的 kind，不算主人轮误挡')
     assert.equal(A.mergeTurns(null, b), b)
     assert.equal(A.mergeTurns(a, null), a)
     assert.equal(A.mergeTurns(null, null), null)
@@ -955,7 +955,7 @@ describe('gateConfig', () => {
     assert.equal(c.mode, 'enforce')
     assert.equal(c.source, 'no-root')
   })
-  test('DESIGN 5.1 的样子一处不坏；单个键坏了用默认值、计数', () => {
+  test('文档里 gate.json 的样子一处不坏；单个键坏了用默认值、计数', () => {
     const ex = '\uFEFF{"schema":1,"mode":"enforce","by":"apply-p1","at":"2026-11-20T03:00:00.000Z","classes":{"mc":"gate","claude":"watch","sts":"open","after":"gate","note-others":"gate","helper-reply":"gate"},"allowTools":[],"blockTools":[],"allowPaths":[],"autoAudit":"uncertain-only","rearm":null,"heardSticky":false}'
     const c = A.gateConfig(ex, { why: 'live' })
     assert.equal(c.bad, 0)

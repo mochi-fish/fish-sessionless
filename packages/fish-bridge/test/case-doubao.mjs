@@ -214,7 +214,7 @@ ok(st.doubao?.sent === 3 && st.memeSent === 1, `d10) 状态里分开记：画的
 ok(st.doubao?.refused >= 10 && st.doubao?.noPort === 1 && st.doubao?.paint >= 3, `d11) 状态记了拦下 ${st.doubao?.refused}、没端口 ${st.doubao?.noPort}、调用 ${st.doubao?.paint}`)
 ok(!existsSync(join(FISH, 'doubao-images')), 'd12) 她的 home 里没多出 doubao-images')
 
-// e. 审查（wf_62406311-c96）补的
+// e. 假图、数据流路径、out_dir 和 prompts 的怪写法
 writeFileSync(join(MEDIA, 'fake.png'), 'this is text')
 writeFileSync(join(OUT, 'doubao-fake.png'), 'this is text')
 r = await paint({ prompt: '改', ref_images: [join(MEDIA, 'fake.png')] })

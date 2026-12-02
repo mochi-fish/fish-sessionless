@@ -6,7 +6,7 @@
 //   T1 要上游包的公开版本（test/package.json 钉的版本，npm ci --ignore-scripts --legacy-peer-deps 装进 test/node_modules）：装了就跑，没装就跳过并说一声。
 //   T2 要本地补丁版、或者上游根本不在 npm 上的包：只在维护者本机跑（FISH_BRIDGE_T2=1，再给对应的环境变量），缺省不跑。
 //
-// 护栏（DESIGN 6.7）：
+// 护栏：
 //   - 环境变量 FISH_BRIDGE_TEST=1 不在就不跑：测试一开头会删桥旁边的状态文件，防止有人拿装好的包当测试对象；
 //   - 只拿拷贝跑：要测的桥（缺省现构建，FISH_BRIDGE_FILE 可以换一份）拷进系统临时目录下面新建的目录里才交给用例；
 //     桥文件、临时目录在家目录的 .dsh / .dsh-* 下面、在任何 node_modules 下面（装好的包、DSH 的 profile）的，一律拒；

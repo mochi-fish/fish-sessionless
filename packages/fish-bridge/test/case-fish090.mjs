@@ -53,7 +53,7 @@ ok(wake.includes('合成旧句子1') && wake.includes('ev_1'), 'a2) 她的句子
 ok(wake.includes('QQ 上说过的算不进去'), 'a3) 说清楚它看不到 QQ')
 ok(!wake.includes('主人') && !wake.includes('装上') && !wake.includes('手上没有那件工具'), 'a4) 缺工具那句没了')
 ok(wake.includes(FREE_NOTE), 'a5) 「这一轮没有待办」还在')
-ok(wake.includes('这一轮没人找你，是定时叫的') && !wake.includes('这一次是你自己醒的'), 'a6) 11-04 的实话替换还在')
+ok(wake.includes('这一轮没人找你，是定时叫的') && !wake.includes('这一次是你自己醒的'), 'a6) 定时叫醒那句的实话替换还在')
 ok(wake.includes('摊开的句子是你以前写的') && !wake.includes('的卡片模板写的'), 'a7) 标签说得通摊开的句子')
 ok(!/\n{3,}/.test(wake), 'a8) 没有留下一堆空行')
 

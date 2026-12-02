@@ -1,10 +1,10 @@
-// fish-ledger 0.2.6（底 0.2.5，只换 audience 1.4.4；0.2.5 底 0.2.4；0.2.3：D-02 内生受众过滤 + 单调撤回墓碑 + 顶层 readers 索引）—— P0 证据账的插件一路（P0 INTERFACES.md 第 7 节）加上 P1「工具的门」（P1 INTERFACES-p1.md 第 5、6.4、7、9、11 节）。
-// 名字、字段、文件格式以那两份为准，这里不改。底是 P0 的 0.1.0（sha 记在 ../BASE.txt），P1 加的段落都标了「P1」。
+// fish-ledger 0.2.6（各版改了什么见同目录 CHANGELOG.md）—— P0 证据账的插件一路（见 docs/zh/evidence-ledger.md）加上 P1「工具的门」（见 docs/zh/audience-gate.md）。
+// 账行的名字、字段、文件格式和桥、代理共用，不随手改。P1 加的段落都标了「P1」。
 //
 // P1（门）：
 // - 判定全在 fish-ledger-core/audience.mjs（纯函数，桥第 52 条嵌的是同一份）；这里只管喂事件、读开关、挂钩子、记账、计数。
 //   audience.mjs 单独动态载入（FISH_LEDGER_AUDIENCE 只给测试），载不上 → gate.state 'no-audience'，pre-execute 只留判定、全交给桥。
-//   门不依赖证据账：ledger-core 没有、版本不对、写者 off / no-root 时照样判（DESIGN 2.1、6）。
+//   门不依赖证据账：ledger-core 没有、版本不对、写者 off / no-root 时照样判（见 docs/zh/audience-gate.md「出错时」）。
 // - session/event 另起一个监听者（排在记账那个前面），同步跑 turnReduce，不看写者状态；audience 载完以前到的事件先存着，载完按顺序补。
 // - tools/pre-execute（prepend，最外层）：每一次调用都在 Symbol.for('fish-ledger/gate-verdicts') 里留一条判定；只回 deny，
 //   永不回 ask / cancel；按名字就能定的不调 next()；按参数判的先记下她填的原参数、await next()、再看最后的参数（里面不是 allow 就原样返回）。
@@ -13,22 +13,22 @@
 // - tools/execute（不加 prepend，只记 callId，return next()）、tools/result（只看：把「派发了没有」交给 tool-result 那行）。
 // - 开关 <根>/gate.json 每次调用 statSync，变了才重读；退回的状态 plugin/gate-state.json 只有这里写，bridge/gate-state.json 只读。
 // - 账：gate-made（deny / would-deny 才写）、op/gate-mode、op/gate-downgrade；tool-result、op/turn 的 data 加 gate；
-//   op/turn 的读者表只收触发（顺手修 P0：时间提示一类不再进读者表），Mem 的派生物照 P0 v1.3 照收。
+//   op/turn 的读者表只收触发（顺手修 P0：时间提示一类不再进读者表），Mem 的派生物照 P0 的规矩照收。
 //
 // P0（账）只记不改：
 // - 挂 session/event 和一个 60 秒的心跳定时器（ctx.effect）。session/event 是「落盘以后才通知、监听者出错被宿主兜住」
 //   的旁观口（rc.3 core/session/src/index.ts:66-78、404-421、970-984）。
 // - 不注册工具，不挂 llm/stream、system-prompt/assemble、agent/pre-step、session/flush。
-//   tools/post-execute 是瀑布，监听者一抛错这次工具调用就变成错误（rc.3 core/tools/src/pipeline.ts:483-494，审查）：P1 挂它，所以里面绝不抛。
-// - 监听者里只抽字段、入队；哈希、写盘（连 turn/end）都在 setImmediate 队列里做，单片不超过 10 ms（审查 S8）。
+//   tools/post-execute 是瀑布，监听者一抛错这次工具调用就变成错误（rc.3 core/tools/src/pipeline.ts:483-494）：P1 挂它，所以里面绝不抛。
+// - 监听者里只抽字段、入队；哈希、写盘（连 turn/end）都在 setImmediate 队列里做，单片不超过 10 ms。
 // - 只写证据账根下的 plugin/ 目录（ledger-*.jsonl、writer.lock、seq.json 由核心写；heartbeat.json、usage-daily.json 由这里写）。
-//   读 proxy/ 和自己的 ledger-*.jsonl 算当天用量，游标停在最后一个完整行末尾，不越过半行（审查 N6）。
-// - 核心动态 import（INTERFACES 2.1）。没有核心、版本不对、没有根、meta / salt 不对：什么都不写，也没有心跳。
-// - 账里不存原文：只有编号、假名、HMAC、字数、计数、模型名（INTERFACES 4.1）。
+//   读 proxy/ 和自己的 ledger-*.jsonl 算当天用量，游标停在最后一个完整行末尾，不越过半行。
+// - 核心动态 import。没有核心、版本不对、没有根、meta / salt 不对：什么都不写，也没有心跳。
+// - 账里不存原文：只有编号、假名、HMAC、字数、计数、模型名（见 docs/zh/evidence-ledger.md「不存原文：哈希和假名」）。
 //
-// 接口没写、这里自己定的细节（不改 INTERFACES 写下的东西；README 里也列了）：
-// - 心跳里 9.2 的样例有两个 "writer" 键（"plugin" 和写者计数对象），JSON 里只能留一个；这里留计数对象（JSON.parse 那份样例
-//   得到的也是它）。另外 counts 里多两个数：internalErrors（自己的 try 兜住的次数）、stateWriteFailed（心跳 / 用量文件没写成）。
+// 这里自己定的细节：
+// - 心跳里的 "writer" 键放写者计数对象，不放写者名 "plugin"（同名的键只能留一个）。
+//   另外 counts 里多两个数：internalErrors（自己的 try 兜住的次数）、stateWriteFailed（心跳 / 用量文件没写成）。
 // - 没有根（missing）、meta / salt 不对时不拿锁、不写；每次心跳再试着开一次（根后来建好了就接上）。
 // - 定根用的 FISH_LEDGER_DIR、DSH_HOME、DSH_FISH_HOME 和家目录都在 apply 那一刻取下来；核心是异步载入的，载完时不再读 process.env。
 // - usage 行的 provider / model 先取这个会话最近一次 request/context；插件起来以后还没见过的，退到 assistant 消息自带的 source。
@@ -36,7 +36,7 @@
 //   窗口里一个完整行都没有、窗口又比单行上限大（外来的超长半截）时跳过这一段，免得游标卡死。
 // - cost：prices 里有这个 provider/model 才算，按币种求和成 { 币种: 金额 }；一个都没有就是 null（P0 默认 prices 空，一律 null）。
 //
-// P1 接口没写、这里自己定的细节（plugin-1116.md 第 4 节也列了）：
+// P1 这里自己定的细节：
 // - 门的根用这里自带的一份 gateRootOf，语义逐条照 P0 ledgerRoot（核心不在时门也要知道根；测试逐格和核心的比）。
 // - 判定按会话认：exec.agent.session.id；「她的会话」和记账同一个判断（cwd 在她 home 里）。别的会话留 pass / not-hers。
 // - 我们判定代码自己出错（不是 toolVerdict 回的 failClosed）：桥的表说这一轮 open → 留 'error' 交给桥；否则按档位挡（audit 只记）。
@@ -74,7 +74,7 @@ import { performance } from 'node:perf_hooks'
 import { createHash, randomBytes } from 'node:crypto'
 
 export const name = 'fish-ledger'
-// P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到，DESIGN 3.1 第 2 步）。宿主里 tools 一直在。
+// P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
 const PLUGIN_VERSION = '0.2.6' // 0.2.6：配 audience 1.4.4（认 vrc）；0.2.5：身份配置模式（identityFile / FISH_IDENTITY_FILE → 和桥同一个根、按线上）；0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
@@ -93,7 +93,7 @@ const COLLECTORS_MAX = 64
 const CALL_MAPS_MAX = 64
 const TEST_SYM = Symbol.for('fish-ledger/test') // 同核心的 SYM.test；throwAt 在核心载入以前也要认
 // P1
-const GATE_VERDICTS_SYM = Symbol.for('fish-ledger/gate-verdicts') // WeakMap<exec, 判定>：只有插件写（INTERFACES-p1 5.1）
+const GATE_VERDICTS_SYM = Symbol.for('fish-ledger/gate-verdicts') // WeakMap<exec, 判定>：只有插件写
 const BRIDGE_GATE_SYM = Symbol.for('fish-ledger/bridge-gate') // 桥发布、插件只读（5.2）
 const GATE_EVENT_TYPES = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message'])
 const BOOT_EVENTS_MAX = 4096 // audience 载完以前存着的事件；超了丢最老的，被丢过的会话载完以后整个按「表丢了」
@@ -106,11 +106,11 @@ const HANDLED = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 
 const ALL_SESSIONS = new Set(['assistant/message', 'request/context'])
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/ // rpcId、消息 id、callId：只认这种写法，别的写 '?'
 const KIND_RE = /^[A-Za-z0-9._:-]{1,80}$/
-const TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/ // INTERFACES 4.2
+const TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/ // 工具名
 const MODEL_RE = /^[A-Za-z0-9._:/@+-]{1,120}$/
-const ERRCODE_RE = /^[A-Za-z0-9_.-]{1,64}$/ // INTERFACES 4.3 tool-result
+const ERRCODE_RE = /^[A-Za-z0-9_.-]{1,64}$/ // tool-result 行的错误码
 const REASON_RE = /^[a-z][a-z0-9-]{0,39}$/
-const FILE_RE = /^ledger-(\d{4})-(\d{2})(?:-p(\d{3}))?\.jsonl$/ // INTERFACES 2.1
+const FILE_RE = /^ledger-(\d{4})-(\d{2})(?:-p(\d{3}))?\.jsonl$/ // 分卷文件名，见 docs/zh/evidence-ledger.md「目录」
 const CURRENCY_RE = /^[A-Z]{3}$/
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -121,7 +121,7 @@ const idOr = (v) => (typeof v === 'string' ? (ID_RE.test(v) ? v : '?') : null)
 const kindOr = (v) => (typeof v === 'string' ? (KIND_RE.test(v) ? v : '?') : null)
 const modelOr = (v) => (typeof v === 'string' ? (MODEL_RE.test(v) ? v : '?') : null)
 
-/** 测试钩子只在 FISH_LEDGER_TEST=1 时认（INTERFACES 12）。 */
+/** 测试钩子只在 FISH_LEDGER_TEST=1 时认。 */
 function testHook() {
   try {
     if (process.env.FISH_LEDGER_TEST !== '1') return null
@@ -186,7 +186,7 @@ function cmpKey(a, b) {
 }
 
 // ---------------------------------------------------------------- P1：门自带的根判定、写状态文件
-// 语义逐条照 P0 核心 ledgerRoot（P0 INTERFACES 2.2 的五步、五个词）：核心不在、版本不对时门也要知道根在哪、是不是线上那个。
+// 语义逐条照 P0 核心 ledgerRoot：核心不在、版本不对时门也要知道根在哪、是不是线上那个。
 // 测试 test-gate.mjs 拿同一组输入和核心的 ledgerRoot 逐格比。
 const isStrNE = (s) => typeof s === 'string' && s !== ''
 const caseKeyOf = (p) => (WIN ? p.toLowerCase() : p)
@@ -236,7 +236,7 @@ function identitySourceOf(config, env) {
     return null
   }
 }
-/** 写到旁边再改名（gate-state.json 不经 P0 的写者、不拿锁，INTERFACES-p1 第 4 节）。成功回 true。 */
+/** 写到旁边再改名（gate-state.json 不经 P0 的写者、不拿锁）。成功回 true。 */
 function writeJsonAtomicLocal(p, obj) {
   const tmp = `${p}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`
   try {
@@ -264,7 +264,7 @@ export function apply(ctx, config) {
   } catch {
     /* 挂不上就只剩心跳（hooks 里 session/event 是 false） */
   }
-  // P1：四个门的钩子（INTERFACES-p1 第 9 节）。pre / post 用 prepend 挂在最外层；execute 不加 prepend（靠里，只看派发了的）
+  // P1：四个门的钩子。pre / post 用 prepend 挂在最外层；execute 不加 prepend（靠里，只看派发了的）
   try { ctx.on('tools/pre-execute', P.preExecute, { prepend: true }); P.hooked('tools/pre-execute') } catch { /* 桥兜底 */ }
   try { ctx.on('tools/post-execute', P.postExecute, { prepend: true }); P.hooked('tools/post-execute') } catch { /* 少了最后一道 */ }
   try { ctx.on('tools/execute', P.execute); P.hooked('tools/execute') } catch { /* tool-result 的 executed 记 null */ }
@@ -302,7 +302,7 @@ function createLedgerPlugin(ctx, config) {
   let timer = null
   const instance = { id: null, procStart: null }
 
-  // P1：tools/execute、tools/result 两个键（INTERFACES-p1 第 7 节）；gate-event 是门那个 session/event 监听者，不进心跳
+  // P1：tools/execute、tools/result 两个键；gate-event 是门那个 session/event 监听者，不进心跳
   const hooks = { 'session/event': false, 'tools/pre-execute': false, 'tools/post-execute': false, 'tools/execute': false, 'tools/result': false, 'llm/stream': false }
   let gateEventHooked = false
   const queueStat = { pending: 0, maxPending: 0, dropped: 0 }
@@ -423,7 +423,7 @@ function createLedgerPlugin(ctx, config) {
 
   // ---------------------------------------------------------------- 监听者：只抽字段、入队
   function onEvent(session, event) {
-    if (testThrow('pluginEvent')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES 12）
+    if (testThrow('pluginEvent')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
     try {
       if (disposed) return
       if (!(phase === 'starting' || (phase === 'ready' && usable))) return
@@ -447,7 +447,7 @@ function createLedgerPlugin(ctx, config) {
     try { onEvent(session, event) } catch { counts.internalErrors++ }
   }
 
-  // ---------------------------------------------------------------- 每类事件写什么（INTERFACES 4.3、7.3）
+  // ---------------------------------------------------------------- 每类事件写什么
   const ctxBy = new Map() // sid → { provider, model }，按会话最近一次 request/context
   const collectors = new Map() // sid → 这一轮的收集器
   const callMaps = new Map() // sid → Map<callId, { name, argsHash, seq }>
@@ -506,7 +506,7 @@ function createLedgerPlugin(ctx, config) {
             data: {
               main: sid === mainSid(), origin: cls.origin, desk: cls.origin === 'desk', channel: cls.channel, chat: cls.chat, gate: cls.gate,
               teachLines: cls.teachLines, envelopeReaders: cls.envelopeReaders, foreign: cls.foreign, turn: col.turn,
-              derived: cls.derived === 'mem' ? 'mem' : null, // Mem 的开场包、回忆：派生物，只进她自己的视图（INTERFACES 3.4、4.3，v1.3）
+              derived: cls.derived === 'mem' ? 'mem' : null, // Mem 的开场包、回忆：派生物，只进她自己的视图（见 docs/zh/evidence-ledger.md「读者怎么定」）
             },
             author: cls.author, relayer: cls.relayer, readers: cls.readers, readersBy: cls.readersBy,
             occurredAt, status: 'appended', hash: C.utteranceHash(key, d.content), size: { chars: textChars(d.content) },
@@ -521,8 +521,8 @@ function createLedgerPlugin(ctx, config) {
           })
         }
         if (r !== null && col.ids.length < UTTERANCE_IDS_MAX) col.ids.push(r.id)
-        // P1（INTERFACES-p1 6.4，v1.1）：读者表只收触发。宿主自己的上下文（time-context 一类，P0 记成 origin host、
-        // audience 认成 ignore）不进，免得 readersStrict 几乎总是只有她、mixed 几乎总是 true；Mem 的派生物、认不出的插件来源照 P0 v1.3 照收
+        // P1：读者表只收触发。宿主自己的上下文（time-context 一类，P0 记成 origin host、
+        // audience 认成 ignore）不进，免得 readersStrict 几乎总是只有她、mixed 几乎总是 true；Mem 的派生物、认不出的插件来源照 P0 的规矩照收
         if (!(cls.origin === 'host' && hostContext(d, kindRaw))) col.readers.push(Array.isArray(cls.readers) ? cls.readers : ['fish'])
         return
       }
@@ -552,7 +552,7 @@ function createLedgerPlugin(ctx, config) {
         const tool = call?.name ?? '?'
         const isError = msg.isError === true
         const errorCode = isObj(d.error) && typeof d.error.code === 'string' && ERRCODE_RE.test(d.error.code) ? d.error.code : null
-        // P1（INTERFACES-p1 6.4）：门造的（我们的、桥的、post 那道）和派发了的分得开
+        // P1：门造的（我们的、桥的、post 那道）和派发了的分得开
         const gate = { code: errorCode !== null && GATE_CODE_RE.test(errorCode) ? errorCode : null, executed }
         const r = w.append('tool-result', {
           ref: { layer: 'dsh', sessionId: C.sessionRef(key, sid), seq, callId: idOr(callId), tool, turn: intOr(d.turn), step: intOr(d.step) },
@@ -601,7 +601,7 @@ function createLedgerPlugin(ctx, config) {
         if (r !== null) counts.turns++
         return
       }
-      // ---- P1：门的几行（INTERFACES-p1 6.2、6.3）。只在 deny / would-deny、退回、开关变了时来；不记正文、参数、路径、号码
+      // ---- P1：门的几行。只在 deny / would-deny、退回、开关变了时来；不记正文、参数、路径、号码
       case 'gate-made': {
         if (!on) return
         w.append('gate-made', {
@@ -624,7 +624,7 @@ function createLedgerPlugin(ctx, config) {
     }
   }
 
-  // ---------------------------------------------------------------- 当天用量（INTERFACES 7.5）
+  // ---------------------------------------------------------------- 当天用量
   let usageState = null
   const USAGE_FILE = () => join(root, 'plugin', 'usage-daily.json')
   function cursorOf(c) {
@@ -773,7 +773,7 @@ function createLedgerPlugin(ctx, config) {
     if (!C.writeJsonAtomic(USAGE_FILE(), doc)) counts.stateWriteFailed++
   }
 
-  // ---------------------------------------------------------------- 写者、心跳（INTERFACES 9.2）
+  // ---------------------------------------------------------------- 写者、心跳
   const dormant = (ws) => ws.state === 'no-root' || (ws.state === 'off' && (ws.reason === 'no-meta' || ws.reason === 'no-salt'))
   function openW() {
     instance.id = C.randomInstance()
@@ -797,7 +797,7 @@ function createLedgerPlugin(ctx, config) {
       counts: { ...counts },
       configBad,
       usageToday: { day: usageToday.day ?? C.localDay(nowMs(), writer.meta?.tzOffsetMin ?? 0), overLimit: usageToday.overLimit },
-      gate: gateStatusSafe(), // P1（INTERFACES-p1 第 7 节）
+      gate: gateStatusSafe(), // P1
     }
     if (!C.writeJsonAtomic(join(root, 'plugin', 'heartbeat.json'), hb)) counts.stateWriteFailed++
   }
@@ -946,7 +946,7 @@ function createLedgerPlugin(ctx, config) {
     }
   }
 
-  // ================================================================ P1：门（INTERFACES-p1 第 3–7、9、11 节）
+  // ================================================================ P1：门（见 docs/zh/audience-gate.md）
 
   // ---------------------------------------------------------------- 位置（apply 那一刻定，和记账同一刻）
   const DSH_HOME_DIR = ENV.DSH_HOME || join(HOME, '.dsh') // 和桥 DSH_HOME 同一个认法
@@ -1037,7 +1037,7 @@ function createLedgerPlugin(ctx, config) {
   const isoAt = (ms) => { try { return C !== null ? C.isoOf(ms) : new Date(ms).toISOString() } catch { return null } }
   const toolOf = (exec) => { try { return typeof exec?.name === 'string' && TOOL_RE.test(exec.name) ? exec.name : '?' } catch { return '?' } }
 
-  // ---------------------------------------------------------------- 载 audience（INTERFACES-p1 第 1 节）
+  // ---------------------------------------------------------------- 载 audience
   function loadAudience() {
     const p = resolveDep('FISH_LEDGER_AUDIENCE', 'audience.mjs', '@mochi-fish/audience', 'audience', 'audience.mjs')
     if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_AUDIENCE must be absolute'))
@@ -1074,7 +1074,7 @@ function createLedgerPlugin(ctx, config) {
     bootLost.clear()
   }
 
-  // ---------------------------------------------------------------- 开关 gate.json（INTERFACES-p1 第 3 节：每次 statSync，变了才重读）
+  // ---------------------------------------------------------------- 开关 gate.json（每次 statSync，变了才重读；见 docs/zh/audience-gate.md「三档开关」）
   const gcache = { key: null, cfg: null }
   // 根的初值（0.2.4 的老路当场定；身份配置模式先是 null，onIdentity 再定）
   if (ID_SRC === null) {
@@ -1117,7 +1117,7 @@ function createLedgerPlugin(ctx, config) {
     return cfg
   }
 
-  // ---------------------------------------------------------------- 退回的状态（INTERFACES-p1 第 4 节）
+  // ---------------------------------------------------------------- 退回的状态（见 docs/zh/audience-gate.md「主人那一轮被误挡」）
   const scache = new Map()
   /** → null（不存在）| 'bad'（读不出）| 对象 */
   function readState(p) {
@@ -1192,7 +1192,7 @@ function createLedgerPlugin(ctx, config) {
     return A.heardHard({ sticky: cfg.heardSticky, gateState: readState(BRIDGE_STATE), published })
   }
 
-  // ---------------------------------------------------------------- 轮次表（session/event 同步归约，INTERFACES-p1 2.4）
+  // ---------------------------------------------------------------- 轮次表（session/event 同步归约）
   function dropSession(sid) {
     try {
       if (gState === null || !(gState.sessions instanceof Map) || !gState.sessions.has(sid)) return
@@ -1244,7 +1244,7 @@ function createLedgerPlugin(ctx, config) {
     if (after.u > before.u) G.ownerUnverified += after.u - before.u
   }
   function gateEvent(session, event) {
-    if (testThrow('gateReduce')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES-p1 11）
+    if (testThrow('gateReduce')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
     if (disposed) return
     if (event === null || typeof event !== 'object' || typeof event.type !== 'string' || !GATE_EVENT_TYPES.has(event.type)) return
     const sid = String(session?.id ?? '')
@@ -1267,7 +1267,7 @@ function createLedgerPlugin(ctx, config) {
     }
   }
 
-  // ---------------------------------------------------------------- 一次调用（INTERFACES-p1 2.6、2.7、5.1）
+  // ---------------------------------------------------------------- 一次调用（见 docs/zh/audience-gate.md「判定次序」）
   function execSession(exec) {
     try {
       const session = exec?.agent?.session
@@ -1318,7 +1318,7 @@ function createLedgerPlugin(ctx, config) {
   function verdictOf(exec) {
     try { return exec !== null && typeof exec === 'object' ? (verdictMap().get(exec) ?? null) : null } catch { return null }
   }
-  /** 每一次调用都留一条判定（INTERFACES-p1 5.1，审查 S10） */
+  /** 每一次调用都留一条判定 */
   function leave(exec, action, rule, J, by = 'plugin-pre') {
     try {
       if (exec === null || typeof exec !== 'object') return
@@ -1371,10 +1371,10 @@ function createLedgerPlugin(ctx, config) {
     return true
   }
 
-  /** 计数、gate-made 行、退回（INTERFACES-p1 5.4 / 6.2 / 7） */
+  /** 计数、gate-made 行、退回 */
   function settle(exec, sid, J, by, args, executed) {
     const { v, gate } = J
-    // 第一次主人轮误挡：这一次也照退回以后的档走（INTERFACES-p1 v1.3 ①，和桥 v1.2 ④ 一样，「误挡一出现就不再误挡」）。
+    // 第一次主人轮误挡：这一次也照退回以后的档走（和桥一样，「误挡一出现就不再误挡」）。
     // 归类按重算之前的 action 记（bc），各项计数、gate-made 行按重算以后的 action；J.action 改成重算以后的，preFirst / preSecond / failStep 照它留判定、回决定。
     let bc = null
     try { bc = A.blockClassOf(J.action, v, gate) } catch { bc = null }
@@ -1480,7 +1480,7 @@ function createLedgerPlugin(ctx, config) {
     leave(exec, J.action, J.v.rule, J)
     return J.action === 'deny' ? DENY : NEXT
   }
-  /** 我们自己的判定代码出了错（不是 toolVerdict 的 failClosed）：桥的表说 open → 交给桥；否则按档位挡（DESIGN 6 第 8 行） */
+  /** 我们自己的判定代码出了错（不是 toolVerdict 的 failClosed）：桥的表说 open → 交给桥；否则按档位挡（见 docs/zh/audience-gate.md「出错时」） */
   function failStep(exec) {
     if (A === null || gatePhase !== 'on') { leave(exec, 'no-audience', 'no-audience', null); return NEXT }
     let action = 'deny'
@@ -1501,7 +1501,7 @@ function createLedgerPlugin(ctx, config) {
       action = A.finalVerdict(v, gate, { mode: cfg.mode, downgrade: down.level })
       J = { cfg, bg, own: null, br, merged: br, gate, heard: false, down, v, action, disagree: false, oneSided: br === null }
       settle(exec, sid, J, 'plugin-pre', exec?.arguments, false)
-      action = J.action // 第一次主人轮误挡时 settle 退回以后重算过（v1.3 ①）
+      action = J.action // 第一次主人轮误挡时 settle 退回以后重算过
     } catch {
       action = 'deny'
     }
@@ -1510,7 +1510,7 @@ function createLedgerPlugin(ctx, config) {
     return NEXT
   }
   async function preExecute(exec, next) {
-    if (testThrow('gatePre')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外（INTERFACES-p1 11）
+    if (testThrow('gatePre')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
     let step
     try { step = preFirst(exec) } catch { G.internalErrors++; step = failStep(exec) }
     if (step === DENY) return denyDecision()
@@ -1956,7 +1956,7 @@ function createLedgerPlugin(ctx, config) {
   async function postExecute(exec, result, next) {
     const d = await next() // 别人的错照原样往外传
     try {
-      if (testThrow('gatePost')) throw new Error('fish-ledger test throw') // 内层 try 之内的第一行（INTERFACES-p1 11）
+      if (testThrow('gatePost')) throw new Error('fish-ledger test throw') // 内层 try 之内的第一行
       return postCheck(exec, result, d)
     } catch {
       G.internalErrors++
@@ -1994,7 +1994,7 @@ function createLedgerPlugin(ctx, config) {
     }
     return undefined
   }
-  /** tool-result 那行的 gate.executed（INTERFACES-p1 6.4）：tools/execute 看到过 true；没看到 false；没挂上 null */
+  /** tool-result 那行的 gate.executed：tools/execute 看到过 true；没看到 false；没挂上 null */
   function takeExecuted(callId) {
     if (typeof callId !== 'string') return hooks['tools/execute'] ? false : null
     const f = resultFacts.get(callId)
@@ -2011,7 +2011,7 @@ function createLedgerPlugin(ctx, config) {
     try { return A.audienceOfMessage(d, { ownerChat: strOr(bridgeGate()?.ownerChat) }).kind === 'ignore' } catch { return false }
   }
 
-  // ---------------------------------------------------------------- 状态（心跳的 gate 键，INTERFACES-p1 第 7 节）
+  // ---------------------------------------------------------------- 状态（心跳的 gate 键）
   function gateStatus() {
     const on = gatePhase === 'on' && A !== null
     const cfg = on ? gateCfg() : null
@@ -2055,7 +2055,7 @@ function createLedgerPlugin(ctx, config) {
   function gateStatusSafe() {
     try { return gateStatus() } catch { G.internalErrors++; return { v: 1, state: 'error' } }
   }
-  /** 测试钩子（FISH_LEDGER_TEST=1）：globalThis[SYM.test].peek(api) 拿到门的状态和根判定，不经心跳（INTERFACES-p1 11，v1.1） */
+  /** 测试钩子（FISH_LEDGER_TEST=1）：globalThis[SYM.test].peek(api) 拿到门的状态和根判定，不经心跳 */
   function peek() {
     const h = testHook()
     if (h !== null && typeof h.peek === 'function') {

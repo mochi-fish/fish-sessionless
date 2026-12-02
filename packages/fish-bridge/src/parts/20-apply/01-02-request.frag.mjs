@@ -151,7 +151,7 @@
   }
   /**
    * 只在 llm/stream 的两个出口调（A4、A5）：final 是交给下游的那个对象（没改写就是 original，改写了是 fixed）。
-   * 同步只做「编号、放进 WeakMap、排队」；摘要在 setImmediate 里算（审查 S8）
+   * 同步只做「编号、放进 WeakMap、排队」；摘要在 setImmediate 里算
 */
   const ledgerRequest = (original, final, hers) => {
     ledgerThrowAt('request')

@@ -30,7 +30,7 @@
     return out
   }
   /** 碰没碰证据账：'file' 路径类参数落在账本里；'search' grep / glob 的起点是账本、在账本里（她这边还有：是它的上级）；'text' 参数里写着 .dsh-fish-ledger；不碰是 null。
-   * 帮手那边不判「上级」：从家目录、整个盘起的搜索目标不是账本，回她「这部分办不了」是错话（审查 should 1，选的是 (a)）*/
+   * 帮手那边不判「上级」：从家目录、整个盘起的搜索目标不是账本，回她「这部分办不了」是错话 */
   const ledgerHit = (exec, name, mine) => {
     const roots = ledgerRoots()
     const raw = exec?.arguments

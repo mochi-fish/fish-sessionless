@@ -211,7 +211,7 @@ ok(hd.includes('装、卸、升级帮手不办') && hd.includes('兔点头') && 
 const hr = await herTask('兔交代的活：把 dsh-fish 升到 0.9.7-fix.1，版本号写进命令里：dsh plugin add @ssamurias/dsh-fish@0.9.7-fix.1')
 ok(hr?.ok === true && helperPrompts.length === 1 && helperPrompts[0].content[0].text.startsWith('（大肥鱼托你办的事）\n'), 'a2) 活照旧交得出去（helper 本身不拦，拦的是帮手那头的动作），开头带「（大肥鱼托你办的事）」')
 let want = 0
-REAL.forEach(([c, d], i) => { want += 1; ok(refused(guard('pwsh', { command: c, description: d, timeoutMs: 600000 })), `b${i + 1}) 11-10 夜里真跑过的第 ${i + 1} 条（连 description）：拦下`) })
+REAL.forEach(([c, d], i) => { want += 1; ok(refused(guard('pwsh', { command: c, description: d, timeoutMs: 600000 })), `b${i + 1}) 真跑过的第 ${i + 1} 条（连 description）：拦下`) })
 for (const [c, what] of BLOCK) { want += 1; ok(refused(guard('pwsh', { command: c, description: 'Run command' })), `c) 拦：${what}`) }
 want += 4
 ok(refused(guard('bash', { command: 'dsh plugin --profile desktop add dsh-meme', description: 'x' })), 'c2) bash 里一样拦')
@@ -235,7 +235,7 @@ ok(refused(guard('pwsh', { command: 'pnpm add x', cwd: ROUND, description: 'x' }
 ok(refused(guard('pwsh', { command: 'pnpm add x', working_directory: ROUND, description: 'x' }, shaped(FAKE_DSH + PS + 'helper'))), 'c8b) 同上，键名是 working_directory')
 ok(refused(guard('pwsh', { command: 'pnpm add x', description: 'x' }, shaped(FAKE_DSH + PS + 'profiles' + PS + 'desktop', 'session-helper-child-9', 'session-helper'))), 'c9) 子代理的会话目录就是 profile，裸的 pnpm add：拦（只靠第三个参数）')
 for (const [c, what] of PASS) ok(allowed(guard('pwsh', { command: c, description: 'Run command' })), `d) 不拦：${what}`)
-ok(allowed(guard('pwsh', { command: 'Get-ChildItem $HOME\\.dsh\\profiles; Get-Content $HOME\\.dsh\\profiles\\desktop\\package.json', description: 'Inspect profiles and fish plugin install state' })), 'd1) 帮手 11-09 真跑过的只读检查（说明里有 plugin install 字样）：不拦')
+ok(allowed(guard('pwsh', { command: 'Get-ChildItem $HOME\\.dsh\\profiles; Get-Content $HOME\\.dsh\\profiles\\desktop\\package.json', description: 'Inspect profiles and fish plugin install state' })), 'd1) 帮手真跑过的只读检查（说明里有 plugin install 字样）：不拦')
 // 已知的多拦（钉住，免得以后悄悄变）：说明字段不拿来认动词，但拿来找 dsh / profiles 字样——命令是别处的 pnpm add、说明里正好提到 profile 目录
 want += 1
 ok(refused(guard('pwsh', { command: 'pnpm add lodash', workdir: 'D:\\proj\\web', description: 'Add a dependency; unrelated to .dsh/profiles' })), 'd1b) 已知的多拦：别处的 pnpm add，说明里正好提到 .dsh/profiles')

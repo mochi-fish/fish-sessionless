@@ -158,7 +158,7 @@ async function deadPid() {
   throw new Error('找不到不在的 pid')
 }
 
-// ================================================================ 根（审查 M3）
+// ================================================================ 根
 
 describe('根（M3）', () => {
   const home = path.join(TMP, 'home-a')
@@ -228,7 +228,7 @@ describe('根（M3）', () => {
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh', DSH_HOME: '~/.dsh' }), { root: want, why: 'live' })
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh' }), { root: want, why: 'live' })
   })
-  test('proxyLedgerRoot：测试里起的代理（NODE_ENV=test / NODE_TEST_CONTEXT）没给 FISH_LEDGER_DIR → test；给了照用（审查「出错时放行」M1）', () => {
+  test('proxyLedgerRoot：测试里起的代理（NODE_ENV=test / NODE_TEST_CONTEXT）没给 FISH_LEDGER_DIR → test；给了照用', () => {
     const P = (env) => C.proxyLedgerRoot({ env, home })
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh', NODE_ENV: 'test' }), { root: null, why: 'test' })
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh', NODE_TEST_CONTEXT: 'child-v8' }), { root: null, why: 'test' })
@@ -374,7 +374,7 @@ describe('openWriter 打不开时什么都不写', () => {
     assert.equal(ops(rows, 'off')[0].data.why, 'off-file')
     assertContinuous(rows)
   })
-  // 审查「出错时放行」S1：打开那一刻 meta.json / salt 读不出（杀软、备份软件占着）、根晚到，原来整段开机都不记
+  // 打开那一刻 meta.json / salt 读不出（杀软、备份软件占着）、根晚到，原来整段开机都不记
   test('打开那一刻 meta.json / salt 读不出（EBUSY 一次）：一分钟后重开、接上；不到一分钟不看', () => {
     for (const which of ['meta.json', 'salt']) {
       const root = mkRoot('busy-' + which.replace('.', ''))
@@ -430,7 +430,7 @@ describe('openWriter 打不开时什么都不写', () => {
   })
 })
 
-// ================================================================ 序号（审查 M2）
+// ================================================================ 序号
 
 describe('序号（M2）', () => {
   test('新目录从 1 起；writer-start 的字段；close 写 writer-stop 和 seq.json', () => {
@@ -654,7 +654,7 @@ describe('序号（M2）', () => {
   })
 })
 
-// ================================================================ 半行隔离（审查 S5）
+// ================================================================ 半行隔离
 
 describe('半行隔离（S5）', () => {
   test('尾巴是完整行时不补', () => {
@@ -945,7 +945,7 @@ describe('只读文件和只读根：只计数、不抛、不去改属性', () =
   })
 })
 
-// ================================================================ 锁（审查 S4）
+// ================================================================ 锁
 
 describe('锁（S4）', () => {
   const lockOf = (root, writer = 'bridge') => C.readJson(path.join(root, writer, 'writer.lock'))
@@ -1552,7 +1552,7 @@ describe('时间、用量汇总', () => {
 
 // ================================================================ 对账
 
-describe('对账（DESIGN 4.4 的每一类）', () => {
+describe('对账（每一类）', () => {
   const t0 = Date.parse(T0)
   const at = (ms) => new Date(t0 + ms).toISOString()
   const T1 = 3_600_000
@@ -1668,7 +1668,7 @@ describe('对账（DESIGN 4.4 的每一类）', () => {
     assert.equal(c['not-attempted:queued:teach'], 1)
     assert.equal(c['not-attempted:poke:-'], 1)
   })
-  test('送达（教学模式，审查「出错时放行」S2）：进队列那行、排在前面的收尾都不算收尾；每次放行各算一次尝试', () => {
+  test('送达（教学模式）：进队列那行、排在前面的收尾都不算收尾；每次放行各算一次尝试', () => {
     const T = 't-1120-1300'
     const run = (rows) => C.reconcile({ bridgeRows: rows }).counts['deliver-interrupted']
     // 进队列（带 callId 和教学编号）→ 放行 → 发到一半没了
@@ -1754,7 +1754,7 @@ describe('测试钩子（FISH_LEDGER_TEST=1 才认）', () => {
 
 // ================================================================ readRows 的游标
 
-describe('readRows 的增量游标停在完整行末尾（审查 N6）', () => {
+describe('readRows 的增量游标停在完整行末尾', () => {
   test('半行不越过；补全以后从 end 接着读', () => {
     const dir = path.join(TMP, 'cursor')
     fs.mkdirSync(dir, { recursive: true })

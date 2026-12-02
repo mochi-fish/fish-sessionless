@@ -1,4 +1,4 @@
-// 没配置时（DESIGN 3.3 那张表逐项）：不给身份配置、不给插件配置、不是测试副本（正式装的样子），宿主环境全在临时目录里。
+// 没配置时（包 README「没配置时」那张表逐项）：不给身份配置、不给插件配置、不是测试副本（正式装的样子），宿主环境全在临时目录里。
 import { readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { GROUP, GUEST, OWNER, done, mount, ok, sleep, until } from './_harness.mjs'

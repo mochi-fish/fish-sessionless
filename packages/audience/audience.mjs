@@ -1,10 +1,10 @@
-// audience.mjs —— P1「工具的门」的纯函数核心（DESIGN.md 第 2、3、4.1、5、6 节；接口照 INTERFACES-p1.md 第 2 节）。
+// audience.mjs —— P1「工具的门」的纯函数核心（门怎么判见 docs/zh/audience-gate.md）。
 //
-// 规矩（INTERFACES-p1 2.1）：
+// 规矩：
 // - 不写任何 import；不碰 fs、不读环境变量、不要盐、不取「现在几点」（时刻都从事件里来）；路径函数由调用方放在 ctx.path 里给。
 // - 只用语言自带的东西（Map、Set、JSON、RegExp、URL）。顶层只有 const / function 声明，导出一律写在行首的 `export const` / `export function`。
-// - 桥里嵌的是补丁脚本把行首的 `export ` 去掉、整段包进一个立即执行的函数（返回 AUDIENCE_EXPORTS 列的那些名字）的那段字，
-//   内部名字因此不会和桥里的同名常量撞上；改这份要同时重打四份桥、核 sha（DESIGN 2.1、7.4）。
+// - 也能整段嵌进别的文件：把行首的 `export ` 去掉、包进一个立即执行的函数（返回 AUDIENCE_EXPORTS 列的那些名字），
+//   内部名字就不会和外面的同名常量撞上（测试核这种写法）。公开的桥直接 import 这个包，插件 fish-ledger 动态载入它。
 // - 所有导出函数都不抛：出错回约定的「严」值（判定回 deny，归约丢掉那个会话的表，读开关按坏文件算）。
 // - 给她看的字里不提主人的私名，也不用「他」指代主人；主人的规范角色键为 'owner'（兼容旧别名）。
 
@@ -38,7 +38,7 @@ export const AUDIENCE_EXPORTS = Object.freeze([
 ])
 
 /**
- * 门那句话（DESIGN 4.1）。她看到的是宿主拼上的「Error: 」再接这一句。
+ * 门那句话（见 docs/zh/audience-gate.md「挡下时回什么」）。她看到的是宿主拼上的「Error: 」再接这一句。
  * 不点名「这个工具」：按参数判的那几样换个参数同一轮照样能用，「这个工具在这一轮不开」对它们不是真话（gate-v1 的第一句）。
  * 编号记进账本的 textId，一个编号只对一句话：gate-v2 是更早那句提到主人的话，这句不提主人，编号是 gate-v3（1.4.3 起；1.4.1、1.4.2 沿用过 gate-v2）。
  */
@@ -46,19 +46,19 @@ export const GATE_TEXT = '这一下在这一轮不开（这一轮里有别人的
 export const GATE_TEXT_ID = 'gate-v3'
 /** 墓碑（P3.5 才用；P1 只放常量，不接线）。 */
 export const TOMBSTONE_TEXT = '这一条后来被撤回了，原话不再提供。'
-/** 日志里的机器记号：name 固定，code 由调用方从 GATE_CODES 里挑（DESIGN 4.3）。 */
+/** 日志里的机器记号：name 固定，code 由调用方从 GATE_CODES 里挑（见 docs/zh/audience-gate.md「挡下时回什么」）。 */
 export const GATE_INFO = Object.freeze({ name: 'FishAudienceGate' })
 export const GATE_CODES = Object.freeze({ plugin: 'AUDIENCE_GATE', bridge: 'AUDIENCE_GATE_BRIDGE', post: 'AUDIENCE_GATE_POST' })
 
-/** 一条消息认成的种类（DESIGN 2.2、2.3）。另有两种不算触发的：ignore、retry（retry 换成上一轮的存档）。 */
+/** 一条消息认成的种类（见 docs/zh/audience-gate.md「这一轮谁在听」）。另有两种不算触发的：ignore、retry（retry 换成上一轮的存档）。 */
 export const AUDIENCE_KINDS = Object.freeze([
   'owner', 'desk-cmd', 'instructions', 'self', 'note-own', 'sts', 'claude',
   'group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply', 'unknown',
 ])
-/** 「已知该挡的」kind（DESIGN 5.4）：主人轮误挡的判断看并集里有没有它们。 */
+/** 「已知该挡的」kind（见 docs/zh/audience-gate.md「主人那一轮被误挡」）：主人轮误挡的判断看并集里有没有它们。 */
 export const KNOWN_GATED = Object.freeze(['group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply'])
 export const CLASS_RANK = Object.freeze({ open: 0, watch: 1, gate: 2 })
-/** 默认策略（DESIGN 2.3；gate.json 的 classes 可以逐个改）。 */
+/** 默认策略（见 docs/zh/audience-gate.md「一轮分三类」；gate.json 的 classes 可以逐个改）。 */
 export const POLICY_DEFAULT = Object.freeze({
   owner: 'open', 'desk-cmd': 'open', instructions: 'open', self: 'open', 'note-own': 'open', sts: 'open',
   claude: 'watch',
@@ -95,7 +95,7 @@ export const URL_RESOLVE = Object.freeze({
     'unresolved', 'url-bad', 'scheme', 'userinfo', 'host-odd']),
 })
 
-// ---------------------------------------------------------------- 白名单表（DESIGN 3.2、3.3；按一份真实请求头里的工具清单逐个核过）
+// ---------------------------------------------------------------- 白名单表（见 docs/zh/audience-gate.md「工具怎么归类」；按一份真实请求头里的工具清单逐个核过）
 // 每行：{ id, match:'exact'|'prefix', name|prefix, origin, v:'allow'|'deny'|'args', check?, open?, hidden? }
 //   v 'args' 时 check 是参数检查器的名字；open 是用户把它放进 allowTools 以后改用的检查器（只有 web_fetch 有）；
 //   hidden 是桥藏着的名字（她看不到；放出来以后照这一行判）。prefix 行认的名字一律另计 tableMiss（给用户看新名字）。
@@ -196,7 +196,7 @@ export const GATE_TABLE = Object.freeze([
   prefixRow('acp_', 'trillion-context', 'deny'),
 ])
 
-/** 桥原有的门（DESIGN 3.5）：P1 不搬，只登记；桥的测试按它逐格核「门还在、话没变」。 */
+/** 桥原有的门：P1 不搬，只登记；桥的测试按它逐格核「门还在、话没变」。 */
 export const BRIDGE_DOORS = Object.freeze([
   Object.freeze({ id: 'fish-files', what: '她的文件：身份副本能读不能写、~/.dsh-fish 账本不开、\\\\ 开头的写法、太长的路径、apply_patch 头行', where: 'fishOffLimits、fishFileBlock', who: 'her' }),
   Object.freeze({ id: 'watch-36', what: '第 36 条眼耳嘴：看一眼才开、别人引起的那一轮不用', where: 'watchHook.guard', who: 'her,helper' }),
@@ -328,7 +328,7 @@ function messageMediaNames(d, ctx) {
 const MEME_LINE = /^\d{1,3}\. [^\n]* \| absPath: ([^\n]{1,4096})$/
 /**
  * send_meme 回执（桥 fishSendMemeResult 改写过的样子：每张一行「N. 描述 | absPath: <路径>」）里的绝对路径，原样（去首尾空白），
- * 最多 LIMITS.memes 个。描述里也写了「 | absPath: 」时取一行里最后那一个（贪婪匹配）。比较时再过 normPath（INTERFACES-p1 2.4）。
+ * 最多 LIMITS.memes 个。描述里也写了「 | absPath: 」时取一行里最后那一个（贪婪匹配）。比较时再过 normPath。
  */
 function memePaths(text) {
   const out = []
@@ -359,7 +359,7 @@ const normKind = (k) => (k === LEGACY_OWNER_KIND ? 'owner' : k)
 const normKinds = (arr) => (Array.isArray(arr) ? sortUniq(arr.filter(isStr).map(normKind)) : [])
 const ownerPresentIn = (o) => Boolean(isObj(o) && (o.ownerPresent === true || o.catPresent === true))
 
-// ---------------------------------------------------------------- 一条消息 → 受众记录（DESIGN 2.2）
+// ---------------------------------------------------------------- 一条消息 → 受众记录（见 docs/zh/audience-gate.md「这一轮谁在听」）
 
 const IGNORE_KINDS = new Set([
   'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode',
@@ -451,11 +451,11 @@ export function audienceOfMessage(data, ctx) {
   }
 }
 
-// ---------------------------------------------------------------- 归约：session/event → 轮次表（DESIGN 2.6、2.8）
+// ---------------------------------------------------------------- 归约：session/event → 轮次表（见 docs/zh/audience-gate.md「门挂在哪」）
 
 const HANDLED = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message'])
 
-/** 一轮（或一份存档、一段轮外的待算）的汇总：只升不降，丢触发不会放松（审查 S8） */
+/** 一轮（或一份存档、一段轮外的待算）的汇总：只升不降，丢触发不会放松 */
 function emptyAgg(n, startSeq) {
   return {
     v: 1, n, startSeq, count: 0, kinds: [], outside: [], ownerPresent: false, retryNoSnap: false,
@@ -520,7 +520,7 @@ function emptySession() {
  */
 const ONEBOT_SID = /^onebot-(group|private)-(\d{1,20})(?:-[0-9a-z]{1,16})?(?:_sub:[\s\S]*)?$/
 /**
- * 退回 onebot 自己会话时，按会话 id 认的触发（DESIGN 2.8）。群的会话不管带不带后缀都按那个群认；私聊的会话按「onebot-private-<号>」那一段
+ * 退回 onebot 自己会话时，按会话 id 认的触发。群的会话不管带不带后缀都按那个群认；私聊的会话按「onebot-private-<号>」那一段
  * 和主人的会话（ctx.ownerSession，桥发布的 onebot-private-<主人的号>，也照同一个正则去掉后缀和 _sub:）比号码：一样是主人，不一样是来客；
  * 认不出主人的会话（没给、不是 onebot 私聊的写法）按认不清。
  */
@@ -700,7 +700,7 @@ export function turnOf(state, sessionId) {
   }
 }
 
-// ---------------------------------------------------------------- 一轮 → 门的类别（DESIGN 2.3、2.4）
+// ---------------------------------------------------------------- 一轮 → 门的类别（见 docs/zh/audience-gate.md「一轮分三类」）
 
 const LOST_GATE = Object.freeze({
   cls: 'gate', kinds: Object.freeze(['unknown']), gatedBy: Object.freeze([]), ownerPresent: false, single: null, uncertain: true,
@@ -744,7 +744,7 @@ export function turnGate(turn, policy) {
 }
 
 /**
- * 两边的表合起来（插件自己的 + 桥发布的，DESIGN 2.6）：同一轮（startSeq 相同）取并集；不是同一轮取 startSeq 大的那份、标 skew；
+ * 两边的表合起来（插件自己的 + 桥发布的，见 docs/zh/audience-gate.md「门挂在哪」）：同一轮（startSeq 相同）取并集；不是同一轮取 startSeq 大的那份、标 skew；
  * 一边没有就用另一边；都没有回 null。
  */
 export function mergeTurns(a, b) {
@@ -771,7 +771,7 @@ export function disagreeOf(a, b, policy) {
   }
 }
 
-// ---------------------------------------------------------------- 工具表查找、参数检查（DESIGN 3.1、3.2）
+// ---------------------------------------------------------------- 工具表查找、参数检查（见 docs/zh/audience-gate.md「判定次序」「工具怎么归类」）
 
 const ROW_BY_NAME = new Map(GATE_TABLE.filter((r) => r.match === 'exact').map((r) => [r.name, r]))
 const PREFIX_ROWS = GATE_TABLE.filter((r) => r.match === 'prefix').slice().sort((x, y) => y.prefix.length - x.prefix.length)
@@ -809,7 +809,7 @@ function trimSegEnds(s) {
 }
 
 /**
- * 路径 → 比较用的绝对写法；认不得回 null（只比字符串、不碰盘，DESIGN 3.1 末段）。
+ * 路径 → 比较用的绝对写法；认不得回 null（只比字符串、不碰盘）。
  * opts：{ tilde: 展开 ~（read 一类）, base: 相对路径的起点（缺省 ctx.fishHome） }。
  */
 function normPath(p, c, opts) {
@@ -1229,7 +1229,7 @@ export function lookupResolver(lookup) {
   }
 }
 
-/** 参数检查器（DESIGN 3.2）。a：最后的参数；given：她填的原参数（learn_meme 按它判）；g：turnGate；c：ctx；cfg：开关 */
+/** 参数检查器（见 docs/zh/audience-gate.md「工具怎么归类」里的「按参数判」）。a：最后的参数；given：她填的原参数（learn_meme 按它判）；g：turnGate；c：ctx；cfg：开关 */
 const CHECKS = Object.freeze({
   'path-allow': (a, given, g, c, cfg) => {
     const ps = FILE_KEYS.filter((k) => hasOwn(a, k)).map((k) => a[k])
@@ -1385,7 +1385,7 @@ const CHECKS = Object.freeze({
 })
 
 /**
- * her_note 这次是不是「记一张」（白名单，DESIGN 3.2）：action 缺省、空串、去掉首尾空白后正好是 add，
+ * her_note 这次是不是「记一张」（白名单）：action 缺省、空串、去掉首尾空白后正好是 add，
  * 而且参数不是「划掉」的形状（status 去空白后是 done，或者给了 id 而 text 是空的）。
  * 放行的一定满足：dsh-fish 0.9.9 和 1.0.2 的 noteAction 都回 add（测试核）。
  */
@@ -1403,7 +1403,7 @@ export function noteAddOnly(args) {
   }
 }
 
-// ---------------------------------------------------------------- 一次调用的判定（DESIGN 3.1、5.2、5.4）
+// ---------------------------------------------------------------- 一次调用的判定（见 docs/zh/audience-gate.md「判定次序」）
 
 const V = (verdict, rule, extra) => ({
   verdict, rule, needArgs: false, hard: false, miss: false, failClosed: false, step: null, row: null, origin: null, ...(extra ?? {}),
@@ -1423,7 +1423,7 @@ function visibleOf(name, c) {
 }
 
 /**
- * 一次工具调用 → { verdict:'allow'|'deny'|'pass', rule, needArgs, hard, miss, failClosed, step, row, origin }（DESIGN 3.1）。
+ * 一次工具调用 → { verdict:'allow'|'deny'|'pass', rule, needArgs, hard, miss, failClosed, step, row, origin }。
  * exec：{ name, arguments }（arguments 是最后的参数：插件在 next() 之后、桥在 guard 里看到的）；
  * gate：turnGate 的结果（两边合起来的那一份）；given：她填的原参数（learn_meme 按它判；没有给 undefined）。
  * ctx：{ config, heard, visible(name), hidden, media, path:{resolve,sep}, home, fishHome, mediaDir, doubaoDir, memeDirs（1.3.0 起；图库根的数组）, isLocalUrl,
@@ -1481,7 +1481,7 @@ export function toolVerdict(exec, gate, ctx, given) {
 }
 
 /**
- * 档位、watch、自动退回 → 这次调用最后怎么办：'pass'|'allow'|'deny'|'would-deny'|'off'（DESIGN 3.1 第 5 步、5.2、5.4）。
+ * 档位、watch、自动退回 → 这次调用最后怎么办：'pass'|'allow'|'deny'|'would-deny'|'off'（见 docs/zh/audience-gate.md「三档开关」「主人那一轮被误挡」）。
  * opts：{ mode:'off'|'audit'|'enforce'（认不得按 enforce）, downgrade: null|'uncertain-only'|'all' }。
  * 第 0 步（hard）永远是 deny。
  */
@@ -1506,7 +1506,7 @@ export function finalVerdict(v, gate, opts) {
 }
 
 /**
- * 一次真挡（action 是 'deny'）归哪一类计数（DESIGN 5.4）：
+ * 一次真挡（action 是 'deny'）归哪一类计数（见 docs/zh/audience-gate.md「主人那一轮被误挡」）：
  * 'ownerMisblock'（这一轮有主人这一侧的话、两边并集里没有已知该挡的 kind，只因为认不清 / 表丢了 / 两边不一致 / 出错而挡）、
  * 'ownerPresentBlocked'（主人也在、按设计挡）、'uncertainBlocked'（没有主人的话、只因为认不清而挡）、null（别的真挡）。
  * gate 要传两边合起来的那一份。
@@ -1525,7 +1525,7 @@ export function blockClassOf(action, v, gate) {
 }
 
 /**
- * heard 是不是真写过 / 正在真写（DESIGN 5.4）。
+ * heard 是不是真写过 / 正在真写（见 docs/zh/audience-gate.md「heard 真写过以后」）。
  * input：{ sticky: gate.json 的 heardSticky, gateState: bridge/gate-state.json 的内容 | null（不存在）| 'bad'（读不出）,
  *          published: 桥发布的 heard（{ present, mode, written }）| null }。
  */
@@ -1542,7 +1542,7 @@ export function heardHard(input) {
   }
 }
 
-// ---------------------------------------------------------------- gate.json（DESIGN 5.1；INTERFACES-p1 第 3 节）
+// ---------------------------------------------------------------- gate.json（见 docs/zh/audience-gate.md「三档开关」）
 
 const NAME_RE = /^[A-Za-z0-9_.:-]{1,128}$/
 /**
@@ -1618,7 +1618,7 @@ export function gateConfig(raw, opts) {
   }
 }
 
-// ---------------------------------------------------------------- 自检（DESIGN 6 末段：启动时走一遍，不经宿主的管线）
+// ---------------------------------------------------------------- 自检（启动时走一遍，不经宿主的管线）
 
 /** → 'ok' | 'fail'：一轮合成的群消息 + 一次 her_recall 必须 deny；一轮合成的主人私聊 + 一次 her_recall 必须 pass */
 export function selfTest() {

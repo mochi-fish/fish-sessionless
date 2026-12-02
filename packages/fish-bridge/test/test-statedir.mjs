@@ -1,4 +1,4 @@
-// 状态目录（DESIGN 2.5）：解出来在任何 node_modules 下面就不起（apply 什么都不挂、什么都不写）；插件配置的 stateDir 认绝对路径和 ~ 开头的；
+// 状态目录（见 docs/zh/bridge/operations.md「状态目录」）：解出来在任何 node_modules 下面就不起（apply 什么都不挂、什么都不写）；插件配置的 stateDir 认绝对路径和 ~ 开头的；
 // 认不了的键记在 status.identity.config.bad。
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

@@ -10,7 +10,7 @@
 #   3. gitleaks：扫全部历史和整棵树，输出打码（--redact）。
 #   4. 文档链接检查（tools/link-check.mjs）：.md 里的相对链接、锚点、指向本仓库 main 的 GitHub 链接；不连网。
 #
-# 钉住的版本（2026-11-21 用 gh api 只读查的）：
+# 钉住的版本（用 gh api 只读查的）：
 #   actions/checkout   v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
 #   actions/setup-node v7.1.0  949feb2413d6458794dcd2491c4babbbce0c15c1
 #   gitleaks           v8.30.1（2026-03-21 发布）linux_x64 tar.gz 的 sha256 见下面的 env

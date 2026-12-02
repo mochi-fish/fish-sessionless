@@ -1,4 +1,4 @@
-// 桥排在所有插件前面加载（DSH 的加载顺序不能声明，DESIGN 2.3）：桥 apply 的时候 dsh-onebot-qq 还没被宿主载入、
+// 桥排在所有插件前面加载（DSH 的加载顺序不能声明）：桥 apply 的时候 dsh-onebot-qq 还没被宿主载入、
 // 它的 ChatBridge 一个实例都没有、webServer 这类服务还没人提供；之后宿主才载入它们。桥对它们都是晚绑定，照样要接上。
 // onebot 装成 pnpm 那种链接（node_modules 里是指向 store 的 junction），宿主从 store 的真路径载入：模块还是同一份。
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'

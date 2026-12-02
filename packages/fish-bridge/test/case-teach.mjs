@@ -312,7 +312,7 @@ if (PART === '1') {
   ok((await item(ids[9]))?.state === 'pending', 'r3) 关之前排着的还在，照样能审')
   ok((await api('POST', '/act', { id: ids[9], action: 'approve' })).code === 200 && toGroup().at(-1) === '关之前排着的', 'r4) 关着也能放行排着的')
 
-  // ---- 审查以后补的 ----
+  // ---- 边角 ----
   await api('POST', '/mode', { on: true })
   ok(ids.length >= 10 && ids.every((x) => /^t-\d{4}-\d{4}[b-z]?$/.test(x)) && new Set(ids).size === ids.length, 'u0) 编号按分钟起（t-MMDD-HHMM，同一分钟加字母），不是往上涨的序号，也不重复')
   // 「润：」只是给回复器的记号

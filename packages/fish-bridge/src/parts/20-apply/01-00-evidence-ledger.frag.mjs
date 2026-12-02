@@ -1,8 +1,8 @@
   // ---- 49. 证据账（P0：只记不改）----
-  // 核心 ledger-core.mjs 单独放在桥旁边的 fish-ledger-core/ 里（审查 S6：单退插件 fish-ledger 时不动它），这里动态 import：
-  // 文件不在、import 抛错、版本不对，都只改 status.ledger，桥照常跑。核心还在载入时到的登记先排着（审查 N1）。
-  // 这一段的函数自己 try 住（出错只计 internalErrors）；调用点外面还各包一层 try（审查 S3）：账出任何错都不影响她这一轮。
-  // 不新增静态 import、不新增定时器（请求清单的摘要用 setImmediate 分片），不改任何请求期现贴的字。常量都在 apply 里（审查 N11）。
+  // 核心 ledger-core.mjs 单独放在桥旁边的 fish-ledger-core/ 里（单退插件 fish-ledger 时不动它），这里动态 import：
+  // 文件不在、import 抛错、版本不对，都只改 status.ledger，桥照常跑。核心还在载入时到的登记先排着。
+  // 这一段的函数自己 try 住（出错只计 internalErrors）；调用点外面还各包一层 try：账出任何错都不影响她这一轮。
+  // 不新增静态 import、不新增定时器（请求清单的摘要用 setImmediate 分片），不改任何请求期现贴的字。常量都在 apply 里。
   // 后面才声明的 watchHelperBusy、helperRun、fishSessionIds 只在函数被调用时引用（那时 apply 早跑完了）。
   const LEDGER_VERSION = 'local-bridge-49.1'
   const LEDGER_SYM = Object.freeze({
@@ -34,7 +34,7 @@
   // 拿一整段话去办事的：参数里哪儿写着都算（说明字段 HELPER_PROSE_KEY 除外）
   const ledgerCmdTool = (name) => name === 'helper' || name === 'pwsh' || name === 'bash' || name === 'powershell' || name.startsWith('job_') || name.startsWith('mcp__wincu__')
   const LEDGER_ID_RE = /^[0-9A-Za-z_.:-]{1,128}$/ // callId、teachId、消息 id、rpcId 这类编号
-  const LEDGER_PID_RE = /^[0-9A-Za-z_-]{1,32}$/ // 平台 message_id（审查 N3）
+  const LEDGER_PID_RE = /^[0-9A-Za-z_-]{1,32}$/ // 平台 message_id
   const LEDGER_OUTCOMES = new Set(['sent', 'notsent', 'refused', 'unknown'])
   const LEDGER_EARLY_STATES = new Set(['rejected', 'poke', 'queued'])
   const LEDGER_WRITER_KEYS = ['epoch', 'lseq', 'written', 'buffered', 'bufferedBytes', 'dropped', 'droppedByKind', 'errors', 'lastError', 'tornFixed', 'lockTakeovers', 'lockLost', 'seqFrom', 'file']
@@ -66,7 +66,7 @@
   const ledgerEarly = [] // 预备队列：{ fn, at }
   const ledgerJobs = [] // 请求清单的摘要队列
   const ledgerTries = new WeakMap() // 请求对象 → 第几次过桥
-  const ledgerPrev = new Map() // `${会话}\0${链}` → 上一份 { digests, hash }（审查 S7：按链分开）
+  const ledgerPrev = new Map() // `${会话}\0${链}` → 上一份 { digests, hash }（按链分开）
 
   // 测试钩子：只在 FISH_LEDGER_TEST=1 时认
   const ledgerHook = () => (process.env.FISH_LEDGER_TEST === '1' ? globalThis[LEDGER_SYM.test] ?? null : null)

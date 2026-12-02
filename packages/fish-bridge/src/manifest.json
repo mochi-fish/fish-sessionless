@@ -3,13 +3,13 @@
   "output": "dist/fish-bridge.mjs",
   "source": {
     "name": "fish-bridge.mjs",
-    "sha256": "3e9d193aa179101e039b1edde4722bd36809fb8941e8bdf2f6048b7bd1d84c04",
-    "bytes": 917015,
+    "sha256": "11ae1871aa56bc06329ea76b9205f6578aae50ab5e07609101cb8ce93141b6ff",
+    "bytes": 916866,
     "lines": 14705
   },
   "expect": {
-    "sha256": "3e9d193aa179101e039b1edde4722bd36809fb8941e8bdf2f6048b7bd1d84c04",
-    "bytes": 917015
+    "sha256": "11ae1871aa56bc06329ea76b9205f6578aae50ab5e07609101cb8ce93141b6ff",
+    "bytes": 916866
   },
   "modules": [
     {
@@ -218,8 +218,8 @@
       "files": [
         {
           "path": "parts/20-apply/01-00-evidence-ledger.frag.mjs",
-          "sha256": "01fcb48fbd54141cc8929472314c3a72d2f4d68a979189404ef3f915a157ed51",
-          "bytes": 10215,
+          "sha256": "c5ad78e999d1f54c72950402d9e666732c2af3ad5b8b7ec7ef6228627d923474",
+          "bytes": 10130,
           "lines": [
             2911,
             3073
@@ -239,8 +239,8 @@
         },
         {
           "path": "parts/20-apply/01-02-request.frag.mjs",
-          "sha256": "3a79fc281cfbf082f78f22189fcbc8665272926997d0eb090982fc5dbc28f7b7",
-          "bytes": 8473,
+          "sha256": "2e03f51ce14a1551bba1fde0446fc03d75f2324b78e34448ea1e2ab14fc01638",
+          "bytes": 8458,
           "lines": [
             3133,
             3314
@@ -261,8 +261,8 @@
         },
         {
           "path": "parts/20-apply/01-04-path-guard.frag.mjs",
-          "sha256": "c4c7bae79aee490a93494aa91eba21ef0246c3f84a7a0395ec97f95cf408a89a",
-          "bytes": 5936,
+          "sha256": "dbde374f65fda4c1f1eca6463e3ae2081fd640d4437e55547d695955cd3be0ae",
+          "bytes": 5900,
           "lines": [
             3410,
             3500
@@ -379,8 +379,8 @@
         },
         {
           "path": "parts/20-apply/02-08-guard-backstop.frag.mjs",
-          "sha256": "2414116a707adea7d999912e7323064cdfea7b8c6685be1981d9b02166152884",
-          "bytes": 19955,
+          "sha256": "e8b146ee17d106a932a5bc586ef47bdb226fbf3f2d0bedaeffe0653286e8d65b",
+          "bytes": 19942,
           "lines": [
             3980,
             4334

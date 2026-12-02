@@ -189,7 +189,7 @@ test('写 200 KB 的大行时被强杀 → 接手的写者隔离半行、续写�
   console.log(`# kill-midwrite: 三次都杀在写到一半，隔离 ${tornTotal} 次，${rows.length} 个完整行 id 不重复`)
 })
 
-test('追加耗时 p95（目标 < 2 ms，DESIGN 第 8 节第 8 条）', () => {
+test('追加耗时 p95（目标 < 2 ms）', () => {
   const root = mkRoot('p95')
   const w = C.openWriter({ root, writer: 'bridge' })
   opened.push(w)

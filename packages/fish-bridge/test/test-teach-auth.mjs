@@ -1,4 +1,4 @@
-// 教学模式面板的接口 /api/fish-bridge/teach（DESIGN 2.3）：路由写 auth 'required'；handler 认宿主交来的 peer（主人、没断开才放），
+// 教学模式面板的接口 /api/fish-bridge/teach（见 docs/zh/bridge/teach-panel.md「审批面板」）：路由写 auth 'required'；handler 认宿主交来的 peer（主人、没断开才放），
 // 没交 peer 时找 connection.admit(req) 认一遍；都拿不到 = 503（失败即关）。之后再认本机同源。功能开关 teach 关着时不挂。
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'

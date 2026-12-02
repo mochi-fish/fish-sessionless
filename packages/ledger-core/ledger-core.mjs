@@ -1,23 +1,23 @@
-// ledger-core.mjs —— P0 证据账的纯 JS 核心（INTERFACES.md 第 3 节；接口以那份为准，这里不改名字、签名、字段）。
+// ledger-core.mjs —— P0 证据账的纯 JS 核心（说明见 docs/zh/evidence-ledger.md；导出的名字、签名、字段桥、插件、代理三边共用，不随手改）。
 //
 // 只 import node 内置的 fs、path、crypto、os、perf_hooks；不 import DSH、dsh-fish、onebot、trillion。
 // 桥（local-bridge 第 49 条）和插件 fish-ledger 用 import(pathToFileURL(路径).href) 动态载入；fork 用 TS 另写同语义的一份。
-// 盘符大小写不同会载成两份模块实例：无害，跨实例共享的东西都挂在 Symbol.for 上（INTERFACES 2.1，审查 N2）。
+// 盘符大小写不同会载成两份模块实例：无害，跨实例共享的东西都挂在 Symbol.for 上。
 //
 // 约定：
-// - 所有导出函数都不抛（INTERFACES 3.10）；参数类型明显错了的纯函数回 null。
-// - 账里只有编号、假名、HMAC、字数、计数、模型名；不存正文、参数、结果、昵称、绝对路径（INTERFACES 4.1）。
-// - 写者的「看尾字节、隔离半行」借的是万卷 src/store.mjs:52-75 的做法，这里自己重写（DESIGN 2.2）。
-// - 测试钩子只在 FISH_LEDGER_TEST=1 时认：globalThis[SYM.test] 里的 fs、now、limits 代替默认值（INTERFACES 12）。
+// - 所有导出函数都不抛；参数类型明显错了的纯函数回 null。
+// - 账里只有编号、假名、HMAC、字数、计数、模型名；不存正文、参数、结果、昵称、绝对路径（见 docs/zh/evidence-ledger.md「不存原文：哈希和假名」）。
+// - 写者的「看尾字节、隔离半行」借的是万卷 src/store.mjs:52-75 的做法，这里自己重写（见 docs/zh/evidence-ledger.md「怎么写不坏」）。
+// - 测试钩子只在 FISH_LEDGER_TEST=1 时认：globalThis[SYM.test] 里的 fs、now、limits 代替默认值。
 //
-// 实现里自己定的细节（接口没写、不改接口；README 里也列了）：
+// 实现里自己定的细节：
 // - oversize 的行不占 lseq（没有缺口），只计 droppedByKind.oversize、errors.EOVERSIZE、dropped。
 // - 行里的 ref/data 序列化不了（循环引用、bigint）→ 回 null，errors.EBADROW 加一。
 // - 文件里的行永远按 lseq 递增：重开时补的 torn-tail、恢复时的 writer-start 排在缓冲里旧行的后面。
 // - 锁丢了（lock-lost）或代理放锁（not-enabled）时，缓冲里没写的行丢掉、计进 dropped，不补 op/dropped
 //   （那几个 lseq 别的实例可能已经用了）；再拿到锁时 next = max(文件尾, seq.json, 自己发出去过的最大) + 1。
 // - close() 冲缓冲时不管退避、最后试一次；还写不出去的计进 dropped。close 以后 state 是 off、reason 'closed'。
-// - state() 比 INTERFACES 10.1 多回 state、reason 和 skipped（按 state 数的「没写」次数）。
+// - state() 除了计数还回 state、reason 和 skipped（按 state 数的「没写」次数）。
 //
 // 0.2.0（中性版）：主人的角色键一律是 'owner'。旧账里的 'cat'（以前的叫法）读的时候认成 'owner'（unionReaders、intersectReaders、
 // normalizeRow、readRows({ normalize: true })），写的时候改成 'owner'（openWriter 写出的行的 author、readers）。
@@ -79,7 +79,7 @@ const strOrNull = (v) => (typeof v === 'string' ? v : null)
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const errCode = (e) => (e && typeof e.code === 'string' && e.code !== '' ? e.code : 'EUNKNOWN')
 
-/** 测试钩子：只在 FISH_LEDGER_TEST=1 时认 globalThis[SYM.test]（INTERFACES 12）。 */
+/** 测试钩子：只在 FISH_LEDGER_TEST=1 时认 globalThis[SYM.test]。 */
 function testHook() {
   try {
     if (process.env.FISH_LEDGER_TEST !== '1') return null
@@ -180,7 +180,7 @@ function homeChecks(e, home, realpath) {
   return null
 }
 
-/** 桥和插件的根（INTERFACES 2.2）。不碰根目录存不存在。 */
+/** 桥和插件的根（见 docs/zh/evidence-ledger.md「目录」）。不碰根目录存不存在。 */
 export function ledgerRoot(opts) {
   const { env, selfFile, liveFile, home, realpath } = O(opts)
   try {
@@ -198,7 +198,7 @@ export function ledgerRoot(opts) {
   }
 }
 
-/** 代理的根（INTERFACES 2.2）。不按端口判断。 */
+/** 代理的根（见 docs/zh/evidence-ledger.md「目录」）。不按端口判断。 */
 export function proxyLedgerRoot(opts) {
   const { env, home, realpath } = O(opts)
   try {
@@ -208,7 +208,7 @@ export function proxyLedgerRoot(opts) {
     const byEnv = envRoot(e)
     if (byEnv) return byEnv
     // 测试里起的代理（NODE_ENV=test，或 node --test 带的 NODE_TEST_CONTEXT）没给 FISH_LEDGER_DIR 就没有根：Windows 上 homedir() 只看 USERPROFILE，
-    // 测试换了 HOME 也会落到真家目录（审查「出错时放行」M1，fork 的 issue4977 测试就是 dsh 车道的真代理）
+    // 测试换了 HOME 也会落到真家目录（代理 fork 的 issue4977 测试就是 dsh 车道的真代理）
     if (e.NODE_ENV === 'test' || (isStr(e.NODE_TEST_CONTEXT) && e.NODE_TEST_CONTEXT !== '')) return { root: null, why: 'test' }
     if (e.BILI_LAUNCHER_LANE !== 'dsh') return { root: null, why: 'lane' }
     const bad = homeChecks(e, h, rp)
@@ -308,7 +308,7 @@ function ser(holderKey, value, stack) {
   return out
 }
 
-/** JSON.stringify 的转义和数字写法 + 键按 UTF-16 码元排序、没有空白（INTERFACES 3.3）。序列化不了（循环、顶层 undefined）回 null。 */
+/** JSON.stringify 的转义和数字写法 + 键按 UTF-16 码元排序、没有空白。序列化不了（循环、顶层 undefined）回 null。 */
 export function canonicalJson(value) {
   try {
     const s = ser('', value, new Set())
@@ -589,7 +589,7 @@ export function classifyRoute(key, opts) {
 
 const HOST_KINDS = new Set(['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'retry'])
 const TEACH_PREFIX = '（教学模式：'
-// Mem（dsh-mcp-client 的 serverName nowledge_mem）的工具名前缀；它们的结果是从 Mem 里所有会话整理出来的派生物（INTERFACES 3.4「派生物」，v1.3）
+// Mem（dsh-mcp-client 的 serverName nowledge_mem）的工具名前缀；它们的结果是从 Mem 里所有会话整理出来的派生物（见 docs/zh/evidence-ledger.md「读者怎么定」）
 export const MEM_TOOL_PREFIX = 'mcp__nowledge_mem__'
 
 export function derivedOfTool(name) {
@@ -1148,7 +1148,7 @@ export function normalizeRow(row) {
 const cleanReason = (r) => (typeof r === 'string' && /^[A-Za-z0-9._:-]{1,40}$/.test(r) ? r : null)
 
 /**
- * openWriter({ root, writer, fs, now, pid, procStart, instance, limits, version }) → Writer（INTERFACES 3.6）。不抛。
+ * openWriter({ root, writer, fs, now, pid, procStart, instance, limits, version }) → Writer。不抛。
  * pid / procStart / instance 只给测试和别的进程模拟用；缺省是本进程的。
  */
 export function openWriter(opts = {}) {
@@ -1664,7 +1664,7 @@ function makeWriter(opts) {
           if (t - lastOffCheck >= L.offCheckMs) {
             lastOffCheck = t
             if (S.reason === 'off-file') checkOff()
-            // not-enabled，和打开那一刻 meta.json / salt 读不出（杀软、备份软件占着，审查「出错时放行」S1）：一样每分钟重开一次
+            // not-enabled，和打开那一刻 meta.json / salt 读不出（杀软、备份软件占着）：一样每分钟重开一次
             else if (S.reason === 'not-enabled' || S.reason === 'no-meta' || S.reason === 'no-salt') runOpen()
           }
         } else if (S.state === 'locked' || S.state === 'error' || (S.state === 'no-root' && S.reason === 'missing')) {
@@ -1749,7 +1749,7 @@ const tOf = (r) => {
 }
 
 /**
- * 对账（DESIGN 4.4、INTERFACES 3.9）。只回计数和证据 id。
+ * 对账（见 docs/zh/evidence-ledger.md「请求清单和出口哈希怎么对账」）。只回计数和证据 id。
  * counts 里除了 16 个类，还有细分键「类:原因」（resent:<reason>、side:egress:<reason>、side:usage、route-unpaired:missing|hash、
  * not-attempted:<status>:<reason>、seq-gap:dropped、seq-gap:dup、teach-strict:dsh）。
  * statusSnapshots：[{ at: ISO 或毫秒, routed: 数 }]（tools/status-baseline.mjs 取的 status.router.routed）。
@@ -1868,7 +1868,7 @@ export function reconcile(opts) {
     for (const p of pTool) if (p.ref?.tool === 'im_send' && isStr(p.ref?.callId) && !endCalls.has(p.ref.callId)) add('deliver-unknown', p.id)
     // 发到一半没了：同一个键（callId，没有就教学编号）的 delivery 和收尾按 lseq 排开走一遍，每一段「delivery … 收尾」是一次尝试，
     // 走完还开着的那次就是没收尾。进教学队列（queued）、被拒（rejected）、戳一戳（poke）那几行不算收尾，排在 delivery 前面的收尾也不算
-    // （审查「出错时放行」S2：教学模式下进队列那行带同一个编号，原来被当成了收尾；第一次放行的收尾也盖住了第二次）。
+    // （教学模式下进队列那行带同一个编号，原来被当成了收尾；第一次放行的收尾也盖住了第二次）。
     // 没有 callId、也没有教学编号的 delivery 照旧一行算一次（配不上收尾）。
     const NOT_END = ['rejected', 'queued', 'poke']
     const keyOf = (r) => (isStr(r.ref?.callId) ? 'c:' + r.ref.callId : isStr(r.ref?.teachId) ? 't:' + r.ref.teachId : null)

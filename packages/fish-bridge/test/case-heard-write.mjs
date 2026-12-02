@@ -816,7 +816,7 @@ if (process.env.REAL_SESSION) {
   console.log(`  照 hearEvery 3 模拟：进数 ${sim.n} 条，会记 ${Object.values(sim.perDay).reduce((x, y) => x + y, 0)} 条；每天进数 ${JSON.stringify(sim.counted)}；每天会记 ${JSON.stringify(sim.perDay)}`)
   const pr = (c['private:pick'] ?? 0) / Math.max(1, c['private:total'] ?? 0)
   const gr = (c['group:pick'] ?? 0) / Math.max(1, c['group:total'] ?? 0)
-  ok(pr > 0.25 && pr < 0.5 && gr > 0.3 && gr < 0.65, `k1) 洗完挑得出的比例和 heard 文档同一量级：私聊 ${c['private:pick']}/${c['private:total']}（文档 174/459；行内标签不再整行扔以后 11-14 量的是 193/460）、群里 ${c['group:pick']}/${c['group:total']}（文档 29/62）`)
+  ok(pr > 0.25 && pr < 0.5 && gr > 0.3 && gr < 0.65, `k1) 洗完挑得出的比例在以前量过的同一量级：私聊 ${c['private:pick']}/${c['private:total']}（以前量过 174/459；行内标签不再整行扔以后是 193/460）、群里 ${c['group:pick']}/${c['group:total']}（以前量过 29/62）`)
   ok((c['teach:total'] ?? 0) === (c['teach:skip-teach'] ?? 0) && !Object.keys(c).some((k) => k.endsWith(':LEAK')), 'k2) 教学模式整条不记；挑出来的没有信封、抬头、引用、钟点漏进去')
 }
 process.exit(process.exitCode ?? 0)
