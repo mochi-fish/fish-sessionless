@@ -38,7 +38,7 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 | 项 | 要求 |
 |---|---|
-| 版本 | 上游 billion-context 0.1.213 起；水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤需要陪伴向分支 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（已公开，`v0.1.213-fish.1129` 起） |
+| 版本 | 我们用 **[`trillion-context`](https://github.com/mochi-fish/trillion-context)**（billion-context 的陪伴向 fork；npm 包名 `@mochi-fish/trillion-context`，`0.1.213-fish.1202` 起；更早的 `v0.1.213-fish.1129` 在 GitHub Release 上，包名还是 billion-context）。水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤只有它有；原版 billion-context 0.1.213 起也接得上，只是没有这些 |
 | 中文规则包 0.4.0 | 先在 `packages/fish-pack-zh` 下运行 `node build.mjs` 生成 `dist/fish.json`（构建产物不随 Git 跟踪），拷入代理的 `packs/` 目录；完整分层催压与子块分页说明配合 `trillion-context` 生效 |
 
 注意：

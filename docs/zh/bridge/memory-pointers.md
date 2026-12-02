@@ -95,7 +95,7 @@
 
 - **dsh-onebot-qq** 和 QQ 那头的 OneBot 实现：`qq_history`。
 - **nowledge-mem-deepseek-harness**（可选）：Mem 那几样。没装就没有。回忆词表从它的 `src/recall.js` 现读。
-- **压缩代理**（billion-context 或它的陪伴向分支）：`search_context`、`decompress`。看不见就不指。
+- **压缩代理**（trillion-context，或原版 billion-context）：`search_context`、`decompress`。看不见就不指。
 - `@mochi-fish/reldate`。
 
 ## 已知局限

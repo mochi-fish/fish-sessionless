@@ -40,8 +40,8 @@ node build.mjs --owner 阿明 --maintainer 小助手   # 换成你自己的称�
 
 写出来的两份文件在 `dist/` 里：
 
-1. `dist/fish.json`：拷进代理的包目录（通常是 `~/.config/billion-context/packs/fish.json`），其中已自带 `prompts`、`promptSections`、`nudgeSections` 与 `toolPrompts`。
-2. `dist/compress-block.json`：可选放进 `billion-context.json` 的 `"compress"` 键。里面的 `acknowledgePromptsRisk: true` 不能少：没有它，内核不让覆盖自带的规则。
+1. `dist/fish.json`：拷进代理的包目录（通常是 `~/.config/trillion-context/packs/fish.json`；fork 以前的老装法是 `~/.config/billion-context/packs/fish.json`），其中已自带 `prompts`、`promptSections`、`nudgeSections` 与 `toolPrompts`。
+2. `dist/compress-block.json`：可选放进代理配置（`trillion-context.json`，老装法是 `billion-context.json`）的 `"compress"` 键。里面的 `acknowledgePromptsRisk: true` 不能少：没有它，内核不让覆盖自带的规则。
 
 改完配置以后，按代理说明重读配置。包的内容每次请求都会重读；工具说明要等宿主重启才换。
 

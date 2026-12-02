@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 拼「中文养成向」规则包（0.4.0）：读 texts/ 下的各段正文，换掉称呼占位符，写出两份文件。
 //   dist/fish.json            规则包本体（含 prompts、promptSections、nudgeSections、toolPrompts），放进代理的 packs/ 目录
-//   dist/compress-block.json  四段规则正文，放进 billion-context.json 的 "compress" 键
+//   dist/compress-block.json  四段规则正文，放进 trillion-context.json（老装法 billion-context.json）的 "compress" 键
 //   dist/sha256.txt           两份文件的 sha256
 // 用法：node build.mjs [--owner 主人] [--maintainer 维护助手] [--out <目录>] [--check]
 //   --owner       陪伴体怎么称呼她的主人（缺省「主人」，也可填中性称呼如「兔」）。正文里的 {{owner}} 换成它。
