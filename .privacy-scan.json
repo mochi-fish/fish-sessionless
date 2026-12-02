@@ -1,5 +1,14 @@
 {
   "allowBinary": [
     "docs/assets/banner.jpg"
+  ],
+  "allow": [
+    { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "private-ip", "reason": "桥第 59 条本机地址判的自检：拿内网地址（十进制、十六进制、IPv4 映射的 IPv6 写法）当必须挡的反例" },
+    { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "lan-host", "reason": "同一段自检：编的单段主机名和 .internal 主机名当必须挡的反例" },
+    { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "email", "reason": "同一段自检：网址里带 user@ 的写法（user@host 不是邮箱），编的域名" },
+    { "path": "packages/fish-bridge/test/case-qzone-write.mjs", "rule": "private-ip", "reason": "qzone_write 拦内网地址的反例：RFC 1918 里编的通用地址（10.0.0.x / 192.168.0.x），不是哪台真机器" },
+    { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "private-ip", "reason": "构建产物，原样包含上面那段自检（dist 不进 git，打包时生成）" },
+    { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "lan-host", "reason": "同上" },
+    { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "email", "reason": "同上" }
   ]
 }

@@ -1,0 +1,45 @@
+# 每周一次：拿 dsh-fish、dsh-onebot-qq 在 npm 上的最新版跑 anchor-check，看桥逐字认的原文还在不在。
+# 只亮红，不开 issue、不发评论（没有写权限）。
+name: bridge-upstream-weekly
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  anchors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/fish-bridge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: 构建 dist
+        run: node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
+      - name: 装上游最新版（不跑安装脚本，装到临时目录）
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/latest"
+          mkdir -p "$d"
+          npm init -y --prefix "$d" > /dev/null
+          npm install --prefix "$d" --ignore-scripts --legacy-peer-deps --no-audit --no-fund dsh-fish@npm:@ssamurias/dsh-fish@latest dsh-onebot-qq@latest
+          node -e "for (const p of ['dsh-fish','dsh-onebot-qq']) console.log(p, require(process.argv[1]+'/node_modules/'+p+'/package.json').version)" "$d"
+      - name: anchor-check（上游最新版）
+        run: |
+          set -uo pipefail
+          rc=0
+          node tools/anchor-check.mjs dist/fish-bridge.mjs --profile "$RUNNER_TEMP/latest/node_modules" || rc=$?
+          echo "anchor-check 退出码 ${rc}"
+          [ "$rc" -ne 1 ]
