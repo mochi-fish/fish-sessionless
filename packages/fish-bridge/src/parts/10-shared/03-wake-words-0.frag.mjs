@@ -592,11 +592,89 @@ const memeWikiResult = (value) => {
   const miss = MEMEWIKI_MISS_RE.exec(value)
   return miss !== null ? miss[1] : null
 }
-const withFishToolText = (tools) => {
+// 第 67 条：dsh-fish 工具说明、参数说明里指主人的那几小段（照 dsh-fish 原文抄，{T} 是占位：use.js 注册时按代称填成 他 / 她 / TA）。
+// 给她看的字里主人不叫「她」「他」：认得出（几种写法之一）才把那个字换成主人的叫法（OWNER()），每次请求现换。升级后查这些锚点（anchor-check）。
+// 键是工具名，下一层键是字段路径（点隔开），值是那一段里要认的小段。
+// her_person 说明里「第一行永远是{T}本人，写着你现在怎么叫{T}）」是 dsh-fish 一处还没进上游的改动的写法（上游 1.1.7 写的是「第一行永远是你本人」）：
+// 上游原样时认不出、记一笔 missed，不动。
+const FISH_TOOL_OWNER = Object.freeze({
+  ask_owner: {
+    description: ['到点会按{T}当时的答复'],
+    'parameters.properties.about.description': ['{T}答了之后，这条答复'],
+  },
+  bili_look: { 'parameters.properties.bvid.description': ['或者{T}递过来的链接'] },
+  bili_sub: { 'parameters.properties.bvid.description': ['或{T}递过来的链接'] },
+  growth_commit: {
+    description: ['如果是回{T}的某句话（{T}先提的）', '分得清「{T}要求的」和'],
+    'parameters.properties.type.description': ['reunion={T}不在之后', '不是交给{T}看的'],
+    'parameters.properties.refs.description': ['{T}提过的一件事', '如果是回{T}的某句话，', '分得清是{T}要求的还是'],
+    'parameters.properties.basis.description': ['你亲耳听到{T}说的', '别人转述{T}的话'],
+  },
+  her_appoint: { description: ['跟{T}约一件具体的事'] },
+  her_make: { description: ['{T}想看自己会去看'] },
+  her_note: { 'parameters.properties.waiting.description': ['等{T}回话'] },
+  her_person: {
+    description: ['{T}提过的朋友', '第一行永远是{T}本人，写着你现在怎么叫{T}）'],
+    'parameters.properties.note.description': ['比如「{T}的朋友，嘴硬」'],
+  },
+  her_recall: { 'parameters.properties.kind.description': ['heard（{T}对你说的话）', 'answer（{T}回你的话）'] },
+  her_say: { description: ['要让{T}在对话里看见'] },
+})
+const fishOwnerGet = (obj, path) => path.reduce((o, k) => (o === null || typeof o !== 'object' ? undefined : o[k]), obj)
+const fishOwnerSet = (obj, path, value) => (path.length === 0 ? value : { ...obj, [path[0]]: fishOwnerSet(obj?.[path[0]], path.slice(1), value) })
+/** 第 67 条：一条工具定义里指主人的代称换成主人的叫法；没有要换的（或都认不出）原样返回（同一个对象）。tally 给了就往里记 fixed / missed */
+const fishToolOwner = (t, tally = null) => {
+  const spec = Object.hasOwn(FISH_TOOL_OWNER, String(t?.name)) ? FISH_TOOL_OWNER[t.name] : undefined
+  if (spec === undefined) return t
+  if (tally !== null) tally.seen = true
+  const who = OWNER()
+  let out = t
+  for (const [key, snips] of Object.entries(spec)) {
+    const path = key.split('.')
+    const cur = fishOwnerGet(out, path)
+    if (typeof cur !== 'string') { if (tally !== null) tally.missed.push(`${t.name}:${key}`); continue }
+    let text = cur
+    snips.forEach((snip, i) => {
+      const seen = FISH_PRONOUNS().map((p) => snip.replaceAll('{T}', p)).find((v) => text.includes(v))
+      if (seen === undefined) { if (tally !== null) tally.missed.push(`${t.name}:${key}#${i}`); return }
+      text = text.split(seen).join(snip.split('{T}').join(who))
+    })
+    if (text !== cur) {
+      out = fishOwnerSet(out, path, text)
+      if (tally !== null) tally.fixed += 1
+    }
+  }
+  return out
+}
+// 第 67 条：her_person 回给她的名单表头、第一行和三句回执，dsh-fish 写成按代称填的 {T}（「除了{T}」「X（{T}本人）」「这一行说的是{T}本人」）时换成主人的叫法。
+// 上游 1.1.7 这几处写的是「你」（「除了你」「X（你本人）」），认不出、不动。只认这几处的样子
+const PERSON_OWNER_HEAD_RE = /^除了(?:他|她|TA)，你现在还/
+const PERSON_OWNER_ROW_RE = /^- (?:(他|她|TA)|([^\n（]*))（(?:他|她|TA)本人）/
+const PERSON_OWNER_SELF_RE = /^这一行说的是(?:他|她|TA)本人，/
+const PERSON_OWNER_CALL_RE = /你想怎么叫(?:他|她|TA)，下次直接叫就行。/
+/** her_person 的 note：表头和紧跟着的第一行、三句回执里那个字换成主人的叫法；认不出原样返回（同一个字符串） */
+const herPersonOwnerFix = (note) => {
+  if (typeof note !== 'string') return note
+  const who = OWNER()
+  if (PERSON_OWNER_HEAD_RE.test(note)) {
+    const lines = note.split('\n')
+    lines[0] = lines[0].replace(/^除了(?:他|她|TA)，/, () => `除了${who}，`)
+    if (lines.length > 1) lines[1] = lines[1].replace(PERSON_OWNER_ROW_RE, (_m, bare, name) => `- ${bare !== undefined ? who : name}（${who}本人）`)
+    return lines.join('\n')
+  }
+  if (PERSON_OWNER_SELF_RE.test(note)) {
+    return note.replace(PERSON_OWNER_SELF_RE, () => `这一行说的是${who}本人，`).replace(PERSON_OWNER_CALL_RE, () => `你想怎么叫${who}，下次直接叫就行。`)
+  }
+  return note
+}
+const withFishToolText = (tools, tally = null) => {
   if (!Array.isArray(tools)) return tools
   let changed = false
-  const out = tools.map((t) => {
-    if (typeof t?.description !== 'string') return t
+  const out = tools.map((t0) => {
+    if (typeof t0?.description !== 'string') return t0
+    // 第 67 条：说明、参数说明里指主人的代称换成主人的叫法（认得出才换），换过的接着往下走；her_leave 那两处照旧由下面的 fishLeaveTool 换
+    const t = fishToolOwner(t0, tally)
+    if (t !== t0) changed = true
     // 第 42 条：说明里那半句、参数 text 的说明一起（fishLeaveTool）；都认不出照旧往下走
     if (t.name === 'her_leave') { const fixed = fishLeaveTool(t); if (fixed !== t) { changed = true; return fixed } }
     if (t.name === 'send_meme') { changed = true; return { ...t, description: fishSendMemeText(t.description) } }

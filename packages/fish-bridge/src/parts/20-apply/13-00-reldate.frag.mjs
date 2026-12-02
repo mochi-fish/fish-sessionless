@@ -204,6 +204,21 @@
       '找不到不等于没发生过：可能那块只是没被压过，也可能词没对上，换个说法再试。',
     ].join('\n')
   }
+  // 第 67 条：her_person 回给她的名单表头、第一行和三句回执里指主人的代称（dsh-fish 写成 {T} 时，use.js 执行时按代称填）换成主人的叫法（herPersonOwnerFix）。
+  // 执行时改工具结果（交回 value，宿主按 dsh-fish 自己的 render 重画），存进历史以后不再变，不是请求期改写。认不出原样留着
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    if (exec?.name !== 'her_person' || !inFishWorkspace(exec?.agent)) return next()
+    const decision = await next()
+    const v = result?.value
+    if (result?.isError === true || decision?.kind !== 'accept' || decision.content !== undefined || Object.hasOwn(decision, 'value') || typeof v?.note !== 'string') return decision
+    const to = status.toolOwner
+    to.personCalls += 1
+    statusDirty = true
+    const note = herPersonOwnerFix(v.note)
+    if (note === v.note) return decision
+    to.personFixed += 1
+    return { ...decision, value: { ...v, note } }
+  })
   // 第 48 条：her_recall 的结果里 dsh-fish 给 heard 写的是按代称填的「她说：」「她在群里说：」（1.0 起 recall.js labelled 的 {T}；0.9.9 写死「他」）。
   // 给她看的字里主人不叫「她」「他」：她工作区里的 her_recall，heard 那几行换成「主人说：」「主人在群里说：」，1.0.2 起 heard 下面的接续行换成
   // 「接的是主人说过的」「主人后来接着说：」（heardRecallRelabel：行尾 id、或上面那条列表行的 id 在事件流里真是 heard 才换）。

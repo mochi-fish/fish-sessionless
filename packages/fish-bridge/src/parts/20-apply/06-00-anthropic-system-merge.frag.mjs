@@ -37,10 +37,19 @@
         messages = withDeskLabel(messages)
         // 第 18 条：杀戮尖塔的局面只留最近两份
         messages = stsTrim(messages)
-        // 第 24 条：工具说明（her_leave、send_meme、learn_meme）
-        tools = withFishToolText(options.tools)
+        // 第 24 条：工具说明（her_leave、send_meme、learn_meme）；第 67 条：指主人的代称
+        const ownerTally = { seen: false, fixed: 0, missed: [] }
+        tools = withFishToolText(options.tools, ownerTally)
         toolHistory = fishToolHistory(options.toolHistory)
         if (tools !== options.tools) status.fishToolText = true
+        if (ownerTally.seen) {
+          const to = status.toolOwner
+          to.requests += 1
+          to.fixed += ownerTally.fixed
+          to.missed += ownerTally.missed.length
+          if (ownerTally.missed.length > 0) to.lastMissed = ownerTally.missed.slice(0, 16)
+          statusDirty = true
+        }
         // 第 29 条：中途加的工具并进基线，不靠历史里那条激活记录
         const flat = fishFlatToolHistory(toolHistory, options.tools)
         if (flat !== toolHistory) {

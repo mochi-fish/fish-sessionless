@@ -12,7 +12,7 @@
 
 | 包 | 锚点 | 文件 | 方法 | 合计 | NOTICES |
 |---|---|---|---|---|---|
-| dsh-fish | 70 | 12 | 0 | 82 | B1 dsh-fish |
+| dsh-fish | 96 | 12 | 0 | 108 | B1 dsh-fish |
 | dsh-onebot-qq | 17 | 9 | 8 | 34 | B2 dsh-onebot-qq |
 | dsh-doubao-painter | 6 | 0 | 0 | 6 | B5 dsh-doubao-painter |
 | dsh-meme | 4 | 2 | 0 | 6 | B3 dsh-meme |
@@ -51,77 +51,103 @@
 | 27 | dsh-fish | `FISH_LEAVE_LINES_SEEN` | lib/persona.js | B1 dsh-fish |
 | 28 | dsh-fish | `FISH_LEAVE_LINE3_SEEN` | lib/persona.js | B1 dsh-fish |
 | 29 | dsh-fish | `FISH_LEAVE_PARAM_SEEN` | lib/letter.js | B1 dsh-fish |
-| 30 | dsh-fish | `FISH_WATCH_LINE` | lib/persona.js | B1 dsh-fish |
-| 31 | dsh-fish | `FISH_ALLOW_LINE` | lib/persona.js | B1 dsh-fish |
-| 32 | dsh-fish | `FISH_LOOK_BRIEF` | lib/browse.js | B1 dsh-fish |
-| 33 | dsh-fish | `FISH_SPEAK_UNDER` | lib/browse.js | B1 dsh-fish |
-| 34 | dsh-fish | `FISH_NOTE_OWN` | lib/outing.js, lib/say.js, lib/possess.js | B1 dsh-fish |
-| 35 | dsh-fish | `FISH_NOTE_BILI` | lib/at.js, lib/comment.js | B1 dsh-fish |
-| 36 | dsh-fish | `FISH_SUB_LINE` | lib/persona.js | B1 dsh-fish |
-| 37 | dsh-fish | `'bili_sub'（HIDDEN 里的工具名）` | lib/sub.js | B1 dsh-fish |
-| 38 | dsh-fish | `FISH_TOOLS_SECTION` | lib/identity.js | B1 dsh-fish |
-| 39 | dsh-fish | `FISH_FOLD_NOTE` | lib/restrict.js | B1 dsh-fish |
-| 40 | dsh-fish | `FISH_BELIEFS_SECTION` | lib/identity.js | B1 dsh-fish |
-| 41 | dsh-fish | `FISH_CATALOG_SECTION` | lib/identity.js | B1 dsh-fish |
-| 42 | dsh-fish | `FISH_CATALOG_TAIL` | lib/selfdoc.js | B1 dsh-fish |
-| 43 | dsh-fish | `'RULES.md'（能读不能写）` | lib/selfdoc.js | B1 dsh-fish |
-| 44 | dsh-fish | `'她认识的人.md'（能读不能写）` | lib/peopledoc.js | B1 dsh-fish |
-| 45 | dsh-onebot-qq | `QQ_PLAIN_HEAD_RE` | lib/chat.js | B2 dsh-onebot-qq |
-| 46 | dsh-fish | `RECALL_HEARD_RE` | lib/recall.js | B1 dsh-fish |
-| 47 | dsh-fish | `RECALL_HEARD_RE[来路]` | lib/recall.js | B1 dsh-fish |
-| 48 | dsh-fish | `RECALL_HEARD_EXCERPT_RE` | lib/recall.js | B1 dsh-fish |
-| 49 | dsh-fish | `RECALL_TALLY_RE` | lib/recall.js | B1 dsh-fish |
-| 50 | dsh-fish | `RECALL_HEARD_LINK_RE` | lib/recall.js | B1 dsh-fish |
-| 51 | dsh-fish | `HEARD_CONFLICT_RE` | lib/persona.js | B1 dsh-fish |
-| 52 | dsh-fish | `HEARD_CONFLICT_SAID_RE` | lib/persona.js | B1 dsh-fish |
-| 53 | dsh-fish | `HEARD_ANCHOR_RE` | lib/speechanchor.js | B1 dsh-fish |
-| 54 | dsh-fish | `HEARD_ANCHOR_RULE_RE` | lib/speechanchor.js | B1 dsh-fish |
-| 55 | dsh-fish | `HEARD_ANCHOR_LIST_RE` | lib/speechanchor.js | B1 dsh-fish |
-| 56 | dsh-fish | `KNOW_HEAD_RE` | lib/persona.js | B1 dsh-fish |
-| 57 | dsh-fish | `KNOW_HEAD_RE@1.1.0` | lib/people.js | B1 dsh-fish |
-| 58 | dsh-fish | `KNOW_FIRST_RE` | lib/persona.js | B1 dsh-fish |
-| 59 | dsh-fish | `KNOW_FIRST_RE@1.1.0` | lib/people.js | B1 dsh-fish |
-| 60 | dsh-fish | `KNOW_HEARD_RE` | lib/persona.js | B1 dsh-fish |
-| 61 | dsh-fish | `KNOW_HEARD_RE@1.1.0` | lib/people.js | B1 dsh-fish |
-| 62 | dsh-fish | `KNOW_SAY_RE` | lib/persona.js | B1 dsh-fish |
-| 63 | dsh-fish | `KNOW_SAY_RE@1.1.0` | lib/people.js | B1 dsh-fish |
-| 64 | dsh-fish | `KNOW_GUESS_RE` | lib/persona.js | B1 dsh-fish |
-| 65 | dsh-fish | `KNOW_GUESS_RE@1.1.0` | lib/people.js | B1 dsh-fish |
-| 66 | dsh-fish | `KNOW_GROWTH_HEAD` | lib/persona.js | B1 dsh-fish |
-| 67 | dsh-fish | `KNOW_GROWTH_RE` | lib/persona.js | B1 dsh-fish |
-| 68 | dsh-fish | `HEARD_ANCHOR_SAID_RE` | lib/speechanchor.js | B1 dsh-fish |
-| 69 | dsh-fish | `HEARD_ANCHOR_END_RE` | lib/speechanchor.js | B1 dsh-fish |
-| 70 | dsh-fish | `deriveSelf 的 stageGate` | lib/derive.js | B1 dsh-fish |
-| 71 | dsh-fish | `stageGate 的 gateStage` | lib/derive.js | B1 dsh-fish |
-| 72 | dsh-onebot-qq | `'[引用]'` | lib/inbound.js, lib/cq.js | B2 dsh-onebot-qq |
-| 73 | dsh-onebot-qq | `'[图片]'` | lib/cq.js | B2 dsh-onebot-qq |
-| 74 | dsh-onebot-qq | `'[表情包:'` | lib/cq.js | B2 dsh-onebot-qq |
-| 75 | dsh-onebot-qq | `parseMessage 的 stickerLabel` | lib/cq.js | B2 dsh-onebot-qq |
-| 76 | dsh-onebot-qq | `MEM_USER_MESSAGE` | lib/chat.js | B2 dsh-onebot-qq |
-| 77 | dsh-onebot-qq | `HEARD_ENVELOPE_RE` | lib/chat.js | B2 dsh-onebot-qq |
-| 78 | dsh-onebot-qq | `HEARD_QQ_RE` | lib/chat.js | B2 dsh-onebot-qq |
-| 79 | dsh-onebot-qq | `HEARD_AT_RE` | lib/cq.js | B2 dsh-onebot-qq |
-| 80 | dsh-onebot-qq | `HEARD_INLINE_RE` | lib/cq.js | B2 dsh-onebot-qq |
-| 81 | dsh-onebot-qq | `'[合并转发'` | lib/inbound.js, lib/cq.js | B2 dsh-onebot-qq |
-| 82 | dsh-onebot-qq | `MediaStore 的 allowPrivateHosts` | lib/media.js | B2 dsh-onebot-qq |
-| 83 | dsh-onebot-qq | `QQ_DM_CLOCK` | lib/chat.js | B2 dsh-onebot-qq |
-| 84 | dsh-onebot-qq | `'OneBotNotConnectedError'` | lib/connection.js | B2 dsh-onebot-qq |
-| 85 | dsh-onebot-qq | `'OneBot WebSocket not connected'` | lib/connection.js | B2 dsh-onebot-qq |
-| 86 | dsh-onebot-qq | `'invalid chat target: '` | lib/outbound.js | B2 dsh-onebot-qq |
-| 87 | dsh-onebot-qq | `retcode N（OneBot action failed）` | lib/connection.js | B2 dsh-onebot-qq |
-| 88 | dsh-doubao-painter | `DOUBAO_PAINT_MARK` | lib/index.js | B5 dsh-doubao-painter |
-| 89 | dsh-doubao-painter | `DOUBAO_STATUS_MARK` | lib/index.js | B5 dsh-doubao-painter |
-| 90 | dsh-doubao-painter | `doubao_paint 参数名` | lib/index.js | B5 dsh-doubao-painter |
-| 91 | dsh-doubao-painter | `DOUBAO_RESTART_SEEN` | lib/bridge.mjs | B5 dsh-doubao-painter |
-| 92 | dsh-doubao-painter | `'没有开调试端口'` | lib/bridge.mjs | B5 dsh-doubao-painter |
-| 93 | dsh-doubao-painter | `'找不到豆包主程序'` | lib/bridge.mjs | B5 dsh-doubao-painter |
-| 94 | dsh-meme | `FISH_COMPANION_DEFAULT` | index.js | B3 dsh-meme |
-| 95 | dsh-meme | `'dsh-expression:companion'` | index.js | B3 dsh-meme |
-| 96 | dsh-meme | `send_meme 回执的形状` | memes.js | B3 dsh-meme |
-| 97 | dsh-meme | `'情绪字典: '` | memes.js | B3 dsh-meme |
-| 98 | dsh-memewiki | `MEMEWIKI_RULES` | lib/index.js | B4 dsh-memewiki |
-| 99 | dsh-memewiki | `MEMEWIKI_MISS_RE` | lib/index.js | B4 dsh-memewiki |
-| 100 | dsh-memewiki | `'[梗百科'` | lib/index.js | B4 dsh-memewiki |
+| 30 | dsh-fish | `FISH_TOOL_OWNER「到点会按{T}当时的答复」` | lib/ask.js | B1 dsh-fish |
+| 31 | dsh-fish | `FISH_TOOL_OWNER「{T}答了之后，这条答复」` | lib/ask.js | B1 dsh-fish |
+| 32 | dsh-fish | `FISH_TOOL_OWNER「或者{T}递过来的链接」` | lib/look.js | B1 dsh-fish |
+| 33 | dsh-fish | `FISH_TOOL_OWNER「或{T}递过来的链接」` | lib/sub.js | B1 dsh-fish |
+| 34 | dsh-fish | `FISH_TOOL_OWNER「如果是回{T}的某句话（{T}先提的）」` | lib/capture.js | B1 dsh-fish |
+| 35 | dsh-fish | `FISH_TOOL_OWNER「分得清「{T}要求的」和」` | lib/capture.js | B1 dsh-fish |
+| 36 | dsh-fish | `FISH_TOOL_OWNER「reunion={T}不在之后」` | lib/capture.js | B1 dsh-fish |
+| 37 | dsh-fish | `FISH_TOOL_OWNER「不是交给{T}看的」` | lib/capture.js | B1 dsh-fish |
+| 38 | dsh-fish | `FISH_TOOL_OWNER「{T}提过的一件事」` | lib/capture.js | B1 dsh-fish |
+| 39 | dsh-fish | `FISH_TOOL_OWNER「如果是回{T}的某句话，」` | lib/capture.js | B1 dsh-fish |
+| 40 | dsh-fish | `FISH_TOOL_OWNER「分得清是{T}要求的还是」` | lib/capture.js | B1 dsh-fish |
+| 41 | dsh-fish | `FISH_TOOL_OWNER「你亲耳听到{T}说的」` | lib/capture.js | B1 dsh-fish |
+| 42 | dsh-fish | `FISH_TOOL_OWNER「别人转述{T}的话」` | lib/capture.js | B1 dsh-fish |
+| 43 | dsh-fish | `FISH_TOOL_OWNER「跟{T}约一件具体的事」` | lib/appoint.js | B1 dsh-fish |
+| 44 | dsh-fish | `FISH_TOOL_OWNER「{T}想看自己会去看」` | lib/make.js | B1 dsh-fish |
+| 45 | dsh-fish | `FISH_TOOL_OWNER「等{T}回话」` | lib/note.js | B1 dsh-fish |
+| 46 | dsh-fish | `FISH_TOOL_OWNER「{T}提过的朋友」` | lib/herperson.js | B1 dsh-fish |
+| 47 | dsh-fish | `FISH_TOOL_OWNER「第一行永远是{T}本人，写着你现在怎么叫{T}）」` | lib/herperson.js | B1 dsh-fish |
+| 48 | dsh-fish | `FISH_TOOL_OWNER「比如「{T}的朋友，嘴硬」」` | lib/herperson.js | B1 dsh-fish |
+| 49 | dsh-fish | `FISH_TOOL_OWNER「heard（{T}对你说的话）」` | lib/recall.js | B1 dsh-fish |
+| 50 | dsh-fish | `FISH_TOOL_OWNER「answer（{T}回你的话）」` | lib/recall.js | B1 dsh-fish |
+| 51 | dsh-fish | `FISH_TOOL_OWNER「要让{T}在对话里看见」` | lib/proactive.js | B1 dsh-fish |
+| 52 | dsh-fish | `PERSON_OWNER_HEAD_RE` | lib/herperson.js | B1 dsh-fish |
+| 53 | dsh-fish | `PERSON_OWNER_ROW_RE` | lib/herperson.js | B1 dsh-fish |
+| 54 | dsh-fish | `PERSON_OWNER_SELF_RE` | lib/herperson.js | B1 dsh-fish |
+| 55 | dsh-fish | `PERSON_OWNER_CALL_RE` | lib/herperson.js | B1 dsh-fish |
+| 56 | dsh-fish | `FISH_WATCH_LINE` | lib/persona.js | B1 dsh-fish |
+| 57 | dsh-fish | `FISH_ALLOW_LINE` | lib/persona.js | B1 dsh-fish |
+| 58 | dsh-fish | `FISH_LOOK_BRIEF` | lib/browse.js | B1 dsh-fish |
+| 59 | dsh-fish | `FISH_SPEAK_UNDER` | lib/browse.js | B1 dsh-fish |
+| 60 | dsh-fish | `FISH_NOTE_OWN` | lib/outing.js, lib/say.js, lib/possess.js | B1 dsh-fish |
+| 61 | dsh-fish | `FISH_NOTE_BILI` | lib/at.js, lib/comment.js | B1 dsh-fish |
+| 62 | dsh-fish | `FISH_SUB_LINE` | lib/persona.js | B1 dsh-fish |
+| 63 | dsh-fish | `'bili_sub'（HIDDEN 里的工具名）` | lib/sub.js | B1 dsh-fish |
+| 64 | dsh-fish | `FISH_TOOLS_SECTION` | lib/identity.js | B1 dsh-fish |
+| 65 | dsh-fish | `FISH_FOLD_NOTE` | lib/restrict.js | B1 dsh-fish |
+| 66 | dsh-fish | `FISH_BELIEFS_SECTION` | lib/identity.js | B1 dsh-fish |
+| 67 | dsh-fish | `FISH_CATALOG_SECTION` | lib/identity.js | B1 dsh-fish |
+| 68 | dsh-fish | `FISH_CATALOG_TAIL` | lib/selfdoc.js | B1 dsh-fish |
+| 69 | dsh-fish | `'RULES.md'（能读不能写）` | lib/selfdoc.js | B1 dsh-fish |
+| 70 | dsh-fish | `'她认识的人.md'（能读不能写）` | lib/peopledoc.js | B1 dsh-fish |
+| 71 | dsh-onebot-qq | `QQ_PLAIN_HEAD_RE` | lib/chat.js | B2 dsh-onebot-qq |
+| 72 | dsh-fish | `RECALL_HEARD_RE` | lib/recall.js | B1 dsh-fish |
+| 73 | dsh-fish | `RECALL_HEARD_RE[来路]` | lib/recall.js | B1 dsh-fish |
+| 74 | dsh-fish | `RECALL_HEARD_EXCERPT_RE` | lib/recall.js | B1 dsh-fish |
+| 75 | dsh-fish | `RECALL_TALLY_RE` | lib/recall.js | B1 dsh-fish |
+| 76 | dsh-fish | `RECALL_HEARD_LINK_RE` | lib/recall.js | B1 dsh-fish |
+| 77 | dsh-fish | `HEARD_CONFLICT_RE` | lib/persona.js | B1 dsh-fish |
+| 78 | dsh-fish | `HEARD_CONFLICT_SAID_RE` | lib/persona.js | B1 dsh-fish |
+| 79 | dsh-fish | `HEARD_ANCHOR_RE` | lib/speechanchor.js | B1 dsh-fish |
+| 80 | dsh-fish | `HEARD_ANCHOR_RULE_RE` | lib/speechanchor.js | B1 dsh-fish |
+| 81 | dsh-fish | `HEARD_ANCHOR_LIST_RE` | lib/speechanchor.js | B1 dsh-fish |
+| 82 | dsh-fish | `KNOW_HEAD_RE` | lib/persona.js | B1 dsh-fish |
+| 83 | dsh-fish | `KNOW_HEAD_RE@1.1.0` | lib/people.js | B1 dsh-fish |
+| 84 | dsh-fish | `KNOW_FIRST_RE` | lib/persona.js | B1 dsh-fish |
+| 85 | dsh-fish | `KNOW_FIRST_RE@1.1.0` | lib/people.js | B1 dsh-fish |
+| 86 | dsh-fish | `KNOW_HEARD_RE` | lib/persona.js | B1 dsh-fish |
+| 87 | dsh-fish | `KNOW_HEARD_RE@1.1.0` | lib/people.js | B1 dsh-fish |
+| 88 | dsh-fish | `KNOW_SAY_RE` | lib/persona.js | B1 dsh-fish |
+| 89 | dsh-fish | `KNOW_SAY_RE@1.1.0` | lib/people.js | B1 dsh-fish |
+| 90 | dsh-fish | `KNOW_GUESS_RE` | lib/persona.js | B1 dsh-fish |
+| 91 | dsh-fish | `KNOW_GUESS_RE@1.1.0` | lib/people.js | B1 dsh-fish |
+| 92 | dsh-fish | `KNOW_GROWTH_HEAD` | lib/persona.js | B1 dsh-fish |
+| 93 | dsh-fish | `KNOW_GROWTH_RE` | lib/persona.js | B1 dsh-fish |
+| 94 | dsh-fish | `HEARD_ANCHOR_SAID_RE` | lib/speechanchor.js | B1 dsh-fish |
+| 95 | dsh-fish | `HEARD_ANCHOR_END_RE` | lib/speechanchor.js | B1 dsh-fish |
+| 96 | dsh-fish | `deriveSelf 的 stageGate` | lib/derive.js | B1 dsh-fish |
+| 97 | dsh-fish | `stageGate 的 gateStage` | lib/derive.js | B1 dsh-fish |
+| 98 | dsh-onebot-qq | `'[引用]'` | lib/inbound.js, lib/cq.js | B2 dsh-onebot-qq |
+| 99 | dsh-onebot-qq | `'[图片]'` | lib/cq.js | B2 dsh-onebot-qq |
+| 100 | dsh-onebot-qq | `'[表情包:'` | lib/cq.js | B2 dsh-onebot-qq |
+| 101 | dsh-onebot-qq | `parseMessage 的 stickerLabel` | lib/cq.js | B2 dsh-onebot-qq |
+| 102 | dsh-onebot-qq | `MEM_USER_MESSAGE` | lib/chat.js | B2 dsh-onebot-qq |
+| 103 | dsh-onebot-qq | `HEARD_ENVELOPE_RE` | lib/chat.js | B2 dsh-onebot-qq |
+| 104 | dsh-onebot-qq | `HEARD_QQ_RE` | lib/chat.js | B2 dsh-onebot-qq |
+| 105 | dsh-onebot-qq | `HEARD_AT_RE` | lib/cq.js | B2 dsh-onebot-qq |
+| 106 | dsh-onebot-qq | `HEARD_INLINE_RE` | lib/cq.js | B2 dsh-onebot-qq |
+| 107 | dsh-onebot-qq | `'[合并转发'` | lib/inbound.js, lib/cq.js | B2 dsh-onebot-qq |
+| 108 | dsh-onebot-qq | `MediaStore 的 allowPrivateHosts` | lib/media.js | B2 dsh-onebot-qq |
+| 109 | dsh-onebot-qq | `QQ_DM_CLOCK` | lib/chat.js | B2 dsh-onebot-qq |
+| 110 | dsh-onebot-qq | `'OneBotNotConnectedError'` | lib/connection.js | B2 dsh-onebot-qq |
+| 111 | dsh-onebot-qq | `'OneBot WebSocket not connected'` | lib/connection.js | B2 dsh-onebot-qq |
+| 112 | dsh-onebot-qq | `'invalid chat target: '` | lib/outbound.js | B2 dsh-onebot-qq |
+| 113 | dsh-onebot-qq | `retcode N（OneBot action failed）` | lib/connection.js | B2 dsh-onebot-qq |
+| 114 | dsh-doubao-painter | `DOUBAO_PAINT_MARK` | lib/index.js | B5 dsh-doubao-painter |
+| 115 | dsh-doubao-painter | `DOUBAO_STATUS_MARK` | lib/index.js | B5 dsh-doubao-painter |
+| 116 | dsh-doubao-painter | `doubao_paint 参数名` | lib/index.js | B5 dsh-doubao-painter |
+| 117 | dsh-doubao-painter | `DOUBAO_RESTART_SEEN` | lib/bridge.mjs | B5 dsh-doubao-painter |
+| 118 | dsh-doubao-painter | `'没有开调试端口'` | lib/bridge.mjs | B5 dsh-doubao-painter |
+| 119 | dsh-doubao-painter | `'找不到豆包主程序'` | lib/bridge.mjs | B5 dsh-doubao-painter |
+| 120 | dsh-meme | `FISH_COMPANION_DEFAULT` | index.js | B3 dsh-meme |
+| 121 | dsh-meme | `'dsh-expression:companion'` | index.js | B3 dsh-meme |
+| 122 | dsh-meme | `send_meme 回执的形状` | memes.js | B3 dsh-meme |
+| 123 | dsh-meme | `'情绪字典: '` | memes.js | B3 dsh-meme |
+| 124 | dsh-memewiki | `MEMEWIKI_RULES` | lib/index.js | B4 dsh-memewiki |
+| 125 | dsh-memewiki | `MEMEWIKI_MISS_RE` | lib/index.js | B4 dsh-memewiki |
+| 126 | dsh-memewiki | `'[梗百科'` | lib/index.js | B4 dsh-memewiki |
 
 ## 文件
 

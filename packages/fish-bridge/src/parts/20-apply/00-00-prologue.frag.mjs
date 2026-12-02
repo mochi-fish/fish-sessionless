@@ -15,6 +15,7 @@ function apply(ctx) {
     wakeWords: wakeWordsStat, // 第 57 条：叫醒最后那段用了她写的 / 缺省的
     fishFold: { dropped: 0, kept: 0 }, // 第 51 条：fish:tools 末尾 dsh-fish 那段「旧话被压成摘要了去哪儿翻」去掉 / 留着的次数（按组装次数数）
     wakeFresh: { kept: 0, dropped: 0 }, // 第 51 条：fish:wake 里「你刚醒。」留着 / 去掉的次数（按组装次数数，fishWakeFresh）
+    toolOwner: { requests: 0, fixed: 0, missed: 0, lastMissed: [], personCalls: 0, personFixed: 0 }, // 第 67 条：工具说明里指主人的代称（按请求数）、her_person 回执
     wakeCtx: { ctx: 0, section: 0, hint: 0, dropped: 0 }, // 第 66 条：处境换成 local-bridge:wake-now / 照旧改 fish:wake 段 / fish:wake 段原样留着 / 接不了手（按组装次数数）
     fishCatalog: { fixed: 0, kept: 0 }, // 第 51 条：fish:catalog 那一句换成先指 qq_history / 她看不见 qq_history 留着的次数（按组装次数数）
     fishBeliefs: { fixed: 0 }, // 第 51 条：钩子先后反过来时，fish:beliefs 里 her_leave 那几处换过的次数（真宿主里一直是 0）

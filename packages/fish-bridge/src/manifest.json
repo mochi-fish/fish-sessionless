@@ -3,13 +3,13 @@
   "output": "dist/fish-bridge.mjs",
   "source": {
     "name": "fish-bridge.mjs",
-    "sha256": "cabb4bd0fe929119aff08a8a5b71fe383a5046db1990a185808d7baff85fe193",
-    "bytes": 921785,
-    "lines": 14752
+    "sha256": "41e850f47cf8767bbfcee38490ab8f146f10397960359956b9f1a963d0b7b759",
+    "bytes": 928820,
+    "lines": 14855
   },
   "expect": {
-    "sha256": "cabb4bd0fe929119aff08a8a5b71fe383a5046db1990a185808d7baff85fe193",
-    "bytes": 921785
+    "sha256": "41e850f47cf8767bbfcee38490ab8f146f10397960359956b9f1a963d0b7b759",
+    "bytes": 928820
   },
   "modules": [
     {
@@ -171,11 +171,11 @@
       "files": [
         {
           "path": "parts/10-shared/03-wake-words-0.frag.mjs",
-          "sha256": "5c20b035f44f1955f1b1864aa18860dc735fc30dedd2fa2f7b07a1836b622c02",
-          "bytes": 49843,
+          "sha256": "e5f7f273a0d17184ac7d8b1ac14ff300124f83ea11cfc133fad788904d30a56b",
+          "bytes": 55252,
           "lines": [
             2192,
-            2852
+            2930
           ],
           "cut": "blank-block"
         },
@@ -184,8 +184,8 @@
           "sha256": "d61ed092d79de09f9180e8cf72b1d992239f92896d8bdfd1f8c4567b99981091",
           "bytes": 2810,
           "lines": [
-            2853,
-            2874
+            2931,
+            2952
           ],
           "cut": "blank-block"
         }
@@ -199,11 +199,11 @@
       "files": [
         {
           "path": "parts/20-apply/00-00-prologue.frag.mjs",
-          "sha256": "004f2fe40ec602935bdf593819ca170f04aa89ead371c21d0fb33eb8635d6540",
-          "bytes": 4072,
+          "sha256": "70ed3337371fdab7d4282ba57fc842c620d4c32852f07073db93d09bb6adada9",
+          "bytes": 4261,
           "lines": [
-            2875,
-            2930
+            2953,
+            3009
           ],
           "cut": "apply-prologue"
         }
@@ -221,8 +221,8 @@
           "sha256": "c5ad78e999d1f54c72950402d9e666732c2af3ad5b8b7ec7ef6228627d923474",
           "bytes": 10130,
           "lines": [
-            2931,
-            3093
+            3010,
+            3172
           ],
           "cut": "marker-sub"
         },
@@ -231,8 +231,8 @@
           "sha256": "0270e69d27c4a7eb53eafd15f54f0284ce07431645884354e58b58c79ede1356",
           "bytes": 3432,
           "lines": [
-            3094,
-            3152
+            3173,
+            3231
           ],
           "cut": "marker-sub",
           "marker": "来话：route 把一条消息交给 sc.prompt 之前、之后"
@@ -242,8 +242,8 @@
           "sha256": "2e03f51ce14a1551bba1fde0446fc03d75f2324b78e34448ea1e2ab14fc01638",
           "bytes": 8458,
           "lines": [
-            3153,
-            3334
+            3232,
+            3413
           ],
           "cut": "marker-sub",
           "marker": "请求：llm/stream 钩子的两个出口"
@@ -253,8 +253,8 @@
           "sha256": "d6ae29dc246f39af7898b58c823646d2230669110df720cebc78e493c7cd8613",
           "bytes": 4883,
           "lines": [
-            3335,
-            3429
+            3414,
+            3508
           ],
           "cut": "marker-sub",
           "marker": "送达：imDeliver 每发出一段、im_send 的每个出口"
@@ -264,8 +264,8 @@
           "sha256": "dbde374f65fda4c1f1eca6463e3ae2081fd640d4437e55547d695955cd3be0ae",
           "bytes": 5900,
           "lines": [
-            3430,
-            3520
+            3509,
+            3599
           ],
           "cut": "marker-sub",
           "marker": "路径挡板：她和帮手办她托的事时，碰证据账的一律不办（默认）"
@@ -275,8 +275,8 @@
           "sha256": "4d2cfd7cf147d32b96944f0942b4eb30c1e3a3a1688c5ab24ffa32ee9ea8f165",
           "bytes": 3121,
           "lines": [
-            3521,
-            3577
+            3600,
+            3656
           ],
           "cut": "marker",
           "marker": "载入核心、开写者、拆卸"
@@ -295,8 +295,8 @@
           "sha256": "e85b355e9daa546450e70595a230002bfdff3664307755c544ef77058db8c6ed",
           "bytes": 4975,
           "lines": [
-            3578,
-            3633
+            3657,
+            3712
           ],
           "cut": "marker-sub"
         },
@@ -305,8 +305,8 @@
           "sha256": "065e8ca102a1c49774b4f3a8288db7902c4f48a6b0da150c16cd1460d97fc169",
           "bytes": 2557,
           "lines": [
-            3634,
-            3667
+            3713,
+            3746
           ],
           "cut": "marker-sub",
           "marker": "根（和证据账核心的 ledgerRoot 逐条同语义：FISH_LEDGER_DIR → 是不是正式装的那份（测试副本不是）→ DSH_HOME / DSH_FISH_HOME → 家目录下的 .dsh-fish-ledger）"
@@ -316,8 +316,8 @@
           "sha256": "1352799734d833aef285ad21b6f14c863f4f73ab7daf817133a33732dee62d94",
           "bytes": 1124,
           "lines": [
-            3668,
-            3691
+            3747,
+            3770
           ],
           "cut": "marker-sub",
           "marker": "账：底里有第 49 条时 gate-made、op/gate-mode、op/gate-downgrade 交给它写，没有时只计数"
@@ -327,8 +327,8 @@
           "sha256": "5695cafa62b9932fbd3308eec85b7c314d260aa32261e2e767885c32f9db1098",
           "bytes": 2000,
           "lines": [
-            3692,
-            3736
+            3771,
+            3815
           ],
           "cut": "marker-sub",
           "marker": "开关 gate.json：每次调用 stat 一下，mtime、大小变了才重读"
@@ -338,8 +338,8 @@
           "sha256": "08b8030633bd7e7e9a6c7fa37e6b3d9f2281b3978cbabd48ef1e355e18d484b9",
           "bytes": 3349,
           "lines": [
-            3737,
-            3804
+            3816,
+            3883
           ],
           "cut": "marker-sub",
           "marker": "退回的状态 gate-state.json：两份都读（自己的写、插件的只读），只写自己的 bridge/ 那份"
@@ -349,8 +349,8 @@
           "sha256": "1d1bc5748652fefd078b95423b97a940baf7b32cf26cb331c28c1bd1bc33bbaf",
           "bytes": 2200,
           "lines": [
-            3805,
-            3844
+            3884,
+            3923
           ],
           "cut": "marker-sub",
           "marker": "heard（第 48 条）：发布的样子、真写过的记号"
@@ -360,8 +360,8 @@
           "sha256": "40d8e492e8f7420e4eac4670726f5ab92575e1f73f8bf2ab3dc5ef73ac49bdea",
           "bytes": 614,
           "lines": [
-            3845,
-            3857
+            3924,
+            3936
           ],
           "cut": "marker-sub",
           "marker": "插件心跳：只用来写状态（每轮开头核一次），挡不挡照「有没有判定」走"
@@ -371,8 +371,8 @@
           "sha256": "4f6d3262ae46831cd88582800abf5b1b3847db018144773a523697a6efd52746",
           "bytes": 7974,
           "lines": [
-            3858,
-            3999
+            3937,
+            4078
           ],
           "cut": "marker-sub",
           "marker": "轮次表：她的会话的 session/event 归约（和插件吃同一条事件流、同一份 audience），发布给插件交叉核对"
@@ -382,8 +382,8 @@
           "sha256": "e8b146ee17d106a932a5bc586ef47bdb226fbf3f2d0bedaeffe0653286e8d65b",
           "bytes": 19942,
           "lines": [
-            4000,
-            4354
+            4079,
+            4433
           ],
           "cut": "marker-sub",
           "marker": "兜底：guard 里门的那一条（放在桥 guard 的最前面）"
@@ -393,8 +393,8 @@
           "sha256": "c8d5e890715f5a8b6d6812b9acec957b1a941997a2e35c0ee867c814a335176f",
           "bytes": 1416,
           "lines": [
-            4355,
-            4378
+            4434,
+            4457
           ],
           "cut": "marker",
           "marker": "启动：自检、先读一次开关、发布给插件"
@@ -413,8 +413,8 @@
           "sha256": "38bbb67b312abf3cfe5572a609d5258b10f93ff496c5add829622841646817d0",
           "bytes": 3661,
           "lines": [
-            4379,
-            4461
+            4458,
+            4540
           ],
           "cut": "marker"
         }
@@ -432,8 +432,8 @@
           "sha256": "e9eb65144ae42f6afc88b73a99678c5723831c65b330afa7bdc761626b3c7522",
           "bytes": 5308,
           "lines": [
-            4462,
-            4540
+            4541,
+            4619
           ],
           "cut": "marker"
         }
@@ -451,8 +451,8 @@
           "sha256": "60162c891c32486d468cb91c1f01cf75b86f2c4846f5f442875975844d523896",
           "bytes": 12998,
           "lines": [
-            4541,
-            4726
+            4620,
+            4805
           ],
           "cut": "marker"
         }
@@ -467,11 +467,11 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "f75c77c71aa26fa0553ac6c46f3c5ebff6268b582b433af20fc85bd7eaa45093",
-          "bytes": 7405,
+          "sha256": "d16e058b5f3216b7cee6ea1e5fd03bc9cc6e1be1bc791b52f26488f9058c59b6",
+          "bytes": 7829,
           "lines": [
-            4727,
-            4852
+            4806,
+            4940
           ],
           "cut": "marker"
         }
@@ -489,8 +489,8 @@
           "sha256": "d330fedab55fdac5a613d655640af53a0855c2443a7cf3b14c71237eaac5b675",
           "bytes": 4498,
           "lines": [
-            4853,
-            4925
+            4941,
+            5013
           ],
           "cut": "marker"
         }
@@ -508,8 +508,8 @@
           "sha256": "4f081af013518e1a4b51dd6c6fedfd1c0ae2bd074652d28c833888bba38ce870",
           "bytes": 2965,
           "lines": [
-            4926,
-            4977
+            5014,
+            5065
           ],
           "cut": "marker"
         }
@@ -527,8 +527,8 @@
           "sha256": "09bf1b0f7c8b945a6fc3908a2a0f6e277db4d6f9ad976c200a1dbe347a9a4209",
           "bytes": 6016,
           "lines": [
-            4978,
-            5045
+            5066,
+            5133
           ],
           "cut": "marker"
         }
@@ -546,8 +546,8 @@
           "sha256": "0744267956257331a38368b0039e8e1a8425f84363f73e17b5707e5206d2fade",
           "bytes": 4576,
           "lines": [
-            5046,
-            5135
+            5134,
+            5223
           ],
           "cut": "marker"
         }
@@ -565,8 +565,8 @@
           "sha256": "0de6264524b9eea46ea366b54240d3ab9cb975e7470d9ae6388a0ff496d9d6eb",
           "bytes": 5987,
           "lines": [
-            5136,
-            5254
+            5224,
+            5342
           ],
           "cut": "marker-sub"
         },
@@ -575,8 +575,8 @@
           "sha256": "0595d1f2292350e4538d17251b7ccf1d475595141dfb4a9ac6932b2c03634349",
           "bytes": 4171,
           "lines": [
-            5255,
-            5338
+            5343,
+            5426
           ],
           "cut": "marker-sub",
           "marker": "夜里那一轮（见 NIGHT_WINDOW）"
@@ -586,8 +586,8 @@
           "sha256": "f67b7546e17176918d13d7beb07f104cda75e8f3122fa920829c201ca70bb13b",
           "bytes": 10271,
           "lines": [
-            5339,
-            5525
+            5427,
+            5613
           ],
           "cut": "marker",
           "marker": "聊完那一下（第 19 条）"
@@ -606,8 +606,8 @@
           "sha256": "08d507a6b8dd0524e02ddfbc0d745d6f21b2fff85c53cf5af53c17deb086c744",
           "bytes": 21274,
           "lines": [
-            5526,
-            5833
+            5614,
+            5921
           ],
           "cut": "marker"
         }
@@ -622,11 +622,11 @@
       "files": [
         {
           "path": "parts/20-apply/13-00-reldate.frag.mjs",
-          "sha256": "5991b4ab7c6858bc9ea97a074eec5814adb9e7b35119a077e442b66b4f1ceefa",
-          "bytes": 18030,
+          "sha256": "59fbc3214f7d9c7b0dd81183fb8dd227eb1c4e5f55543cffbd1af804a93d549c",
+          "bytes": 19043,
           "lines": [
-            5834,
-            6120
+            5922,
+            6223
           ],
           "cut": "marker"
         }
@@ -644,8 +644,8 @@
           "sha256": "7025404fc82994bee154ea33919daeac9d6d7bda4fdee9329510cfeccee098d1",
           "bytes": 1647,
           "lines": [
-            6121,
-            6151
+            6224,
+            6254
           ],
           "cut": "marker"
         }
@@ -663,8 +663,8 @@
           "sha256": "daedefa9b86cc80cc36e1a46f37b7d5f3eab58a53d0a9da89164f862879d7434",
           "bytes": 23012,
           "lines": [
-            6152,
-            6493
+            6255,
+            6596
           ],
           "cut": "marker"
         }
@@ -682,8 +682,8 @@
           "sha256": "2f942cc42d3e00a0e9d3fffbbbacf4d4e8c6206734ebab90921572c5d6f63e23",
           "bytes": 11892,
           "lines": [
-            6494,
-            6690
+            6597,
+            6793
           ],
           "cut": "marker"
         }
@@ -701,8 +701,8 @@
           "sha256": "86044677cded68dbf05fca1f325093264a69142a79460149a0f257b0aa0da74c",
           "bytes": 14329,
           "lines": [
-            6691,
-            6919
+            6794,
+            7022
           ],
           "cut": "marker"
         }
@@ -720,8 +720,8 @@
           "sha256": "ca8ac895a2d053292d3f21ecca4c9272f904221b196a8b326fc21fbbd257a343",
           "bytes": 14203,
           "lines": [
-            6920,
-            7126
+            7023,
+            7229
           ],
           "cut": "marker"
         }
@@ -739,8 +739,8 @@
           "sha256": "b5720b1c26994c3ee307a2b49d1018dcead5d7da77ac4e952807966884b31851",
           "bytes": 3730,
           "lines": [
-            7127,
-            7188
+            7230,
+            7291
           ],
           "cut": "marker"
         }
@@ -758,8 +758,8 @@
           "sha256": "b92f986957c88179d2728e7c2773ad6ed341657ea85034a951e026a7a237887a",
           "bytes": 49717,
           "lines": [
-            7189,
-            7883
+            7292,
+            7986
           ],
           "cut": "marker"
         }
@@ -777,8 +777,8 @@
           "sha256": "e1d18d591cd32a0bb8e8003ec624bd0e6ff21c0cb9c4559201d1a1f548e2200b",
           "bytes": 3472,
           "lines": [
-            7884,
-            7947
+            7987,
+            8050
           ],
           "cut": "marker"
         }
@@ -796,8 +796,8 @@
           "sha256": "6029d6405e83f02aa7c4823186193d38b74eacce1e464d9e17a0fc938367ffb1",
           "bytes": 46900,
           "lines": [
-            7948,
-            9048
+            8051,
+            9151
           ],
           "cut": "marker"
         }
@@ -815,8 +815,8 @@
           "sha256": "b36301b9ab293de29e0f3e59ec7b14e503ec66b0e0f650d18b500dcc689aad9d",
           "bytes": 38101,
           "lines": [
-            9049,
-            9904
+            9152,
+            10007
           ],
           "cut": "marker"
         }
@@ -834,8 +834,8 @@
           "sha256": "a90aa4f0579da4502700394e2048d5de65cfe4a08525a40e9bc1c1b9f7eaaf21",
           "bytes": 28504,
           "lines": [
-            9905,
-            10424
+            10008,
+            10527
           ],
           "cut": "marker"
         }
@@ -853,8 +853,8 @@
           "sha256": "aa342c4b76adc1bd60c6e3744c5b650905def4a485b4808c219087f176292977",
           "bytes": 6839,
           "lines": [
-            10425,
-            10535
+            10528,
+            10638
           ],
           "cut": "marker"
         }
@@ -872,8 +872,8 @@
           "sha256": "08c888417c29e176feeb8ee73d250d3a573485b662a0311303d10d204f5a2857",
           "bytes": 28128,
           "lines": [
-            10536,
-            10966
+            10639,
+            11069
           ],
           "cut": "marker"
         }
@@ -891,8 +891,8 @@
           "sha256": "7dcd8d467b832c715a46fe7770a9964e37fde45b5191a955a44abe4ec656dc46",
           "bytes": 1518,
           "lines": [
-            10967,
-            11001
+            11070,
+            11104
           ],
           "cut": "marker"
         }
@@ -910,8 +910,8 @@
           "sha256": "1d116643e349fb6a0c9ba75039bd7a51b2c41b2994bd2f1871cab33d869024e8",
           "bytes": 45001,
           "lines": [
-            11002,
-            11670
+            11105,
+            11773
           ],
           "cut": "marker"
         }
@@ -929,8 +929,8 @@
           "sha256": "5e8efbd400d8ee7d25e3db7ddbac427a700017be7ae6c49becca088b15efcf3f",
           "bytes": 43420,
           "lines": [
-            11671,
-            12300
+            11774,
+            12403
           ],
           "cut": "marker-sub"
         },
@@ -939,8 +939,8 @@
           "sha256": "4bd2a62cfa5db46017471eab3f547abb152f42a6593e4bed9600563158727dc6",
           "bytes": 6536,
           "lines": [
-            12301,
-            12379
+            12404,
+            12482
           ],
           "cut": "marker-sub",
           "why": "第 59 条的自检：用内网地址、编的主机名当反例，扫描的放行只放这一片"
@@ -950,8 +950,8 @@
           "sha256": "db7c759328b3c32be87748d5a794a2db0f8b503eead333423213daf64560998f",
           "bytes": 4241,
           "lines": [
-            12380,
-            12446
+            12483,
+            12549
           ],
           "cut": "marker",
           "why": "自检到此为止"
@@ -970,8 +970,8 @@
           "sha256": "e7500f36d9987f78caa1896699a9bd92facd8f9c49b9158f09e00de7a25c3be7",
           "bytes": 15265,
           "lines": [
-            12447,
-            12663
+            12550,
+            12766
           ],
           "cut": "marker"
         }
@@ -989,8 +989,8 @@
           "sha256": "f65d5e31b74de30c7a4f3c3f14f8070e5761fb7d8b35731a0c9796d71db56a7e",
           "bytes": 13061,
           "lines": [
-            12664,
-            12906
+            12767,
+            13009
           ],
           "cut": "marker"
         }
@@ -1008,8 +1008,8 @@
           "sha256": "322cabb97ef831ba65cba942163d0f788c99c75f8e754edecce881ca71b63b54",
           "bytes": 9784,
           "lines": [
-            12907,
-            13028
+            13010,
+            13131
           ],
           "cut": "marker-sub"
         },
@@ -1018,8 +1018,8 @@
           "sha256": "49248803cc06220cbe6db0333e1a70e82d49961235d19cb2b66c0a1be6f8e1b5",
           "bytes": 13395,
           "lines": [
-            13029,
-            13277
+            13132,
+            13380
           ],
           "cut": "marker-sub",
           "marker": "日志"
@@ -1029,8 +1029,8 @@
           "sha256": "97203895a2801416d11b2abcf2bd71e97c551d3830aa2347a7aaea47627dd34e",
           "bytes": 1587,
           "lines": [
-            13278,
-            13308
+            13381,
+            13411
           ],
           "cut": "marker-sub",
           "marker": "交还身体：身体进程没机会自己交还时（被杀、卡住、起不来），桥直接发这几条 OSC"
@@ -1040,8 +1040,8 @@
           "sha256": "0016ea9dd93a98ddca76aa6bf4981866d8912ec833f0e657986e9c604f55829f",
           "bytes": 4388,
           "lines": [
-            13309,
-            13378
+            13412,
+            13481
           ],
           "cut": "marker-sub",
           "marker": "身体（另外装的程序，配置的 body 起它）"
@@ -1051,8 +1051,8 @@
           "sha256": "d64c0c15dc240e0a146c95346baa8adcf8060b54a64bc7d59fad3d41d948ea54",
           "bytes": 1927,
           "lines": [
-            13379,
-            13415
+            13482,
+            13518
           ],
           "cut": "marker-sub",
           "marker": "动作服务器：这里开的才这里关；开的时候在 VRC_DIR 留个记号，DSH 没来得及关它时，下一次 leave 认得出来"
@@ -1062,8 +1062,8 @@
           "sha256": "0a80349e0cf8f2dec02102ce5e157eb1915ee2aabd6c5c143b216a3976288faf",
           "bytes": 2310,
           "lines": [
-            13416,
-            13437
+            13519,
+            13540
           ],
           "cut": "marker-sub",
           "marker": "这一轮里有没有别人的话：借的是主人的号，别人引起的那一轮不替她在头顶说话、不动身体（交还身体不拦）"
@@ -1073,8 +1073,8 @@
           "sha256": "cad7bd0dbec9c2b9bcd547e237e51857a37dd9b15b7d92e9960e2070c6d32901",
           "bytes": 4044,
           "lines": [
-            13438,
-            13500
+            13541,
+            13603
           ],
           "cut": "marker-sub",
           "marker": "聊天框：144 个字（按 UTF-16 算）、9 行以内一条；长的在句末拆开，前一条看得完再发下一条"
@@ -1084,8 +1084,8 @@
           "sha256": "7ff3548d2857c3d441741e29d1efb44b23e382d03253459ac03f2755ac1a5d0a",
           "bytes": 17533,
           "lines": [
-            13501,
-            13771
+            13604,
+            13874
           ],
           "cut": "marker",
           "marker": "接上、交还"
@@ -1104,8 +1104,8 @@
           "sha256": "9c8848cd84bf17520b4ec654341dd5665fe06bff8ee5994316fd6e3d452f7cd8",
           "bytes": 23687,
           "lines": [
-            13772,
-            14211
+            13875,
+            14314
           ],
           "cut": "marker"
         }
@@ -1123,8 +1123,8 @@
           "sha256": "b9f979f8c03568ed86c1caac24b21f9c10c3ec78b9807c39c4b6ad03525a190c",
           "bytes": 35631,
           "lines": [
-            14212,
-            14749
+            14315,
+            14852
           ],
           "cut": "marker-sub"
         }
@@ -1141,8 +1141,8 @@
           "sha256": "9e17f18f4069bc9152d58e67fdea9398cad63adeb2004d4a0bee7333f956e719",
           "bytes": 20,
           "lines": [
-            14750,
-            14752
+            14853,
+            14855
           ],
           "cut": "trailer"
         }
