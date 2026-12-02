@@ -147,14 +147,12 @@ jobs:
       - name: 构建 dist（拼回片段、对清单的 sha、node --check）
         run: node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
 
-      # dist 单文件约 900 KB，扫描器缺省的体积上限（1 MiB）离它不远；这里显式调大，免得哪天被当成 oversize 跳过。
+      # 体积上限用扫描器缺省（单文件 1 MiB），和发包时（release.yml、本机的 npm-publish.mjs）一样：
+      # dist 哪天超过了，这里先报 oversize，要发就在 .privacy-scan.json 的 allowLarge 里写上它。
       # 在仓库根上扫，好让 .privacy-scan.json 里写给 dist 的那几条放行按路径对上
       - name: privacy-scan（公开规则，扫 dist）
         working-directory: .
-        run: |
-          set -euo pipefail
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('.privacy-scan.json','utf8'));c.maxBytes=4*1024*1024;fs.writeFileSync(process.env.RUNNER_TEMP+'/ps-dist.json',JSON.stringify(c))"
-          node tools/privacy-scan/scan.mjs --config "$RUNNER_TEMP/ps-dist.json" .
+        run: node tools/privacy-scan/scan.mjs --config .privacy-scan.json .
 
       - name: 装 T1 的上游包（npm 上钉住的公开版本；不跑安装脚本）
         run: npm ci --prefix test --ignore-scripts --legacy-peer-deps --no-audit --no-fund
