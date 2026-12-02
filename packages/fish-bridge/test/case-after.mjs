@@ -1,5 +1,5 @@
 // 聊完那一下（第 19 条）：她真聊过的一段静下来了，给她一轮自己的；处境写在那条消息里，不派活
-// 用法：node test-after.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-after.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

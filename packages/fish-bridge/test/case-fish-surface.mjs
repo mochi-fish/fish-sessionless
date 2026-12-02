@@ -1,5 +1,5 @@
 // local-bridge：鱼的工作区收窄工具面、去掉 Intelligent UI / MCP 资源 / Agent Teams 段、不给她装 Agent Teams
-// 用法：node test-fish-surface.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-fish-surface.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

@@ -1,9 +1,7 @@
 // 第 31 条：QQ 卡片的内容进 onebot 之前换成文字。
 // 第 47 条起桥不再转（onebot 0.9.19 起自己的 parseMessage 是同一套规则，#45）：帧原样交给 onebot（p0），
-// 她看到的字改由真的 onebot cq.js 算（ONEBOT_LIB，不给就用 profile 里装着的那份，只读），原来的断言照旧，标签是半角冒号。
-// 用法：node test-qqcard.mjs <local-bridge 副本> <临时目录>
-// 第 16 条：戳一戳 + 群里的表情包 + 发表情包的提示
-// 用法：node test-poke.mjs <local-bridge 副本> <临时目录>
+// 她看到的字改由真的 onebot cq.js 算（ONEBOT_LIB 给的那份，只读），原来的断言照旧，标签是半角冒号。
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> node case-qqcard.mjs <local-bridge 副本> <临时目录>
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'

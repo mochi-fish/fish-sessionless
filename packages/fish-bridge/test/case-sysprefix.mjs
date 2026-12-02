@@ -1,5 +1,5 @@
 // 桥送进会话的 requestId 都带 sys-，装着的 dsh-fish 把它们判成插件消息，不记「他来过」「他说」（上游 mochi-fish/dsh-fish#96）
-// 用法：node test-sysprefix.mjs <local-bridge.mjs 副本> <临时目录> [<dsh-fish 目录>]
+// 用法：node case-sysprefix.mjs <local-bridge 副本> <临时目录> [<dsh-fish 目录>]   （第三个参数不给就用环境变量 FISH_DIR）
 // 只把桥副本当文本读，不 import 它；dsh-fish 只 import lib/turns.js，import 之前 HOME 等都指到临时目录
 import { need } from './_lib/upstream.mjs'
 import { readFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'

@@ -4,7 +4,7 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 第 16 条：戳一戳 + 群里的表情包 + 发表情包的提示
-// 用法：node test-poke.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-poke.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

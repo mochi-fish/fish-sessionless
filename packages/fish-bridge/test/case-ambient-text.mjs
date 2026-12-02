@@ -1,11 +1,11 @@
 // 群里两个「没人叫她也送」的开关（local-bridge.group-name.json 的 on / peek）四种组合：给她的那句说明和状态各是什么。
 // 开关在桥加载时读，所以每种组合重新 import 一次桥副本。
-// 用法：node test-ambient-text.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 用法：node case-ambient-text.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-ambient-text.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-ambient-text.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 const OPT = join(PDIR, 'local-bridge.group-name.json')

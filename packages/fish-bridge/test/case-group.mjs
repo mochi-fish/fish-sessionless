@@ -4,7 +4,7 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // local-bridge 第 11 条（群里的近况）离线测试：假 onebot（带 @ 判定的 processInbound）+ 假宿主 + 快进的时钟
-// 用法：node test-group.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-group.mjs <local-bridge 副本> <临时目录> [name-on]
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

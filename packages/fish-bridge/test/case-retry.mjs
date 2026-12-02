@@ -7,12 +7,12 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 // 头一条是内容为空、source.kind 'retry' 的 user/message（rc.2 dsh-api-session-controller：带 rpcId 和 clientTimeZone）。
 // 桥每轮 turn/end 存一份角色和标记，retry 那一轮恢复：群友引起的一轮失败后 retry，helper / qzone_write / 眼耳嘴照样按别人的轮拦；
 // 兔的一轮照样是兔的；没有存档（重启过）按别人的轮算。帮手会话里她托的那一轮失败后 retry，结果照样转给她。
-// 用法：node test-retry.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+// 用法：node case-retry.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-retry.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-retry.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

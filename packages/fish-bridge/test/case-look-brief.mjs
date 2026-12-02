@@ -1,5 +1,5 @@
 // 打开「上网」后：dsh-fish 渲染的身份里那段 bili_look 说明，经桥副本改写成 bili_humanism_*（功能开关 biliHumanismOnly 开着时）
-// 用法：node case-look-brief.mjs <桥副本> <临时目录>（环境变量 FISH_DIR 指到装好的 dsh-fish 包目录）
+// 用法：FISH_DIR=<dsh-fish 包目录> node case-look-brief.mjs <桥副本> <临时目录>
 // 身份用一份空事件流 + 只开了 browse 的配置现渲染（以前拿真的事件流拷贝渲染；那一段和事件流无关）
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

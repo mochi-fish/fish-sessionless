@@ -5,8 +5,8 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 他来过（第 20 条）：他的话送到她那里才记 seen:，她自己写话不算（dsh-fish 的唤醒时间窗一直开着）
-// 用法：node test-seen.mjs <local-bridge 副本> <临时目录>
-// 用的是本机装着的真 dsh-fish（复制到临时目录里），事件流是临时的
+// 用法：FISH_DIR=<dsh-fish 包目录> node case-seen.mjs <local-bridge 副本> <临时目录>
+// 用的是 FISH_DIR 那份真 dsh-fish（复制到临时目录里），事件流是临时的
 import { mkdirSync, writeFileSync, readFileSync, rmSync, cpSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'

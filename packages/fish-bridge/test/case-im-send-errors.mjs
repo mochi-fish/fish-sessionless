@@ -4,14 +4,14 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 桥第 47 条：im_send 发 QQ 出错分三种、三个调用方和教学便条拿到的结果、身份段 Mem 那段的新写法、删掉的死代码以后相关路径照常。
-// 用法：node test-w1.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
+// 用法：node case-im-send-errors.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
 // 全是假的：onebot 是写在临时目录里的假模块，dsh-fish、Mem 都不接；不出网（setTimeout 大于 1 秒的按 1/200 跑，拆句的停顿也是）
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-w1.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-im-send-errors.mjs <bridge copy> <tmp dir>')
 const PARITY_TEACH_PREFIX = readFileSync(pluginPath, 'utf8').includes("'/api/fish-bridge/teach'") ? '/api/fish-bridge/teach' : '/api/local-bridge/teach'
 const parityAdmit = (c) => (req) => { const r = c.requestRejection(req); return r === undefined || r === null ? { peer: { signal: { aborted: false }, principal: { kind: 'owner' } } } : { rejection: r } }
 if (/[\\/]\.dsh[\\/]local-plugins[\\/]/i.test(pluginPath)) throw new Error('只拿副本跑，不碰上线的桥')

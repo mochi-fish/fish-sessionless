@@ -1,5 +1,5 @@
 // 夜里那一轮：一天快过完、她静下来了，叫醒她一次；只给处境，不派活
-// 用法：node test-night.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-night.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

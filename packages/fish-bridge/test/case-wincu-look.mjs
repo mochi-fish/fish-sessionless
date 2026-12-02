@@ -5,13 +5,13 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // wincu 里会把屏幕内容拿回来的那几样也算「看一眼」：兔说了才看，和 screen_look 共用同一次许可；
 // 别人的话引起的那一轮不看，帮手也不替她看；点击、打字这类动作不算看。
-// 用法：node test-wincu-look.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 用法：node case-wincu-look.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, existsSync, readFileSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-wincu-look.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-wincu-look.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

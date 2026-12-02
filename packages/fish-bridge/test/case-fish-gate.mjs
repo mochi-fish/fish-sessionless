@@ -1,5 +1,5 @@
 // 第 27 条：dsh-fish 的主动回合和桥的几轮互相让路。假的是宿主和 onebot。
-// 用法：node test-fish-gate.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-fish-gate.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

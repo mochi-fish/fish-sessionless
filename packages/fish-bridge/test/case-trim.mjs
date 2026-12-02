@@ -1,5 +1,5 @@
 // 删掉三句没管住她的规则之后，她每轮看到的路由段、bili-scroll 段、人格成长参考各是什么样
-// 用法：node test-trim.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-trim.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

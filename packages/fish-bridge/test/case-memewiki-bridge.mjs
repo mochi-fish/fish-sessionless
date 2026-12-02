@@ -1,5 +1,5 @@
 // 第 37 条端到端：真加载补丁过的 dsh-memewiki，拿它真的查词结果过一遍桥的 post-execute
-// 用法：node test-memewiki-bridge.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 用法：MEMEWIKI_DIR=<dsh-memewiki 包目录> node case-memewiki-bridge.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readFileSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

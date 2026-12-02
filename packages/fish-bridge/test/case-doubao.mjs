@@ -1,5 +1,5 @@
-// 第 34 条：豆包画图在她那里补齐。假的只有宿主和 onebot；工具定义用装好的 dsh-doubao-painter 原文（只拿定义，不调 execute，碰不到豆包）。
-// 用法：node test-doubao.mjs <local-bridge 副本> <临时目录>
+// 第 34 条：豆包画图在她那里补齐。假的只有宿主和 onebot；工具定义用 DOUBAO_PAINTER_DIR 那份 dsh-doubao-painter 的原文（只拿定义，不调 execute，碰不到豆包）。
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> DOUBAO_PAINTER_DIR=<dsh-doubao-painter 包目录> node case-doubao.mjs <local-bridge 副本> <临时目录>
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname, sep } from 'node:path'
@@ -51,7 +51,7 @@ const sleep = (ms) => new Promise((r) => realTimeout(r, ms))
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) process.exitCode = 1 }
 globalThis.fetch = async () => new Response('x', { status: 404 })
 
-// 装好的豆包画图插件：只拿工具定义
+// 豆包画图插件（DOUBAO_PAINTER_DIR）：只拿工具定义
 const painterIndex = join(need('DOUBAO_PAINTER_DIR'), 'lib', 'index.js')
 const painterTools = new Map()
 const painter = await import(pathToFileURL(painterIndex).href)

@@ -1,5 +1,5 @@
 // 第 21 条：收尾假调用（acp tokens=、空的 compress）从她的请求历史里藏掉
-// 用法：node test-junk.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-junk.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

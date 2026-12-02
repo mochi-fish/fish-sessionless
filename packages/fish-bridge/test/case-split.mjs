@@ -1,5 +1,5 @@
-// 第 15 条断句：从 local-bridge 里取出 splitForChat 原样跑，她今天真发过的话 + 边角情况
-// 用法：node test-split.mjs <local-bridge.mjs>
+// 第 15 条断句：从桥里取出 splitForChat 原样跑，几段编的长话 + 边角情况
+// 用法：node case-split.mjs <local-bridge 副本>
 import { readFileSync } from 'node:fs'
 const src = readFileSync(process.argv[2], 'utf8')
 const a = src.indexOf('const SPLIT_LONG'), b = src.indexOf('const splitGap')

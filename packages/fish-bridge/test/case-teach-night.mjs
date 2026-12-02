@@ -1,5 +1,5 @@
 // 第 35 条 × 夜里那一轮：「今天你在 QQ 上说过话的地方」按真发出去的校正
-// 用法：node test-teach-night.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 用法：node case-teach-night.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

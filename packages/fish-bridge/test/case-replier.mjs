@@ -1,5 +1,5 @@
 // local-bridge 第 13 条（回复器）离线测试：假的 OpenAI 兼容接口（像 vLLM）+ 假 onebot
-// 用法：node test-replier.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-replier.mjs <local-bridge 副本> <临时目录>
 import { createServer } from 'node:http'
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'

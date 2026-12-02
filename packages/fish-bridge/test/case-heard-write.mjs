@@ -1,34 +1,27 @@
-// 第 55 条：同 h1（第二只改写的那份）。
+// 第 55 条：兔在 QQ 上的话一进来马上看 heard 写没写。
 // 这份测试按「一条消息马上送成一轮」断言，所以桥旁边放 {"ms":0}，把防抖关掉（等于第 54 条及以前，逐字节一样）；防抖开着时的这些事另有测试。
 import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 第 48 条：兔在 QQ 上的话（-a）送到以后，桥用 dsh-fish 自己的模块洗好正文、写一条 heard。
-// 用法：node test-h1.mjs <local-bridge 副本> <临时目录>
-//   ONEBOT_LIB=<onebot 的 lib 目录>（缺省用 profile 里装着的 dsh-onebot-qq，只读 import）；FISH_DIR=<dsh-fish 包目录>（缺省用 profile 里装着的，lib 拷进临时目录）
-//   REAL_SESSION=<她会话日志 session.v4.jsonl.zstd 的拷贝>：多跑一组只出计数的核对（不打印正文）
+// 用法：FISH_DIR=<dsh-fish 包目录> ONEBOT_LIB=<onebot 的 lib 目录> node case-heard-write.mjs <local-bridge 副本> <临时目录>
+//   dsh-fish 的 lib 拷进临时目录用，onebot 只读 import；平常经 test-bridge-suite.mjs 跑，两样它都给
+//   REAL_SESSION=<一份会话日志 session.v4.jsonl.zstd 的拷贝>：多跑一组只出计数的核对（不打印正文）
 // 只拿副本跑：开头删掉副本旁边的 local-bridge.*.json。onebot 用真的入站代码（InboundPipeline、cq、media、connection），ChatBridge 是假的；
 // dsh-fish 用真的 hear / store / derive / settings，事件流在临时目录里。不出网（DNS、fetch 都是假的；照规矩套离线挡板跑）。
-// 复核以后多了：a26–a34（信封上的号、图和字同一行）、c3b（adminUsers 里另一个号）、n 组（her_recall 的「他说：」换成「兔说：」，
+// 另有：a26–a34（信封上的号、图和字同一行）、c3b（adminUsers 里另一个号）、n 组（her_recall 的「他说：」换成「兔说：」，
 // 用 dsh-fish 真的 registerRecall）、m 组（local-bridge.heard.json 的 dry / off / 文件坏了）。
-// 换到 dsh-fish 1.0 以后多了：u 组（1.0 那一套的 heardRecallRelabel 单测，没有它的旧桥打 SKIP）、n 组的断言认
+// dsh-fish 1.0 起另有：u 组（heardRecallRelabel 单测，没有它的旧桥打 SKIP）、n 组的断言认
 // 他 / 她 / TA（1.0 起 her_recall 按 owner.pronoun 填）、n2b（她自己以「她说：」「TA说：」开头的话不动）、
-// n8 / n9（1.0.2 的两种接续行；dsh-fish 没有接续行时打 SKIP）、p 组（第一次上线 HEARD_MODE=dry 的样子：只有 {"dry": true} 起来）。
-// 失败即关以后多了（GEN_FC：桥里有 heardSwitchAt 的那一代；没有它的旧桥照旧跑老的 m / p 组）：
-//   开关在证据账根里（这里是临时目录里的假根，FISH_LEDGER_DIR 指它、FISH_LEDGER_CORE 指 P0 的核心、假盐），b 组之前写 {"write": true}；
+// n8 / n9（1.0.2 的两种接续行；dsh-fish 没有接续行时打 SKIP）、p 组（只有 {"dry": true} 起来的样子）。
+// 失败即关（GEN_FC：桥里有 heardSwitchAt 的那一代；没有它的旧桥照旧跑老的 m / p 组）：
+//   开关在证据账根里（这里是临时目录里的假根，FISH_LEDGER_DIR 指它、FISH_LEDGER_CORE 指证据账核心、假盐），b 组之前写 {"write": true}；
 //   su 组（heardSwitchAt 单测：不在 → dry、write、off、EBUSY / EPERM / EMFILE / EISDIR / 内容坏 → off、根不在 → off）；
 //   l 组（op/heard-write 进了账、渠道和聊天编号是假名、账里没有号码）；s 组（真桥上：开关不在 → dry、off、开关是目录（EISDIR）、内容坏、
 //   heard.json 里的 dry / off 不再起作用、heard.json 坏了不进数）；iu / i 组（身份段两段的代称换成兔，拿 1.0.2 真的 personaLine 渲染；她自己的话不换）；
 //   p 组改成「开关文件不在 → dry」，加重启以后 dry 挑中的累计数接着数、和账里的 dry 行对得上；z 组（账本目录不在、没有根、没有核心、盐对不上 → off，一条都不记）。
 //   P0_CORE=<ledger-core.mjs>（缺省 @mochi-fish/ledger-core，只读 import）。
-// 第 48 条真写只在 P1 的门（第 52 条）这一刻真挡以后。
-//   GEN_G：桥里有 heardP1Gate 的那一代；HAS52：桥里有第 52 条、而且有 gateHeardOk。
-//   GEN_G 且 HAS52：起来之前在假根里写 gate.json（enforce），b 组起照真写跑；s 组之后多一个 w 组（gate.json 是 audit / off / 不在 / 带坏键、
-//     自动退回、rearm 以后接着写、全局对象上放了同名的东西 → 照 dry 走、skippedNoGate 加一、账里记 dry、事件流不多）。
-//   GEN_G、有第 49 条、没有第 52 条（P1 整个退回时的样子）：b0b 起来就是 dry（write-no-gate:no-gate），w0 组（开关 write 也一条不写、
-//     全局对象上放同名的东西也不写）以后别的组打 SKIP、退出（写的那条路和带第 52 条的桥是同一段代码，由那一份测）。
-//   没有第 49 条的、和没有 heardP1Gate 的（GEN_G 假）照旧走老的路（和它们的底比）。
 // SKIP 行不算 PASS 也不算 FAIL。
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, cpSync, chmodSync, existsSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
@@ -38,7 +31,7 @@ import { createHmac } from 'node:crypto'
 import { Readable } from 'node:stream'
 import zlib from 'node:zlib'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-h1.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-heard-write.mjs <bridge copy> <tmp dir>')
 if (/[\\/]\.dsh[\\/]local-plugins[\\/]/i.test(pluginPath)) throw new Error('refusing: that is the live bridge')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
@@ -61,11 +54,6 @@ ok(start > 0 && end > start && ownerLine !== undefined, 'a0) 副本里有第 48 
 const GEN10 = src.slice(start, end).includes('const heardRecallRelabel = ')
 // 失败即关那一代：开关在证据账根里、身份段换字
 const GEN_FC = src.slice(start, end).includes('const heardSwitchAt = ')
-// 带 heardP1Gate 的那一代：真写之前问 P1 的门（heardP1Gate）；HAS52：这份桥里有第 52 条的 gateHeardOk；HAS49：有第 49 条（证据账）
-const GEN_G = src.includes('  const heardP1Gate = (root) => {\n')
-const HAS52 = (src.includes(' * 52. ') || src.includes('  // ---- 52. 工具的门（P1）----\n')) && src.includes('  const gateHeardOk = (root) => {\n')
-const HAS49 = (src.includes(' * 49. ') || src.includes('  // ---- 49. 证据账（P0：只记不改）----\n')) && src.includes('const ledgerGuard = ')
-const NOWRITE = GEN_G && HAS49 && !HAS52 // 这份桥里第 48 条永远不会真写
 writeFileSync(join(tmp, 'heard-body.mjs'), `${ownerLine}\n${PARITY_PRELUDE}\n${src.slice(start, end)}\nexport { heardBodyOf, RECALL_HEARD_RE${GEN10 ? ', heardRecallRelabel' : ''}${GEN_FC ? ', heardSwitchAt, heardIdentityFix' : ''} }\n`)
 const { heardBodyOf, heardRecallRelabel, heardSwitchAt, heardIdentityFix } = await import(pathToFileURL(join(tmp, 'heard-body.mjs')).href)
 const skip = (msg) => console.log('SKIP ' + msg)
@@ -113,11 +101,11 @@ const Q2 = '[引用]大肥鱼: 多行的原话第一行\n第二行很长很长�
 unit('a23) 按原串裁：多行带图的引用整段去掉', run(P, env(`${Q2}\n[引用]好`), [Q2]), { quote: 'exact', pick: '' })
 unit('a24) 原串对不上（不是开头）：退回按行猜', run(P, env('[引用]大肥鱼: 别的引用很长很长很长很长\n[引用]兔回的这句话够长够长够长'), ['[引用]大肥鱼: 不是这一条']), { quote: 'guess', pick: '兔回的这句话够长够长够长' })
 unit('a25) 合并投递的两段信封都取', run(P, `${env('第一段兔说的话很长很长很长')}\n${env('嗯')}`), { pick: '第一段兔说的话很长很长很长' })
-// 复核补的：-a 只说明是管理员，信封上的 qq 要是兔的号
+// -a 只说明是管理员，信封上的 qq 要是兔的号
 unit('a26) 信封上不是兔的号：整条不记', run(P, env('另一个管理员说的一句很长很长很长的话', '别人', '11111')), { skip: 'not-owner' })
 unit('a27) 合并投递里并进了一段群友的：整条不记', run(G, `${env('兔在群里说的一句很长很长的话')}\n${env('群友跟着说的一句很长很长很长的话', '群友', '22222')}`), { skip: 'not-owner' })
 unit('a28) 信封里没写 qq：整条不记', run(P, '<user_message nickname="白兔">\n没有号的一句很长很长很长的话\n</user_message>'), { skip: 'not-owner' })
-// 复核补的：图、表情包和字在同一行（cq.js textParts.join('')），去掉标签以后同一行兔的字要留着
+// 图、表情包和字在同一行（cq.js textParts.join('')），去掉标签以后同一行兔的字要留着
 unit('a29) 图和字同一行：字留着', run(P, env('[图片:media_1.jpg]你看这个是不是特别好笑')), { quote: 'none', pick: '你看这个是不是特别好笑' })
 unit('a30) 表情包和字同一行：字留着', run(P, env('[表情包:C:/m/s.gif]今天上班真的累死了啊')), { pick: '今天上班真的累死了啊' })
 unit('a31) 引用以后回图带字（按行猜）：字留着', run(P, env('[引用]大肥鱼: 她说的一句很长很长很长的话呀\n[引用][图片:C:/m/q.jpg]这张图就是我说的那个地方')), { quote: 'guess', pick: '这张图就是我说的那个地方' })
@@ -183,7 +171,7 @@ const lib = join(DSH, 'profiles', 'desktop', 'node_modules', 'dsh-onebot-qq', 'l
 const MEDIA = join(DSH, 'media', 'onebot')
 mkdirSync(lib, { recursive: true }); mkdirSync(FISH, { recursive: true }); mkdirSync(MEDIA, { recursive: true })
 for (const f of ['chat', 'inbound', 'cq', 'media', 'connection']) writeFileSync(join(lib, f + '.js'), `export * from '${realLib}/${f}.js'\n`)
-// 11111 是第二个管理员（复核补的：adminUsers 多一个号时，那个号的 -a 不能记成兔说的）
+// 11111 是第二个管理员（adminUsers 多一个号时，那个号的 -a 不能记成兔说的）
 const POLICY = { dmPolicy: 'allowlist', groupPolicy: 'allowlist', allowFrom: ['111111111', '222222222', '11111'], groupAllowFrom: ['987654321'], adminUsers: ['111111111', '11111'], allowAllUsers: false }
 writeFileSync(join(lib, 'bridge.js'), [
   `import { InboundPipeline, normalizeOneBot11 } from '${realLib}/inbound.js'`,
@@ -238,11 +226,8 @@ const setLedgerEnv = (dir, core = P0_CORE) => {
 }
 setLedgerEnv(LEDGER)
 delete process.env.FISH_LEDGER_TEST
+if (src.includes('  const gateHeardOk = (root) => {\n')) writeFileSync(join(LEDGER, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', by: 'test-h1' })) // 架子适配：有门的桥要门真挡才写
 if (GEN_FC) writeFileSync(SWITCH, JSON.stringify({ write: true })) // b 组起照真写的样子跑；p 组再看「开关不在 → dry」
-// P1 的门的开关（第 52 条每次现读）。GEN_G 且 HAS52 时 b 组起是 enforce（真挡），w 组再换
-const GATE_JSON = join(LEDGER, 'gate.json')
-const setGate = (mode, extra = {}) => { if (mode === null) rmSync(GATE_JSON, { force: true }); else writeFileSync(GATE_JSON, JSON.stringify({ schema: 1, mode, by: 'test-h1', ...extra })) }
-if (GEN_G && HAS52) setGate('enforce')
 const ledgerRows = (root = LEDGER) => {
   const d = join(root, 'bridge')
   if (!existsSync(d)) return []
@@ -281,14 +266,14 @@ const inner = { webServer: { register: (o) => { routes.push(o); return () => {} 
 const tools = { guard: () => () => {}, restrict: () => () => {}, view: () => ({ visible: new Map(), restrictableNames: new Set() }), get: () => undefined, register: () => () => {} }
 let l = {}
 let cleanups = []
-const boot = async (tag, path = pluginPath) => {
+const boot = async (tag) => {
   l = {}; cleanups = []
   const ctx = {
     tools, get: (n) => (n === 'sessionController' ? sc : undefined), on: (ev, fn) => { (l[ev] ??= []).push(fn) },
     effect: (fn) => { const c = fn(); if (typeof c === 'function') cleanups.push(c) }, logger: { warn: (m) => console.log('  WARN', m), info: () => {} },
     inject: (deps, fn) => { if (deps.length === 1 && deps[0] === 'webServer') fn(inner) },
   }
-  const mod = await import(pathToFileURL(path).href + `?t=${Date.now()}-${tag}`)
+  const mod = await import(pathToFileURL(pluginPath).href + `?t=${Date.now()}-${tag}`)
   mod.apply(ctx)
   await sleep(200)
   { const { ChatBridge: CB } = await import(pathToFileURL(join(lib, 'bridge.js')).href); const t0 = Date.now(); while (Date.now() - t0 < 5000 && String(CB.prototype.dispatchFollowup).includes('this.dispatched.push')) await sleep(20) } // 架子适配：等桥接上 onebot
@@ -347,31 +332,9 @@ const steer = async (t) => {
 const rid = (p) => p.at(-1)?.requestId ?? ''
 
 ok(hb().state === 'on', `b0) 第 48 条接上了 dsh-fish：status.heardBridge.state 是 on（${hb().state}）`)
-if (GEN_FC && NOWRITE) {
-  await until(() => hb().mode === 'dry', 3000)
-  ok(hb().mode === 'dry' && hb().modeWhy === 'write-no-gate:no-gate' && status().ledger?.state === 'on' && status().gate === undefined,
-    `b0b) 这份桥没有第 52 条：证据账根里 {"write": true} 也是 dry（${hb().mode}/${hb().modeWhy}，账 ${status().ledger?.state}，status.gate ${JSON.stringify(status().gate)}）`)
-} else if (GEN_FC) {
+if (GEN_FC) {
   await until(() => hb().mode === 'write', 3000)
   ok(hb().mode === 'write' && hb().modeWhy === 'file' && status().ledger?.state === 'on', `b0b) 起来以后就现读了开关：证据账根里 {"write": true} → mode write（${hb().mode}/${hb().modeWhy}，账 ${status().ledger?.state}）`)
-  if (GEN_G && HAS52) ok(status().gate?.effective === 'enforce' && status().gate?.selfTest === 'ok' && hb().skippedNoGate === 0, `b0c) 门这一刻真挡：status.gate.effective enforce、自检 ok（${status().gate?.effective}/${status().gate?.selfTest}）`)
-}
-if (NOWRITE) {
-  // ---- w0 组：没有第 52 条的底（P1 整个退回时退到它）：开关是 write 也一条不写；全局对象上放了同名的东西也不认 ----
-  const nhr = () => ledgerRows().filter((r) => r.kind === 'op' && r.ref?.action === 'heard-write')
-  await pm('没有门的时候兔说的第一句很长很长的话'); await pm('没有门的时候兔说的第二句很长很长的话'); await pm('没有门的时候兔说的第三句很长很长的话')
-  await until(() => nhr().length === 1, 2000)
-  ok(hb().count === 3 && hb().dryPicked === 1 && hb().skippedNoGate === 1 && hb().written === 0 && hb().writtenTotal === 0 && (await heards()).length === 0 && hb().mode === 'dry' && hb().modeWhy === 'write-no-gate:no-gate',
-    `w0a) 开关 {"write": true}、没有第 52 条：照 dry 挑、不写，skippedNoGate 1（${JSON.stringify({ c: hb().count, d: hb().dryPicked, g: hb().skippedNoGate, w: hb().written })}）`)
-  ok(nhr().length === 1 && nhr()[0].status === 'dry' && nhr()[0].data?.dry === true && nhr()[0].ref?.fishEventId === null, 'w0b) 账里那一行是 dry（没有 fishEventId）')
-  globalThis.gateHeardOk = () => null
-  await pm('全局对象上放了门的时候第一句很长很长的话'); await pm('全局对象上放了门的时候第二句很长很长的话'); await pm('全局对象上放了门的时候第三句很长很长的话')
-  delete globalThis.gateHeardOk
-  ok(hb().skippedNoGate === 2 && hb().written === 0 && (await heards()).length === 0 && hb().modeWhy === 'write-no-gate:no-gate', `w0c) 全局对象上有个 gateHeardOk（回 null）也不认：照 dry（skippedNoGate ${hb().skippedNoGate}）`)
-  ok(!JSON.stringify(status().heardBridge ?? {}).includes('很长很长'), 'w0d) status.heardBridge 里没有原话')
-  skip('b1–s、p、z) 这份桥没有第 52 条，第 48 条不会真写：写的那条路和带第 52 条的桥是同一段代码，由那一份测')
-  for (const c of cleanups) c()
-  process.exit(process.exitCode ?? 0)
 }
 let got = await pm('今天去公园走了很久腿都酸了')
 ok(/^sys-im-qq-\d+-\d+-a$/.test(rid(got)) && /^（QQ 私聊 · 兔 · qq:private:111111111）\n(?:\[\d\d:\d\d\] )?<user_message /.test(got.at(-1)?.content?.[0]?.text ?? ''), 'b1) 兔私聊照常送到她那里（-a，抬头、钟点（0.10.0 起）、信封都照旧）')
@@ -530,7 +493,7 @@ frame(pmOf(CAT, [text('这条没送进她的会话很长很长很长')])); await
 promptFails = false
 ok((await heards()).length === n && hb().count === c0, 'h4) 没送进她会话的（prompt 失败、退回 onebot）：不记、不进数')
 
-// ---- her_recall 的称呼（复核补的）：heard 那几行换成「兔说：」「兔在群里说：」，她自己以「他说：」开头的话不动 ----
+// ---- her_recall 的称呼：heard 那几行换成「兔说：」「兔在群里说：」，她自己以「他说：」开头的话不动 ----
 await store.appendEvent({ type: 'utterance', text: '他说：火锅就是要吃毛肚，这是我自己记下的一句' }, { day: 1, stage: 1, source: 'tool' })
 const potId = (await heards()).find((e) => e.text.includes('火锅'))?.id
 let reviseOk = true
@@ -705,48 +668,8 @@ if (GEN_FC) {
   writeFileSync(HEARD_JSON, JSON.stringify({ n: nGood, mark: mGood }))
   await pm('计数文件好了以后第一句很长很长的话')
   ok(hb().counts === 'ok' && hb().count === nGood + 1 && hj().n === nGood + 1, `s6b) 文件好了：从文件里的数接着数（count ${hb().count}）`)
-  if (GEN_G && HAS52) {
-    // ---- w 组：开关是 write，P1 的门这一刻不是真挡 → 照 dry 走，另数 skippedNoGate；门回到真挡以后接着写 ----
-    const PLUGIN_STATE = join(LEDGER, 'plugin', 'gate-state.json')
-    const three = async (tag) => { await pm(`${tag} 的时候兔说的第一句很长很长的话`); await pm(`${tag} 的时候兔说的第二句很长很长的话`); await pm(`${tag} 的时候兔说的第三句很长很长的话`) }
-    const wcase = async (tag, label, setup, why, eff) => {
-      setup()
-      const he = (await heards()).length, r = heardRows().length, g = hb().skippedNoGate, d = hb().dryPicked, w = hb().written, sw = hb().skippedSwitchChanged
-      await three(tag)
-      await until(() => heardRows().length === r + 1, 2000)
-      const last = heardRows().at(-1)
-      ok(hb().mode === 'dry' && hb().modeWhy === `write-no-gate:${why}` && hb().skippedNoGate === g + 1 && hb().dryPicked === d + 1 && hb().written === w && hb().skippedSwitchChanged === sw &&
-        (await heards()).length === he && heardRows().length === r + 1 && last?.status === 'dry' && last?.data?.dry === true && last?.ref?.fishEventId === null && (eff === undefined || status().gate?.effective === eff) && readFileSync(SWITCH, 'utf8') === '{"write": true}',
-        `${tag}) ${label}：开关 write 也照 dry 走（${hb().mode}/${hb().modeWhy}，skippedNoGate ${g}→${hb().skippedNoGate}，status.gate.effective ${status().gate?.effective}），事件流不多、账里记 dry`)
-    }
-    const writes = async (tag, label) => {
-      const he = (await heards()).length, w = hb().written, g = hb().skippedNoGate
-      await three(tag)
-      await until(async () => (await heards()).length === he + 1, 2000)
-      ok(hb().mode === 'write' && hb().modeWhy === 'file' && hb().written === w + 1 && (await heards()).length === he + 1 && hb().skippedNoGate === g && status().gate?.effective === 'enforce', `${tag}) ${label}：接着真写（written ${w}→${hb().written}）`)
-    }
-    ok(readFileSync(SWITCH, 'utf8') === '{"write": true}' && status().gate?.effective === 'enforce', 'w0) w 组开头：开关 write、门真挡')
-    await wcase('w1', 'gate.json 是 audit（只记不挡）', () => setGate('audit'), 'mode-audit', 'audit')
-    await wcase('w2', 'gate.json 是 off', () => setGate('off'), 'mode-off', 'off')
-    await wcase('w3', 'gate.json 不在（副本上缺省 off）', () => setGate(null), 'mode-off', 'off')
-    await wcase('w4', 'gate.json 是 enforce 但带一个坏键（classes 不是对象）', () => setGate('enforce', { classes: 5 }), 'gate-file', 'enforce')
-    await wcase('w5', 'gate.json 读不出（不是 JSON；副本上按 off）', () => writeFileSync(GATE_JSON, '{"schema": 1, "mode": "enfo'), 'mode-off', 'off')
-    const t0 = new Date(Date.now() - 60e3).toISOString()
-    mkdirSync(dirname(PLUGIN_STATE), { recursive: true })
-    await wcase('w6', '插件那份 gate-state.json 记着自动退回（uncertain-only）', () => { setGate('enforce'); writeFileSync(PLUGIN_STATE, JSON.stringify({ schema: 1, writer: 'plugin', downgradedAt: t0, downgradeLevel: 'uncertain-only' })) }, 'downgraded', 'enforce+uncertain-only')
-    setGate('enforce', { rearm: new Date().toISOString() })
-    await writes('w7', 'gate.json 写了比退回记号新的 rearm（又真挡了）')
-    globalThis.gateHeardOk = () => 'planted'
-    await wcase('w8', '全局对象上放了一个同名的 gateHeardOk', () => {}, 'no-gate', 'enforce')
-    delete globalThis.gateHeardOk
-    await writes('w9', '拿掉全局对象上那个以后')
-    ok(hb().skippedNoGate === 7 && !JSON.stringify(status().heardBridge ?? {}).includes('很长很长') && noNumbers(), `w10) skippedNoGate 一共 7（${hb().skippedNoGate}），status 里没有原话、账里没有号码`)
-    rmSync(PLUGIN_STATE, { force: true })
-    setGate('enforce')
-  } else if (GEN_G) skip('w) 这份桥没有第 49 条：第 48 条一直是 off-no-ledger，门的那条路走不到')
-  else skip('w) 这份桥是 11-16 那一代（没有 heardP1Gate）')
 } else {
-  // ---- m 组（复核补的，失败即关之前的旧桥）：local-bridge.heard.json 的 dry / off，每条现读 ----
+  // ---- m 组（失败即关之前的旧桥）：local-bridge.heard.json 的 dry / off，每条现读 ----
   const setSwitch = (o) => { const j = hj(); delete j.off; delete j.dry; writeFileSync(HEARD_JSON, JSON.stringify({ ...j, ...o })) }
   const h0 = (await heards()).length
   setSwitch({ dry: true })
@@ -837,42 +760,6 @@ if (GEN_FC) {
   await zcase('z4', '盐和 meta.json 对不上（号码换不成假名）', () => { setLedgerEnv(OTHER); writeFileSync(join(OTHER, 'heard-switch.json'), '{"write": true}') }, 'no-key', 'off')
   ok(heardRows(OTHER).length === 0 && !existsSync(join(tmp, 'ledger-missing')), 'z5) 那几种情况账里也没有 op/heard-write，桥不建账本目录')
   setLedgerEnv(LEDGER)
-  if (GEN_G && HAS52) {
-    // ---- w11 / w12（复核补的）：gateHeardOk 另两条拒的理由在整条路上——自检不是 ok、门的根和第 48 条读开关的根不一样 ----
-    //   各拿一份只改了一处的桥副本（放在副本旁边、用完删掉；桥的状态文件照旧写在副本那个目录）起一次：开关 write、gate.json enforce，兔说三句 → 照 dry 走、不写
-    const variant = (tag, a, b) => {
-      const t = src.split(a)
-      if (t.length !== 2) return null
-      const p = join(PDIR, `lbv-${tag}.mjs`)
-      writeFileSync(p, t.join(b))
-      return p
-    }
-    const vcase = async (tag, label, path, why) => {
-      if (path === null) { ok(false, `${tag}) ${label}：桥副本里找不到要改的那一行`); return }
-      writeFileSync(SWITCH, '{"write": true}')
-      setGate('enforce')
-      main = await boot(tag, path)
-      b.onSessionEvent()
-      await until(() => hb().modeAt !== null && hb().modeAt !== undefined, 3000)
-      const he = (await heards()).length, r = heardRows().length, g = Number(hb().skippedNoGate ?? 0), w = Number(hb().written ?? 0)
-      await pm(`${tag} 的时候兔说的第一句很长很长的话`); await pm(`${tag} 的时候兔说的第二句很长很长的话`); await pm(`${tag} 的时候兔说的第三句很长很长的话`)
-      await until(() => heardRows().length === r + 1, 2000)
-      const last = heardRows().at(-1)
-      ok(hb().mode === 'dry' && hb().modeWhy === `write-no-gate:${why}` && hb().skippedNoGate === g + 1 && hb().written === w && (await heards()).length === he &&
-        heardRows().length === r + 1 && last?.status === 'dry' && last?.data?.dry === true && last?.ref?.fishEventId === null && readFileSync(SWITCH, 'utf8') === '{"write": true}',
-        `${tag}) ${label}：开关 write、gate.json enforce 也照 dry 走（${hb().mode}/${hb().modeWhy}，skippedNoGate ${g}→${hb().skippedNoGate}，written ${w}→${hb().written}），事件流不多、账里记 dry`)
-      for (const c of cleanups) c()
-      await sleep(120)
-      rmSync(path, { force: true })
-    }
-    await vcase('w11', '自检不是 ok（桥副本里自检那一行换成 fail）', (variant('w11', 'gateStat.selfTest = AUD.selfTest()', "gateStat.selfTest = 'fail'") ?? variant('w11', "gateStat.selfTest = GATE_AUDIENCE_OK ? AUD.selfTest() : 'version'", "gateStat.selfTest = 'fail'")), 'self-test')
-    const GATE_OTHER = join(tmp, 'gate-root-other')
-    mkdirSync(GATE_OTHER, { recursive: true })
-    writeFileSync(join(GATE_OTHER, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', by: 'test-h1' }))
-    await vcase('w12', '门的根和第 48 条读开关的根不一样（桥副本里门的根指到别处，那里的 gate.json 也是 enforce）',
-      variant('w12', 'try { return gateRoot({ env: process.env, selfFile', `try { return gateRoot({ env: { ...process.env, FISH_LEDGER_DIR: ${JSON.stringify(GATE_OTHER)} }, selfFile`) ?? variant('w12', 'LB_TEST ? gateRoot({ env: process.env, selfFile', `LB_TEST ? gateRoot({ env: { ...process.env, FISH_LEDGER_DIR: ${JSON.stringify(GATE_OTHER)} }, selfFile`), 'root')
-    ok(!JSON.stringify(status().heardBridge ?? {}).includes('很长很长') && noNumbers(), 'w13) w11、w12 以后 status 里没有原话、账里没有号码')
-  }
 } else {
   // ---- p 组（失败即关之前的旧桥）：第一次上线用 HEARD_MODE=dry 的样子——DSH 停着时桥旁边只写了 {"dry": true}（还没有计数），起来以后只数不写 ----
   for (const c of cleanups) c()

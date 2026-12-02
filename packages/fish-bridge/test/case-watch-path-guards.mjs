@@ -3,7 +3,7 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 复核找到的几处，修完以后钉住：帮手替她用眼耳嘴、qq_history 读到别人的话、像路径的参数才查 .dsh-watch-、
+// 几处容易漏的，钉住：帮手替她用眼耳嘴、qq_history 读到别人的话、像路径的参数才查 .dsh-watch-、
 // 看失败退回许可不重新起算、mouth_status 停用、localhost. 末尾的点、身份副本的门认 ~/ 写法和别名、grep 起点认家目录别名。
 // 用法：node case-watch-path-guards.mjs <local-bridge 副本> <临时目录>   （只拿副本跑；临时目录要在家目录下面，~/ 的用例靠它）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'

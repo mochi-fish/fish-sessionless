@@ -1,4 +1,4 @@
-// 桥第 41 条：复核以后补的几样，全用假宿主测（拿没有第 41 条的桥跑会按设计失败）——
+// 桥第 41 条的几样，全用假宿主测（拿没有第 41 条的桥跑会按设计失败）——
 //   B1 apply_patch 补丁正文里的路径过身份副本 / 账本那道门
 //   B2 decompress 的 toFile 参数：她的工作区和帮手那边都不给用
 //   B3 她的请求里已经写进历史的 Mem recall：从送出去的请求里拿掉
@@ -11,7 +11,7 @@
 //   B12 工作区里按旧「他」写法还原桥字的两个脚本，两种写法都认（只看脚本里的正则，和桥无关）
 //   B14 头注释第 41 条
 // 冒充兔的记号（B7）和 qzone_write 的拒绝话在 case-owner-mark-labels.mjs；豆包那句（B11）在 case-doubao.mjs 的 p6、p7。
-// 用法：node case-patch-gate-mem-recall.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+// 用法：NOWLEDGE_DIR=<nowledge 包目录> FISH_DIR=<dsh-fish 包目录> node case-patch-gate-mem-recall.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -106,7 +106,7 @@ const A = await boot()
 // 假的 nowledge：插件加载时就注册（prepend），桥的过滤等第一个 agent 建出来再 prepend，排在它外面。
 // 假 nowledge 的搜索词照 0.1.7：这一步所有不是它自己的消息的字拼起来。0.2.0 只拿 source.kind 'user' 的字（transcript.js isHumanInput），
 // 这里照旧什么都拿，是故意的：测桥那几道防守。触发判断用 nowledge 自己的 recall.js（只读 import，它不依赖宿主）：
-// NOWLEDGE_DIR 给了包目录就用它（比如拆开的新包），没给用 profile 里装着的那份；都没有就用这里抄下的 0.2.0 那张词表
+// 用 NOWLEDGE_DIR 给的包目录（比如拆开的新包）里的 recall.js，包里没有就报错；下面抄的两张词表只用来认出它是哪一版
 const NW_DIR = need('NOWLEDGE_DIR')
 const RECALL_JS = join(NW_DIR, 'src', 'recall.js')
 if (process.env.NOWLEDGE_DIR && !existsSync(RECALL_JS)) throw new Error('NOWLEDGE_DIR 里没有 src/recall.js：' + RECALL_JS)

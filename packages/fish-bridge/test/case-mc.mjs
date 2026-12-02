@@ -1,5 +1,5 @@
 // local-bridge 第 10 条：我的世界。假机器人接口 + 假代理端口，不起真进程、不连真服务器
-// 用法：node test-mc.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-mc.mjs <local-bridge 副本> <临时目录>
 import { createServer } from 'node:http'
 import { createServer as createTcp } from 'node:net'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'

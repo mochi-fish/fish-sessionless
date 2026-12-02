@@ -4,7 +4,7 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 桥第 42 条：复核以后补的几样（拿没有第 42 条的桥跑会按设计失败）——
+// 桥第 42 条的几样（拿没有第 42 条的桥跑会按设计失败）——
 //   C1 没有存档的 retry 那一轮，兔的话 steer 进来以后：照样拦（「既有别人也有兔」），拒绝的话改说「这一轮先停下；兔下一句来的时候是新的一轮」
 //   C2 同样那一轮，qzone_read / qzone_write 的拒绝话照实说分不清
 //   C4 her_leave：身份段第三行、工具参数 text 的说明里的「他」换成兔（装着的 dsh-fish、0.9.8-local.2 拆开的包的原文）
@@ -17,8 +17,8 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 //   C10 头注释第 42 条
 // 分三段，各起一个子进程（各自一份桥、各自的假家目录；时钟、onebot 都不互相搅）：
 //   a 假宿主（帮手、眼耳嘴、身份段、apply_patch、Mem 回忆）；b 假 onebot（QQ 空间、群记录、qq_history、引用）；
-//   c 真 onebot 的入站代码（InboundPipeline），ONEBOT_LIBS（分号隔开）或 ONEBOT_LIB 给的 lib 各跑一遍，都不给就用 profile 里装着的（只读 import）
-// 用法：node case-retry-steer-refusals.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+//   c 真 onebot 的入站代码（InboundPipeline），ONEBOT_LIBS（分号隔开）给的 lib 各跑一遍，不给就用 ONEBOT_LIB 那一份（只读 import）
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> NOWLEDGE_DIR=<nowledge 包目录> FISH_DIR=<dsh-fish 包目录> node case-retry-steer-refusals.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 // 跑 c 段用的是第三方插件的代码：照规矩套离线挡板（test-bridge-suite.mjs 给的 NODE_OPTIONS 里那一份）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -105,7 +105,7 @@ if (part === 'a') {
   // 假的 nowledge（照 case-patch-gate-mem-recall：插件加载时 prepend，桥的过滤等第一个 agent 建出来再 prepend、排在它外面）。
   // 假 nowledge 的搜索词照 0.1.7：这一步所有不是它自己的消息的字拼起来。0.2.0 只拿 source.kind 'user' 的字（transcript.js isHumanInput），
   // 这里照旧什么都拿，是故意的：测桥那几道防守。触发判断用 nowledge 自己的 recall.js（只读 import，它不依赖宿主）：
-  // NOWLEDGE_DIR 给了包目录就用它（比如拆开的新包），没给用 profile 里装着的那份；都没有就用这里抄下的 0.2.0 那张词表
+  // 用 NOWLEDGE_DIR 给的包目录（比如拆开的新包）里的 recall.js，包里没有就报错；下面抄的两张词表只用来认出它是哪一版
   const NW_DIR = need('NOWLEDGE_DIR')
   const RECALL_JS = join(NW_DIR, 'src', 'recall.js')
   if (process.env.NOWLEDGE_DIR && !existsSync(RECALL_JS)) throw new Error('NOWLEDGE_DIR 里没有 src/recall.js：' + RECALL_JS)

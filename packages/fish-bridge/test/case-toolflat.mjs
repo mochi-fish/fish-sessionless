@@ -1,5 +1,5 @@
 // 第 29 条：她的工具表不走增量。假的只有宿主；投影用宿主真的 toolDeclarations / projectToolUpdates 原文。
-// 用法：node test-toolflat.mjs <local-bridge 副本> <临时目录>
+// 用法：DSH_LLM_LIB=<@deepseek-ai/dsh-llm 的 lib 目录> node case-toolflat.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

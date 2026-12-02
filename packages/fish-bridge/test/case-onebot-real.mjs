@@ -10,15 +10,15 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 //   F2 引用里的图：只由桥那份严的下载器下（只下 QQ 图床、最多 3 张、不下内网），onebot 自己不下，就地标成「[图片:文件名]」「[表情包:文件名]」
 //   F3 戳一戳：0.10.0 的 pokeEnabled 照默认开着（模拟配置里漏写），她收到的条数和 0.9.19 一样（桥截下就不再往下交）
 // ChatBridge 是假的，但照 onebot bridge.js 的接线全走 this.*（桥换的原型方法才生效）；DNS、网络是假的，不出网（套离线挡板跑）。
-// 用法：[ONEBOT_LIB=<拆开的 onebot lib>] node test-onebot-real.mjs <local-bridge 副本> <临时目录>
-//   ONEBOT_LIB 不给就用 profile 里装着的 dsh-onebot-qq（只读 import）；拆开的包旁边要有到 profile node_modules 的联接（connection.js 要 ws）
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> node case-onebot-real.mjs <local-bridge 副本> <临时目录>
+//   onebot 只读 import；拆开的包要找得到它自己的依赖（connection.js 要 ws），比如旁边有到 node_modules 的联接
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-onebot-real.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-onebot-real.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

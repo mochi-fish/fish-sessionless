@@ -1,5 +1,5 @@
 // local-bridge 第 18 条：杀戮尖塔2。假的 STS2-Agent（MCP Streamable HTTP + /events/stream），不开游戏
-// 用法：node test-sts.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-sts.mjs <local-bridge 副本> <临时目录>
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'

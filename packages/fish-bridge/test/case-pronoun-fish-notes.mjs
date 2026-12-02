@@ -127,10 +127,10 @@ const helperTry = async () => { const n = prompts.length; const r = await helper
 const read = async (args) => { shift += 61_000; return String((await qr.execute(args, { agent: main }))?.message ?? '') }
 const write = async (args) => String((await qw.execute(args, { agent: main }))?.message ?? '')
 const T = (text) => ({ type: 'text', text })
-// 模型答完一步（宿主的 assistant/message）：带着便条的那一步算读过（复核 FG-1 以后的认法）
+// 模型答完一步（宿主的 assistant/message）：带着便条的那一步算读过
 const answer = () => ev('assistant/message', { message: { content: [T('嗯。')] } })
 const deskMsg = (text) => ({ id: 'u-' + Math.random().toString(36).slice(2), role: 'user', source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' }, content: [T(text)] })
-// 还没被带着答过一次的便条的存档（复核 FG-3）
+// 还没被带着答过一次的便条的存档
 const NOTE_STATE = join(PDIR, 'local-bridge.fish-notes.json')
 const noteState = () => { try { return JSON.parse(readFileSync(NOTE_STATE, 'utf8')) } catch { return null } }
 

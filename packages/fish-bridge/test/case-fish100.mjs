@@ -1,16 +1,16 @@
 // 桥第 51 条：和 dsh-fish 1.0 对上。her_leave 的工具说明、参数说明按代称认；身份段 bili_sub 那一行；fish:tools 末尾那段；
 // bili_sub 藏起来；RULES.md 能读不能写；dsh-fish 真的组装钩子（attachAssembleFix）包在外面、或者反过来，桥的改动都还在。
-// 用法：node test-f10.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
-//   FISH_DIR=<dsh-fish 包目录>（只读 import 它的 lib）。
+// 用法：FISH_DIR=<dsh-fish 包目录> node case-fish100.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
+//   dsh-fish 只读 import 它的 lib。
 //   给 0.9.9 的目录也能跑（回退演练）：1.0 才有的几项（bili_sub 那一行、fish:tools 末尾那段、拆出 fish:beliefs）改查「0.9.9 上没有、桥不动」，其余照查。
-// 搭法同 case-w1：假宿主、假 QQ；dsh-fish 只 import 它 lib 里的纯函数和注册函数（persona、letter、use、pronoun、restrict、identity），
+// 搭法同 case-im-send-errors：假宿主、假 QQ；dsh-fish 只 import 它 lib 里的纯函数和注册函数（persona、letter、use、pronoun、restrict、identity），
 // HOME、DSH_FISH_HOME 都指到临时目录；不出网、不调模型。
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-f10.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-fish100.mjs <bridge copy> <tmp dir>')
 if (/[\\/]\.dsh[\\/]local-plugins[\\/]/i.test(pluginPath)) throw new Error('只拿副本跑，不碰上线的桥')
 const FISH_DIR = need('FISH_DIR')
 if (!existsSync(join(FISH_DIR, 'lib', 'persona.js'))) throw new Error('FISH_DIR 里没有 lib/persona.js：' + FISH_DIR)
@@ -218,9 +218,9 @@ if (V1) {
 
 // ---- d. dsh-fish 真的组装钩子（identity.js attachAssembleFix）和桥一起跑 ----
 // 宿主的段：harness:identity、persona-prefix（桥和 dsh-fish 都会摘）、她的身份段（带 1.0 会挪走的「## 你自己说过的话」「## 我做过的事」）、fish:tools、叫醒段（空）
-// 复核补的：身份段照 selfdoc.js renderSelfDoc 的真先后摆：「## 我手上有什么」→ toolBrief → 履历（## 我做过的事）→ 空两行 →
-// RECALL_BRIEF → LETTER_BRIEF（her_leave 那三行在履历后面，1.0.2 会跟着履历一起被剪进 fish:beliefs）。以前这里把 LETTER_BRIEF 摆在履历前面，
-// e 组（钩子先后反过来）因此测不出 fish:beliefs 里漏换
+// 身份段照 selfdoc.js renderSelfDoc 的真先后摆：「## 我手上有什么」→ toolBrief → 履历（## 我做过的事）→ 空两行 →
+// RECALL_BRIEF → LETTER_BRIEF（her_leave 那三行在履历后面，1.0.2 会跟着履历一起被剪进 fish:beliefs）。要是把 LETTER_BRIEF 摆在履历前面，
+// e 组（钩子先后反过来）就测不出 fish:beliefs 里漏换
 const herIdentity = (p) => [
   '## 你是谁', '你是大肥鱼。', '',
   '## 你自己说过的话（这些是你的，不是别人塞给你的）', '- 合成的一句。（ev_1）', '',
@@ -289,7 +289,7 @@ ok(String(g('apply_patch', { input: ['*** Begin Patch', '*** Update File: RULES.
 ok(g('write', { file_path: join(FISH, 'notes', 'RULES.md'), content: 'x' }) === undefined && g('write', { file_path: join(FISH, '我的规矩.md'), content: 'x' }) === undefined, 'g5) 别处同名的、她自己的文件：照常能写')
 ok(g('write', { file_path: join(FISH, '她的身份.md'), content: 'x' }) === '这个文件你能读，不能写：它是 dsh-fish 写的。', 'g6) 身份副本那道门照旧')
 
-// ---- 复核补的三处：便条那一行、「你刚醒。」、fish:catalog ----
+// ---- 另三处：便条那一行、「你刚醒。」、fish:catalog ----
 const noteLib = await imp('note.js')
 const wakeSec = async (text) => (await assemble([{ name: 'fish:identity', text: identityText('她') }, { name: 'fish:wake', text }])).find((s) => s.name === 'fish:wake')?.text ?? ''
 const NOTE_LABEL = '最前面那几行便条除外，那是你自己用 her_note 记的。'

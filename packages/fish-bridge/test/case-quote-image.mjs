@@ -5,14 +5,14 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 第 38 条：引用里的图。onebot 的 cq.js、inbound.js、media.js 用真的代码（ONEBOT_LIB），假的只有 ChatBridge、QQ 接口、DNS 和网络。
-// 用法：node test-quote-image.mjs <local-bridge 副本> <临时目录>   （只拿副本跑；不出网）
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> node case-quote-image.mjs <local-bridge 副本> <临时目录>   （只拿副本跑；不出网）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-quote-image.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-quote-image.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

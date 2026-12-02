@@ -6,13 +6,13 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 // 第 12 条补：她托给帮手的事里，装、卸、升 DSH 插件的不放行（命令行、fix-legacy-link --write、plugin_manager 工具）；
 // 她自己的会话里的 plugin_manager 一样挡；「她托的事」连着算到没有人开口、自己起来的轮。
 // 假宿主 + 假帮手会话，只调桥的 guard，不跑任何命令。
-// 用法：node test-helper-plugin.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 用法：node case-helper-plugin.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-helper-plugin.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-helper-plugin.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

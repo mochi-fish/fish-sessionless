@@ -5,7 +5,7 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 第 24 条：表情包的标记、收图、send_meme 的结果和说明。归一化用真的 onebot 代码，假的只有桥和宿主。
-// 用法：node test-sticker.mjs <local-bridge 副本> <临时目录>
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> node case-sticker.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'

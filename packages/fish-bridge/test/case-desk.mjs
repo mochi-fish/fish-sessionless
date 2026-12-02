@@ -1,5 +1,5 @@
 // local-bridge 第 14 条（claude:desk）离线测试
-// 用法：node test-desk.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-desk.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

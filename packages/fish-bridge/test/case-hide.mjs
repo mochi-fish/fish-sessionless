@@ -1,5 +1,5 @@
 // 她的上下文：在 llm/stream 里藏起指定消息（工具调用成对去掉）+ 一次性上下文清单
-// 用法：node test-hide.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-hide.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

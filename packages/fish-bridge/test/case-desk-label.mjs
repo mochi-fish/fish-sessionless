@@ -1,5 +1,5 @@
 // 第 23 条：他在桌面上直接打的字，发给模型时带来源；别的消息不动
-// 用法：node test-desk-label.mjs <local-bridge 副本> <临时目录>
+// 用法：node case-desk-label.mjs <local-bridge 副本> <临时目录>
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'

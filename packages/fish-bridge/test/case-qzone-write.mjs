@@ -5,9 +5,8 @@ import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
 // 第 30 条：QQ 空间写工具。假的只有 QQ 那头和宿主；guard 用真的。时钟钉死，参数都冻住。
-// 用法：node test-qzone-write.mjs <local-bridge 副本> <临时目录>
-// 第 26 条：QQ 空间只读工具。假的只有 QQ 那头和宿主；回包和报错的形状照 SnowLuma 的动作定义和 connection.js。
-// 用法：node test-qzone.mjs <local-bridge 副本> <临时目录>
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> FISH_DIR=<dsh-fish 包目录> node case-qzone-write.mjs <local-bridge 副本> <临时目录>
+// 也用到第 26 条的只读工具 qzone_read；回包和报错的形状照 SnowLuma 的动作定义和 connection.js。
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'

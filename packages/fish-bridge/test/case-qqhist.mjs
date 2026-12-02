@@ -1,5 +1,5 @@
 // local-bridge 第 22 条（她自己翻 QQ 聊天记录）离线测试：真的 onebot 消息解析 + 假的 QQ 连接（照 SnowLuma 的翻页规矩）+ 快进的时钟
-// 用法：node test-qqhist.mjs <local-bridge 副本> <临时目录>
+// 用法：ONEBOT_LIB=<onebot 的 lib 目录> node case-qqhist.mjs <local-bridge 副本> <临时目录>
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

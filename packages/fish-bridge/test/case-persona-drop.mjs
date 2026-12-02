@@ -1,4 +1,5 @@
 // local-bridge 第 7 条：鱼工作区的会话去掉 DSH 身份/场景段，其他会话不动
+// 用法：node case-persona-drop.mjs <local-bridge 副本>
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
