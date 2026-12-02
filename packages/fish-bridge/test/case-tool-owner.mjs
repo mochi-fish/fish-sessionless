@@ -234,7 +234,7 @@ const fix = async (value, agent = main, extra = {}) => { const d = await postExe
   const s1 = status().toolOwner
   ok(s1.personCalls - s0.personCalls === 6 && s1.personFixed - s0.personFixed === 4, `p8) status.toolOwner：personCalls +6、personFixed +4（${J(s1)}）`)
 }
-// p9：钉的 dsh-fish 真的 her_person（1.1.4 起有）按「她」填出来的名单，过一遍桥
+// p9：钉的 dsh-fish 真的 her_person（1.1.3 起有）按「她」填出来的名单，过一遍桥
 if (existsSync(join(FISH_SRC, 'lib', 'herperson.js')) && existsSync(join(FISH_SRC, 'lib', 'use.js'))) {
   const hpLib = await import(pathToFileURL(join(FISH_SRC, 'lib', 'herperson.js')).href)
   const useLib = await import(pathToFileURL(join(FISH_SRC, 'lib', 'use.js')).href)
