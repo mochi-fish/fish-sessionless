@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/privacy-scan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "推送公开仓库或发包之前的隐私扫描：目录树或 git 全部历史，只报规则、位置和长度，不打印命中的字。零依赖。",
   "keywords": [
     "privacy",

@@ -13,7 +13,7 @@ export {
 export { TEXT_RULES, isPlaceholderName, isPrivateIPv4, isAllowedEmail, isFakeId, looksFakeSecret } from './lib/rules.mjs'
 export { collectGit, revParse } from './lib/git.mjs'
 
-export const SCANNER_VERSION = '0.2.0'
+export const SCANNER_VERSION = '0.3.0'
 
 /** git 模式的配置从要推的那个提交里取（不看工作树，免得工作树里改了配置放过东西） */
 export function configFromCommit (repo, commit) {
