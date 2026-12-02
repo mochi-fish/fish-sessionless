@@ -1,6 +1,6 @@
 # fish-sessionless 的 CI。不用任何 secret；第三方的 action 按完整的提交 sha 钉住，gitleaks 钉版本并核 sha256。
 #
-# 做三件事（先扫 2、3，再装依赖、跑 1：装出来的 node_modules 不进扫描）：
+# 做四件事（先做 2、3、4，再装依赖、跑 1：装出来的 node_modules 不进扫描）：
 #   1. node --test：packages/*、tools、evals、recorder 下面的测试文件。认两种名字：
 #      *.test.mjs（node:test 写的）和 test-*.mjs（从头跑到尾、看退出码的脚本）；.js、.cjs 也认；
 #      跳过 node_modules 和 fixtures。测试要不带参数就能跑；要参数的脚本式测试不要用这两种名字。
@@ -8,6 +8,7 @@
 #   2. privacy-scan 的公开规则：扫整棵树，再扫这次的提交和它的全部历史。
 #      私有层（真值、原话指纹）和禁发关键词只在维护者本机跑，不进 CI。
 #   3. gitleaks：扫全部历史和整棵树，输出打码（--redact）。
+#   4. 文档链接检查（tools/link-check.mjs）：.md 里的相对链接、锚点、指向本仓库 main 的 GitHub 链接；不连网。
 #
 # 钉住的版本（2026-11-21 用 gh api 只读查的）：
 #   actions/checkout   v7.0.1  3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -64,6 +65,9 @@ jobs:
           tar -xzf "${tmp}/${name}" -C "${tmp}" gitleaks
           "${tmp}/gitleaks" git --redact --no-banner --exit-code 1 --log-opts="--all" .
           "${tmp}/gitleaks" dir --redact --no-banner --exit-code 1 .
+
+      - name: 文档链接检查
+        run: node tools/link-check.mjs .
 
       - name: 装依赖（只在有 package-lock.json 的目录；不跑安装脚本）
         shell: bash

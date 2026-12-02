@@ -121,6 +121,22 @@ node tools/model-switch-check.mjs --gate <步名>      # 给上线脚本用
 - **js-yaml**：`models-lib.mjs` 用它解析 YAML。环境变量 `FISH_TOOLS_JS_YAML` 可以指到别的 js-yaml 目录。
 - **算法出处**：图片上限、一档摘几张、像素预算这些数，照的是 DSH 0.2.2 的源码，`models-lib.mjs` 开头写了出处。DSH 改了这些数，这里要跟着改。
 
+## link-check.mjs：文档链接检查
+
+查仓库里每个 `.md` 文件的链接：相对链接指的文件在不在、`#锚点` 对不对得上标题、指向本仓库 main 分支的 GitHub 链接（`blob/main/…`、`tree/main/…`）在不在。不连网，外部链接不查。
+
+```bash
+node tools/link-check.mjs [仓库根] [--repo-url https://github.com/<组织>/<仓库>]
+```
+
+- 文件清单：在 git 仓库里用 git 的清单（跟踪的，加上没跟踪但没被 `.gitignore` 忽略的），不然自己走目录；`node_modules` 一律跳过。
+- 查的链接：`[字](目标)`、`[字](<带空格的目标>)`、参考式 `[名]: 目标`、HTML 的 `href="…"`、`src="…"`。围栏代码块和行内代码里的不查。
+- 锚点照 GitHub 的规则从标题算（转小写、去标点、空格换连字符、重名的加 `-1`、`-2`），也认 `<a id="…">`。只核指向 `.md` 的锚点。
+- 指到仓库外面的相对链接算坏的（公开仓里不该出现）。
+- `--repo-url` 缺省是 `https://github.com/mochi-fish/fish-sessionless`。
+- 输出第一行是「查了几个文件、几个链接，坏的几个」，下面每个坏链接一行（文件:行号）。
+- 退出码：0 没有坏链接；1 有；2 参数不对。
+
 ## 许可
 
 MIT，见仓库根目录的 LICENSE。
