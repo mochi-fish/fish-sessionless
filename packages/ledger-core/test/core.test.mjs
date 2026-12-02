@@ -228,6 +228,16 @@ describe('根（M3）', () => {
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh', DSH_HOME: '~/.dsh' }), { root: want, why: 'live' })
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh' }), { root: want, why: 'live' })
   })
+  test('proxyLedgerRoot：车道记号先认 TRILLION_LAUNCHER_LANE，没有才看 BILI_LAUNCHER_LANE', () => {
+    const P = (env) => C.proxyLedgerRoot({ env, home })
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'dsh' }), { root: want, why: 'live' }, '只有新名')
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'dsh', BILI_LAUNCHER_LANE: 'dsh' }), { root: want, why: 'live' }, '新旧都写（trillion 的 launcher）')
+    assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh' }), { root: want, why: 'live' }, '只有旧名（fork 以前的代理）')
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'other', BILI_LAUNCHER_LANE: 'dsh' }), { root: null, why: 'lane' }, '新名在就只看新名')
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'other' }), { root: null, why: 'lane' })
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'dsh', DSH_HOME: dshCopy }), { root: null, why: 'dsh-home' }, '新名也照样核家目录')
+    assert.deepEqual(P({ TRILLION_LAUNCHER_LANE: 'dsh', NODE_ENV: 'test' }), { root: null, why: 'test' }, '新名也照样认测试环境')
+  })
   test('proxyLedgerRoot：测试里起的代理（NODE_ENV=test / NODE_TEST_CONTEXT）没给 FISH_LEDGER_DIR → test；给了照用', () => {
     const P = (env) => C.proxyLedgerRoot({ env, home })
     assert.deepEqual(P({ BILI_LAUNCHER_LANE: 'dsh', NODE_ENV: 'test' }), { root: null, why: 'test' })

@@ -210,7 +210,10 @@ export function proxyLedgerRoot(opts) {
     // 测试里起的代理（NODE_ENV=test，或 node --test 带的 NODE_TEST_CONTEXT）没给 FISH_LEDGER_DIR 就没有根：Windows 上 homedir() 只看 USERPROFILE，
     // 测试换了 HOME 也会落到真家目录（代理 fork 的 issue4977 测试就是 dsh 车道的真代理）
     if (e.NODE_ENV === 'test' || (isStr(e.NODE_TEST_CONTEXT) && e.NODE_TEST_CONTEXT !== '')) return { root: null, why: 'test' }
-    if (e.BILI_LAUNCHER_LANE !== 'dsh') return { root: null, why: 'lane' }
+    // 车道记号：trillion-context 的 launcher 写 TRILLION_LAUNCHER_LANE（同时也写旧名）；fork 以前的 billion-context 只写 BILI_LAUNCHER_LANE。
+    // 先认新名，新名没有才看旧名。
+    const lane = e.TRILLION_LAUNCHER_LANE ?? e.BILI_LAUNCHER_LANE
+    if (lane !== 'dsh') return { root: null, why: 'lane' }
     const bad = homeChecks(e, h, rp)
     if (bad) return bad
     return { root: path.join(h, '.dsh-fish-ledger'), why: 'live' }
