@@ -2,7 +2,7 @@
 
 一个陪伴体的历史每天都在长。每次请求都带着全部历史，就会越来越贵、越来越慢，最后放不下。水位管的是：**每次请求带进去的历史有多大，上限是多少，越线了怎么办。**
 
-水位做在压缩代理里（陪伴向分支 [`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) 已公开，`v0.1.213-fish.1129` 起），配套的中文规则包在本仓库 `packages/fish-pack-zh`（`0.4.0`）。为什么用 fork，见 [ADR 0008](../adr/0008-water-level-via-forked-proxy.md)。
+水位做在压缩代理里（陪伴向分支 [`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) 已公开，npm 包 `@mochi-fish/trillion-context` `1.0.0`），配套的中文规则包在本仓库 `packages/fish-pack-zh`（`0.4.0`）。为什么用 fork，见 [ADR 0008](../adr/0008-water-level-via-forked-proxy.md)。
 
 ## 原则：摘要由她自己写
 

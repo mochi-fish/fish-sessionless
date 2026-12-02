@@ -4,8 +4,9 @@
 # 改版本：同时改这一行的四列（版本、地址、sha256、文件名），sha256 自己从发布页 / npm 核过再填。
 #
 # 压缩代理 @mochi-fish/trillion-context（billion-context 的 fork，MIT）：水位线、规则包、配置模板都是照它写的，没钉它这套配方不起
-# （fetch-pkgs.sh 直接停）。npm 上发之前这一行先注释着，发了以后照最下面那两行的办法去掉 # 填 sha256。
-#plugin @mochi-fish/trillion-context 0.1.213-fish.1202 https://registry.npmjs.org/@mochi-fish/trillion-context/-/trillion-context-0.1.213-fish.1202.tgz <sha256> trillion-context-0.1.213-fish.1202.tgz
+# （fetch-pkgs.sh 直接停）。版本是 fork 自己的版本线（1.0.0 起；底是上游 billion-context 0.1.213，记在它 package.json 的 trillion.upstreamBase）。
+# npm 上发之前这一行先注释着，发了以后照最下面那两行的办法去掉 # 填 sha256。
+#plugin @mochi-fish/trillion-context 1.0.0 https://registry.npmjs.org/@mochi-fish/trillion-context/-/trillion-context-1.0.0.tgz <sha256> trillion-context-1.0.0.tgz
 # QQ：OneBot v11 适配（BSD-3-Clause）。
 plugin dsh-onebot-qq 0.11.2 https://registry.npmjs.org/dsh-onebot-qq/-/dsh-onebot-qq-0.11.2.tgz c2ff2353063b11ad5d1bd628302eed236ccc785bcbdfe4ca195951bfd7105059 dsh-onebot-qq-0.11.2.tgz
 # 大肥鱼本体（MIT）。

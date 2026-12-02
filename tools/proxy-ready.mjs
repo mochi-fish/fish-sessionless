@@ -31,6 +31,9 @@
 //   有请求走了 wire 模式；后面没有带会话头的请求就算没好。带会话头、工具表里却没有 compress 的请求（代理打
 //   surface=off(...) 的那种）只报 warning：那一步开始时工具还没登记，里面调 acp_status 会 UNKNOWN_TOOL。
 //   没人答 health、503 starting、listening 行还没写出来，这几样算 wait（再等等），不算 not-ready。
+//   答 health 的是哪家的代理只看它的 package 字段（facts.health.proxy：trillion-context / billion-context / unknown / other），
+//   不看版本串：trillion-context 1.0.0 起带 package 和 upstreamBase，1.0.0 以前的构建和上游都不带（记 unknown）。
+//   哪家都不影响判 ready；package 写着别的名字只报 warning。
 //
 // 输出：stdout 一行 JSON {tool, v, phase, verdict, ready, reasons[], warnings[], facts{}}；只有时刻、pid、连接、计数、
 // 状态码，不打印日志正文、上游地址、会话内容。
@@ -245,7 +248,15 @@ function getHealth (port) {
     req.end()
   })
 }
-/** health 里只留判断用的字段（upstream、auxProxy 之类不留） */
+/** 答 health 的是哪家的代理：只看 health 的 package 字段，新旧两个名字都认。trillion-context 1.0.0 起带 package（另有
+ *  upstreamBase，记它基于上游哪一版）；1.0.0 以前的构建和上游 billion-context 不带，单看版本串分不出来，记 'unknown'，不猜。
+ *  版本串只照抄进 facts，不拿来认 */
+const PROXY_PACKAGES = new Map([['@mochi-fish/trillion-context', 'trillion-context'], ['billion-context', 'billion-context']])
+function proxyKind (j) {
+  if (typeof j.package !== 'string') return 'unknown'
+  return PROXY_PACKAGES.get(j.package) ?? 'other'
+}
+/** health 里只留判断用的字段（upstream、auxProxy 之类不留；package 只记认得的那两个名字，别的记 other） */
 function healthFact (h) {
   const j = h.json ?? {}
   const wd = j.watchdog ?? {}
@@ -257,6 +268,7 @@ function healthFact (h) {
     status: h.status, error: h.error ?? null, ms: h.ms, ok: j.ok === true, reason: typeof j.reason === 'string' ? j.reason.slice(0, 40) : null,
     pid: Number.isInteger(j.pid) ? j.pid : null, id: typeof j.instanceId === 'string' ? j.instanceId : null,
     startedAt: Number.isFinite(j.startedAt) ? j.startedAt : null, version: typeof j.version === 'string' ? j.version.slice(0, 20) : null, commit: typeof j.commit === 'string' ? j.commit.slice(0, 12) : null,
+    proxy: proxyKind(j), upstreamBase: typeof j.upstreamBase === 'string' ? j.upstreamBase.slice(0, 20) : null,
     armed: wd.armed === true, parentPid, watchers: watchers.length, aliveWatchers: aliveWatchers.length,
   }
 }
@@ -273,6 +285,7 @@ function judgePost ({ health, reg, ev, since, now }) {
   else {
     if (!health.armed) reasons.push('health: watchdog not armed (a daemon proxy, not one this DSH owns)')
     if (health.aliveWatchers === 0) reasons.push('health: none of the watchdog pids is alive')
+    if (health.proxy === 'other') warnings.push('health: its package is neither @mochi-fish/trillion-context nor billion-context')
     if (reg !== null) {
       const live = reg.entries.filter((e) => e.state === 'serving')
       if (!live.some((e) => e.pid === health.pid && e.instanceId === health.id)) reasons.push(`health pid ${health.pid} / id ${shortId(health.id)} does not match a live registry entry`)

@@ -38,7 +38,7 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 | 项 | 要求 |
 |---|---|
-| 版本 | 我们用 **[`trillion-context`](https://github.com/mochi-fish/trillion-context)**（billion-context 的陪伴向 fork；npm 包名 `@mochi-fish/trillion-context`，`0.1.213-fish.1202` 起；更早的 `v0.1.213-fish.1129` 在 GitHub Release 上，包名还是 billion-context）。水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤只有它有；原版 billion-context 0.1.213 起也接得上，只是没有这些 |
+| 版本 | 我们用 **[`trillion-context`](https://github.com/mochi-fish/trillion-context)**（billion-context 的陪伴向 fork；npm 包名 `@mochi-fish/trillion-context`，`1.0.0` 起：这是 fork 自己的版本线，底是上游 billion-context `0.1.213`，记在包的 `package.json` 的 `trillion.upstreamBase`；更早的 `v0.1.213-fish.1129` 在 GitHub Release 上，包名还是 billion-context）。要认出跑着的是哪家的代理，看 `/__bili/health` 回的 `package`（`@mochi-fish/trillion-context`，另有 `upstreamBase`），不看版本串；1.0.0 以前的构建和上游都不带 `package`。水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤只有它有；原版 billion-context 0.1.213 起也接得上，只是没有这些 |
 | 中文规则包 0.4.0 | 先在 `packages/fish-pack-zh` 下运行 `node build.mjs` 生成 `dist/fish.json`（构建产物不随 Git 跟踪），拷入代理的 `packs/` 目录；完整分层催压与子块分页说明配合 `trillion-context` 生效 |
 
 注意：
@@ -69,7 +69,7 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 从建镜像、备插件包、建家目录、放配置到升级、退回、急停、巡检都有脚本。DSH 容器只接一张没有出口的内部网络，出公网只经一个先解析再核地址的代理。
 隔离做了什么、没做什么，写在它的 README 里。
 
-那一套用的版本组合（DSH 0.2.3-alpha.2、dsh-fish 1.1.5、dsh-onebot-qq 0.11.2、`@mochi-fish/trillion-context` 0.1.213-fish.1202）还没有整套在真的 Docker 宿主上起过。
+那一套用的版本组合（DSH 0.2.3-alpha.2、dsh-fish 1.1.5、dsh-onebot-qq 0.11.2、`@mochi-fish/trillion-context` 1.0.0）还没有整套在真的 Docker 宿主上起过。
 压缩代理、证据账插件和桥跟别的插件一样从 npm 装；`pkgs/pins.txt` 里它们那三行在第一次发到 npm 之前注释着，在那之前这套停在备插件包那一步（见它的 README）。
 
 ## 装之前

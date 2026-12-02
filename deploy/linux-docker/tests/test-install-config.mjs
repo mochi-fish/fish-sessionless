@@ -60,7 +60,7 @@ const PIN_FISH = { name: '@ssamurias/dsh-fish', version: '1.0.0', tgz: 'dsh-fish
 const PIN_LEDGER = { name: LEDGER_PKG, version: LEDGER_V, tgz: `fish-ledger-${LEDGER_V}.tgz`, sha256: '2'.repeat(64), url: 'https://example.invalid/z.tgz' }
 // 压缩代理 trillion-context（billion-context 的 fork）：装进 profile 的只摆一个 package.json（install-config 只核版本）
 const PROXY_PKG = '@mochi-fish/trillion-context'
-const PIN_PROXY = { name: PROXY_PKG, version: '0.1.213-fish.1202', tgz: 'trillion-context-0.1.213-fish.1202.tgz', sha256: '3'.repeat(64), url: 'https://example.invalid/p.tgz' }
+const PIN_PROXY = { name: PROXY_PKG, version: '1.0.0', tgz: 'trillion-context-1.0.0.tgz', sha256: '3'.repeat(64), url: 'https://example.invalid/p.tgz' }
 const writeManifest = (plugins, schema = 2) => fs.writeFileSync(path.join(PKGS, 'manifest.json'), JSON.stringify({ schema, at: '2030-01-01T00:00:00Z', plugins }, null, 2) + '\n')
 
 const TOKEN = 'test-token-' + crypto.randomBytes(6).toString('hex')

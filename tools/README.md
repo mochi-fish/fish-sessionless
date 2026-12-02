@@ -78,7 +78,7 @@ node tools/proxy-ready.mjs replay --log <代理日志的拷贝> --since <时刻>
 ```
 
 - `pre-start`：旧代理有没有走干净。只读登记文件，查进程在不在。
-- `post-start`：只发一次 `GET /__bili/health`（代理两个名字都答这条路径），再读登记文件和代理日志（`trillion.log`，老装法是 `bili.log`）的拷贝。日志里新旧两种前缀（`trillion: …`、`bili: …`）都认。
+- `post-start`：只发一次 `GET /__bili/health`（代理两个名字都答这条路径），再读登记文件和代理日志（`trillion.log`，老装法是 `bili.log`）的拷贝。日志里新旧两种前缀（`trillion: …`、`bili: …`）都认。答 health 的是哪家的代理只看它回的 `package`（`@mochi-fish/trillion-context` 记成 `trillion-context`，`billion-context` 照记；1.0.0 以前的构建和上游不带这个字段，记 `unknown`），不看版本串；`upstreamBase` 照抄。哪家都不影响判 ready。
 - `replay`：只拿日志拷贝，复盘某一次重启当时会怎么判。
 - 每次调用只判一次。要等的话，由调用方隔几秒再调。
 - stdout 输出一行 JSON，`verdict` 是 `ready`、`wait`、`not-ready`、`timeout` 或 `error` 之一。

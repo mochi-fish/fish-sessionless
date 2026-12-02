@@ -40,7 +40,7 @@
 | `packages/audience` | 受众的纯函数：一条消息是谁的、一轮归哪类、一个工具放不放（含先解析再判的 `url-public` 与 `qq` 操作行；图名表只收结构化附件） | 已公开（`1.4.4`） |
 | `packages/fish-ledger` | DSH 插件：在宿主落盘以后记账；在工具执行前后挂门、过滤撤回墓碑并按 `readers <= currentAudience` 过滤内生回忆结果；和桥一起装时按同一份身份配置定根 | 已公开（`0.2.6`） |
 | `packages/fish-pack-zh` | 压缩代理的中文养成向规则包（消融精简版） | 已公开（`0.4.0`） |
-| 压缩代理分支 `trillion-context` | 按会话的水位上限、不代写、出口哈希、中文单双字检索、内联分页与受众/墓碑过滤 | 已公开（[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context) `v0.1.213-fish.1129`） |
+| 压缩代理分支 `trillion-context` | 按会话的水位上限、不代写、出口哈希、中文单双字检索、内联分页与受众/墓碑过滤 | 已公开（[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)，npm `1.0.0`） |
 | 桥 `packages/fish-bridge` | DSH 插件：认人、打信封、送消息、请求改写、发话、门的兜底（[模块文档](bridge/README.md)） | 已公开（`0.1.0`） |
 
 ## 一轮怎么走

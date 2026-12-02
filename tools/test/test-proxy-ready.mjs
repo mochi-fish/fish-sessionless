@@ -156,6 +156,24 @@ try {
   writeFileSync(join(S3, 'bili.log'), L.noise(now0 - 900000) + '\n')
   r = await runAsync(['post-start', '--state-dir', S3, '--port', String(port), '--since', String(now0 - 30000)])
   check('d8', r.code === 0 && JSON.stringify(r.j?.facts?.logCopied) === '["trillion.log"]', 'post-start：trillion-context 目录读 trillion.log 的拷贝', r.out.slice(0, 300))
+  // 哪家的代理：只看 health 的 package，新旧两个名字都认；版本串不拿来认，哪家都不影响判 ready
+  const base = { ok: true, pid: process.pid, instanceId: ID, startedAt: now0 - 25500, watchdog: { armed: true, parentPid: process.pid, watchers: [process.pid] } }
+  const pkgWarn = (j) => (j?.warnings ?? []).some((x) => /package/.test(x))
+  health = { ...base, package: '@mochi-fish/trillion-context', version: '1.0.0', upstreamBase: '0.1.213' }
+  r = await post()
+  check('d9', r.code === 0 && r.j?.facts?.health?.proxy === 'trillion-context' && r.j.facts.health.upstreamBase === '0.1.213' && r.j.facts.health.version === '1.0.0' && !pkgWarn(r.j), 'post-start：package 是 @mochi-fish/trillion-context → proxy trillion-context，upstreamBase 照抄', r.out.slice(0, 300))
+  health = { ...base, version: '0.1.213' }
+  r = await post()
+  check('d10', r.code === 0 && r.j?.facts?.health?.proxy === 'unknown' && r.j.facts.health.upstreamBase === null && !pkgWarn(r.j), 'post-start：不带 package（1.0.0 以前的构建、上游）→ unknown，照样 ready')
+  health = { ...base, version: '0.1.213-fish.1129' }
+  r = await post()
+  check('d11', r.code === 0 && r.j?.facts?.health?.proxy === 'unknown', 'post-start：版本串带 -fish. 也不拿来认（不带 package 就是 unknown）')
+  health = { ...base, package: 'billion-context', version: '0.1.300' }
+  r = await post()
+  check('d12', r.code === 0 && r.j?.facts?.health?.proxy === 'billion-context' && !pkgWarn(r.j), 'post-start：package 是 billion-context → billion-context，照样 ready')
+  health = { ...base, package: 'some-other-proxy', version: '9.9.9' }
+  r = await post()
+  check('d13', r.code === 0 && r.j?.facts?.health?.proxy === 'other' && pkgWarn(r.j) && !r.out.includes('some-other-proxy'), 'post-start：package 是别的名字 → other、只报 warning、不抄那个名字', r.out.slice(0, 300))
   srv.close(); await once(srv, 'close')
   r = await post()
   check('d7', r.code === 1 && r.j?.verdict === 'wait' && r.j.reasons.some((x) => /no proxy answers/.test(x)), 'post-start：没人答 → wait')
