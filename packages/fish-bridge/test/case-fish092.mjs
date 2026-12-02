@@ -1,5 +1,5 @@
 // 第 28 条接真 dsh-fish：真 ask_owner、真 answerCard，桥在中间，假的只有 QQ。
-// 用法：FISH_DIR=<dsh-fish 目录> node test-fish092.mjs <local-bridge 副本> <临时目录>
+// 用法：FISH_DIR=<dsh-fish 目录> node case-fish092.mjs <local-bridge 副本> <临时目录>
 // 第 16 条：戳一戳 + 群里的表情包 + 发表情包的提示
 // 用法：node test-poke.mjs <local-bridge 副本> <临时目录>
 import { need } from './_lib/upstream.mjs'

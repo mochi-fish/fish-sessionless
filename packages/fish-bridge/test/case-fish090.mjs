@@ -1,5 +1,5 @@
 // 第 25 条：dsh-fish 0.9.0 的文字经过桥之后。叫醒文字和身份段用真的 dsh-fish 代码拼，假的只有宿主。
-// 用法：node test-fish090.mjs <local-bridge 副本> <临时目录> <dsh-fish 目录（默认已装的）>
+// 用法：node case-fish090.mjs <local-bridge 副本> <临时目录> <dsh-fish 目录（默认已装的）>
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'

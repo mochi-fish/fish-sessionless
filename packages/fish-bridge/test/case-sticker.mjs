@@ -254,7 +254,7 @@ ok(d.content === undefined, 'i3) 给的是链接时原样报错')
 d = await runPost('read_image', main, { ok: true }, {})
 ok(d.kind === 'accept', 'i4) 别的工具不受影响')
 
-// j. 说明：工具说明在 test-fish090（走 llm/stream），这里只看 companion 段
+// j. 说明：工具说明在 case-fish090（走 llm/stream），这里只看 companion 段
 const assemble = async (agent, sections = []) => l['system-prompt/assemble'][0](null, { agent }, async () => ({ sections, contexts: [], variables: {} }))
 const companion = { name: 'dsh-expression:companion', text: '斗图规则:氛围合适就主动发一张表情包,不用等用户开口;对方说正事时克制。\n- 先调 send_meme 拿候选,[表情: 描述] 必须抄候选原文,别自己编;\n- QQ 官方机器人(工具表里有 qqbot_send_file):不要写标记,把候选 absPath 原样传给 file_path;\n- 发完简短,让图自己说话,不啰嗦不复述。' }
 let asm = await assemble(main, [companion])
