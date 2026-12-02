@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 const die = (code, msg) => { process.stderr.write('fish-gate: ' + msg + '\n'); process.exit(code) }
@@ -30,8 +31,14 @@ const HOME = os.homedir()
 if (process.getuid?.() !== Number(process.env.FISH_UID || 1500)) die(2, 'not the fish uid')
 const ROOT = path.join(HOME, '.dsh-fish-ledger')
 const FILE = path.join(ROOT, 'gate.json')
+const PROFILE = process.env.FISH_DSH_PROFILE ?? ''
+if (!/^[a-z][a-z0-9-]{0,31}$/.test(PROFILE)) die(2, 'FISH_DSH_PROFILE 不对')
+// audience 用证据账插件装着的那一份：从插件自己的目录按 Node 的规则解析（和插件运行时找它的办法一样）
 let A
-try { A = await import(pathToFileURL(path.join(HOME, '.dsh', 'local-plugins', 'fish-ledger-core', 'audience.mjs')).href) } catch { die(2, '载不了 audience.mjs') }
+try {
+  const req = createRequire(fs.realpathSync(path.join(HOME, '.dsh', 'profiles', PROFILE, 'node_modules', '@mochi-fish', 'fish-ledger', 'package.json')))
+  A = await import(pathToFileURL(req.resolve('@mochi-fish/audience')).href)
+} catch { die(2, '载不了证据账插件装着的 @mochi-fish/audience（profile 里装了 @mochi-fish/fish-ledger 没有？）') }
 let text
 try {
   if (fs.lstatSync(ROOT).isSymbolicLink() || fs.lstatSync(FILE).isSymbolicLink()) die(2, '证据账的根或 gate.json 是符号链接')

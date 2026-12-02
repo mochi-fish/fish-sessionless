@@ -1,11 +1,11 @@
 #!/bin/bash
-# upgrade.sh —— 换插件版本（照 pkgs/pins.txt 和仓库 packages/ 现在的样子），或者退回上一次换之前。
+# upgrade.sh —— 换插件版本（照 pkgs/pins.txt 现在的样子），或者退回上一次换之前。
 #   改 pkgs/pins.txt（或拉了新的仓库）→ sudo bin/fetch-pkgs.sh → 再：
 #   sudo MODE=check bin/upgrade.sh      只列出要换什么（不停她、什么都不动）
-#   sudo MODE=apply bin/upgrade.sh      等她空闲 → 停 → 备份 profile 和本地插件 → 换 → 核 → 起 → 等健康；
+#   sudo MODE=apply bin/upgrade.sh      等她空闲 → 停 → 备份 profile → 换 → 核 → 起 → 等健康；
 #                                        换的那一步不对就自动装回备份、起回来（DSH 原来停着的话换完不起）
 #   sudo MODE=rollback bin/upgrade.sh   装回最近一次 apply 的备份（BACKUP=<备份目录> 指定别的）
-# 备份在 $FISH_DATA/backups/upgrade-<时间>/profile.tgz：profile 整个目录（含 node_modules）+ 证据账插件和核心 + 桥文件。
+# 备份在 $FISH_DATA/backups/upgrade-<时间>/profile.tgz：profile 整个目录（含 node_modules，证据账插件、桥和它们的依赖都装在这里）。
 # 不碰：cordis.patch.yml 的内容（在 profile 里，退回时跟着退）、她的会话、dsh-fish 的数据、证据账的根。
 # 换 DSH 本体不走这里：改 .env 的 FISH_DSH_VERSION 和 FISH_IMAGE → bin/build-image.sh → docker compose up -d（见 README）。
 # 退出码：0 好了；2 拒了（什么都没动）；3 等不到她空闲（什么都没动）；4 换失败、已经装回备份并起回来；
@@ -34,8 +34,7 @@ backup_to() { # backup_to <目录>
   docker run "${ONEOFF[@]}" --network none -v "$HOME_DIR":/var/lib/fish:ro -v "$1":/backup --entrypoint bash "$FISH_IMAGE" -c '
     set -euo pipefail
     cd /var/lib/fish
-    items=("$1" .dsh/local-plugins/fish-ledger .dsh/local-plugins/fish-ledger-core)
-    [ -e .dsh/local-plugins/local-bridge.mjs ] && items+=(.dsh/local-plugins/local-bridge.mjs)
+    items=("$1")
     tar -czf /backup/profile.tgz "${items[@]}"
     printf "%s\n" "${items[@]}" > /backup/items.txt
     sha256sum /backup/profile.tgz > /backup/profile.tgz.sha256' _ "$P_REL"
@@ -47,7 +46,7 @@ restore_from() { # restore_from <目录>
     cd /var/lib/fish
     mapfile -t items < /backup/items.txt
     for i in "${items[@]}"; do
-      case "$i" in .dsh/profiles/*|.dsh/local-plugins/fish-ledger|.dsh/local-plugins/fish-ledger-core|.dsh/local-plugins/local-bridge.mjs) ;; *) echo "bad item $i"; exit 2;; esac
+      case "$i" in .dsh/profiles/*) ;; *) echo "bad item $i"; exit 2;; esac
       [ ! -L "$i" ] || { echo "$i is a symlink"; exit 2; }
       rm -rf -- "$i"
     done

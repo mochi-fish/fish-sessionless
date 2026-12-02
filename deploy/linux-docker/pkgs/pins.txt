@@ -9,5 +9,11 @@ plugin billion-context 0.1.213-fish.1129 https://github.com/mochi-fish/trillion-
 plugin dsh-onebot-qq 0.11.2 https://registry.npmjs.org/dsh-onebot-qq/-/dsh-onebot-qq-0.11.2.tgz c2ff2353063b11ad5d1bd628302eed236ccc785bcbdfe4ca195951bfd7105059 dsh-onebot-qq-0.11.2.tgz
 # 大肥鱼本体（MIT）。
 plugin @ssamurias/dsh-fish 1.1.5 https://registry.npmjs.org/@ssamurias/dsh-fish/-/dsh-fish-1.1.5.tgz c714c1c9dfd9b610888085232f5d03b93e84b49d82c9531450d79db3e0dfcbbb dsh-fish-1.1.5.tgz
-# 桥（local-bridge）：TODO，公开版还没发。发了以后在这里加一行（kind bridge），fetch-pkgs.sh 放进 pkgs/bridge/local-bridge.mjs，
-# install-config.sh 看到它才会装、才会往 cordis.patch.yml 里加桥那一项。
+# 下面两样是本仓库自己的包（MIT），和上面的插件一样从 npm 装：
+#   - 证据账插件 @mochi-fish/fish-ledger：带 dsh.bundle，装上就挂进 profile（id fish-ledger）。门靠它，没钉它这套配方不起（fetch-pkgs.sh 直接停）。
+#   - 桥 @mochi-fish/fish-bridge：不带 bundle。钉了它、profile 里也装上了，install-config.sh 才往 cordis.patch.yml 里加它那一项、
+#     把身份配置升到 schema 2、在桥的状态目录（~/.dsh/fish-bridge/）放防抖设置。要 DSH 0.2.3-alpha.2 起（.env 的 FISH_DSH_VERSION）。
+#   两样的依赖（@mochi-fish/config、audience、ledger-core，桥另有 reldate，都钉精确版本）由 dsh plugin add 从 npm 现装，两样共用同一份。
+# 这一版发到 npm 以前这两行先注释着：发了以后去掉开头的 #，把 <sha256> 换成自己下下来算的 sha256（npm 给的 integrity 是 sha512，不能直接填）。
+#plugin @mochi-fish/fish-ledger 0.2.6 https://registry.npmjs.org/@mochi-fish/fish-ledger/-/fish-ledger-0.2.6.tgz <sha256> fish-ledger-0.2.6.tgz
+#plugin @mochi-fish/fish-bridge 0.1.0 https://registry.npmjs.org/@mochi-fish/fish-bridge/-/fish-bridge-0.1.0.tgz <sha256> fish-bridge-0.1.0.tgz

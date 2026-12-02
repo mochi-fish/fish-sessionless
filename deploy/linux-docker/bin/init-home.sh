@@ -26,9 +26,8 @@ install -d -m 0755 "$FISH_DATA"
 if [ -e "$HOME_DIR" ]; then
   [ -d "$HOME_DIR" ] || die "$HOME_DIR 不是目录"
   [ "$(stat -c '%u:%g' "$HOME_DIR")" = "$FISH_UID:$FISH_GID" ] || die "$HOME_DIR 的属主不是 $FISH_UID:$FISH_GID（已经在的家目录这里不改属主）"
-  for x in workspace .dsh .dsh/profiles .dsh/local-plugins; do [ ! -L "$HOME_DIR/$x" ] || die "$HOME_DIR/$x 是符号链接"; done
+  for x in workspace .dsh .dsh/profiles; do [ ! -L "$HOME_DIR/$x" ] || die "$HOME_DIR/$x 是符号链接"; done
   [ ! -e "$HOME_DIR/.dsh/profiles/$FISH_DSH_PROFILE" ] || die "profile $FISH_DSH_PROFILE 已经在了（不重建；要从头来就整个删掉 $HOME_DIR）"
-  for d in fish-ledger fish-ledger-core; do [ ! -e "$HOME_DIR/.dsh/local-plugins/$d" ] || die "$HOME_DIR/.dsh/local-plugins/$d 已经在了"; done
   [ -e "$HOME_DIR/workspace" ] || die "$HOME_DIR/workspace 没有（已经在的家目录里 root 不建东西：删掉整个 home 重来，或者以 uid $FISH_UID 手工建好）"
 else
   install -d -o "$FISH_UID" -g "$FISH_GID" -m 0700 "$HOME_DIR"

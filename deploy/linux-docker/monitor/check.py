@@ -334,7 +334,6 @@ TRACKED = [
     "~/.config/billion-context/billion-context.json",
     "~/.config/billion-context/packs/fish.json",
     "~/.config/fish/identity.json",
-    "~/.dsh/local-plugins/local-bridge.mjs",
     "~/.dsh-fish-ledger/gate.json",
     "~/.dsh-fish-ledger/heard-switch.json",
 ]

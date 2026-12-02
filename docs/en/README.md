@@ -38,7 +38,7 @@ DSH 0.2.2-rc.3 to rc.5 and 0.2.3-alpha.2 (the bridge needs 0.2.3-alpha.2 or late
 
 ## Reference deployment (Linux + Docker)
 
-[`deploy/linux-docker/`](../../deploy/linux-docker/README.md) runs one companion on a Linux server: DSH, a fixed forwarder and an egress proxy in three containers, plus a separately started OneBot. Scripts cover image build, package fetch, home setup, config, upgrade, rollback, emergency stop and a read-only monitor. That exact version combination (DSH 0.2.3-alpha.2) has not yet been run end-to-end on a real Docker host, and the bridge install step is a placeholder until the bridge is public. See its README (English summary at the end).
+[`deploy/linux-docker/`](../../deploy/linux-docker/README.md) runs one companion on a Linux server: DSH, a fixed forwarder and an egress proxy in three containers, plus a separately started OneBot. Scripts cover image build, package fetch, home setup, config, upgrade, rollback, emergency stop and a read-only monitor. That exact version combination (DSH 0.2.3-alpha.2) has not yet been run end-to-end on a real Docker host. The ledger plugin and the bridge are installed from npm like the other plugins; their lines in `pkgs/pins.txt` stay commented out until they are first published, and until then the recipe stops at the package-fetch step. See its README (English summary at the end).
 
 ## Design records
 

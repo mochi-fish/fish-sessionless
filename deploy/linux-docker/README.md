@@ -11,8 +11,9 @@
 > 钉的 DSH 0.2.3-alpha.2（`.env` 的 `FISH_DSH_VERSION`）配这些插件的组合也没起过。写这一版时 npm 上已经有更新的 0.2.3-alpha.3，
 > 要升照[升级 · DSH 本体](#dsh-本体)做。
 >
-> 负责认人、路由、请求改写的**桥还没公开**：装桥那一步现在是占位（见[桥](#桥还没公开)）。没有桥时这套能起、能在 QQ 上收发，
-> 但还不是完整的大肥鱼。
+> 证据账插件（[`@mochi-fish/fish-ledger`](../../packages/fish-ledger/)）和桥（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）
+> 都从 npm 装，这一版还没发到 npm：`pkgs/pins.txt` 里那两行先注释着，在那之前这套停在 `bin/fetch-pkgs.sh`（门靠证据账插件，没有它不起）。
+> 见[证据账插件和桥](#证据账插件和桥)。只钉证据账插件、不钉桥时这套能起、能在 QQ 上收发，但还不是完整的大肥鱼。
 
 - [架构](#架构)
 - [隔离做了什么，没做什么](#隔离做了什么没做什么)
@@ -56,7 +57,7 @@ flowchart LR
 ```
 /opt/fish/
   home/       她的家目录（容器里的 /var/lib/fish）：DSH 的 profile 和会话、dsh-fish 的数据、证据账、压缩代理的账本
-  pkgs/       插件包和本地插件（bin/fetch-pkgs.sh 备好；容器里只读）
+  pkgs/       插件包和规则包生成器（bin/fetch-pkgs.sh 备好；容器里只读）
   secrets/    onebot-token、model.env（root 的，600）
   records/    每次操作的记录（构建、init、装配置、改门、升级）
   backups/    升级前的备份
@@ -98,7 +99,7 @@ flowchart LR
 | **网页能看她的全部会话。** 宿主上能用 docker 的人都拿得到带口令的网页地址 | 管住宿主上的 sudo 和 docker 组 |
 | **CPU 不限，磁盘不限。** | 巡检报磁盘和内存余量 |
 | **时区。** 证据账建根时记下当时的时区偏移 | 第一次装之前定好 `TZ`，之后别改 |
-| **没装桥。** 认人、路由、请求改写都在桥里；没有桥时证据账插件认不出一轮是谁引起的，按最严的挡 | 见[桥](#桥还没公开) |
+| **桥要自己钉上。** 认人、路由、请求改写都在桥里；`pkgs/pins.txt` 里没钉桥时，证据账插件认不出一轮是谁引起的，按最严的挡 | 见[证据账插件和桥](#证据账插件和桥) |
 
 仓库层面的已知局限见 [`docs/zh/known-limitations.md`](../../docs/zh/known-limitations.md)。
 
@@ -170,8 +171,8 @@ DSH 从 npm 装、版本钉在 `.env` 的 `FISH_DSH_VERSION`；构建记录在 `
 sudo bin/fetch-pkgs.sh
 ```
 
-照 `pkgs/pins.txt` 下载压缩代理（trillion-context 的 GitHub Release）、`dsh-onebot-qq`、`@ssamurias/dsh-fish`，逐个核 sha256；
-从本仓库 `packages/` 拷证据账插件和它的核心、中文规则包、身份配置的源码。都放进 `/opt/fish/pkgs/`。
+照 `pkgs/pins.txt` 下载压缩代理（trillion-context 的 GitHub Release）、`dsh-onebot-qq`、`@ssamurias/dsh-fish`、证据账插件、桥（钉了的话），
+逐个核 sha256（见[证据账插件和桥](#证据账插件和桥)）；从本仓库 `packages/` 拷中文规则包的生成器。都放进 `/opt/fish/pkgs/`。没钉证据账插件就停。
 
 ### 6. 建家目录和 DSH profile
 
@@ -187,7 +188,7 @@ sudo bin/init-home.sh
 sudo bin/install-config.sh
 ```
 
-按 `.env` 和 `config/` 下的模板写 `cordis.patch.yml`（OneBot、模型路线、权限预设、证据账插件）、压缩代理的配置和中文规则包、
+按 `.env` 和 `config/` 下的模板写 `cordis.patch.yml`（OneBot、模型路线、权限预设，装了桥的话还有桥；证据账插件靠它自己的 bundle 挂上）、压缩代理的配置和中文规则包、
 身份配置、dsh-fish 的配置，第一次还建证据账的根（盐、门）。改了 `.env` 以后再跑一次就行；她在跑时加 `RESTART=1`。
 
 ### 8. 起
@@ -234,9 +235,9 @@ sudo crontab -e                 # 照 monitor/cron.example 加一行
 
 ## 升级
 
-### 插件（压缩代理、dsh-onebot-qq、dsh-fish、证据账）
+### 插件（压缩代理、dsh-onebot-qq、dsh-fish、桥、证据账）
 
-1. 改 `pkgs/pins.txt` 那一行的版本、地址、sha256、文件名（sha256 自己从发布页 / npm 核过再填）；证据账和规则包跟着仓库走（`git pull`）。
+1. 改 `pkgs/pins.txt` 那一行的版本、地址、sha256、文件名（sha256 自己从发布页 / npm 核过再填）；规则包的生成器跟着仓库走（`git pull`）。
 2. 备包、看要换什么、换：
 
 ```bash
@@ -288,16 +289,35 @@ sudo docker compose up -d
 停着备最稳（`sudo docker compose stop` 以后 `tar`）。**证据账的盐（`home/.dsh-fish-ledger/salt`）丢了旧账就全对不上**；它只在第一次建，之后谁都不会换它。
 备份里是她和主人的全部原话，按私密数据保管。
 
-## 桥还没公开
+## 证据账插件和桥
 
-桥（`local-bridge`）负责认人（谁在说话、这一轮该给谁看）、把所有 QQ 聊天接进她的一份生活史、请求改写、发话。它排在仓库第二批公开。
-现在这里留好了位置：
+这两样是本仓库自己的 DSH 插件，和别的插件一样从 npm 装、钉在 `pkgs/pins.txt` 里（版本、地址、自己算的 sha256）：
 
-- `pkgs/pins.txt` 末尾的 TODO：发了以后加一行，`bin/fetch-pkgs.sh` 把它放进 `pkgs/bridge/local-bridge.mjs`；
-- `bin/install-config.sh` 看到 `pkgs/bridge/local-bridge.mjs` 才装它、才往 `cordis.patch.yml` 里加桥那一项（排在证据账插件前面），并放防抖设置 `local-bridge.debounce.json`（同一个聊天接连来的几条攒 10 秒、最多 60 秒再一起送）；
-- DSH 容器里有 `FISH_IDENTITY_FILE`，指向 `install-config.sh` 写的身份配置。
+- **证据账插件**（[`@mochi-fish/fish-ledger`](../../packages/fish-ledger/)）：门（群和来客那几轮能用哪些工具）和证据账。
+  必须钉：没钉它 `bin/fetch-pkgs.sh` 就停，`bin/init-home.sh`、`bin/install-config.sh` 也拒。它带 bundle，装上就挂进 profile，`cordis.patch.yml` 里不写它。
+- **桥**（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）：认人（谁在说话、这一轮该给谁看）、把所有 QQ 聊天接进她的一份生活史、请求改写、发话。
+  可以不钉；没钉时证据账插件认不出一轮是谁引起的，按最严的挡；QQ 消息按 dsh-onebot-qq 自己的方式进会话。
 
-在那之前，证据账插件认不出一轮是谁引起的，按最严的挡；QQ 消息按 dsh-onebot-qq 自己的方式进会话。
+两样都适用的：
+
+- 这一版发到 npm 以前，`pkgs/pins.txt` 里这两行先注释着。发了以后去掉开头的 `#`，把 `<sha256>` 换成自己下下来算的 sha256
+  （npm 给的 integrity 是 sha512，不能直接填）。
+- 它们的依赖（`@mochi-fish/config`、`audience`、`ledger-core`，桥另有 `reldate`，都钉精确版本）由 `dsh plugin add` 从 npm 现装，两样用同一份。
+  `bin/init-home.sh`、`bin/upgrade.sh` 装完都核一遍：从插件自己的目录解析出来的版本等于它钉的版本。`bin/install-config.sh`、`bin/gate.sh`
+  用的也是证据账插件装着的那一份（版本不对就拒，退 2）。
+- 两样都从 DSH 容器的环境变量 `FISH_IDENTITY_FILE`（compose 给的，指向 `~/.config/fish/identity.json`）找身份配置，门和账落在同一个根 `~/.dsh-fish-ledger`。
+
+桥另外要知道的：
+
+- 新装照[从零装](#从零装)走；已经在跑、后来才钉桥的：`sudo bin/fetch-pkgs.sh` → `sudo MODE=apply bin/upgrade.sh` → `sudo RESTART=1 bin/install-config.sh`（会重启两次）。
+- 它要 DSH 0.2.3-alpha.2 起、0.3 以前（`.env` 的 `FISH_DSH_VERSION`）。DSH 的版本不在它声明的范围里，宿主会悄悄跳过整个插件。
+- `bin/install-config.sh` 看到它钉着、profile 里也装上了，才往 `cordis.patch.yml` 里加它那一项 insert（按包名挂，`config` 只写身份配置的路径），
+  把身份配置升到 schema 2、写上 `bridge.profile`，并在桥的状态目录 `~/.dsh/fish-bridge/` 里放防抖设置 `local-bridge.debounce.json`
+  （同一个聊天接连来的几条攒 10 秒、最多 60 秒再一起送；只在没有时放，之后是她的）。钉着却没装上：拒（退 2）。
+- 主人的称呼、她的名字要是桥认得的叫法（1–8 个字，不带空白、标点、代词，见 [`packages/config/SCHEMA.md`](../../packages/config/SCHEMA.md#叫法的规矩)），不认就整次不写（退 3）。
+- 她专属的功能（帮手、教学、游戏、画图等）全部缺省关：身份配置里不写 `features` 就都不开。要开先读[桥的模块文档](../../docs/zh/bridge/README.md)。
+- 桥的状态目录里有聊天原文（群近况、防抖攒着的），按私密数据备份。`bin/upgrade.sh`、`RESTART=1 bin/install-config.sh` 等她空闲时，
+  也等那里没有防抖攒着没送的（`local-bridge.debounce-pending.json`）。
 
 ## 文件一览
 
@@ -324,7 +344,7 @@ Linux 上跑，要 Node 24 和 bash，不要 root、不要 Docker、不连外网
 | 测试 | 测什么 |
 |---|---|
 | `test-entry.sh` | 容器入口：拒起的几种情况、起的参数、收到 TERM 先停 dsh 再停压缩代理并等它真退出、代理不理 TERM 时 KILL、dsh 自己退时带着退出码退 |
-| `test-install-config.mjs` | 拿 `.env.example` 在临时家目录里装一遍配置：占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对、第二次不改东西、参数不对什么都不写、有桥时加桥那一项、改门 |
+| `test-install-config.mjs` | 拿 `.env.example` 在临时家目录里装一遍配置：证据账插件没钉、没装上、依赖版本不对时什么都不写，占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对、第二次不改东西、参数不对什么都不写、钉了桥又装上了时加桥那一项并把身份配置升到 schema 2（钉了没装上拒、桥钉的 config 版本不对拒、称呼桥不认拒）、改门（证据账插件不在时拒） |
 | `test-webproxy-unit.mjs` | 出网代理的地址分类（各段头尾和紧挨着的公网地址）、主机名、CONNECT 目标、DNS 报文、配置校验 |
 | `test-webproxy-robust.mjs` | 真起代理、接假上游：坏状态码不崩、客户端走了上游跟着断、隧道和明文的时长上限、连接数上限、自家公网地址 |
 | `test-forward.mjs` | 真起转发：放行的来源连得通、别的来源立刻断、目标连不上不崩、配置写错退 2 |
@@ -336,7 +356,10 @@ Linux 上跑，要 Node 24 和 bash，不要 root、不要 Docker、不连外网
 A reference deployment for running one 大肥鱼 (the companion) on a Linux server with Docker. **Status: scripts and configs are
 validated offline (compose config, bash -n / shellcheck, the tests in `tests/`); this exact version has not yet been run end-to-end
 on a real Docker host, and neither has the pinned DSH 0.2.3-alpha.2 with these plugins (npm already has 0.2.3-alpha.3; to move to it,
-follow the DSH upgrade steps below). The bridge (`local-bridge`) is not public yet, so its install step is a placeholder.**
+follow the DSH upgrade steps below). The ledger plugin (`@mochi-fish/fish-ledger`, required: the tool gate lives there) and the bridge
+(`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins, but this version is not on npm yet: their lines in
+`pkgs/pins.txt` stay commented out until they are published, and until then `bin/fetch-pkgs.sh` stops. The bridge needs DSH
+0.2.3-alpha.2 or later (before 0.3).**
 
 - **Architecture.** Three containers from one image (Node 24 + pinned DSH and pnpm), one non-root uid, no capabilities:
   `fish-dsh` (DSH web host, plugins, the context-compression proxy) sits only on an *internal* network with no default route;

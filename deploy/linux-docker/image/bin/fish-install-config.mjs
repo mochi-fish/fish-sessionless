@@ -5,7 +5,7 @@
 // 挂载（install-config.sh 给的）：
 //   /var/lib/fish         她的家目录（读写）
 //   /opt/fish-cfg         本仓库 deploy/linux-docker/config（只读）：模板
-//   /opt/fish-pkgs        bin/fetch-pkgs.sh 备好的包目录（只读）：src/fish-pack-zh、src/config、bridge/（桥，TODO）
+//   /opt/fish-pkgs        bin/fetch-pkgs.sh 备好的包目录（只读）：manifest.json、src/fish-pack-zh
 //   /records              这一次的记录目录（她的 uid 可写）
 // 参数全从环境变量来（install-config.sh 从 .env 一个一个传进来，不整份传）。
 // OneBot 的 access token 也经环境变量 FISH_ONEBOT_TOKEN 进来（install-config.sh 用 -e 名字传，值不上命令行），读完就从环境里删掉。
@@ -15,13 +15,18 @@
 //     ~/.dsh/profiles/<profile>/cordis.patch.yml     第一次另存一份 init 建的原样：cordis.patch.yml.from-init
 //     ~/.config/billion-context/billion-context.json  模板 + 规则包的 compress 那一块
 //     ~/.config/billion-context/packs/fish.json       packages/fish-pack-zh 现构建（--owner 用主人的称呼）
-//     ~/.config/fish/identity.json                    写完用 packages/config 的 loadIdentity 核，不认就整次不写
-//     ~/.dsh/local-plugins/local-bridge.mjs           只在 /opt/fish-pkgs/bridge/local-bridge.mjs 在时（TODO：公开的桥还没发）
+//     ~/.config/fish/identity.json                    写完用 @mochi-fish/config 的 parseIdentity 核，不认就整次不写
 //   seed（只在没有时写，有了不碰：她或设置页以后会改）：
 //     ~/.dsh-fish/config.json                         dsh-fish 的配置
-//     ~/.dsh/local-plugins/local-bridge.debounce.json 只在装了桥时
+//     ~/.dsh/fish-bridge/local-bridge.debounce.json   只在装了桥时（桥的状态目录，缺省 <DSH_HOME>/fish-bridge）
 //     ~/.dsh-fish-ledger/                             证据账的根：salt、meta.json、config.json、gate.json、heard-switch.json、proxy/enabled
 //                                                     已经在就不碰（换盐以后旧账里的假名全对不上）
+// 证据账插件（@mochi-fish/fish-ledger）：manifest 里必须钉了、profile 里必须装上了这个版本（门靠它），不然退 2。它带 bundle，
+//   自己挂进 profile，cordis.patch.yml 里不写它。@mochi-fish/config、ledger-core、audience 用它装着的那一份：从插件自己的目录
+//   按 Node 的规则解析（和插件在 DSH 里找它们的办法一样），版本要等于插件钉的。
+// 桥（@mochi-fish/fish-bridge）：/opt/fish-pkgs/manifest.json 里钉了它、profile 的 node_modules 里也装上了，才往 cordis.patch.yml
+//   里加它那一项（按包名挂，config 只写 identityFile），身份配置升到 schema 2、写上 bridge.profile，并用桥装着的那份
+//   @mochi-fish/config 的 bridgeView 核桥认这份配置（主人的称呼、她的名字要是桥认得的叫法）。manifest 里有、profile 里没装上：退 2。
 // 打印：每个目标的 sha256（不打印内容、不打印口令）；同样写进 /records/installed.json，monitor 拿它核开关文件有没有被改。
 // 退出码：0 放好了；1 参数不对；2 环境不对；3 模板或渲染不对（什么都没写）；4 写或读回不对。
 import fs from 'node:fs'
@@ -105,20 +110,48 @@ if (bad.length) die(1, '参数不对：\n  ' + bad.join('\n  '))
 
 const P = path.join(HOME, '.dsh', 'profiles', V.profile)
 if (!fs.existsSync(path.join(P, 'package.json'))) die(2, `profile ${V.profile} 还没建（先跑 bin/init-home.sh）`)
-const LP = path.join(HOME, '.dsh', 'local-plugins')
-for (const f of ['fish-ledger/index.mjs', 'fish-ledger-core/ledger-core.mjs', 'fish-ledger-core/audience.mjs']) {
-  if (!fs.existsSync(path.join(LP, f))) die(2, `~/.dsh/local-plugins/${f} 不在（init-home.sh 装的）`)
-}
 // 要写的目录不能是符号链接（她自己的家目录里，防写到别处去）
-for (const d of [path.join(HOME, '.dsh'), path.join(HOME, '.dsh', 'profiles'), P, LP, path.join(HOME, '.config'), path.join(HOME, '.config', 'billion-context'),
+for (const d of [path.join(HOME, '.dsh'), path.join(HOME, '.dsh', 'profiles'), P, path.join(HOME, '.dsh', 'fish-bridge'), path.join(HOME, '.config'), path.join(HOME, '.config', 'billion-context'),
   path.join(HOME, '.config', 'billion-context', 'packs'), path.join(HOME, '.config', 'fish'), path.join(HOME, '.dsh-fish'), path.join(HOME, '.dsh-fish-ledger')]) {
   try { if (fs.lstatSync(d).isSymbolicLink()) die(2, `${d} 是符号链接`) } catch (e) { if (e.code !== 'ENOENT') die(2, `${d}: ${e.code}`) }
 }
 
+// ---------------------------------------------------------------- 装着的插件
+const LEDGER_PKG = '@mochi-fish/fish-ledger'
+const BRIDGE_PKG = '@mochi-fish/fish-bridge'
+const UPGRADE_HINT = '新装跑 bin/init-home.sh，已经在跑的用 MODE=apply bin/upgrade.sh'
+let manifest
+try { manifest = JSON.parse(fs.readFileSync(path.join(PKGS, 'manifest.json'), 'utf8')) } catch { die(2, `${PKGS}/manifest.json 读不了（先跑 bin/fetch-pkgs.sh）`) }
+if (manifest?.schema !== 2 || !Array.isArray(manifest.plugins)) die(2, `${PKGS}/manifest.json 不是 schema 2（重跑 bin/fetch-pkgs.sh）`)
+const pinOf = (name) => manifest.plugins.find((p) => p?.name === name) ?? null
+// 装着的包：package.json 取真实路径（pnpm 的符号链接布局里依赖在真实位置旁边），从那里按 Node 的规则解析它的依赖
+function installed (name) {
+  try {
+    const pj = fs.realpathSync(path.join(P, 'node_modules', ...name.split('/'), 'package.json'))
+    return { pkg: JSON.parse(fs.readFileSync(pj, 'utf8')), req: createRequire(pj) }
+  } catch { return null }
+}
+async function depOf (owner, inst, dep) {
+  const want = inst.pkg.dependencies?.[dep]
+  let file = null
+  let v = null
+  try { file = inst.req.resolve(dep); v = JSON.parse(fs.readFileSync(inst.req.resolve(`${dep}/package.json`), 'utf8')).version } catch { /* 下面报 */ }
+  if (file === null) die(2, `${owner} 的依赖 ${dep} 解析不出来（${UPGRADE_HINT}）`)
+  if (typeof want !== 'string' || v !== want) die(2, `${owner} 的依赖 ${dep} 装的是 ${v}，它钉的是 ${want}`)
+  try { return await import(pathToFileURL(file).href) } catch { die(2, `载不了 ${owner} 的依赖 ${dep}`) }
+}
+const ledgerPin = pinOf(LEDGER_PKG)
+if (!ledgerPin) die(2, `manifest 里没有 ${LEDGER_PKG}（pkgs/pins.txt 里那一行还注释着？）：门靠它，没有它不装配置`)
+const ledgerInst = installed(LEDGER_PKG)
+if (ledgerInst?.pkg?.version !== ledgerPin.version) die(2, `profile 里没装上 ${LEDGER_PKG} ${ledgerPin.version}（${UPGRADE_HINT}）`)
+const bridgePinned = pinOf(BRIDGE_PKG) !== null
+const bridgeInst = installed(BRIDGE_PKG)
+if (bridgePinned && bridgeInst?.pkg?.version !== pinOf(BRIDGE_PKG).version) die(2, `manifest 里有 ${BRIDGE_PKG}，profile 里没装上这个版本（${UPGRADE_HINT}）`)
+const withBridge = bridgePinned
+
 // ---------------------------------------------------------------- 渲染
 const PH = /__FISH_[A-Z0-9_]+__/g
-const BRIDGE_SRC = path.join(PKGS, 'bridge', 'local-bridge.mjs')
-const withBridge = fs.existsSync(BRIDGE_SRC)
+const ID_FILE = path.join(HOME, '.config', 'fish', 'identity.json')
 const values = {
   __FISH_MODEL_PROVIDER__: V.provider,
   __FISH_MODEL_PROVIDER_KEY__: V.provider,
@@ -134,7 +167,6 @@ const values = {
   // dsh-onebot-qq 的 allowlist 只认 allowFrom（不自动带上管理员），所以主人总在里面
   __FISH_DM_ALLOW_FROM__: V.dmPolicy === 'allowlist' ? [...new Set([V.ownerQQ, ...V.dmAllow])] : V.dmAllow,
   __FISH_GROUPS__: V.groups,
-  __FISH_LEDGER_PLUGIN__: path.join(LP, 'fish-ledger', 'index.mjs'),
   __FISH_MODEL_KEY_ENV__: V.keyEnv,
   __FISH_MAX_REQUEST_IMAGES__: maxImg,
   __FISH_CONTEXT_LIMIT__: ctx,
@@ -153,11 +185,10 @@ function renderYaml (tpl) {
     if (!Object.hasOwn(values, k)) die(3, `cordis.patch.yml 模板里有不认的占位 ${k}`)
     return JSON.stringify(values[k])
   })
-  const marker = /^([ \t]*)# @@bridge-entry@@[ \t]*\n/m
-  const m = marker.exec(out)
-  if (!m) die(3, 'cordis.patch.yml 模板里没有 # @@bridge-entry@@ 那一行')
-  const ind = m[1]
-  const entry = withBridge ? `${ind}- id: local-bridge\n${ind}  name: ${JSON.stringify(path.join(LP, 'local-bridge.mjs'))}\n` : ''
+  const marker = /^# @@bridge-entry@@[ \t]*\n/m
+  if (!marker.test(out)) die(3, 'cordis.patch.yml 模板里没有顶格的 # @@bridge-entry@@ 那一行')
+  // 桥按包名挂（装在 profile 的 node_modules 里）；config 只写身份配置的路径，状态目录和她的家目录照桥的缺省
+  const entry = withBridge ? `- insert:\n    - id: fish-bridge\n      name: ${JSON.stringify(BRIDGE_PKG)}\n      config:\n        identityFile: ${JSON.stringify(ID_FILE)}\n` : ''
   out = out.replace(marker, entry)
   if (/@@bridge-entry@@/.test(out)) die(3, 'bridge-entry 出现了不止一次')
   return out
@@ -209,11 +240,25 @@ const bc = renderJson(readTpl('billion-context/billion-context.json.tmpl'), 'bil
 bc.compress = { ...bc.compress, ...block }
 const bcText = JSON.stringify(bc, null, 2) + '\n'
 
-const idText = JSON.stringify(renderJson(readTpl('identity/identity.json.tmpl'), 'identity.json'), null, 2) + '\n'
-let C
-try { C = await import(pathToFileURL(path.join(PKGS, 'src', 'config', 'index.mjs')).href) } catch { die(3, '载不了 packages/config') }
+const idObj = renderJson(readTpl('identity/identity.json.tmpl'), 'identity.json')
+// 装了桥：升到 schema 2，写上 profile（桥不用猜宿主的命令行）；别的桥设置都照缺省（她专属的功能全关）
+if (withBridge) { idObj.schema = 2; idObj.bridge = { profile: V.profile } }
+const idText = JSON.stringify(idObj, null, 2) + '\n'
+// 证据账插件的三个依赖在写任何东西之前都载上、核过版本（证据账的根已经在时用不上核心和 audience，也照样核）
+const C = await depOf(LEDGER_PKG, ledgerInst, '@mochi-fish/config')
+const Core = await depOf(LEDGER_PKG, ledgerInst, '@mochi-fish/ledger-core')
+const Aud = await depOf(LEDGER_PKG, ledgerInst, '@mochi-fish/audience')
+if (Aud.selfTest() !== 'ok') die(2, 'audience selfTest 没过')
+// 证据账插件和桥各自装着的那份 config 都核（版本都等于各自钉的；两边钉的一样时就是同一份）
 const idCheck = C.parseIdentity(idText, { home: HOME })
 if (!idCheck.ok) die(3, 'identity.json 不认：' + JSON.stringify(idCheck.problems))
+if (withBridge) {
+  const CB = await depOf(BRIDGE_PKG, bridgeInst, '@mochi-fish/config')
+  const idB = CB.parseIdentity(idText, { home: HOME })
+  if (!idB.ok) die(3, '桥装着的 @mochi-fish/config 不认 identity.json：' + JSON.stringify(idB.problems))
+  const bv = CB.bridgeView(idB, { argv: [], env: {} })
+  if (!bv.ok) die(3, '桥不认这份身份配置（' + bv.why + '）：主人的称呼、她的名字要是桥认得的叫法，见 @mochi-fish/config 的 SCHEMA.md「叫法的规矩」')
+}
 
 const fishCfg = readTpl('fish/dsh-fish.config.json')
 try { JSON.parse(fishCfg) } catch { die(3, 'dsh-fish.config.json 不是 JSON') }
@@ -252,24 +297,15 @@ try {
   managed(patchFile, patchText)
   managed(path.join(HOME, '.config', 'billion-context', 'billion-context.json'), bcText)
   managed(path.join(HOME, '.config', 'billion-context', 'packs', 'fish.json'), pack)
-  managed(path.join(HOME, '.config', 'fish', 'identity.json'), idText)
+  managed(ID_FILE, idText)
   seed(path.join(HOME, '.dsh-fish', 'config.json'), fishCfg)
-  if (withBridge) {
-    managed(path.join(LP, 'local-bridge.mjs'), fs.readFileSync(BRIDGE_SRC, 'utf8'))
-    seed(path.join(LP, 'local-bridge.debounce.json'), debounce)
-  }
+  if (withBridge) seed(path.join(HOME, '.dsh', 'fish-bridge', 'local-bridge.debounce.json'), debounce)
 } catch (e) { die(4, '写失败：' + (e.code ?? e.message)) }
 
 // ---------------------------------------------------------------- 证据账的根
 const ROOT = path.join(HOME, '.dsh-fish-ledger')
 let ledger = 'kept'
 if (!fs.existsSync(ROOT)) {
-  let Core, Aud
-  try {
-    Core = await import(pathToFileURL(path.join(LP, 'fish-ledger-core', 'ledger-core.mjs')).href)
-    Aud = await import(pathToFileURL(path.join(LP, 'fish-ledger-core', 'audience.mjs')).href)
-  } catch { die(2, '载不了 fish-ledger-core') }
-  if (Aud.selfTest() !== 'ok') die(2, 'audience selfTest 没过')
   const now = new Date().toISOString()
   const gateTpl = readTpl('ledger/gate.json.tmpl')
   const gate = gateTpl.replace('"__AT__"', JSON.stringify(now)).replace('"__FISH_GATE_MODE__"', JSON.stringify(V.gateMode))
@@ -306,6 +342,6 @@ for (const f of ['gate.json', 'heard-switch.json']) {
   if (fs.existsSync(p)) results.push({ file: p, sha256: sha(fs.readFileSync(p)), action: ledger === 'new' ? 'new' : 'kept' })
 }
 
-const summary = { at: new Date().toISOString(), profile: V.profile, bridge: withBridge ? 'installed' : 'not-installed (TODO)', ledger, yamlCheck, files: results.map((r) => ({ ...r, file: r.file.replace(HOME, '~') })) }
+const summary = { at: new Date().toISOString(), profile: V.profile, ledgerPlugin: ledgerInst.pkg.version, bridge: withBridge ? 'installed' : 'not-installed', ledger, yamlCheck, files: results.map((r) => ({ ...r, file: r.file.replace(HOME, '~') })) }
 fs.writeFileSync(path.join(REC, 'installed.json'), JSON.stringify(summary, null, 2) + '\n', { mode: 0o644 })
 console.log(JSON.stringify(summary))

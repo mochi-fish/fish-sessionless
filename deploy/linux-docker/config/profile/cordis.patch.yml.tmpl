@@ -77,12 +77,11 @@
   config:
     busyEnter: steer
 
-# 本地插件（按绝对路径加载）。证据账的核心（fish-ledger-core/）不是插件，插件按 ../fish-ledger-core/ 找它。
-# 桥装上以后，安装脚本在下面那行注释的位置插进桥的一项（排在证据账插件前面）。
-- insert:
-    # @@bridge-entry@@
-    - id: fish-ledger
-      name: __FISH_LEDGER_PLUGIN__
+# 证据账插件（@mochi-fish/fish-ledger）带 bundle，装上就自己挂进来（id fish-ledger），这里不写它；
+# 它和桥都从环境变量 FISH_IDENTITY_FILE（compose 给的）找身份配置，门和账落在同一个根。
+# 桥不带 bundle：装了桥（pkgs/pins.txt 里钉了 @mochi-fish/fish-bridge）时，安装脚本把下面那行注释换成桥的一项 insert（按包名挂）；
+# 没装桥时那一行整行去掉。
+# @@bridge-entry@@
 
 # 模型的路线：只配这一条（patch 整份替换 llm-pi-ai 的 config）。
 # key 不写在这里：apiKeyEnv 指一个环境变量名，值在 secrets/model.env 里，由 compose 交给容器。

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // test-install-config.mjs —— 拿 .env.example 的值，在一个临时家目录里跑 image/bin/fish-install-config.mjs 和 fish-gate.mjs：
 //   占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对（盐只读、meta 对、门的档位对）、第二次跑不改东西、
-//   参数不对时什么都不写、有桥文件时 cordis.patch.yml 里加上桥那一项、门的档位改得动也拦得住乱改。
+//   参数不对时什么都不写、证据账插件没钉 / 没装上 / 依赖的版本不对时什么都不写、钉了桥又装上了时 cordis.patch.yml 里加上桥那一项
+//   （身份配置升到 schema 2）、门的档位改得动也拦得住乱改。profile 里的 @mochi-fish 包拿仓库 packages/ 里的摆成 dsh plugin add 装出来的平铺布局。
 // 只在 Linux 上跑（脚本按 uid 认人）；不需要 root、不连网。打印 PASS / FAIL，最后一行 CONFIG <过>/<总> FAILED=<n>。
 import fs from 'node:fs'
 import os from 'node:os'
@@ -39,20 +40,25 @@ const PKGS = path.join(ROOT, 'pkgs')
 const REC = path.join(ROOT, 'rec')
 const PROFILE = envEx.FISH_DSH_PROFILE
 const P = path.join(HOME, '.dsh', 'profiles', PROFILE)
-const LP = path.join(HOME, '.dsh', 'local-plugins')
+const NM = path.join(P, 'node_modules')
 const LEDGER = path.join(HOME, '.dsh-fish-ledger')
 fs.mkdirSync(P, { recursive: true })
 fs.writeFileSync(path.join(P, 'package.json'), '{"name":"profile","private":true}\n')
 fs.writeFileSync(path.join(P, 'cordis.patch.yml'), '# from init\n')
-fs.mkdirSync(path.join(LP, 'fish-ledger'), { recursive: true })
-fs.mkdirSync(path.join(LP, 'fish-ledger-core'), { recursive: true })
-fs.copyFileSync(path.join(REPO_PKGS, 'fish-ledger', 'index.mjs'), path.join(LP, 'fish-ledger', 'index.mjs'))
-fs.copyFileSync(path.join(REPO_PKGS, 'ledger-core', 'ledger-core.mjs'), path.join(LP, 'fish-ledger-core', 'ledger-core.mjs'))
-fs.copyFileSync(path.join(REPO_PKGS, 'audience', 'audience.mjs'), path.join(LP, 'fish-ledger-core', 'audience.mjs'))
 fs.mkdirSync(path.join(PKGS, 'src'), { recursive: true })
 fs.cpSync(path.join(REPO_PKGS, 'fish-pack-zh'), path.join(PKGS, 'src', 'fish-pack-zh'), { recursive: true, filter: (s) => !/[\\/](test|dist|node_modules)$/.test(s) })
-fs.cpSync(path.join(REPO_PKGS, 'config'), path.join(PKGS, 'src', 'config'), { recursive: true, filter: (s) => !/[\\/](test|node_modules)$/.test(s) })
 fs.mkdirSync(REC)
+// 装进 profile 的 @mochi-fish 包（dsh plugin add 装出来的平铺布局）：拿仓库里的包，去掉测试
+const pkgOf = (dir) => readJson(path.join(REPO_PKGS, dir, 'package.json'))
+const fakeInstall = (dir) => fs.cpSync(path.join(REPO_PKGS, dir), path.join(NM, ...pkgOf(dir).name.split('/')), { recursive: true, filter: (s) => !/[\\/](test|dist|node_modules)$/.test(s) })
+const LEDGER_PKG = '@mochi-fish/fish-ledger'
+const LEDGER_V = pkgOf('fish-ledger').version
+const CONFIG_V = pkgOf('config').version
+const BRIDGE_PKG = '@mochi-fish/fish-bridge'
+// bin/fetch-pkgs.sh 写的 manifest.json（schema 2）
+const PIN_FISH = { name: '@ssamurias/dsh-fish', version: '1.0.0', tgz: 'dsh-fish-1.0.0.tgz', sha256: '0'.repeat(64), url: 'https://example.invalid/x.tgz' }
+const PIN_LEDGER = { name: LEDGER_PKG, version: LEDGER_V, tgz: `fish-ledger-${LEDGER_V}.tgz`, sha256: '2'.repeat(64), url: 'https://example.invalid/z.tgz' }
+const writeManifest = (plugins, schema = 2) => fs.writeFileSync(path.join(PKGS, 'manifest.json'), JSON.stringify({ schema, at: '2030-01-01T00:00:00Z', plugins }, null, 2) + '\n')
 
 const TOKEN = 'test-token-' + crypto.randomBytes(6).toString('hex')
 const baseEnv = () => {
@@ -65,18 +71,38 @@ const baseEnv = () => {
 const install = (over = {}) => spawnSync(process.execPath, [path.join(BIN, 'fish-install-config.mjs')], { env: { ...baseEnv(), ...over }, encoding: 'utf8', timeout: 60000 })
 const gate = (...args) => spawnSync(process.execPath, [path.join(BIN, 'fish-gate.mjs'), ...args], { env: { ...baseEnv(), FISH_RECORDS_DIR: REC }, encoding: 'utf8', timeout: 30000 })
 
-// ---- 第一次 ----
+// ---- 证据账插件不在：什么都不写 ----
+const untouched = () => fs.readFileSync(path.join(P, 'cordis.patch.yml'), 'utf8') === '# from init\n' && !fs.existsSync(path.join(HOME, '.config')) && !fs.existsSync(LEDGER)
+writeManifest([PIN_FISH])
 let r = install()
+ok(r.status === 2 && untouched(), '没钉证据账插件（pins.txt 里那行注释着）：退 2、什么都不写', `退 ${r.status}`)
+writeManifest([PIN_FISH, PIN_LEDGER], 1)
+r = install()
+ok(r.status === 2 && untouched(), 'manifest 是旧的 schema 1：退 2、什么都不写', `退 ${r.status}`)
+writeManifest([PIN_FISH, PIN_LEDGER])
+r = install()
+ok(r.status === 2 && untouched(), '钉了证据账插件、profile 里没装上：退 2、什么都不写', `退 ${r.status}`)
+for (const d of ['fish-ledger', 'config', 'ledger-core']) fakeInstall(d)
+fs.mkdirSync(path.join(NM, '@mochi-fish', 'audience'), { recursive: true })
+fs.writeFileSync(path.join(NM, '@mochi-fish', 'audience', 'package.json'), JSON.stringify({ ...pkgOf('audience'), version: '1.3.0' }) + '\n')
+fs.copyFileSync(path.join(REPO_PKGS, 'audience', 'audience.mjs'), path.join(NM, '@mochi-fish', 'audience', 'audience.mjs'))
+r = install()
+ok(r.status === 2 && untouched(), '证据账插件装着的 audience 版本和它钉的不一样：退 2、什么都不写', `退 ${r.status} ${(r.stderr || '').slice(0, 200)}`)
+fs.rmSync(path.join(NM, '@mochi-fish', 'audience'), { recursive: true, force: true })
+fakeInstall('audience')
+
+// ---- 第一次 ----
+r = install()
 ok(r.status === 0, '第一次放配置退 0', `退 ${r.status} ${(r.stderr || '').slice(0, 300)}`)
 if (r.status !== 0) { console.log(`CONFIG ${n - bad}/${n} FAILED=${bad}（第一次就没过，后面的不跑）`); fs.rmSync(ROOT, { recursive: true, force: true }); process.exit(1) }
 const patchFile = path.join(P, 'cordis.patch.yml')
 const patch = fs.readFileSync(patchFile, 'utf8')
 ok(!/__FISH_[A-Z0-9_]+__/.test(patch), 'cordis.patch.yml 里没有剩下的占位')
-ok(!patch.includes('@@bridge-entry@@') && !patch.includes('local-bridge'), '没有桥的时候：桥那一项和记号都不在')
+ok(!patch.includes('@@bridge-entry@@') && !patch.includes('id: fish-bridge') && !patch.includes('name: "@mochi-fish/fish-bridge"') && !/^- insert:/m.test(patch), '没有桥的时候：桥那一项、记号、insert 都不在')
 ok(patch.includes(`url: "ws://${envEx.FISH_EGRESS_IP}:${envEx.FISH_ONEBOT_WS_PORT}"`), 'OneBot 地址指到转发容器')
 ok(patch.includes(`accessToken: ${JSON.stringify(TOKEN)}`), 'OneBot 的口令写进去了（经环境变量来的）')
 ok(patch.includes(`adminUsers: ["${envEx.FISH_OWNER_QQ}"]`) && patch.includes('groupAllowFrom: []'), '主人是管理员；缺省一个群都不进')
-ok(patch.includes(`name: ${JSON.stringify(path.join(LP, 'fish-ledger', 'index.mjs'))}`), '证据账插件按绝对路径挂上')
+ok(!patch.includes('id: fish-ledger') && !patch.includes('local-plugins'), '证据账插件不写进 cordis.patch.yml（它的 bundle 自己挂）')
 ok(patch.includes(`${JSON.stringify(envEx.FISH_MODEL_PROVIDER)}:\n        apiKeyEnv: ${JSON.stringify(envEx.FISH_MODEL_KEY_ENV)}`), '模型路线只写 key 的环境变量名')
 ok(patch.includes('maxRequestImages: 300') && patch.includes('defaultPreset: "danger-full-access"'), '图片上限、权限预设是数')
 ok(fs.readFileSync(path.join(P, 'cordis.patch.yml.from-init'), 'utf8') === '# from init\n', 'init 建的原样另存了一份')
@@ -92,6 +118,7 @@ const C = await import(pathToFileURL(path.join(REPO_PKGS, 'config', 'index.mjs')
 const id = C.loadIdentity({ file: path.join(HOME, '.config', 'fish', 'identity.json'), home: HOME })
 ok(id.ok && C.speakerOf(id, 'qq', envEx.FISH_OWNER_QQ) === 'owner' && C.speakerOf(id, 'qq', envEx.FISH_BOT_QQ) === 'companion', '身份配置认得主人和她自己', id.why)
 ok(C.ownerName(id) === envEx.FISH_OWNER_NAME && C.companionName(id) === envEx.FISH_COMPANION_NAME, '称呼对')
+ok(id.schema === 1 && id.bridge === null && !fs.existsSync(path.join(HOME, '.dsh', 'fish-bridge')), '没有桥的时候：身份配置是 schema 1、不建桥的状态目录')
 const fishCfg = readJson(path.join(HOME, '.dsh-fish', 'config.json'))
 ok(fishCfg.bridge?.port === 0 && fishCfg.observe?.port === 0 && !('at' in fishCfg), 'dsh-fish 的配置：两个口都不开')
 // 证据账的根
@@ -99,14 +126,14 @@ const saltSt = fs.statSync(path.join(LEDGER, 'salt'))
 ok((saltSt.mode & 0o777) === 0o400 && /^[0-9a-f]{64}\n$/.test(fs.readFileSync(path.join(LEDGER, 'salt'), 'utf8')), '盐：64 位十六进制、只读')
 const meta = readJson(path.join(LEDGER, 'meta.json'))
 ok(meta.schema === 1 && meta.epoch === 1 && /^h[0-9a-f]{16}$/.test(meta.owner?.qqPrivate ?? '') && meta.tzOffsetMin === 0, 'meta.json：主人私聊的假名、时区偏移')
-const Core = await import(pathToFileURL(path.join(LP, 'fish-ledger-core', 'ledger-core.mjs')).href)
-const Aud = await import(pathToFileURL(path.join(LP, 'fish-ledger-core', 'audience.mjs')).href)
+const Core = await import(pathToFileURL(path.join(NM, '@mochi-fish', 'ledger-core', 'ledger-core.mjs')).href)
+const Aud = await import(pathToFileURL(path.join(NM, '@mochi-fish', 'audience', 'audience.mjs')).href)
 ok(Core.readMeta(LEDGER)?.owner?.qqPrivate === meta.owner.qqPrivate, '核心读得了 meta.json')
 const g = Aud.gateConfig(fs.readFileSync(path.join(LEDGER, 'gate.json'), 'utf8'), { why: 'live' })
 ok(g.mode === envEx.FISH_GATE_MODE && !g.bad && g.source === 'gate.json' && JSON.stringify(g.allowTools) === '["acp_status"]', '门：档位对、只放 acp_status、没有认不出的键')
 ok(readJson(path.join(LEDGER, 'heard-switch.json')).write === false && fs.existsSync(path.join(LEDGER, 'proxy', 'enabled')), 'heard 不写；代理那本账开着')
 const inst = readJson(path.join(REC, 'installed.json'))
-ok(inst.ledger === 'new' && inst.bridge.startsWith('not-installed') && inst.files.some((f) => f.file.endsWith('cordis.patch.yml') && f.action === 'replaced'), 'installed.json 记了每个文件')
+ok(inst.ledger === 'new' && inst.ledgerPlugin === LEDGER_V && inst.bridge.startsWith('not-installed') && inst.files.some((f) => f.file.endsWith('cordis.patch.yml') && f.action === 'replaced'), 'installed.json 记了每个文件、证据账插件的版本')
 ok(!JSON.stringify(inst).includes(TOKEN) && !(r.stdout + r.stderr).includes(TOKEN), '记录和输出里没有口令')
 
 // ---- 第二次：不改东西 ----
@@ -139,14 +166,34 @@ ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes(`allowFrom: ${J
 r = install({ FISH_DM_POLICY: 'allowlist', FISH_DM_ALLOW: '' })
 ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes(`allowFrom: ${JSON.stringify([envEx.FISH_OWNER_QQ])}`), '私聊白名单没写号：只有主人')
 
-// ---- 有桥：加上桥那一项（排在证据账插件前面）、防抖设置只在没有时放 ----
-fs.mkdirSync(path.join(PKGS, 'bridge'))
-fs.writeFileSync(path.join(PKGS, 'bridge', 'local-bridge.mjs'), 'export const name = "local-bridge"\n')
+// ---- 有桥：manifest 钉了、profile 里也装上了，才加上桥那一项、身份配置升到 schema 2、防抖设置只在没有时放 ----
+const idFile = path.join(HOME, '.config', 'fish', 'identity.json')
+const BSTATE = path.join(HOME, '.dsh', 'fish-bridge')
+writeManifest([PIN_FISH, PIN_LEDGER, { name: BRIDGE_PKG, version: '0.1.0', tgz: 'fish-bridge-0.1.0.tgz', sha256: '1'.repeat(64), url: 'https://example.invalid/y.tgz' }])
+let before2 = { patch: sha(patchFile), id: sha(idFile) }
+r = install({ FISH_GROUPS: '20001,20002' })
+ok(r.status === 2 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '钉了桥、profile 里没装上：退 2、什么都不写', `退 ${r.status}`)
+const BPKG = path.join(NM, '@mochi-fish', 'fish-bridge')
+fs.mkdirSync(BPKG, { recursive: true })
+const writeBridgePkg = (cfgV) => fs.writeFileSync(path.join(BPKG, 'package.json'), JSON.stringify({ name: BRIDGE_PKG, version: '0.1.0', type: 'module', dependencies: { '@mochi-fish/config': cfgV } }) + '\n')
+writeBridgePkg('0.1.0')
+r = install({ FISH_GROUPS: '20001,20002' })
+ok(r.status === 2 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '桥钉的 config 版本和装着的不一样：退 2、什么都不写', `退 ${r.status}`)
+writeBridgePkg(CONFIG_V)
+r = install({ FISH_GROUPS: '20001,20002', FISH_OWNER_NAME: '主人的名字超过八个字' })
+ok(r.status === 3 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '有桥、主人的称呼桥不认（超过 8 个字）：退 3、什么都不写', `退 ${r.status}`)
 r = install({ FISH_GROUPS: '20001,20002' })
 const patch2 = fs.readFileSync(patchFile, 'utf8')
-const iBridge = patch2.indexOf('- id: local-bridge')
-ok(r.status === 0 && iBridge > 0 && iBridge < patch2.indexOf('- id: fish-ledger'), '有桥：cordis.patch.yml 里加上桥，排在证据账插件前面', `退 ${r.status} ${(r.stderr || '').slice(0, 300)}`)
-ok(fs.existsSync(path.join(LP, 'local-bridge.mjs')) && readJson(path.join(LP, 'local-bridge.debounce.json')).ms === 10000, '桥文件和防抖设置放好了')
+ok(r.status === 0 && patch2.includes(`\n- insert:\n    - id: fish-bridge\n      name: "${BRIDGE_PKG}"\n      config:\n        identityFile: ${JSON.stringify(idFile)}\n`), '有桥：加上桥那一项 insert（按包名挂，config 只写身份配置的路径）', `退 ${r.status} ${(r.stderr || '').slice(0, 300)}`)
+ok(!patch2.includes('@@bridge-entry@@') && !patch2.includes('id: fish-ledger') && (patch2.match(/^- insert:/gm) ?? []).length === 1, '有桥：记号换掉了，只有桥这一项 insert，证据账插件照旧不写')
+const id2 = C.loadIdentity({ file: idFile, home: HOME })
+const bv = C.bridgeView(id2, { argv: [], env: {} })
+ok(id2.ok && id2.schema === 2 && bv.ok && bv.profile === PROFILE && bv.ownerQq === envEx.FISH_OWNER_QQ, '身份配置升到 schema 2、写上 profile，桥认得主人', bv.why)
+ok(readJson(path.join(BSTATE, 'local-bridge.debounce.json')).ms === 10000 && (fs.statSync(BSTATE).mode & 0o777) === 0o700, '防抖设置放在桥的状态目录里（目录只有她能进）')
+ok(!fs.existsSync(path.join(HOME, '.dsh', 'local-plugins')) && readJson(path.join(REC, 'installed.json')).bridge === 'installed', '不建 local-plugins；installed.json 记了装了桥')
+fs.writeFileSync(path.join(BSTATE, 'local-bridge.debounce.json'), '{"ms":0}\n')
+r = install({ FISH_GROUPS: '20001,20002' })
+ok(r.status === 0 && readJson(path.join(BSTATE, 'local-bridge.debounce.json')).ms === 0 && readJson(path.join(REC, 'installed.json')).files.every((f) => f.action === 'same' || f.action === 'kept'), '再跑一次：防抖设置是她的了、不盖；别的都是 same / kept')
 
 // ---- 门 ----
 r = gate('--show')
@@ -161,6 +208,11 @@ ok(r.status === 1, '不认的档位：拒')
 r = gate('--mode', 'enforce', '--allow-tools', 'acp_status,web_fetch')
 const g2 = Aud.gateConfig(fs.readFileSync(path.join(LEDGER, 'gate.json'), 'utf8'), { why: 'live' })
 ok(r.status === 0 && g2.mode === 'enforce' && g2.allowTools.includes('web_fetch') && !g2.bad, '切回 enforce、放开 web_fetch（同一秒里连改两次也行）', `退 ${r.status} ${(r.stderr || '').slice(0, 200)}`)
+const gateBefore = sha(path.join(LEDGER, 'gate.json'))
+fs.renameSync(path.join(NM, '@mochi-fish', 'fish-ledger'), path.join(NM, '@mochi-fish', 'fish-ledger.away'))
+r = gate('--mode', 'audit')
+ok(r.status === 2 && sha(path.join(LEDGER, 'gate.json')) === gateBefore, 'profile 里没有证据账插件（载不了它的 audience）：退 2、门不动', `退 ${r.status}`)
+fs.renameSync(path.join(NM, '@mochi-fish', 'fish-ledger.away'), path.join(NM, '@mochi-fish', 'fish-ledger'))
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }) } catch {}
 console.log(`CONFIG ${n - bad}/${n} FAILED=${bad}`)

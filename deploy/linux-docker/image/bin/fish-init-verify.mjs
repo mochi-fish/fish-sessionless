@@ -3,15 +3,19 @@
 //   --home <HOME> --profile <name> --pkgs <dir with manifest.json> --out <file>
 // 核的：
 //   - 每个 tgz：装进 node_modules/<name>/ 的文件和 tgz 里 package/ 下的文件逐个 sha256 一致（不多不少；包里嵌的 node_modules/ 不算）
-//   - 装上的版本 = manifest 记的版本；profile 的 package.json 依赖里有它、bundles 里有它
-//   - 证据账插件和核心：~/.dsh/local-plugins/ 下每个文件的 sha256 = manifest 记的
+//   - 装上的版本 = manifest 记的版本；profile 的 package.json 依赖里有它；包声明了 dsh.bundle 的，bundles 里有它
+//     （没声明的，比如桥，宿主只当普通依赖装，靠 cordis.patch.yml 里那一项挂上）
+//   - 插件钉精确版本的 @mochi-fish/ 依赖（config、audience、ledger-core、reldate）：从插件自己的目录按 Node 的规则解析
+//     （和插件运行时找它们的办法一样），装上的版本 = 钉的版本
+//   - manifest 是 schema 2，而且钉了证据账插件 @mochi-fish/fish-ledger
 //   - 记 profile 的 package.json、pnpm-lock.yaml、pnpm-workspace.yaml、cordis.patch.yml、compatibility.json 的 sha256，
 //     以及 node_modules 顶层每个包的版本（整棵树的文件清单另算一个 sha256）
-import { readFileSync, writeFileSync, readdirSync, lstatSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, lstatSync, existsSync, mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, a) => (i % 2 === 0 ? acc.concat([[v.replace(/^--/, ''), a[i + 1]]]) : acc), []))
 for (const k of ['home', 'profile', 'pkgs', 'out']) if (!args[k]) { console.error(`missing --${k}`); process.exit(2) }
@@ -35,8 +39,11 @@ const rel = (root, p) => relative(root, p).split(sep).join('/')
 const manifest = JSON.parse(readFileSync(join(args.pkgs, 'manifest.json'), 'utf8'))
 const P = join(args.home, '.dsh', 'profiles', args.profile)
 const NM = join(P, 'node_modules')
-const result = { at: new Date().toISOString(), profile: args.profile, ok: true, problems: [], plugins: [], localPlugins: [], profileFiles: {}, topLevel: {} }
+const result = { at: new Date().toISOString(), profile: args.profile, ok: true, problems: [], plugins: [], profileFiles: {}, topLevel: {} }
 const problem = (s) => { result.ok = false; result.problems.push(s) }
+if (manifest.schema !== 2 || !Array.isArray(manifest.plugins)) { console.error('manifest.json is not schema 2 (re-run bin/fetch-pkgs.sh)'); process.exit(2) }
+if (!manifest.plugins.some((p) => p?.name === '@mochi-fish/fish-ledger')) problem('@mochi-fish/fish-ledger: not pinned in manifest')
+const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
 
 const pkgJson = JSON.parse(readFileSync(join(P, 'package.json'), 'utf8'))
 result.bundles = pkgJson?.dsh?.profile?.bundles ?? null
@@ -49,11 +56,24 @@ for (const p of manifest.plugins) {
   if (r.tgzSha256 !== p.sha256) problem(`${p.name}: tgz sha256 ${r.tgzSha256} != manifest ${p.sha256}`)
   const dir = join(NM, ...p.name.split('/'))
   if (!existsSync(join(dir, 'package.json'))) { problem(`${p.name}: not installed`); result.plugins.push(r); continue }
-  r.installedVersion = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version
+  const installed = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  r.installedVersion = installed.version
   if (r.installedVersion !== p.version) problem(`${p.name}: installed ${r.installedVersion} != ${p.version}`)
   if (!(p.name in result.dependencies)) problem(`${p.name}: not in profile dependencies`)
   r.spec = result.dependencies[p.name] ?? null
-  if (!Array.isArray(result.bundles) || !result.bundles.includes(p.name)) problem(`${p.name}: not in dsh.profile.bundles`)
+  r.bundle = installed?.dsh?.bundle !== undefined
+  if (r.bundle && (!Array.isArray(result.bundles) || !result.bundles.includes(p.name))) problem(`${p.name}: not in dsh.profile.bundles`)
+  r.deps = {}
+  // 从真实路径解析（pnpm 的符号链接布局里依赖在真实位置旁边；插件在 DSH 里也是这样找它们的）
+  const req = createRequire(realpathSync(join(dir, 'package.json')))
+  for (const [dep, spec] of Object.entries(installed.dependencies ?? {})) {
+    if (!dep.startsWith('@mochi-fish/')) continue
+    if (!EXACT.test(spec)) { problem(`${p.name}: dependency ${dep} is not pinned to an exact version (${spec})`); continue }
+    let v = null
+    try { v = JSON.parse(readFileSync(req.resolve(`${dep}/package.json`), 'utf8')).version } catch { /* 解析不出来 */ }
+    r.deps[dep] = v
+    if (v !== spec) problem(`${p.name}: dependency ${dep} resolves to ${v ?? 'nothing'}, pinned ${spec}`)
+  }
   const tmp = mkdtempSync(join(tmpdir(), 'fish-verify-'))
   try {
     execFileSync('tar', ['-xzf', tgzPath, '-C', tmp], { stdio: 'ignore' })
@@ -67,26 +87,6 @@ for (const p of manifest.plugins) {
     if (diff.length || missing.length || extra.length) problem(`${p.name}: installed files differ from tgz (diff ${diff.length}, missing ${missing.length}, extra ${extra.length})`)
   } finally { rmSync(tmp, { recursive: true, force: true }) }
   result.plugins.push(r)
-}
-
-for (const lp of manifest.localPlugins) {
-  const dir = join(args.home, '.dsh', 'local-plugins', lp.dir)
-  const r = { dir: lp.dir, files: {} }
-  const have = existsSync(dir) ? walk(dir).map(f => rel(dir, f)).sort() : []
-  const want = Object.keys(lp.files).sort()
-  if (JSON.stringify(have) !== JSON.stringify(want)) problem(`local-plugins/${lp.dir}: file list ${JSON.stringify(have)} != ${JSON.stringify(want)}`)
-  for (const f of want) {
-    const p = join(dir, f)
-    const s = existsSync(p) ? shaFile(p) : null
-    r.files[f] = s
-    if (s !== lp.files[f]) problem(`local-plugins/${lp.dir}/${f}: sha256 ${s} != ${lp.files[f]}`)
-  }
-  if (lp.version) {
-    const v = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version
-    r.version = v
-    if (v !== lp.version) problem(`local-plugins/${lp.dir}: version ${v} != ${lp.version}`)
-  }
-  result.localPlugins.push(r)
 }
 
 for (const f of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'cordis.patch.yml', 'compatibility.json']) {

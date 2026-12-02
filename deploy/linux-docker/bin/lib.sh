@@ -103,12 +103,12 @@ check_home_tree() {
   [ ! -L "$HOME_DIR" ] || die "$HOME_DIR 是符号链接"
   [ -d "$HOME_DIR" ] || die "$HOME_DIR 不在"
   [ "$(stat -c '%u:%g' "$HOME_DIR")" = "$FISH_UID:$FISH_GID" ] || die "$HOME_DIR 的属主不是 $FISH_UID:$FISH_GID"
-  for x in workspace .dsh .dsh/profiles .dsh/local-plugins .config .dsh-fish .dsh-fish-ledger; do
+  for x in workspace .dsh .dsh/profiles .dsh/fish-bridge .config .dsh-fish .dsh-fish-ledger; do
     [ ! -L "$HOME_DIR/$x" ] || die "$HOME_DIR/$x 是符号链接"
   done
 }
 
-# 等她空闲：会话文件（~/.dsh/sessions 下）静了 IDLE_QUIET_S 秒（缺省 30），而且桥旁边没有防抖攒着没送的。
+# 等她空闲：会话文件（~/.dsh/sessions 下）静了 IDLE_QUIET_S 秒（缺省 30），而且桥的状态目录里没有防抖攒着没送的。
 # 只看修改时间、不读内容；find 不跟符号链接。最多等 IDLE_GIVEUP_S 秒（缺省 600），等不到退 3（什么都没动）。
 newest_session() { find "$HOME_DIR/.dsh/sessions" -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1 | cut -d. -f1; }
 wait_idle() {
@@ -117,7 +117,7 @@ wait_idle() {
   while :; do
     now="$(date +%s)"
     ns="$(newest_session)"; ns="${ns:-0}"
-    pend=0; [ -e "$HOME_DIR/.dsh/local-plugins/local-bridge.debounce-pending.json" ] && pend=1
+    pend=0; [ -e "$HOME_DIR/.dsh/fish-bridge/local-bridge.debounce-pending.json" ] && pend=1
     if [ $(( now - ns )) -ge "$quiet_s" ] && [ "$pend" = 0 ]; then
       log "她空闲：会话文件 $(( now - ns )) 秒没动，没有攒着没送的（等了 $(( now - start )) 秒）"
       return 0
