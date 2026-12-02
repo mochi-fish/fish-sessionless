@@ -36,7 +36,7 @@
 📐 **[阅读最初完整设计稿与交互式架构图（baka.studio）](https://baka.studio/p/sessionless-architecture/)** —— 包含可按来话类型切换的交互式河道总览图、主链与受众链对比、四层记忆与原话回溯、改约事项卡、换册父链以及二十余个开源项目的洁净室取舍详录。
 
 > [!NOTE]
-> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.4`、`fish-ledger 0.2.6`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的模块化桥（`bridge/`）排在第二批公开。
+> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.4`、`fish-ledger 0.2.6`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的桥 **[`@mochi-fish/fish-bridge`](packages/fish-bridge/)** 已公开：配上 dsh-fish 和 dsh-onebot-qq 就是能聊天的整套；她专属的功能全部缺省关、连工具名一起藏。
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="fish-sessionless 河道流向与主链受众链分流图" width="100%">
@@ -89,31 +89,32 @@
 
 ## 📦 当前仓库内容与开源批次
 
-单独安装当前仓库组件尚不能拼成可直接聊天的完整系统（认人、送消息与请求改写位于 `bridge/`，第二批公开）。**目前已可直接独立使用的包括：共用身份配置包、中文压缩规则包 `0.4.0`、相对日期内联注记包 `reldate v3`、证据账核心 `ledger-core`、受众与工具门纯函数 `audience`、DSH 记账把门插件 `fish-ledger`、多视图隐私扫描器、两套合成评测架子、运行守卫与 OneBot 录制器。**
+装上桥（`packages/fish-bridge`），配合 dsh-fish、dsh-onebot-qq，就能拼成能聊天的整套；不装桥时，下面这些也能各自单独用。**目前已可直接独立使用的包括：共用身份配置包、中文压缩规则包 `0.4.0`、相对日期内联注记包 `reldate v3`、证据账核心 `ledger-core`、受众与工具门纯函数 `audience`、DSH 记账把门插件 `fish-ledger`、多视图隐私扫描器、两套合成评测架子、运行守卫与 OneBot 录制器。**
 
 | 路径 | 状态 | 说明 |
 |---|---|---|
-| [`docs/`](docs/zh/README.md) | ✅ 已就绪 | 中文正本（7 篇机制文档）、[英文摘要](docs/en/README.md)、[8 篇 ADR 决策记录](docs/adr/README.md)、[仓内静态架构图页](docs/architecture/index.html) |
+| [`docs/`](docs/zh/README.md) | ✅ 已就绪 | 中文正本（7 篇机制文档）、[英文摘要](docs/en/README.md)、[桥的模块文档](docs/zh/bridge/README.md)（12 页）、[14 篇 ADR 决策记录](docs/adr/README.md)、[仓内静态架构图页](docs/architecture/index.html) |
 | [`packages/config`](packages/config/) | ✅ 已就绪 | npm `@mochi-fish/config` · `v0.2.0` 共用身份配置：主人各渠道账号与称呼、陪伴体名、主会话识别与账本根（`proactiveChats` 是保留键，桥不读），schema 2 加桥用的 `bridge` 段（`bridgeView`）；缺省或核验失败一律按「没有主人」从严处理 |
 | [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ 已就绪 | npm `@mochi-fish/fish-pack-zh` · `v0.4.0` 压缩代理中文规则包（消融精简版）：保留「看不出日子不要猜」「原话不改写」与亲笔记忆底线，补齐子块目录、`offset`/`limit` 内联分页、UTC+9 日期抬头与在场读者/撤回墓碑过滤说明（npm 包里带构建好的 `dist/`；从仓库用时运行 `build.mjs` 生成） |
 | [`packages/reldate`](packages/reldate/) | ✅ 已就绪 | npm `@mochi-fish/reldate` · `v0.3.0`（`RELDATE_VERSION = '3'`）中文相对日期内联注记：纯整数日历、确定性语境跳过（引号、转述、习惯、惯用语、过去叙述、凌晨日界）与事件真实锚点换算 |
 | [`packages/ledger-core`](packages/ledger-core/) | ✅ 已就绪 | npm `@mochi-fish/ledger-core` · `v0.2.0` 岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导（规范角色键 `'owner'`，读旧账兼容旧别名）、单写者租约追加日志、半行隔离与三方对账 |
 | [`packages/audience`](packages/audience/) | ✅ 已就绪 | npm `@mochi-fish/audience` · `v1.4.4` 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界（图名表只收结构化附件）、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
 | [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | npm `@mochi-fish/fish-ledger`（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`）· `v0.2.6` DSH 记账与受众把门插件（没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根）：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
+| [`packages/fish-bridge`](packages/fish-bridge/) | ✅ 已就绪 | npm `@mochi-fish/fish-bridge` · `v0.1.0` DSH 插件「桥」：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包；功能开关全部缺省关（她专属的那些连工具名一起藏）。源是片段，发的是拼好的单文件（[ADR 0014](docs/adr/0014-bridge-source-as-slices.md)） |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ 已就绪 | npm `@mochi-fish/privacy-scan`（命令 `privacy-scan`）· `v0.2.0` 发布前隐私与指纹扫描器：支持工作树 / Git 历史多视图扫描、路径用户名与私网地址拦截、虚构号白名单校验与本机私有指纹库挂接 |
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ 已就绪 | 合成世界开卷记忆评测与多协议转发沙盒（Anthropic / OpenAI / Gemini / DeepSeek），带盲测锁与出站隐私门 |
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ 已就绪 | 基于合成事件流与合成日记的回忆命中评测尺子 |
 | [`recorder/`](recorder/README.md) | ✅ 已就绪 | npm `@mochi-fish/onebot-recorder`（命令 `onebot-recorder`、`onebot-recorder-dump`）· `v0.1.0` OneBot 全量原始帧与媒体归档录制器（独立第二 WebSocket 客户端，媒体按 SHA-256 去重，不含任何第三方协议定义） |
-| [`bridge/_slice/`](bridge/_slice/MANIFEST.md) | 🔨 切片基建 | 单文件桥切片清单与逐字节拼回构建器，用于第二批模块化拆桥前的等价性证明 |
+| [`deploy/linux-docker/`](deploy/linux-docker/README.md) | 🧪 参考部署 | Linux + Docker 从零起一只：DSH 宿主、固定转发、出网代理三个容器，加一个单独起的 OneBot；建镜像、备包、放配置、升级、退回、急停、巡检都有脚本。这套版本组合还没在真的 Docker 宿主上整套起过 |
 
 ### 分批公开计划
 
 | 批次 | 公开内容 |
 |---|---|
 | **第一批与 `v0.2.0`（已公开）** | 设计文档、ADR 与架构图页；`packages/config`、`packages/fish-pack-zh`（`0.4.0`）、`packages/reldate`（`v3`）、`packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.1`）、`packages/fish-ledger`（`0.2.3`）；`tools/privacy-scan` 与运行守卫；两套合成评测架子；OneBot 录制器；以及配套上下文管理代理 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`） |
-| **第二批** | 模块化拆分并证明逐字节等价后的 `bridge/`（个人值全部进配置，保留单文件构建产物）、教学审批面板、`golden-request` 请求对照工具、上游锚点表、小插件与第三方补丁 `patches/` |
-| **第三批** | 上线编排库与假家目录演练架子（`ops/`）、可选扩展模块（教学审批、留言板、帮手挡板、回复器、QQ 空间写等，统一缺省关闭） |
+| **第二批（已公开）** | `packages/fish-bridge`（桥：片段源、单文件构建产物、审批面板、`anchor-check` 上游锚点体检、`golden-request` 请求对照；个人值全部进配置，她专属的功能缺省关）、桥的模块文档与 ADR 0009–0014、`deploy/linux-docker` 参考部署 |
+| **第三批** | 上线编排库与假家目录演练架子（`ops/`） |
 
 ## 🚀 快速开始与测试
 
@@ -141,13 +142,16 @@ node --test "packages/ledger-core/test/*.test.mjs"
 node --test "packages/audience/test/*.test.mjs"
 node --test "packages/fish-ledger/test/*.test.mjs"
 
+# 桥：先拼单文件再测；入口自己带 FISH_BRIDGE_TEST=1，只用系统临时目录
+cd packages/fish-bridge && npm run build && npm test && cd ../..
+
 # 3. 隐私扫描器、运行守卫与 OneBot 录制器测试
 node --test "tools/privacy-scan/test/*.test.mjs"
 node tools/test/run-all.mjs
 node recorder/test/test-recorder.mjs
 ```
 
-所有测试仅使用虚构账号（`tools/privacy-scan/fake-ids.json`）与合成句子；若检测到目标路径位于真实运行目录（`~/.dsh`、`~/.dsh-fish`、`~/.dsh-fish-ledger`）下将直接拒绝执行。
+所有测试仅使用虚构账号（`tools/privacy-scan/fake-ids.json`）与合成句子；若检测到目标路径位于真实运行目录（`~/.dsh`、`~/.dsh-fish`、`~/.dsh-fish-ledger`）下将直接拒绝执行。桥只在环境变量 `FISH_BRIDGE_TEST=1` 时把自己当测试副本；`npm test` 的入口自己带上它，另写的测试也要带。
 
 ## 📚 文档与 ADR 导航
 
@@ -155,7 +159,7 @@ node recorder/test/test-recorder.mjs
 
 | 核心机制文档（`docs/zh/`） | 架构决定记录（`docs/adr/`） |
 |---|---|
-| • **[概览](docs/zh/overview.md)**：要解决什么、整体怎么搭、一轮怎么走、分几步做<br>• **[证据账](docs/zh/evidence-ledger.md)**：只追加的账记什么、不记什么、谁来写、怎么对账<br>• **[受众和工具的门](docs/zh/audience-gate.md)**：这一轮谁在听、哪些工具挡、门坏了怎么办<br>• **[水位](docs/zh/water-level.md)**：每次请求带多少历史、为什么绝不让别的模型代写<br>• **[记忆和原话](docs/zh/memory.md)**：四种遗忘成因、原物层回溯、约定淡忘与换册<br>• **[部署前提](docs/zh/deployment.md)**：DSH 版本、依赖插件与第一批可单独使用的部分<br>• **[已知局限](docs/zh/known-limitations.md)**：当前做不到或有代价的地方及缓解措施 | • **[ADR-0001](docs/adr/0001-one-session-for-life.md)**：终身只住一条会话<br>• **[ADR-0002](docs/adr/0002-evidence-ledger-outside-model-view.md)**：证据账放在模型视野之外<br>• **[ADR-0003](docs/adr/0003-fail-closed-audience-gate.md)**：失败即关的受众工具门<br>• **[ADR-0004](docs/adr/0004-config-driven-identity.md)**：身份由单一配置驱动<br>• **[ADR-0005](docs/adr/0005-frozen-request-time-labels.md)**：冻结请求期现贴标签防缓存失效<br>• **[ADR-0006](docs/adr/0006-mem-tools-every-turn.md)**：外部记忆工具在各轮的门控取舍<br>• **[ADR-0007](docs/adr/0007-heard-writes-fail-closed.md)**：`heard` 写入失败即关<br>• **[ADR-0008](docs/adr/0008-water-level-via-forked-proxy.md)**：通过压缩代理分支控制水位 |
+| • **[概览](docs/zh/overview.md)**：要解决什么、整体怎么搭、一轮怎么走、分几步做<br>• **[证据账](docs/zh/evidence-ledger.md)**：只追加的账记什么、不记什么、谁来写、怎么对账<br>• **[受众和工具的门](docs/zh/audience-gate.md)**：这一轮谁在听、哪些工具挡、门坏了怎么办<br>• **[水位](docs/zh/water-level.md)**：每次请求带多少历史、为什么绝不让别的模型代写<br>• **[记忆和原话](docs/zh/memory.md)**：四种遗忘成因、原物层回溯、约定淡忘与换册<br>• **[部署前提](docs/zh/deployment.md)**：DSH 版本、依赖插件与第一批可单独使用的部分<br>• **[已知局限](docs/zh/known-limitations.md)**：当前做不到或有代价的地方及缓解措施<br>• **[桥的模块文档](docs/zh/bridge/README.md)**：桥每个模块做什么、为什么、开关和缺省、依赖、已知局限 | • **[ADR-0001](docs/adr/0001-one-session-for-life.md)**：终身只住一条会话<br>• **[ADR-0002](docs/adr/0002-evidence-ledger-outside-model-view.md)**：证据账放在模型视野之外<br>• **[ADR-0003](docs/adr/0003-fail-closed-audience-gate.md)**：失败即关的受众工具门<br>• **[ADR-0004](docs/adr/0004-config-driven-identity.md)**：身份由单一配置驱动<br>• **[ADR-0005](docs/adr/0005-frozen-request-time-labels.md)**：冻结请求期现贴标签防缓存失效<br>• **[ADR-0006](docs/adr/0006-mem-tools-every-turn.md)**：外部记忆工具在各轮的门控取舍<br>• **[ADR-0007](docs/adr/0007-heard-writes-fail-closed.md)**：`heard` 写入失败即关<br>• **[ADR-0008](docs/adr/0008-water-level-via-forked-proxy.md)**：通过压缩代理分支控制水位<br>• **[ADR-0009](docs/adr/0009-state-dir-outside-package.md)**：桥的状态目录不在包里，只有显式环境变量才算测试<br>• **[ADR-0010](docs/adr/0010-companion-features-off-and-hidden.md)**：她专属的功能缺省关、连工具名一起藏<br>• **[ADR-0011](docs/adr/0011-inbound-debounce.md)**：传入消息先攒一会儿再送<br>• **[ADR-0012](docs/adr/0012-monotonic-tombstones.md)**：撤回墓碑只增不减<br>• **[ADR-0013](docs/adr/0013-resolve-urls-before-judging.md)**：网址先解析再判<br>• **[ADR-0014](docs/adr/0014-bridge-source-as-slices.md)**：桥的源是片段，发的是单文件 |
 
 ## 🤝 参与贡献与安全披露
 
@@ -168,6 +172,8 @@ node recorder/test/test-recorder.mjs
 全仓（代码、文档与自制配图）采用 **[MIT License](LICENSE)** 开源。
 
 本项目使用了 **[billion-context](https://github.com/ranxianglei/billion-context)**（含其内核 **[acp-kernel](https://github.com/ranxianglei/acp-kernel)** 的部分代码）：中文规则包改写自其提示词，评测架子包含一份从其内核源码打包的消息转换函数，按其许可里的署名条款在此标明。架构设计过程中亦调研参考了万卷、`dsh-live-compact`、Comma、Cortico、DeepSeekBot 等项目的公开机制思路由洁净室独立实现；完整第三方许可原文与致谢见 **[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)**。
+
+桥要和别的 DSH 插件一起工作，在代码里逐字写着 dsh-fish、dsh-onebot-qq（BSD-3-Clause）、dsh-meme、dsh-memewiki、dsh-doubao-painter、nowledge-mem-deepseek-harness、dsh-computer-use-win 和 DSH 的一些原文（段名、工具说明里的几句、报错、标签），用来认出它们；回复器照抄了 [mai_replier 模型卡](https://huggingface.co/tcmofashi/mai_replier-9b-v2p1) 里的通用规则和提示词格式（Apache-2.0）。出处和许可原文都在 THIRD-PARTY-NOTICES。「一段话分几条发」和回复器提示词里两个小标题的写法学自 [MaiBot](https://github.com/MaiM-with-u/MaiBot)，代码是自己写的。
 
 本项目与 DeepSeek、DSH 官方没有关系。
 

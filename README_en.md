@@ -36,7 +36,7 @@
 📐 **[Read the Original Interactive Design Specification (baka.studio)](https://baka.studio/p/sessionless-architecture/)** — Features interactive per-audience flow diagrams, Main Chain vs. Audience Chains, the four-layer memory stack, commitment item cards, epoch volume handoff, and clean-room design notes across 20+ surveyed repositories.
 
 > [!NOTE]
-> **Status: Early stage, built primarily for our own live deployment (`v0.2.0`).** Interfaces, schemas, and directories are still evolving without semver commitments. Today's repository ships standalone packages (`config 0.2.0`, `fish-pack-zh 0.4.0`, `reldate v3`, `ledger-core 0.2.0`, `audience 1.4.4`, `fish-ledger 0.2.6`, published on npm under `@mochi-fish/`), canonical specs, privacy scanners, and synthetic-world evaluation harnesses; the companion context proxy is available at **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)** (`v0.1.213-fish.1129`). The modularized routing bridge lands in Batch 2. Chinese documentation ([`docs/zh/`](docs/zh/README.md)) is canonical.
+> **Status: Early stage, built primarily for our own live deployment (`v0.2.0`).** Interfaces, schemas, and directories are still evolving without semver commitments. Today's repository ships standalone packages (`config 0.2.0`, `fish-pack-zh 0.4.0`, `reldate v3`, `ledger-core 0.2.0`, `audience 1.4.4`, `fish-ledger 0.2.6`, published on npm under `@mochi-fish/`), canonical specs, privacy scanners, and synthetic-world evaluation harnesses; the companion context proxy is available at **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)** (`v0.1.213-fish.1129`). The bridge, **[`@mochi-fish/fish-bridge`](packages/fish-bridge/)**, which recognizes who is speaking, routes every channel into one session and rewrites requests, is now public: together with dsh-fish and dsh-onebot-qq it makes a working chat system. Companion-specific features are all off by default, with their tool names hidden. Chinese documentation ([`docs/zh/`](docs/zh/README.md)) is canonical.
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="fish-sessionless River Flow and Audience Chains" width="100%">
@@ -87,19 +87,20 @@ Each layer ships, verifies, and rolls back independently:
 
 | Path | Status | Description |
 |---|---|---|
-| [`docs/`](docs/en/README.md) | ✅ Available | [English summary](docs/en/README.md), [7 canonical Chinese docs](docs/zh/README.md), [8 ADRs](docs/adr/README.md), and static [Visual Architecture Page](docs/architecture/index.html) |
+| [`docs/`](docs/en/README.md) | ✅ Available | [English summary](docs/en/README.md), [7 canonical Chinese docs](docs/zh/README.md), [14 ADRs](docs/adr/README.md), [bridge module docs](docs/zh/bridge/README.md) (Chinese, 12 pages), and static [Visual Architecture Page](docs/architecture/index.html) |
 | [`packages/config`](packages/config/) | ✅ Available | npm `@mochi-fish/config` · `v0.2.0` Shared identity config loader (owner IDs, forms of address, companion name, main session matcher, ledger root; schema 2 adds the bridge section read via `bridgeView`); fails closed to "no owner" |
 | [`packages/fish-pack-zh`](packages/fish-pack-zh/) | ✅ Available | npm `@mochi-fish/fish-pack-zh` · `v0.4.0` Chinese compression & recall rule pack (sub-block directory, inline `offset`/`limit` pagination, UTC+9 date headers, audience & tombstone filtering notes; the npm package ships a prebuilt `dist/`, from source run `build.mjs`) |
 | [`packages/reldate`](packages/reldate/) | ✅ Available | npm `@mochi-fish/reldate` · `v0.3.0` (`RELDATE_VERSION = '3'`) Deterministic Chinese relative-date inline annotator (pure integer calendar math, context-aware skips, and event-time anchors) |
 | [`packages/ledger-core`](packages/ledger-core/) | ✅ Available | npm `@mochi-fish/ledger-core` · `v0.2.0` Zero-dependency evidence ledger core (salted HMACs, channel pseudonyms, `'owner'` canonical reader derivation with legacy-row compatibility, single-writer lease append log, and 3-way reconciliation) |
 | [`packages/audience`](packages/audience/) | ✅ Available | npm `@mochi-fish/audience` · `v1.4.4` Pure-function audience reducer & tool gate (parameter-level media/path checks with a media-name table fed only by structured attachments, DNS-first `url-public` verification, `qq` ops row, canonical `'owner'` role key with legacy alias compatibility) |
 | [`packages/fish-ledger`](packages/fish-ledger/) | ✅ Available | npm `@mochi-fish/fish-ledger` (`dsh plugin --profile <name> add @mochi-fish/fish-ledger`) · `v0.2.6` DSH ledger & audience-gate plugin (writes nothing and blocks nothing until a ledger root is configured; next to the bridge it takes its root from the same identity config; async zero-plaintext ledger writer, daily usage rollups, `P1` tool gate, `url-public` DNS check, monotonic withdrawal tombstones, and endogenous `readers <= currentAudience` post-filtering) |
+| [`packages/fish-bridge`](packages/fish-bridge/) | ✅ Available | npm `@mochi-fish/fish-bridge` · `v0.1.0` The "bridge" DSH plugin: one session for every channel, author marks, inbound debounce, the bridge side of the tool gate, evidence ledger, resolve-then-judge URLs, recall tombstones, request-time rewrites; approval panel in the same package; all feature switches off by default (companion-specific ones also hide their tool names). Source is kept as slices and shipped as one built file ([ADR 0014](docs/adr/0014-bridge-source-as-slices.md)) |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ Available | npm `@mochi-fish/privacy-scan` (CLI `privacy-scan`) · `v0.2.0` Multi-view working-tree & Git-history privacy/fingerprint scanner |
 | [`tools/`](tools/README.md) | ✅ Available | Operational guards: `model-switch-check`, `proxy-ready`, `netguard`, `offline-guard`, `run-exclusive`, `scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ Available | Synthetic-world open-book memory eval & multi-protocol forwarder sandbox with blind locks and egress privacy gates |
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ Available | Synthetic event-stream & diary recall benchmark ruler |
 | [`recorder/`](recorder/README.md) | ✅ Available | npm `@mochi-fish/onebot-recorder` (CLIs `onebot-recorder`, `onebot-recorder-dump`) · `v0.1.0` Standalone OneBot raw-frame & SHA-256 media archive recorder (zero third-party proto files) |
-| [`bridge/_slice/`](bridge/_slice/MANIFEST.md) | 🔨 Tooling | Byte-identical slice manifest & reassembly builder preparing for Batch 2 modular `bridge/` |
+| [`deploy/linux-docker/`](deploy/linux-docker/README.md) | 🧪 Reference deployment | One companion on a Linux server: DSH host, fixed forwarder and egress proxy in three containers plus a separately started OneBot; scripts for image build, package fetch, config, upgrade, rollback, emergency stop and monitoring. This version combination has not yet run end-to-end on a real Docker host |
 
 ## 🚀 Quick Start & Verification
 
@@ -123,6 +124,10 @@ node packages/fish-pack-zh/test/test-pack.mjs
 node --test "packages/ledger-core/test/*.test.mjs"
 node --test "packages/audience/test/*.test.mjs"
 node --test "packages/fish-ledger/test/*.test.mjs"
+
+# bridge: build the single file, then test; the runner sets FISH_BRIDGE_TEST=1 and uses system temp directories only
+cd packages/fish-bridge && npm run build && npm test && cd ../..
+
 node --test "tools/privacy-scan/test/*.test.mjs"
 node tools/test/run-all.mjs
 node recorder/test/test-recorder.mjs
@@ -133,6 +138,7 @@ node recorder/test/test-recorder.mjs
 - See **[CONTRIBUTING.md](CONTRIBUTING.md)** and report security issues privately via **[SECURITY.md](SECURITY.md)** (GitHub Security Advisories).
 - **[MIT License](LICENSE)** across all code, docs, and original assets.
 - Uses **[billion-context](https://github.com/ranxianglei/billion-context)** (including parts of **[acp-kernel](https://github.com/ranxianglei/acp-kernel)**), attributed per its license terms; full notices in **[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)**. Unaffiliated with DeepSeek or DSH.
+- The bridge recognizes verbatim text from dsh-fish, dsh-onebot-qq (BSD-3-Clause), dsh-meme, dsh-memewiki, dsh-doubao-painter, nowledge-mem-deepseek-harness, dsh-computer-use-win and DSH (section names, a few sentences of tool descriptions, error messages, labels) in order to work with them, and the replier copies the general rules and prompt layout from the [mai_replier model card](https://huggingface.co/tcmofashi/mai_replier-9b-v2p1) (Apache-2.0). Sources and full license texts are in **[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)**. Sending one paragraph as several messages, and two headings in the replier prompt, follow ideas from [MaiBot](https://github.com/MaiM-with-u/MaiBot); the code is our own.
 
 <br>
 
