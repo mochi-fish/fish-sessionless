@@ -69,22 +69,22 @@ releaseScratchDir(dir)
 
 ## proxy-ready.mjs：代理就绪判据
 
-重启 DSH 前后，判断 billion-context 代理（DSH 车道）是不是已经接好了。判断是只读的。DSH 刚起来就给陪伴体发消息的话，第一份请求可能被代理当成匿名会话：白跑 preflight，工具也还没登记上。这个工具就是防这个的。
+重启 DSH 前后，判断压缩代理 trillion-context（billion-context 的 fork；DSH 车道）是不是已经接好了。判断是只读的。DSH 刚起来就给陪伴体发消息的话，第一份请求可能被代理当成匿名会话：白跑 preflight，工具也还没登记上。这个工具就是防这个的。
 
 ```bash
 node tools/proxy-ready.mjs pre-start  [--state-dir D] [--port N]
 node tools/proxy-ready.mjs post-start --since <起 DSH 的时刻> [--state-dir D] [--port N] [--settle-ms 15000]
-node tools/proxy-ready.mjs replay --log <bili.log 的拷贝> --since <时刻> --at <时刻> [--phase pre-start|post-start]
+node tools/proxy-ready.mjs replay --log <代理日志的拷贝> --since <时刻> --at <时刻> [--phase pre-start|post-start]
 ```
 
 - `pre-start`：旧代理有没有走干净。只读登记文件，查进程在不在。
-- `post-start`：只发一次 `GET /__bili/health`，再读登记文件和 `bili.log` 的拷贝。
+- `post-start`：只发一次 `GET /__bili/health`（代理两个名字都答这条路径），再读登记文件和代理日志（`trillion.log`，老装法是 `bili.log`）的拷贝。日志里新旧两种前缀（`trillion: …`、`bili: …`）都认。
 - `replay`：只拿日志拷贝，复盘某一次重启当时会怎么判。
 - 每次调用只判一次。要等的话，由调用方隔几秒再调。
 - stdout 输出一行 JSON，`verdict` 是 `ready`、`wait`、`not-ready`、`timeout` 或 `error` 之一。
 - 退出码：0 是 ready；1 是 not-ready 或 wait；2 是参数错；3 是超时。
 - 缺省位置：
-  - 状态目录是 `$XDG_STATE_HOME/billion-context`，没设就是 `~/.local/state/billion-context`。
+  - 状态目录照代理自己挑目录的规矩（`tools/proxy-dirs.mjs`）：`$XDG_STATE_HOME`（没设就是 `~/.local/state`）下面 `trillion-context` 在就用它；只有老装法的 `billion-context` 就用旧的；`trillion-context` 是空目录而 `billion-context` 里有东西时也用旧的。
   - 端口先读 `port-zone.json` 里的 dsh 车道，没有就用 18787。
 
 ## model-switch-check.mjs 和 models-lib.mjs：切模型护栏
@@ -104,7 +104,7 @@ node tools/model-switch-check.mjs --gate <步名>      # 给上线脚本用
 - **核准表**：照 `models.example.json` 写一份 `tools/models.json`，或者用 `MODEL_SWITCH_MODELS` 指到别处。表里写哪些模型可以给她用（`approvedForHer`）、上线步骤的名字（`steps`），以及哪些步只在某几个模型上演练过（`rehearsedFor`）。
 - **读的东西**：
   - DSH 的 `profiles/desktop/cordis.patch.yml`，只取白名单里的键，不打印地址和密钥；
-  - billion-context 的配置；
+  - 压缩代理的配置（`trillion-context.json`，老装法是 `billion-context.json`；目录照上面同一条规矩挑，`TRILLION_CONFIG_FILE` 指了就用它）；
   - dsh-fish 的 `home.json`，用来取会话 id；
   - 会话日志和代理日志，都先拷进一个专用临时目录再读。
   - 都只读，也不打开任何 SQLite。

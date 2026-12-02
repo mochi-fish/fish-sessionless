@@ -17,12 +17,13 @@
 //   2 参数不对、读不到、步名不认得。
 // --all：核准表里每个模型都报一遍；总退出码只算 approvedForHer 的那几个，没批的单列、不算进去。
 // 读的东西（全部只读）：核准表（--models，缺省见 models-lib 的 MODELS_JSON）；DSH 的 profiles/desktop/cordis.patch.yml
-//   （只取白名单里的键，不打印地址和密钥）；billion-context 的配置；dsh-fish 的 home.json（取会话 id）；她的会话日志和代理日志 ——
+//   （只取白名单里的键，不打印地址和密钥）；压缩代理 trillion-context（billion-context 的 fork）的配置；dsh-fish 的 home.json（取会话 id）；她的会话日志和代理日志 ——
 //   这两样先拷进本工具专用的临时目录（tools/scratch-guard.mjs 认的、名字以 model-switch-check- 开头），只读拷贝，跑完删掉。
 //   不打开任何 SQLite。
 // 缺省位置：DSH 目录 = 环境变量 DSH_HOME，没设就是 ~/.dsh；dsh-fish 目录 = DSH_FISH_HOME，没设就是 ~/.dsh-fish；
-//   billion-context 配置 = ~/.config/billion-context/billion-context.json；代理日志在 $XDG_STATE_HOME/billion-context（没设就是
-//   ~/.local/state/billion-context）。
+//   代理的配置、状态目录照代理自己挑目录的规矩（tools/proxy-dirs.mjs）：$XDG_CONFIG_HOME（没设就是 ~/.config）、$XDG_STATE_HOME
+//   （没设就是 ~/.local/state）下面 trillion-context 的在就用它，只有老装法的 billion-context 就用旧的；配置文件名、日志名
+//   （trillion.log / bili.log）跟着目录走；TRILLION_CONFIG_FILE（旧的 BILI_CONFIG_FILE）指了配置文件就用它。
 // 换输入（测试、在拷贝上跑）：--models <json> --cordis <yml> --bc-config <json> --session-log <拷贝> --proxy-log <拷贝> --sid <会话 id> --usage <数>
 //   给了 --session-log / --proxy-log 就直接读给的文件（调用方保证是拷贝），不再去拷线上的。
 // --hc：假定核准表里写的图片档（每个模型 images.planned）已经写进 cordis.patch.yml，看那时候切过去会怎样（--gate 不收）。
@@ -30,6 +31,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claimScratchDir, releaseScratchDir } from './scratch-guard.mjs'
+import { proxyConfigFile, proxyLogName, proxyStateDir } from './proxy-dirs.mjs'
 import { EXIT, MODELS_JSON, checkSwitch, exitFor, gateForStep, lastUsage, loadModels, parseCordis, parseSessionLog } from './models-lib.mjs'
 
 const argv = process.argv.slice(2)
@@ -55,9 +57,9 @@ const FISH_HOME = process.env.DSH_FISH_HOME || join(home, '.dsh-fish')
 const paths = {
   models: opts.models ?? MODELS_JSON,
   cordis: opts.cordis ?? join(DSH, 'profiles', 'desktop', 'cordis.patch.yml'),
-  bcConfig: opts['bc-config'] ?? join(home, '.config', 'billion-context', 'billion-context.json'),
+  bcConfig: opts['bc-config'] ?? proxyConfigFile({ home }),
   homeJson: join(FISH_HOME, 'home.json'),
-  bcState: join(process.env.XDG_STATE_HOME || join(home, '.local', 'state'), 'billion-context'),
+  bcState: proxyStateDir({ home }),
 }
 let table, cordis, bcConfig, sid
 try {
@@ -89,7 +91,8 @@ try {
   events = parseSessionLog(readFileSync(sl))
   if (opts['proxy-log']) logText = readFileSync(opts['proxy-log'], 'utf8')
   else {
-    for (const n of ['bili.log.old', 'bili.log']) { const f = join(paths.bcState, n); if (existsSync(f)) logText += readFileSync(copyIn(f, n), 'utf8') + '\n' }
+    const ln = proxyLogName(paths.bcState)
+    for (const n of [ln + '.old', ln]) { const f = join(paths.bcState, n); if (existsSync(f)) logText += readFileSync(copyIn(f, n), 'utf8') + '\n' }
   }
 } catch (e) { if (scratch) releaseScratchDir(scratch); fail(`读日志失败：${String(e.message).slice(0, 200)}`) }
 if (scratch) releaseScratchDir(scratch)

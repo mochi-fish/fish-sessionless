@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 代理就绪判据：上线脚本重启 DSH 前后，只读地判断
-// billion-context 代理（DSH 车道，默认 127.0.0.1:18787）是不是「这次起来的 DSH 已经接好、工具也登记上了」，
+// 压缩代理 trillion-context（billion-context 的 fork；DSH 车道，默认 127.0.0.1:18787）是不是「这次起来的 DSH 已经接好、工具也登记上了」，
 // 免得 DSH 刚起来就给陪伴体送消息、把她叫起来时，第一份请求被代理当成匿名会话（见过的后果：白跑几分钟 preflight、413、
 // 多一次 UNKNOWN_TOOL）。
 //
@@ -11,9 +11,9 @@
 //       port-zone.json 记的端口）上只要还有一个进程活着的登记（不管有没有 portReleasedAt）就算没走完。
 //   node tools/proxy-ready.mjs post-start --since <起 DSH 的时刻> [--state-dir D] [--port N] [--settle-ms 15000] [--deadline-ms 10000]
 //       起 DSH 以后、给陪伴体送第一条消息以前：GET 一次 http://127.0.0.1:<port>/__bili/health（只这一个请求，不复用连接、
-//       不重试，3 秒超时），读登记文件，把 bili.log（必要时连 bili.log.old）拷到自己的临时目录读拷贝、读完删掉。
-//       --since 给毫秒数或本地时刻（2026-01-02T03:04:05，和 bili.log 一样是本机钟点、不带时区）。
-//   node tools/proxy-ready.mjs replay --log <bili.log 的拷贝> [--log <另一份>] --since <本地时刻> --at <本地时刻>
+//       不重试，3 秒超时），读登记文件，把代理日志（trillion.log，老装法是 bili.log；必要时连 .old）拷到自己的临时目录读拷贝、读完删掉。
+//       --since 给毫秒数或本地时刻（2026-01-02T03:04:05，和代理日志一样是本机钟点、不带时区）。
+//   node tools/proxy-ready.mjs replay --log <代理日志的拷贝> [--log <另一份>] --since <本地时刻> --at <本地时刻>
 //                                   [--phase pre-start|post-start] [--settle-ms 15000]
 //       只拿日志拷贝重演某个时刻会怎么判（health 和登记由日志推出来）：事后复盘某一次重启用。
 //       不碰线上任何东西，--log 指线上原件的话照样只读、不拷。
@@ -23,7 +23,7 @@
 //   F  代理是这次起的（health.startedAt ≥ since−2s，日志里 since 以后有它的 listening 行）；
 //      或者是旧的、但 since 以后有「attaching to running proxy … (pid 同一个)」那行。
 //   R  since 以后没有 [dsh-client] 的 manifest registration failed / proxy bootstrap failed / proxy respawn gave up /
-//      bili tools still unavailable / attach target … unreachable；也没有「attaching to running proxy」接到别的 pid 上。
+//      trillion tools still unavailable（老版本写 bili tools …）/ attach target … unreachable；也没有「attaching to running proxy」接到别的 pid 上。
 //      有的话，要在最后一条之后看见带会话头的请求（[sess=session-…] request:），才算已经好了。
 //   S  listening（或 attaching）那行到现在至少 settle 毫秒（默认 15 秒）：dsh-native 在代理落地后马上取 manifest
 //      登记工具，取不到 5 秒内（MANIFEST_TIMEOUT_MS）就会写一行 failed；成功不写日志，所以只能等够这段时间、看没有失败。
@@ -36,13 +36,15 @@
 // 状态码，不打印日志正文、上游地址、会话内容。
 // 退出码：0 ready；1 not-ready 或 wait（verdict 区分）；2 参数错 / 读不了；3 超过 --deadline-ms。
 // 不写任何东西（除了 post-start 自己 mkdtemp 的临时目录，读完就删）；不发 health 以外的请求；只连 127.0.0.1 上的那一个端口
-// （--port，没给就读 port-zone.json 的 dsh 车道，再没有就是 billion-context 的缺省 18787）。
-// 状态目录缺省是 $XDG_STATE_HOME/billion-context（没设就是 ~/.local/state/billion-context），--state-dir 可换。
+// （--port，没给就读 port-zone.json 的 dsh 车道，再没有就是代理的缺省 18787）。health 的路径代理两个名字都答，这里照旧用 /__bili/health。
+// 状态目录缺省照代理自己挑目录的规矩（tools/proxy-dirs.mjs）：$XDG_STATE_HOME（没设就是 ~/.local/state）下面 trillion-context
+// 的在就用它，只有老装法的 billion-context 就用旧的；--state-dir 可换。日志名跟着目录走（trillion.log / bili.log）。
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { request } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { proxyLogName, proxyStateDir } from './proxy-dirs.mjs'
 
 const USAGE = [
   '用法：',
@@ -77,9 +79,9 @@ const HEALTH_TIMEOUT_MS = 3000
 const SINCE_SLACK_MS = 2000
 
 const home = process.env.USERPROFILE || homedir()
-const stateDir = resolve(opt.stateDir ?? join(process.env.XDG_STATE_HOME || join(home, '.local', 'state'), 'billion-context'))
+const stateDir = resolve(opt.stateDir ?? proxyStateDir({ home }))
 
-/** 毫秒数或本地时刻（不带时区 = 本机钟点，和 bili.log 一样）→ 毫秒 */
+/** 毫秒数或本地时刻（不带时区 = 本机钟点，和代理日志一样）→ 毫秒 */
 function toMs (s, what) {
   if (s === undefined) return undefined
   if (/^\d{12,}$/.test(String(s))) return Number(s)
@@ -164,13 +166,13 @@ const entryFact = (e) => ({ pid: e.pid, id: shortId(e.instanceId), state: e.stat
 // ---------- 日志 ----------
 const RX = {
   listening: /acp-proxy v\S+ \(pid (\d+), id ([0-9a-f]+)\) listening on /,
-  attach: /bili: attaching to running proxy at \S+ \(pid (\d+)\)/,
-  fail: /\[dsh-client\] (manifest registration failed|proxy bootstrap failed|proxy respawn gave up|bili tools still unavailable|(?:explicit )?attach target \S+ unreachable)/,
+  attach: /(?:bili|trillion): attaching to running proxy at \S+ \(pid (\d+)\)/,
+  fail: /\[dsh-client\] (manifest registration failed|proxy bootstrap failed|proxy respawn gave up|(?:bili|trillion) tools still unavailable|(?:explicit )?attach target \S+ unreachable)/,
   direct: /\[native-client\].*model request goes direct|\[dsh-client\] proxy respawn gave up — model traffic goes direct/,
   flush: / received — flushing sessions/,
   anonDsh: /\[prefix-affinity\] new anonymous session (pfa-[0-9a-f]+).*ua="deepseek-harness/,
   pluginReq: /\[sess=session-[^\]]+\] \[v=[^\]]+\] \[session-[^\]]+\] request: \d+ msgs/,
-  llmStream: /\[dsh-client\] bili-native-dsh: llm\/stream attribution active/,
+  llmStream: /\[dsh-client\] (?:bili|trillion)-native-dsh: llm\/stream attribution active/,
   // 带会话头、但这份请求的工具表里没有 compress（代理只在这种时候打 surface=off(...)）：这一步是在工具登记之前开始的，
   // 模型照历史调 acp_status 会得 UNKNOWN_TOOL。只做事后的提醒。
   surfaceOff: /\[sess=session-[^\]]+\].* nudge [^:]*:.*surface=off\((?:no-tools|top-level=\[[^\]]*\])\)/,
@@ -199,21 +201,22 @@ function scan (text, fromMs, untilMs) {
   }
   return { ev, first }
 }
-/** 线上的 bili.log 只读拷贝：拷进自己的临时目录再读，读完删 */
+/** 线上的代理日志（trillion.log / bili.log）只读拷贝：拷进自己的临时目录再读，读完删 */
 function readLiveLog (fromMs) {
   tmpDir = mkdtempSync(join(tmpdir(), 'proxy-ready-'))
-  const cur = join(stateDir, 'bili.log')
-  const old = join(stateDir, 'bili.log.old')
+  const name = proxyLogName(stateDir)
+  const cur = join(stateDir, name)
+  const old = join(stateDir, name + '.old')
   if (!existsSync(cur)) return { ev: [], copied: [], first: null }
-  const c1 = join(tmpDir, 'bili.log')
+  const c1 = join(tmpDir, name)
   copyFileSync(cur, c1)
   const a = scan(readFileSync(c1, 'utf8'), fromMs)
-  const copied = ['bili.log']
+  const copied = [name]
   let ev = a.ev
   if ((a.first === null || a.first > fromMs) && existsSync(old)) {
-    const c2 = join(tmpDir, 'bili.log.old')
+    const c2 = join(tmpDir, name + '.old')
     copyFileSync(old, c2)
-    copied.push('bili.log.old')
+    copied.push(name + '.old')
     ev = scan(readFileSync(c2, 'utf8'), fromMs).ev.concat(ev)
   }
   cleanup()
@@ -360,7 +363,7 @@ async function main () {
     const port = zonePort()
     const reg = registry(port)
     const r = judgePre(reg.entries)
-    finish({ ...r, facts: { port, stateDir: '<billion-context state>', entries: reg.entries.map(entryFact), unreadable: reg.unreadable } }, r.ready ? 0 : 1)
+    finish({ ...r, facts: { port, stateDir: '<trillion-context state>', entries: reg.entries.map(entryFact), unreadable: reg.unreadable } }, r.ready ? 0 : 1)
     return
   }
   if (phaseArg === 'post-start') {
@@ -370,7 +373,7 @@ async function main () {
     const reg = registry(port)
     const h = healthFact(await getHealth(port))
     let logInfo
-    try { logInfo = readLiveLog(since - 60000) } catch (e) { finish({ verdict: 'error', ready: false, reasons: ['bili.log could not be copied/read: ' + (e?.code ?? e?.message ?? e)], warnings: [], facts: {} }, 2); return }
+    try { logInfo = readLiveLog(since - 60000) } catch (e) { finish({ verdict: 'error', ready: false, reasons: ['proxy log could not be copied/read: ' + (e?.code ?? e?.message ?? e)], warnings: [], facts: {} }, 2); return }
     const now = Date.now()
     const r = judgePost({ health: h, reg, ev: logInfo.ev, since, now })
     r.facts = { port, health: { ...h, id: shortId(h.id), startedAt: h.startedAt !== null ? localStamp(h.startedAt) : null }, registry: reg.entries.map(entryFact), logCopied: logInfo.copied, ...r.facts }

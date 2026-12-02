@@ -1,5 +1,5 @@
 // tools/models-lib.mjs 和 tools/model-switch-check.mjs 的测试。夹具全是这里现造的（假会话、假配置、假代理日志），
-// 核准表用 tools/models.example.json。不读本机 DSH、dsh-fish、billion-context 的任何东西：命令行一律给全输入，
+// 核准表用 tools/models.example.json。不读本机 DSH、dsh-fish、压缩代理（trillion-context / billion-context）的任何东西：命令行一律给全输入，
 // DSH_HOME、DSH_FISH_HOME、XDG_STATE_HOME 指到临时目录里不存在的地方。
 // 用法：node tools/test/test-models.mjs        （要能 import js-yaml：装了 tools/package.json 的依赖，或者设 FISH_TOOLS_JS_YAML）
 // 打 PASS / FAIL 行，有失败退出码 1。

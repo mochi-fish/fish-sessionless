@@ -1,6 +1,6 @@
 // tools/proxy-ready.mjs 的测试：replay（拿造出来的日志重演）、pre-start（造出来的登记目录）、post-start（假的 health 服务）。
 // 用法：node tools/test/test-proxy-ready.mjs        （看 PASS / FAIL 行，有失败退 1）
-// 不碰本机的 billion-context：一律带 --state-dir 指到临时目录、--port 指到自己开的假服务（随机端口）。
+// 不碰本机的压缩代理（trillion-context / billion-context）：一律带 --state-dir 指到临时目录、--port 指到自己开的假服务（随机端口）。
 import http from 'node:http'
 import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
@@ -40,6 +40,8 @@ const B = Date.parse('2026-01-02T03:04:00')
 const L = {
   listen: (t, pid, id = 'abcdef0123456789') => `${stamp(t)} [proxy] acp-proxy v0.1.0 (pid ${pid}, id ${id}) listening on 127.0.0.1:20001`,
   attach: (t, pid) => `${stamp(t)} [dsh-client] bili: attaching to running proxy at 127.0.0.1:20001 (pid ${pid})`,
+  attachT: (t, pid) => `${stamp(t)} [dsh-client] trillion: attaching to running proxy at 127.0.0.1:20001 (pid ${pid})`,
+  stillT: (t) => `${stamp(t)} [dsh-client] trillion tools still unavailable after 3 failed registrations (last: fetch failed)`,
   fail: (t) => `${stamp(t)} [dsh-client] manifest registration failed (fetch failed)`,
   req: (t) => `${stamp(t)} [sess=session-00000000-0000-4000-8000-000000000001] [v=1] [session-00000000-0000-4000-8000-000000000001] request: 12 msgs`,
   anon: (t) => `${stamp(t)} [prefix-affinity] new anonymous session pfa-0a1b2c ua="deepseek-harness/0.2.2"`,
@@ -83,6 +85,13 @@ try {
   check('a11', r.code === 0 && r.j?.facts?.mode === 'attached', 'replay：两份日志（.old + 新的）合起来读')
   r = run(['replay', '--log', join(T, 'nope.log'), '--since', stamp(B), '--at', stamp(B + 1000)])
   check('a12', r.code === 2 && r.j?.verdict === 'error', 'replay：日志不在 → 2')
+  // trillion-context（billion-context 的 fork）改了日志前缀：两种都认
+  const l9 = logFile('a13.log', [L.listen(B - 600000, 1111), L.attachT(B + 3000, 1111)])
+  r = run(['replay', '--log', l9, '--since', stamp(B), '--at', stamp(B + 30000)])
+  check('a13', r.code === 0 && r.j?.facts?.mode === 'attached', 'replay：trillion: attaching 同一个 pid → ready（attached）')
+  const l10 = logFile('a14.log', [L.listen(B + 2000, 4321), L.stillT(B + 4000)])
+  r = run(['replay', '--log', l10, '--since', stamp(B), '--at', stamp(B + 30000)])
+  check('a14', r.code === 1 && r.j?.verdict === 'not-ready', 'replay：trillion tools still unavailable、之后没有带会话头的请求 → not-ready')
 
   // ---- b：参数 ----
   check('b1', run([]).code === 2, '没给阶段 → 2')
@@ -94,7 +103,7 @@ try {
   const S1 = join(T, 'state1'); mkdirSync(join(S1, 'instances'), { recursive: true })
   r = run(['pre-start', '--state-dir', S1, '--port', '20001'])
   check('c1', r.code === 0 && r.j?.verdict === 'ready' && r.j.facts.entries.length === 0, 'pre-start：没有登记 → ready')
-  check('c2', !r.out.includes(S1) && !r.out.includes(S1.replace(/\\/g, '\\\\')) && r.j?.facts?.stateDir === '<billion-context state>', 'pre-start：输出里不带状态目录的路径')
+  check('c2', !r.out.includes(S1) && !r.out.includes(S1.replace(/\\/g, '\\\\')) && r.j?.facts?.stateDir === '<trillion-context state>', 'pre-start：输出里不带状态目录的路径')
   // 一个已经退出的进程的 pid
   const dead = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' })
   const deadPid = Number(String(dead.stdout).trim())
@@ -139,6 +148,14 @@ try {
   health = { ok: true, pid: process.pid, instanceId: 'ffff000000000000', startedAt: now0 - 25500, watchdog: { armed: true, watchers: [process.pid] } }
   r = await post()
   check('d6', r.code === 1 && r.j?.reasons.some((x) => /does not match a live registry entry/.test(x)), 'post-start：health 的 id 和登记对不上 → not-ready')
+  // 状态目录叫 trillion-context：读的是 trillion.log（旁边留着的 bili.log 不读）
+  health = { ok: true, pid: process.pid, instanceId: ID, startedAt: now0 - 25500, watchdog: { armed: true, parentPid: process.pid, watchers: [process.pid] } }
+  const S3 = join(T, 's3', 'trillion-context'); mkdirSync(join(S3, 'instances'), { recursive: true })
+  writeFileSync(join(S3, 'instances', 'me.json'), JSON.stringify({ pid: process.pid, instanceId: ID, port, lane: 'dsh', startedAt: now0 - 25500 }))
+  writeFileSync(join(S3, 'trillion.log'), [L.noise(now0 - 120000), L.listen(now0 - 25000, process.pid, '0123456789abcdef')].join('\n') + '\n')
+  writeFileSync(join(S3, 'bili.log'), L.noise(now0 - 900000) + '\n')
+  r = await runAsync(['post-start', '--state-dir', S3, '--port', String(port), '--since', String(now0 - 30000)])
+  check('d8', r.code === 0 && JSON.stringify(r.j?.facts?.logCopied) === '["trillion.log"]', 'post-start：trillion-context 目录读 trillion.log 的拷贝', r.out.slice(0, 300))
   srv.close(); await once(srv, 'close')
   r = await post()
   check('d7', r.code === 1 && r.j?.verdict === 'wait' && r.j.reasons.some((x) => /no proxy answers/.test(x)), 'post-start：没人答 → wait')

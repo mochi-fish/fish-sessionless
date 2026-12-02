@@ -1,4 +1,4 @@
-// 切模型护栏的只读库。陪伴体（下面写「她」）的会话在 DSH 里跑、经 billion-context（或它的 fork）代理出去，
+// 切模型护栏的只读库。陪伴体（下面写「她」）的会话在 DSH 里跑、经压缩代理 trillion-context（billion-context 的 fork）出去，
 // 换模型之前用这里的函数算一算会出什么事。
 // 只算、不写：调用方把文件读进来（会话日志要先拷出来再读，见 model-switch-check.mjs），这里的函数只吃解析好的东西。
 //
@@ -431,7 +431,7 @@ export function limitModeInEffect (bcConfig, sid, modelId) {
 }
 
 // ---- 真用量 ----
-/** 代理日志（bili.log 文本）里她会话最后一条 [acp-usage]。 */
+/** 代理日志（trillion.log 或 bili.log 的文本）里她会话最后一条 [acp-usage]。 */
 export function lastUsage (logText, sid) {
   const re = /^(\S+) .*\[sess=([^\]]+)\].*\[acp-usage\] input=(\d+)(?: cached=(\d+))?/
   let last = null
