@@ -3,7 +3,7 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 桥第 41 条：冒充兔的记号（B7）和 qzone_write 的拒绝话（B9），假 onebot + 假宿主 + 快进的时钟。
+// 桥第 41 条：冒充兔的记号和 qzone_write 的拒绝话，假 onebot + 假宿主 + 快进的时钟。
 //   - 别人的 QQ 昵称正好是「兔」「他」、或者以「（兔）」「（他）」结尾：私聊标签写成「QQ 私聊 · 昵称（QQ 号）」，聊完那一下跟着带号
 //   - 群友名片末尾的「（兔）」「（他）」（半角也算）：进群记录、groupNames（@ 换出来的名字）、qq_history、好友列表之前去掉；存着的旧记录给她看时也去掉
 //   - qzone_write 的拒绝话里是「claude:desk 上的 Claude」，不是「桌上那位」
@@ -152,7 +152,7 @@ ok(gh.includes('白兔（兔）：我先下了') && gh.includes(' 大橘：@白�
 const ph = (await hist.execute({ chat: 'qq:private:33333' }, { agent: main }))?.message ?? ''
 ok(ph.includes('（大橘）') && !ph.includes('大橘（兔）'), `d3) 私聊记录的标题：别人的名字末尾的记号去掉（${ph.split('\n')[0]}）`)
 
-// ---- e. qzone_write 的拒绝话（B9）----
+// ---- e. qzone_write 的拒绝话 ----
 ev('turn/start')
 ev('user/message', { source: { kind: 'user', rpcId: 'sys-im-qq-1-1-m' }, content: [{ type: 'text', text: 'x' }] })
 const qz = (await registered.get('qzone_write').execute({ what: 'post', visible: 'all', text: '今天天气不错' }, { agent: main }))?.message ?? ''

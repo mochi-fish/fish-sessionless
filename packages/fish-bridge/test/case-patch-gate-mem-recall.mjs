@@ -10,7 +10,7 @@
 //   B10 没有存档的 retry：帮手、眼耳嘴的拒绝话照实说分不清
 //   B12 工作区里按旧「他」写法还原桥字的两个脚本，两种写法都认（只看脚本里的正则，和桥无关）
 //   B14 头注释第 41 条
-// 冒充兔的记号（B7）和 qzone_write 的拒绝话在 case-owner-mark-labels.mjs；豆包那句（B11）在 case-doubao.mjs 的 p6、p7。
+// 冒充兔的记号和 qzone_write 的拒绝话在 case-owner-mark-labels.mjs；豆包那句在 case-doubao.mjs 的 p6、p7。
 // 用法：NOWLEDGE_DIR=<nowledge 包目录> FISH_DIR=<dsh-fish 包目录> node case-patch-gate-mem-recall.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'

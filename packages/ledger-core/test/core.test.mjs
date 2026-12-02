@@ -160,7 +160,7 @@ async function deadPid() {
 
 // ================================================================ 根
 
-describe('根（M3）', () => {
+describe('根', () => {
   const home = path.join(TMP, 'home-a')
   const plugins = path.join(home, '.dsh', 'local-plugins')
   const live = path.join(plugins, 'local-bridge.mjs')
@@ -442,7 +442,7 @@ describe('openWriter 打不开时什么都不写', () => {
 
 // ================================================================ 序号
 
-describe('序号（M2）', () => {
+describe('序号', () => {
   test('新目录从 1 起；writer-start 的字段；close 写 writer-stop 和 seq.json', () => {
     const root = mkRoot('fresh')
     const w = W({ root, now: clock().now, version: 'test-1' })
@@ -666,7 +666,7 @@ describe('序号（M2）', () => {
 
 // ================================================================ 半行隔离
 
-describe('半行隔离（S5）', () => {
+describe('半行隔离', () => {
   test('尾巴是完整行时不补', () => {
     const root = mkRoot('tail-ok')
     const file = writeLedger(root, 'ledger-2026-11.jsonl', [1, 2, 3].map((n) => craft(n)))
@@ -957,7 +957,7 @@ describe('只读文件和只读根：只计数、不抛、不去改属性', () =
 
 // ================================================================ 锁
 
-describe('锁（S4）', () => {
+describe('锁', () => {
   const lockOf = (root, writer = 'bridge') => C.readJson(path.join(root, writer, 'writer.lock'))
   const putLock = (root, body) => {
     fs.mkdirSync(path.join(root, 'bridge'), { recursive: true })
