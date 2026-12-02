@@ -36,7 +36,7 @@
 📐 **[阅读最初完整设计稿与交互式架构图（baka.studio）](https://baka.studio/p/sessionless-architecture/)** —— 包含可按来话类型切换的交互式河道总览图、主链与受众链对比、四层记忆与原话回溯、改约事项卡、换册父链以及二十余个开源项目的洁净室取舍详录。
 
 > [!NOTE]
-> **状态：早期阶段，自用为主（当前版本 `v0.2.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.4`、`fish-ledger 0.2.6`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的桥 **[`@mochi-fish/fish-bridge`](packages/fish-bridge/)** 已公开：配上 dsh-fish 和 dsh-onebot-qq 就是能聊天的整套；她专属的功能全部缺省关、连工具名一起藏。
+> **状态：早期阶段，自用为主（当前版本 `v0.3.0`）。** 接口、文件格式与目录都还会变，没有版本承诺。当前仓库已公开独立子包（`config 0.2.0`、`fish-pack-zh 0.4.0`、`reldate v3`、`ledger-core 0.2.0`、`audience 1.4.4`、`fish-ledger 0.2.6`，都以 `@mochi-fish/` 名下的 npm 包发布）、规范文档、隐私扫描、运行守卫、合成评测架子与录制器；配套的陪伴向上下文代理已在 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`）公开；负责认人、路由与请求改写的桥 **[`@mochi-fish/fish-bridge`](packages/fish-bridge/)** 已公开：配上 dsh-fish 和 dsh-onebot-qq 就是能聊天的整套；她专属的功能全部缺省关、连工具名一起藏。
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="fish-sessionless 河道流向与主链受众链分流图" width="100%">
@@ -113,7 +113,7 @@
 | 批次 | 公开内容 |
 |---|---|
 | **第一批与 `v0.2.0`（已公开）** | 设计文档、ADR 与架构图页；`packages/config`、`packages/fish-pack-zh`（`0.4.0`）、`packages/reldate`（`v3`）、`packages/ledger-core`（`0.1.1`）、`packages/audience`（`1.4.1`）、`packages/fish-ledger`（`0.2.3`）；`tools/privacy-scan` 与运行守卫；两套合成评测架子；OneBot 录制器；以及配套上下文管理代理 **[`mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)**（`v0.1.213-fish.1129`） |
-| **第二批（已公开）** | `packages/fish-bridge`（桥：片段源、单文件构建产物、审批面板、`anchor-check` 上游锚点体检、`golden-request` 请求对照；个人值全部进配置，她专属的功能缺省关）、桥的模块文档与 ADR 0009–0014、`deploy/linux-docker` 参考部署 |
+| **第二批与 `v0.3.0`（已公开）** | `packages/fish-bridge`（桥：片段源、单文件构建产物、审批面板、`anchor-check` 上游锚点体检、`golden-request` 请求对照；个人值全部进配置，她专属的功能缺省关）、桥的模块文档与 ADR 0009–0014、`deploy/linux-docker` 参考部署 |
 | **第三批** | 上线编排库与假家目录演练架子（`ops/`） |
 
 ## 🚀 快速开始与测试
