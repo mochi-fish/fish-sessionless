@@ -1,0 +1,93 @@
+{
+  "$comment": "测试用的假身份（schema 2）：号是一眼看得出编的，主人叫「兔」。test-bridge-suite.mjs 经 FISH_IDENTITY_FILE 交给桥。",
+  "schema": 2,
+  "owner": {
+    "displayName": "兔",
+    "ids": {
+      "qq": [
+        "111111111"
+      ]
+    }
+  },
+  "companion": {
+    "name": "大肥鱼",
+    "ids": {
+      "qq": [
+        "123456789"
+      ]
+    }
+  },
+  "bridge": {
+    "profile": "desktop",
+    "ownerLabel": {
+      "fallback": "主人",
+      "fullName": "白兔",
+      "marks": [
+        "兔",
+        "兎",
+        "他"
+      ],
+      "shownLike": [
+        "兔",
+        "兎",
+        "他",
+        "你"
+      ]
+    },
+    "groups": {
+      "allow": [
+        "987654321",
+        "9876543210",
+        "876543210",
+        "9876543",
+        "8765432109",
+        "765432109"
+      ],
+      "example": "987654321",
+      "nameTrigger": "大肥鱼|肥鱼|鱼鱼|[这那有]条鱼|谁家的鱼"
+    },
+    "helper": {
+      "model": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5"
+      }
+    },
+    "replier": {
+      "name": "大肥鱼",
+      "nicknames": "鱼鱼、肥鱼",
+      "persona": "住在兔电脑里的一条鱼（编的人设，测试用）。平时刷视频，也跟群友聊天。"
+    },
+    "privacy": {
+      "blockBridgeDir": false
+    },
+    "privateDirs": [],
+    "memSyncedUntil": "2026-11-06",
+    "features": {
+      "helper": true,
+      "sts": true,
+      "mc": true,
+      "doubao": true,
+      "watch": true,
+      "wincu": true,
+      "teach": true,
+      "replier": true,
+      "qzoneRead": true,
+      "qzoneWrite": true,
+      "bilingual": true,
+      "desk": true,
+      "modelPin": true,
+      "life": true,
+      "heMark": true,
+      "vrc": false,
+      "wakeWords": false,
+      "memNarrow": true,
+      "biliHumanismOnly": true,
+      "memewikiTrim": true,
+      "changeLog": true,
+      "shadowCompare": true,
+      "dnsLimit": false,
+      "memeProbe": false,
+      "knowFirstDrop": false
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "@mochi-fish/fish-bridge",
+  "version": "0.1.0",
+  "description": "DSH（DeepSeek Harness）插件：让 dsh-fish 养的那一只在 QQ、群、桌面之间只有一条会话，管谁的话怎么送进来、她说的话怎么发出去、哪一轮能用哪些工具。主人、QQ 号、功能开关都从身份配置（@mochi-fish/config schema 2）读；没配置时没有主人、功能开关全关、工具的门按 enforce。",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-fish",
+    "onebot",
+    "companion-ai",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-bridge"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./ui/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "dist/",
+    "ui/",
+    "README.md",
+    "README_en.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.3-alpha.2 <0.3.0-0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check",
+    "verify": "node scripts/build.mjs src/manifest.json --verify",
+    "prepack": "node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@mochi-fish/config": "0.2.0",
+    "@mochi-fish/audience": "1.4.4",
+    "@mochi-fish/reldate": "0.3.0",
+    "@mochi-fish/ledger-core": "0.2.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

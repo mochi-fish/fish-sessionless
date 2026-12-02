@@ -1,0 +1,126 @@
+  // ---- 9. 走 Anthropic 时合并同一空档里的 system 消息（见 mergePendingSystem）----
+  // 请求对象是冻结的、最内层也直接用它，所以要改只能换一个新对象重新走一遍 llm.stream；
+  // 新对象做了记号，第二遍直接放行。新对象不带 agent-loop 的标记，只影响会话标题服务认不认它。
+  // 同一个钩子也管她的上下文：主人让清掉的消息在这里拿掉（agent/pre-step 只看得到这一步新加的消息，看不到历史）
+  const mergedRequests = new WeakSet()
+  ctx.inject?.(['llm'], (inner) => {
+    inner.on('llm/stream', (options, next) => {
+      if (mergedRequests.has(options) || !Array.isArray(options?.messages)) return next()
+      let messages = options.messages
+      let tools = options.tools
+      let toolHistory = options.toolHistory
+      const hidden = hideSet()
+      if (hidden.size > 0) {
+        const kept = withoutHidden(messages, hidden)
+        if (kept.length !== messages.length) {
+          status.contextHidden = messages.length - kept.length
+          messages = kept
+        }
+      }
+      const hers = looksLikeHers(messages)
+      if (LB_FEAT.shadowCompare) dikeAuditAssembleView(options, hers) // 第 64 条：只读影子比对（功能开关 shadowCompare）
+      // DSH 每改一次系统提示就往历史里追加一整份；她的请求只留最新那份
+      if (hers) {
+        const copies = messages.filter((x) => x?.role === 'system' && x?.source?.kind === 'system-prompt')
+        if (copies.length > 1) {
+          const latest = copies.at(-1)
+          messages = messages.filter((x) => !(x?.role === 'system' && x?.source?.kind === 'system-prompt') || x === latest)
+          status.systemCopiesDropped = copies.length - 1
+        }
+        // 第 21 条：收尾假调用
+        const tidy = withoutJunkTail(messages)
+        if (tidy !== messages) {
+          status.junkTailHidden = messages.length - tidy.length
+          messages = tidy
+        }
+        // 第 23 条：桌面打字加来源
+        messages = withDeskLabel(messages)
+        // 第 18 条：杀戮尖塔的局面只留最近两份
+        messages = stsTrim(messages)
+        // 第 24 条：工具说明（her_leave、send_meme、learn_meme）
+        tools = withFishToolText(options.tools)
+        toolHistory = fishToolHistory(options.toolHistory)
+        if (tools !== options.tools) status.fishToolText = true
+        // 第 29 条：中途加的工具并进基线，不靠历史里那条激活记录
+        const flat = fishFlatToolHistory(toolHistory, options.tools)
+        if (flat !== toolHistory) {
+          status.fishToolFlat = toolHistory.updates.length
+          toolHistory = flat
+        }
+      }
+      // 第 41 条：她的请求里已经写进历史的 Mem 回忆（nowledge 重新 apply 以后，它的 pre-step 排到第 5 条（续）那道过滤外面，回忆就写进会话记录了）：
+      // 一律从送出去的请求里拿掉（会话记录不动；memRecallLeaked 是拿掉的条数，每次请求都算）。桥自己接在那句话后面的那块不是单独一条，不受影响
+      if (hers || fishSessionIds.has(String(options.sessionId ?? ''))) {
+        const leaked = messages.filter(isMemRecall).length
+        if (leaked > 0) {
+          messages = messages.filter((m) => !isMemRecall(m))
+          status.memRecallLeaked = (status.memRecallLeaked ?? 0) + leaked
+        }
+      }
+      // 第 40 条：Mem 的自动回忆接在引起它的那句话后面（只在这次请求里；所有会话都看，只有记下了的才有）
+      messages = withMemRecall(messages, options.sessionId)
+      if (existsSync(CONTEXT_DUMP_FLAG) && hers) dumpContext(messages)
+      if (options.provider === 'anthropic') {
+        const merged = mergePendingSystem(messages)
+        if (merged !== messages) status.systemMerged = (status.systemMerged ?? 0) + 1
+        messages = merged
+      }
+      if (messages === options.messages && tools === options.tools && toolHistory === options.toolHistory) { try { ledgerRequest(options, options, hers) } catch { /* 第 49 条：记不上只计数*/ } return next() }
+      const fixed = { ...options, messages, ...(tools === undefined ? {} : { tools }), ...(toolHistory === undefined ? {} : { toolHistory }) }
+      mergedRequests.add(fixed)
+      statusDirty = true
+      try { ledgerRequest(options, fixed, hers) } catch { /* 第 49 条：记不上只计数*/ }
+      return inner.llm.stream(fixed)
+    }, { prepend: true })
+  })
+  /** 这是不是她那条会话的请求：历史里有路由标的「（QQ … · qq:…）」*/
+  const looksLikeHers = (messages) => messages.length > 20 && messages.some((m) => m?.role === 'user'
+    && (Array.isArray(m.content) ? m.content : []).some((b) => (LB_FEAT.vrc === true ? /^（[^）]* · (qq|mc|claude|sts|vrc):/ : /^（[^）]* · (qq|mc|claude|sts):/).test(String(b?.text ?? ''))))
+
+  // 第 40 条：DSH rc.2 的 dsh-tool-subagent-control 给每个 agent 一句必带的运行时上下文 subagent:identity（「You are the root agent. Your name is "lead".」），
+  // 和第 7 条去掉的 DSH 身份句是一类。required 的在 system-prompt/assemble 里删了，refreshContext 会按注册表补回来；
+  // 只能在她 agent 自己的作用域里登记一份同名、不必带、空字的盖住（离得最近的作用域赢，空字的不渲染）。rc.1 没有这一项：登记了也只是一份空的。
+  const SUBAGENT_IDENTITY = 'subagent:identity'
+  const coverSubagentIdentity = (agent) => {
+    if (!inFishWorkspace(agent)) return
+    try {
+      const sp = agent?.ctx?.systemPrompt
+      if (typeof sp?.context !== 'function') { status.subagentIdentity = 'no-systemPrompt'; return }
+      let order = 120 // 宿主的 SUBAGENT_DELEGATION（rc.1、rc.2 都是 120）
+      try {
+        const o = sp.getContextOrder?.('SUBAGENT_DELEGATION')
+        if (Number.isFinite(o)) order = o
+      } catch { /* 取不到就用 120*/ }
+      sp.context({ name: SUBAGENT_IDENTITY, order, interpolate: false, text: '' })
+      status.subagentIdentity = 'covered'
+      status.subagentIdentityCovered = (status.subagentIdentityCovered ?? 0) + 1
+    } catch (err) {
+      status.subagentIdentity = `failed ${String(err?.message ?? err).slice(0, 80)}`
+      warn(`盖不住 subagent:identity：${err?.message ?? err}`)
+    }
+  }
+  ctx.on('agent/created', ({ agent } = {}) => {
+    ensureRecallFilter()
+    coverSubagentIdentity(agent)
+    if (inFishWorkspace(agent)) noteFishSession(agent) // 第 41 条：第 9 条认「她的请求」用
+    if (!agent?.ctx?.tools?.restrict) return
+    pending.set(agent, new Set())
+    status.agentsSeen += 1
+    try { agent.ctx.on?.('dispose', () => pending.delete(agent)) } catch { /* 拿不到就靠 sweep 跳过*/ }
+    if (isOnebotAgent(agent)) addMemeAdapter(agent)
+    else if (routerOn && isMainAgent(agent)) {
+      addMemeAdapter(agent)
+      addImSend(agent)
+      if (LB_FEAT.mc) addMcTool(agent) // 第 54 条：可选功能开关
+      if (LB_FEAT.sts) addStsTool(agent)
+      if (LB_FEAT.vrc) addVrcTool(agent) // 第 33 条：配置文件也在才有（addVrcTool 自己看）
+      if (LB_FEAT.helper) addHelperTool(agent)
+      addQqHistoryTool(agent)
+      addQzoneTool(agent)
+      addGroupSwitchTool(agent)
+    }
+    sweep()
+    writeStatus()
+  })
+  ctx.on('tools/change', sweep)
+

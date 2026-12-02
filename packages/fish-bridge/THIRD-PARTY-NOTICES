@@ -1,0 +1,529 @@
+THIRD-PARTY-NOTICES — @mochi-fish/fish-bridge（桥）
+
+桥（packages/fish-bridge）自己的代码用 MIT 许可。桥要和别的 DSH 插件一起工作，
+所以在代码里逐字写着它们的一些原文（段名、工具说明里的几句、报错文字、标签、
+正则），用来认出这些字、在她的工作区里换成别的或者去掉。这些原文的出处和
+许可列在下面。桥不拷这些插件的实现代码；运行时 import 的是使用者装好的那一份。
+
+
+===============================================================================
+一、带进本仓库的第三方代码或文字（桥）
+===============================================================================
+
+B1. dsh-fish
+   https://github.com/mochi-fish/dsh-fish
+   许可：MIT（原文附在下面）。
+
+   桥里逐字认的：
+   - 系统提示的段名（fish:identity、fish:wake 和身份文档里的几个小标题）；
+   - 叫醒段里的几行（「你刚醒。」、后台刷到的那一行的开头和结尾、几处时间
+     说法）；
+   - 便条的编号前缀和记号；
+   - 身份段和工具说明里的几句（含 {T} 代称模板的写法）；
+   - 身份文档里「认识的人」「听到过」几段的行格式（正则）；
+   - 事件名（dsh-fish/busy、dsh-fish/card、dsh-fish/answer、fish-wake）、
+     文件名（RULES.md、她认识的人.md 等）。
+   桥运行时 import 的 dsh-fish 模块（lib/store.js、lib/derive.js、lib/hear.js、
+   lib/recall.js 等）是使用者装好的那一份，不随本仓库分发。
+
+   ---------------------------------------------------------------------------
+   dsh-fish — LICENSE
+   ---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 大肥鱼（dsh-fish）作者
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+   ---------------------------------------------------------------------------
+
+
+B2. dsh-onebot-qq
+   https://github.com/mario841859784/dsh-onebot
+   许可：BSD-3-Clause（原文附在下面）。
+
+   桥里逐字认的：
+   - 消息抬头的两种写法：带信封的旧写法，和「平常话」写法的抬头正则
+     （照 lib/chat.js 的 PLAIN_HEADER_RE 写，缩进是两个全角空格）；
+   - 段落标签：「[引用]」「[图片]」「[表情包:」「[合并转发」、卡片转成文字的
+     标签、私聊时间那一行；
+   - 发消息出错时的几种报错原文（没连上、目标写错、OneBot 动作失败的形状），
+     用来分「确实没发 / 明确被拒 / 不知道到没到」；
+   - 记忆库那条用户消息的写法；
+   - ChatBridge、OneBotConnection、MediaStore 上桥要替换、包装或调用的方法和
+     字段名。
+   照它的行为重写的：昵称清洗（sanitizeNickname：删控制字符和几个尖括号类字符、
+   空白并成一个、截到 32 个码点）。桥里是自己写的实现，规则和它一致。
+
+   ---------------------------------------------------------------------------
+   dsh-onebot-qq — LICENSE
+   ---------------------------------------------------------------------------
+BSD 3-Clause License
+
+Copyright (c) 2026, dsh-external contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+   ---------------------------------------------------------------------------
+
+
+B3. dsh-meme
+   https://github.com/yyh-001/dsh-meme
+   许可：MIT（原文附在下面）。
+
+   桥里逐字认的：陪伴段（dsh-expression:companion）的原文，两个版本的常量都认；
+   send_meme 回执的形状；「情绪字典: 」那一行的开头；内置表情包目录名。
+
+   ---------------------------------------------------------------------------
+   dsh-meme — LICENSE
+   ---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Selfloom contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+   ---------------------------------------------------------------------------
+
+
+B4. dsh-memewiki
+   https://github.com/thawline/dsh-memewiki
+   许可：MIT（原文附在下面）。
+
+   桥里逐字认的：查询结果开头的「接梗规则」原文、「没收录」那一句、结果的
+   「[梗百科」开头。
+
+   ---------------------------------------------------------------------------
+   dsh-memewiki — LICENSE
+   ---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 dsh-memewiki contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+   ---------------------------------------------------------------------------
+
+
+B5. dsh-doubao-painter
+   https://github.com/liangzz1998/dsh-doubao-painter
+   许可：MIT（package.json 里声明；包里和仓库里没有 LICENSE 文件，没有写明
+   版权人）。
+
+   桥里逐字认的：两个工具说明的开头、doubao_paint 的参数名、「没有开调试端口」
+   「找不到豆包主程序」和「可以重启豆包后再试」这几句报错。
+
+   上游没有给出版权行和许可全文，这里按 MIT 标明出处：
+   Copyright (c) dsh-doubao-painter contributors. Licensed under the MIT License
+   (https://opensource.org/license/mit).
+
+
+B6. nowledge-mem-deepseek-harness
+   https://github.com/nowledge-co/nowledge-mem-deepseek-harness
+   许可：MIT（package.json 里声明；包里没有 LICENSE 文件，没有写明版权人）。
+
+   桥里照抄的：src/recall.js 里「只是让接着说」的那一个正则（上游没导出它）
+   和判断「收到的这句话该不该触发自动回忆」的写法。
+   缺省的回忆触发词表桥不照抄：运行时从使用者装好的那一份 src/recall.js
+   读它导出的 DEFAULT_PROMPT_RECALL_PATTERN，读不到就不用；不随本仓库分发。
+
+   上游没有给出版权行和许可全文，这里按 MIT 标明出处：
+   Copyright (c) nowledge-mem-deepseek-harness contributors. Licensed under the
+   MIT License (https://opensource.org/license/mit).
+
+
+B7. dsh-computer-use-win
+   https://github.com/Yu-tao-Li/dsh-computer-use-win
+   许可：MIT（原文附在下面）。
+
+   桥里逐字认的：工具名的前缀和几个「把屏幕内容拿回来」的工具名；几种
+   「什么都没看到」的错误码前缀；文字识别缺语言时的两句报错；截图文件名的
+   前缀。
+
+   ---------------------------------------------------------------------------
+   dsh-computer-use-win — LICENSE
+   ---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Yu-tao-Li
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+   ---------------------------------------------------------------------------
+
+
+B8. DeepSeek Harness（DSH 宿主）
+   https://github.com/deepseek-ai/deepseek-harness
+   许可：MIT（原文附在下面）。
+
+   桥里逐字认的：她工作区里要去掉的宿主自带系统提示段的段名和运行时上下文名
+   （harness:identity、tool:pwsh 等），以及子代理控制插件那句必带的身份上下文
+   原文（subagent:identity）。桥是 DSH 的插件，运行时用的是使用者装好的宿主。
+
+   ---------------------------------------------------------------------------
+   DeepSeek Harness — LICENSE
+   ---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 DeepSeek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+   ---------------------------------------------------------------------------
+
+
+B9. mai_replier 模型卡（tcmofashi/mai_replier-9b-v2p1）
+   https://huggingface.co/tcmofashi/mai_replier-9b-v2p1
+   许可：Apache-2.0（模型卡第九节「Apache-2.0（与基座 Qwen3.5-9B 一致）」，
+   元数据 license: apache-2.0）。模型卡没有写明版权人，也没有单独的
+   LICENSE / NOTICE 文件。
+
+   桥里照抄的（回复器，缺省关）：
+   - 模型卡第 2.2 节 system 模板里的七条通用规则，原文：
+
+     你正在一个 QQ 群里，需要以这个角色的身份参与群聊。请严格遵守以下要求：
+     1. 回复要短，符合群聊风格，通常一句话（不超过50字）
+     2. 不要使用任何 markdown 格式、列表、标题
+     3. 不要重复使用标点符号（如"！！"、"……"），不要复读
+     4. 不要复述上下文里别人已经说过的话
+     5. 不要以"作为XX"开头
+     6. 不要使用"@某人"，直接说话即可
+     7. 输出只能是这个角色说的下一句话，不要任何额外解释
+
+   - 同一节 user 模板的固定行：开头两行和「当前时间：」那一行、
+     「现在{目标发言人}说的：{目标消息}。引起了你的注意。」、「【回复信息参考】」、
+     尾部指令「根据以上对话和指引，以{角色名}的身份说一句话。不要超过50字。
+     现在，你说：」；
+   - 第三节的采样参数（temperature、top_p、max_tokens、repetition_penalty，
+     关掉思考）。
+   修改说明（Apache-2.0 第 4(b) 条）：桥在「【回复信息参考】」下面加了「回复指引：」
+   和「关键信息参考：」两段（写法学自 MaiBot 的 planner），其余照抄的字没改。
+
+   ---------------------------------------------------------------------------
+   Apache License 2.0 — 条款原文
+   ---------------------------------------------------------------------------
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+   ---------------------------------------------------------------------------
+
+
+B10. billion-context（并进现有的那一条，不新加）
+   「用在哪」加一行：
+   - packages/fish-bridge（桥）：认压缩代理工具结果里 <acp …>…</acp> 编号
+     标签的形状（发到 QQ 之前剥掉）、acp_status 等工具名、decompress 写文件
+     那个参数名。只是认字，不拷代码。适用现有的第一份（仓库根目录的 LICENSE）。
+
+
+===============================================================================
+二、运行时要用、但不随本仓库分发的东西（桥）
+===============================================================================
+
+（DSH、dsh-fish 两项根目录里已经有；各加一行「桥是它的插件 / 桥运行时 import
+使用者装好的 dsh-fish」。）
+
+- dsh-onebot-qq（BSD-3-Clause）
+  https://github.com/mario841859784/dsh-onebot
+  桥接管它的 ChatBridge，借它的连接发消息、翻记录，用它的 MediaStore 下图。
+  使用者自己装。
+
+- dsh-meme、dsh-memewiki、dsh-doubao-painter、nowledge-mem-deepseek-harness、
+  dsh-computer-use-win（都是 MIT，链接见上面 B3–B7）
+  可选；桥认它们的字、包装它们的工具。使用者自己装。
+
+- dsh-watch-together（eyes / ears / mouth，MIT）
+  https://github.com/Eli-Mao/dsh-watch-together
+  可选（缺省关）。桥认它的工具名、换掉它的工具说明（换上去的是自己写的）。
+  要用带请求口令的版本。
+
+- dsh-bili-humanism（MIT）
+  https://github.com/InariNGT-Ofiicial/dsh-bili-humanism
+  可选（缺省关）。桥只认它的工具名。
+
+- STS2-Agent（GNU AGPL-3.0）
+  https://github.com/CharTyr/STS2-Agent
+  可选（缺省关）。杀戮尖塔 2 的 Mod，在游戏进程里开 MCP。桥只经本机网络按 MCP
+  调它、认它的动作名和事件名，不带它的任何代码。
+
+- @mochi-fish/fish-minecraft-bot（MIT，本组织）和它用的 mineflayer（MIT）
+  可选（缺省关）。桥按配置起这个进程。服务器版本比 mineflayer 新时要的
+  ViaProxy（GPL-3.0）由使用者自己下载，不随任何包分发。
+
+- vrc-body 和动作服务器（vrc-body 是 AGPL-3.0，本组织另一个仓库）
+  可选（缺省关）。桥按配置里的命令数组起身体进程，经 stdin / stdout 的 JSON 行
+  说话，不 import 它的代码。
+
+- mai_replier（Apache-2.0）
+  可选（缺省关）。回复器的模型由使用者自己部署成 OpenAI 兼容服务，桥只打
+  配置的地址。

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>审批面板预览</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.development.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.development.js"></script>
+<style>
+  :root { --bg: #ffffff; --fg: #1f1f1f; --line: rgba(127,127,127,.3); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1d1d1f; --fg: #e4e4e4; } }
+  :root[data-theme="dark"] { --bg: #1d1d1f; --fg: #e4e4e4; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: system-ui, "Microsoft YaHei", sans-serif; }
+  #root { height: 100%; display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 2px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 10px; flex-wrap: wrap; }
+  .bar button { background: transparent; color: inherit; border: 0; padding: 5px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+  .bar button[aria-selected="true"] { background: rgba(127,127,127,.18); }
+  .bar .sp { flex: 1; }
+  .bar select, .bar label { font-size: 12px; }
+  .view { flex: 1; min-height: 0; }
+  .input { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 12px; opacity: .6; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  // 离线预览用的假宿主：slots 的 inject 立刻回调（槽当它已经声明了），register 记下来、返回撤销函数。
+  // React 从 cdnjs 拿（只有在浏览器里打开预览页才用到；测试不开浏览器）。
+  const reg = { 'conversation.view': [], 'conversation.input.left': [] }
+  const subs = new Set()
+  const notify = () => { for (const f of subs) f() }
+  const slots = {
+    inject (name, cb) { return cb() },
+    register (opts, Comp) {
+      const list = reg[opts.name]; if (!list) throw new Error('slot ' + opts.name + ' is not declared')
+      const e = { opts, Comp }; list.push(e); notify()
+      return () => { const i = list.indexOf(e); if (i >= 0) { list.splice(i, 1); notify() } }
+    },
+  }
+  window.__ModuleLoader__ = {
+    load ({ id, factory }) {
+      if (id !== '@mochi-fish/fish-bridge') throw new Error('id 和包名对不上：' + id)
+      const plugin = factory((n) => { if (n === 'react') return React; throw new Error('require ' + n) })
+      plugin.apply({ get: (n) => (n === 'slots' ? slots : undefined), slots, effect (fn) { fn() } })
+    },
+  }
+</script>
+<script src="/client.js"></script>
+<script>
+  const h = React.createElement
+  function App () {
+    const [, force] = React.useState(0)
+    React.useEffect(() => { const f = () => force((x) => x + 1); subs.add(f); return () => subs.delete(f) }, [])
+    const [sel, setSel] = React.useState('fish-bridge-teach')
+    const [sid, setSid] = React.useState('session-main')
+    const builtin = [{ id: 'chat', label: '对话', order: 0 }, { id: 'ctx', label: '上下文', order: 30 }, { id: 'stats', label: '统计', order: 40 }]
+    const tabs = builtin.concat(reg['conversation.view'].map((v) => ({ id: v.opts.id, label: v.opts.label, order: v.opts.order, Comp: v.Comp }))).sort((a, b) => a.order - b.order)
+    const cur = tabs.find((t) => t.id === sel) || tabs[0]
+    return h(React.Fragment, null,
+      h('div', { className: 'bar' },
+        tabs.map((t) => h('button', { key: t.id, 'aria-selected': cur.id === t.id, onClick: () => setSel(t.id) }, t.label)),
+        h('span', { className: 'sp' }),
+        h('label', null, '当前会话 ', h('select', { value: sid, onChange: (e) => setSid(e.target.value) },
+          h('option', { value: 'session-main' }, '她的会话'), h('option', { value: 'other' }, '别的会话')))),
+      h('div', { className: 'view' }, cur.Comp ? h(cur.Comp, { sessionId: sid }) : h('div', { style: { padding: 16, opacity: 0.6 } }, '（' + cur.label + '）')),
+      h('div', { className: 'input' }, reg['conversation.input.left'].map((it, i) => h(it.Comp, { key: it.opts.id + i, sessionId: sid })), '（输入框）'))
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(App))
+</script>
+</body>
+</html>

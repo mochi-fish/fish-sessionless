@@ -1,0 +1,14 @@
+{
+  "name": "@mochi-fish/fish-bridge-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "fish-bridge 测试第二层（T1）要的上游包：钉 npm 上的公开版本，只给测试 import 它们 lib 里的代码。dsh-onebot-qq 缺省是 0.11.2（带平常话格式 promptStyle plain），另钉 0.11.0、0.10.0 做对照（FISH_BRIDGE_ONEBOT=all 三版各跑一遍）。装法：npm ci --ignore-scripts --legacy-peer-deps（不跑任何安装脚本，不装宿主那一串 peer）。",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "dsh-fish": "npm:@ssamurias/dsh-fish@1.1.1",
+    "dsh-onebot-qq": "0.11.2",
+    "dsh-onebot-qq-0.11.0": "npm:dsh-onebot-qq@0.11.0",
+    "dsh-onebot-qq-0.10.0": "npm:dsh-onebot-qq@0.10.0"
+  }
+}
