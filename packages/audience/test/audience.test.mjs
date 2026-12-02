@@ -413,7 +413,7 @@ describe('T1-d 工具表', () => {
       ['mcp__wincu__other', 'mcp__wincu__*', 'dsh-computer-use-win', 'deny'],
       ['mcp__nowledge_mem__brand_new', 'mcp__nowledge_mem__*', 'nowledge-mem', 'allow'],
       ['mcp__someserver__x', 'mcp__*', 'mcp', 'deny'],
-      ['acp_new_thing', 'acp_*', 'billion-context', 'deny'],
+      ['acp_new_thing', 'acp_*', 'trillion-context', 'deny'],
       ['bili_humanism_new', 'bili_humanism_*', 'dsh-bili-humanism', 'deny'],
     ]
     for (const [name, id, origin, want] of cases) {

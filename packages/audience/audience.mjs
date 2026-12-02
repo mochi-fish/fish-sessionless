@@ -157,13 +157,13 @@ export const GATE_TABLE = Object.freeze([
   exactRow('vrc', 'local-bridge', 'args', { check: 'vrc-args' }), // 1.4.4：第 33 条（借主人开着的 VRChat）
   exactRow('sts', 'local-bridge', 'allow'),
   exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
-  // billion-context（6，名字来自代理的 manifest，随 fork 版本变）
-  exactRow('compress', 'billion-context', 'allow'),
-  exactRow('acp_status', 'billion-context', 'args', { check: 'acp-uncompressed' }),
-  exactRow('search_context', 'billion-context', 'deny'),
-  exactRow('decompress', 'billion-context', 'deny'),
-  exactRow('acp_cache', 'billion-context', 'deny'),
-  exactRow('acp_read_original_image', 'billion-context', 'deny'),
+  // trillion-context（billion-context 的 fork；6，名字来自代理的 manifest，随 fork 版本变）
+  exactRow('compress', 'trillion-context', 'allow'),
+  exactRow('acp_status', 'trillion-context', 'args', { check: 'acp-uncompressed' }),
+  exactRow('search_context', 'trillion-context', 'deny'),
+  exactRow('decompress', 'trillion-context', 'deny'),
+  exactRow('acp_cache', 'trillion-context', 'deny'),
+  exactRow('acp_read_original_image', 'trillion-context', 'deny'),
   // dsh-meme（3）
   exactRow('send_meme', 'dsh-meme', 'allow'),
   exactRow('meme_list', 'dsh-meme', 'deny'),
@@ -193,7 +193,7 @@ export const GATE_TABLE = Object.freeze([
   prefixRow(MEM, 'nowledge-mem', 'allow'),
   prefixRow('mcp__', 'mcp', 'deny'),
   prefixRow('bili_humanism_', 'dsh-bili-humanism', 'deny'),
-  prefixRow('acp_', 'billion-context', 'deny'),
+  prefixRow('acp_', 'trillion-context', 'deny'),
 ])
 
 /** 桥原有的门（DESIGN 3.5）：P1 不搬，只登记；桥的测试按它逐格核「门还在、话没变」。 */
