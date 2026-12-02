@@ -12,7 +12,7 @@
 | [部署前提](deployment.md) | 要什么版本的 DSH、靠哪些插件、第一批能单独用什么、Linux + Docker 参考部署在哪 |
 | [已知局限](known-limitations.md) | 现在做不到或有代价的地方，以及怎么缓解 |
 | [桥的模块文档](bridge/README.md) | 每个模块做什么、为什么、开关和缺省、依赖、已知局限 |
-| [npm 发包](npm-release.md) | 八个 `@mochi-fish/` 包怎么发：第一次本地发、之后用 GitHub Actions 的可信发布 |
+| [npm 发包](npm-release.md) | 九个 `@mochi-fish/` 包怎么发：第一次本地发、之后用 GitHub Actions 的可信发布 |
 
 另外：
 

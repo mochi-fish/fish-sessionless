@@ -1,8 +1,8 @@
 # npm 发包
 
-仓库里有八个包发在 npm 的 `@mochi-fish/` 名下。这一篇讲怎么发：每个包的**第一次**在维护者本机发，之后配好 npm 的「可信发布者」，再发新版就推一个标签，由 GitHub Actions（`.github/workflows/release.yml`）发，不用任何令牌，自动带出处证明（provenance）。
+仓库里有九个包发在 npm 的 `@mochi-fish/` 名下。这一篇讲怎么发：每个包的**第一次**在维护者本机发，之后配好 npm 的「可信发布者」，再发新版就推一个标签，由 GitHub Actions（`.github/workflows/release.yml`）发，不用任何令牌，自动带出处证明（provenance）。
 
-## 八个包
+## 九个包
 
 | 标签前缀 | 目录 | npm 包 | 是什么 |
 |---|---|---|---|
@@ -14,6 +14,7 @@
 | `fish-pack-zh-v` | `packages/fish-pack-zh` | `@mochi-fish/fish-pack-zh` | 规则包（`prepack` 现构建 `dist/`） |
 | `privacy-scan-v` | `tools/privacy-scan` | `@mochi-fish/privacy-scan` | 命令行 `privacy-scan` |
 | `onebot-recorder-v` | `recorder` | `@mochi-fish/onebot-recorder` | 命令行 `onebot-recorder`、`onebot-recorder-dump` |
+| `fish-bridge-v` | `packages/fish-bridge` | `@mochi-fish/fish-bridge` | DSH 插件「桥」（依赖 `config`、`audience`、`reldate`、`ledger-core`；`prepack` 现构建 `dist/fish-bridge.mjs`，并核清单里的 sha256） |
 
 每个包的 `package.json` 都写了 `publishConfig.access: public`、`repository`（带 `directory`）、`files`。`repository.url` 必须一字不差是 `git+https://github.com/mochi-fish/fish-sessionless.git`：可信发布和出处证明都拿它和真正发包的仓库比，大小写不同也不认。
 
@@ -21,6 +22,8 @@
 
 - 改了包里会发出去的代码（含注释）：版本号最后一位加一。只改 `package.json` 的描述性字段、README：不加。
 - `fish-ledger` 的 `dependencies` 钉的是 `config`、`ledger-core`、`audience` 的**精确版本**（`config` 从 `fish-ledger` 0.2.5 起）。这几个发了新版、`fish-ledger` 要跟，就改它的依赖版本、它自己也加一，并且先发依赖、再发 `fish-ledger`（依赖在 npm 上还没有时，装 `fish-ledger` 会失败）。
+- `fish-bridge` 同样钉精确版本：`config`、`audience`、`reldate`、`ledger-core`。规矩和 `fish-ledger` 一样：依赖发了新版、桥要跟，就改它的依赖版本、它自己也加一，先发依赖再发桥。
+- `fish-bridge` 改了 `src/` 里的片段，要同时改 `src/manifest.json` 里的 sha256（`scripts/build.mjs` 构建时核），构建产物的 sha 跟着变。
 - DSH 装插件用 pnpm，pnpm 有「最短发布时长」：刚发出来的版本，不带版本号的 `dsh plugin add` 要过一阵（缺省一天）才会选中。急用就写精确版本。
 
 ## 第一次发（每个包一次，在维护者本机）
@@ -30,7 +33,7 @@ npm 的可信发布者只能配在**已经存在**的包上，所以每个包的
 1. `@mochi-fish` 要是 npm 上的组织（在 npm 网页上建，名字就是 scope），发包的账号是组织成员、有发包权限。
 2. 发之前在本机打包、解开看一遍、过隐私扫描（维护者另有一个本机发包入口做这几步并记账，不在本仓库里）。
 3. 发：在包目录里 `npm publish --access public`。账号开着两步验证：用验证器 App 的账号加 `--otp <六位码>`；用通行密钥的账号，npm 会给一个网址去浏览器里确认。也可以用一枚临时的、只给这几个包写权限的细粒度令牌（发完就撤）。
-4. 依赖顺序：`config`、`ledger-core`、`audience` 先于 `fish-ledger`。
+4. 依赖顺序：`config`、`ledger-core`、`audience` 先于 `fish-ledger`；`config`、`ledger-core`、`audience`、`reldate` 先于 `fish-bridge`。
 
 ## 配可信发布者（每个包一次，第一次发之后）
 
@@ -54,7 +57,7 @@ npm 的可信发布者只能配在**已经存在**的包上，所以每个包的
 
 1. 改版本号，合进 `main`。
 2. 在 `main` 上的那个提交打标签 `<标签前缀><版本>`，比如 `fish-ledger-v0.2.5`，推上去。
-3. `release.yml` 会核：标签认得出、包名是 `@mochi-fish/<短名>`、标签里的版本和 `package.json` 一样、标签指的提交在 `main` 上、npm 不低于 11.5.1；再对这个包的目录跑公开规则的隐私扫描、跑这个包的测试、列要发的文件，最后 `npm publish --provenance --access public`。
+3. `release.yml` 会核：标签认得出、包名是 `@mochi-fish/<短名>`、标签里的版本和 `package.json` 一样、标签指的提交在 `main` 上、npm 不低于 11.5.1；再把有 `build` 脚本的包先构建（`fish-pack-zh`、`fish-bridge`），对这个包的目录（连构建产物）跑公开规则的隐私扫描（根上 `.privacy-scan.json` 里写给这个目录的放行照用）、跑这个包的测试（`fish-bridge` 只跑 T0：这个 job 拿得到发包用的令牌，不装第三方的包）、列要发的文件，最后 `npm publish --provenance --access public`。
 4. 发出去的版本删不掉（npm 只许很短时间内撤回）。发错了就发一个新版本盖过去。
 
 ## 要知道的

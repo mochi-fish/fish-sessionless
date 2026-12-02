@@ -12,6 +12,7 @@
 #   fish-pack-zh-v*     packages/fish-pack-zh      @mochi-fish/fish-pack-zh
 #   privacy-scan-v*     tools/privacy-scan         @mochi-fish/privacy-scan
 #   onebot-recorder-v*  recorder                   @mochi-fish/onebot-recorder
+#   fish-bridge-v*      packages/fish-bridge       @mochi-fish/fish-bridge
 # 标签里的版本要和那个目录 package.json 的 version 一字不差；标签指的提交要在 main 上。
 #
 # 钉住的版本（和 ci.yml 一样，用 gh api 只读查的）：
@@ -31,6 +32,7 @@ on:
       - 'fish-pack-zh-v*'
       - 'privacy-scan-v*'
       - 'onebot-recorder-v*'
+      - 'fish-bridge-v*'
 
 permissions: {}
 
@@ -71,7 +73,7 @@ jobs:
           short="${TAG%-v*}"
           version="${TAG#"$short"-v}"
           case "$short" in
-            config|ledger-core|audience|reldate|fish-ledger|fish-pack-zh) dir="packages/$short" ;;
+            config|ledger-core|audience|reldate|fish-ledger|fish-pack-zh|fish-bridge) dir="packages/$short" ;;
             privacy-scan) dir="tools/privacy-scan" ;;
             onebot-recorder) dir="recorder" ;;
             *) echo "认不出的标签：$TAG"; exit 1 ;;
@@ -93,9 +95,25 @@ jobs:
           echo "npm $v"
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v"
 
-      - name: privacy-scan（公开规则，这个包的目录）
-        run: node tools/privacy-scan/scan.mjs "${{ steps.pkg.outputs.dir }}"
+      # 有 build 脚本的包（fish-pack-zh、fish-bridge）先构建，好让下面的扫描和测试看到要发的那份产物；
+      # npm pack / publish 的 prepack 会再构建一遍，构建是确定的（fish-bridge 对清单里的 sha）
+      - name: 构建（有 build 脚本的包）
+        working-directory: ${{ steps.pkg.outputs.dir }}
+        run: npm run build --if-present
 
+      # 扫的是这个包的目录：根上 .privacy-scan.json 里写给这个目录的放行，去掉目录前缀再用；
+      # 体积上限调到 4 MiB（桥的单文件约 900 KB，离缺省的 1 MiB 不远）
+      - name: privacy-scan（公开规则，这个包的目录，含构建产物）
+        shell: bash
+        env:
+          PKG_DIR: ${{ steps.pkg.outputs.dir }}
+        run: |
+          set -euo pipefail
+          node -e "const fs=require('fs');const d=process.env.PKG_DIR+'/';const c=JSON.parse(fs.readFileSync('.privacy-scan.json','utf8'));const cut=(a)=>a.filter((x)=>(x.path??x).startsWith(d)).map((x)=>typeof x==='string'?x.slice(d.length):{...x,path:x.path.slice(d.length)});c.allow=cut(c.allow??[]);c.allowBinary=cut(c.allowBinary??[]);c.maxBytes=4*1024*1024;fs.writeFileSync(process.env.RUNNER_TEMP+'/ps-pkg.json',JSON.stringify(c))"
+          node tools/privacy-scan/scan.mjs --config "$RUNNER_TEMP/ps-pkg.json" "$PKG_DIR"
+
+      # 这个 job 拿得到发包用的 OIDC 令牌，所以这里不装第三方的包：fish-bridge 只跑 T0，
+      # 要上游包的 T1 没装就跳过（ci.yml 的 bridge job 在 Linux、Windows 上都跑过 T0 + T1）
       - name: 跑这个包的测试
         working-directory: ${{ steps.pkg.outputs.dir }}
         run: npm test
