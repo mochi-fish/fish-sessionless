@@ -3,13 +3,13 @@
   "output": "dist/fish-bridge.mjs",
   "source": {
     "name": "fish-bridge.mjs",
-    "sha256": "30ce608eab38fadade28b1a71d422922db6d08c86ae583eaaed6a3e5b5cb8e8c",
-    "bytes": 928998,
-    "lines": 14856
+    "sha256": "141763a2c3338db32e1539171bacdb6f02b4615a03c898a9af1513347e81951c",
+    "bytes": 929957,
+    "lines": 14865
   },
   "expect": {
-    "sha256": "30ce608eab38fadade28b1a71d422922db6d08c86ae583eaaed6a3e5b5cb8e8c",
-    "bytes": 928998
+    "sha256": "141763a2c3338db32e1539171bacdb6f02b4615a03c898a9af1513347e81951c",
+    "bytes": 929957
   },
   "modules": [
     {
@@ -907,11 +907,11 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "1d116643e349fb6a0c9ba75039bd7a51b2c41b2994bd2f1871cab33d869024e8",
-          "bytes": 45001,
+          "sha256": "a51f129ca8a9cf7471b1209d46feff395b847ced4fe86aa4a22d3df2f67aec4f",
+          "bytes": 45725,
           "lines": [
             11106,
-            11774
+            11782
           ],
           "cut": "marker"
         }
@@ -929,8 +929,8 @@
           "sha256": "5e8efbd400d8ee7d25e3db7ddbac427a700017be7ae6c49becca088b15efcf3f",
           "bytes": 43420,
           "lines": [
-            11775,
-            12404
+            11783,
+            12412
           ],
           "cut": "marker-sub"
         },
@@ -939,8 +939,8 @@
           "sha256": "4bd2a62cfa5db46017471eab3f547abb152f42a6593e4bed9600563158727dc6",
           "bytes": 6536,
           "lines": [
-            12405,
-            12483
+            12413,
+            12491
           ],
           "cut": "marker-sub",
           "why": "第 59 条的自检：用内网地址、编的主机名当反例，扫描的放行只放这一片"
@@ -950,8 +950,8 @@
           "sha256": "db7c759328b3c32be87748d5a794a2db0f8b503eead333423213daf64560998f",
           "bytes": 4241,
           "lines": [
-            12484,
-            12550
+            12492,
+            12558
           ],
           "cut": "marker",
           "why": "自检到此为止"
@@ -967,11 +967,11 @@
       "files": [
         {
           "path": "parts/20-apply/30-00-memewiki.frag.mjs",
-          "sha256": "e7500f36d9987f78caa1896699a9bd92facd8f9c49b9158f09e00de7a25c3be7",
-          "bytes": 15265,
+          "sha256": "eab6771de41cb4ef1bc1610bb207378387ac41b1621a2bf76408e636b34186dd",
+          "bytes": 15500,
           "lines": [
-            12551,
-            12767
+            12559,
+            12776
           ],
           "cut": "marker"
         }
@@ -989,8 +989,8 @@
           "sha256": "f65d5e31b74de30c7a4f3c3f14f8070e5761fb7d8b35731a0c9796d71db56a7e",
           "bytes": 13061,
           "lines": [
-            12768,
-            13010
+            12777,
+            13019
           ],
           "cut": "marker"
         }
@@ -1008,8 +1008,8 @@
           "sha256": "322cabb97ef831ba65cba942163d0f788c99c75f8e754edecce881ca71b63b54",
           "bytes": 9784,
           "lines": [
-            13011,
-            13132
+            13020,
+            13141
           ],
           "cut": "marker-sub"
         },
@@ -1018,8 +1018,8 @@
           "sha256": "49248803cc06220cbe6db0333e1a70e82d49961235d19cb2b66c0a1be6f8e1b5",
           "bytes": 13395,
           "lines": [
-            13133,
-            13381
+            13142,
+            13390
           ],
           "cut": "marker-sub",
           "marker": "日志"
@@ -1029,8 +1029,8 @@
           "sha256": "97203895a2801416d11b2abcf2bd71e97c551d3830aa2347a7aaea47627dd34e",
           "bytes": 1587,
           "lines": [
-            13382,
-            13412
+            13391,
+            13421
           ],
           "cut": "marker-sub",
           "marker": "交还身体：身体进程没机会自己交还时（被杀、卡住、起不来），桥直接发这几条 OSC"
@@ -1040,8 +1040,8 @@
           "sha256": "0016ea9dd93a98ddca76aa6bf4981866d8912ec833f0e657986e9c604f55829f",
           "bytes": 4388,
           "lines": [
-            13413,
-            13482
+            13422,
+            13491
           ],
           "cut": "marker-sub",
           "marker": "身体（另外装的程序，配置的 body 起它）"
@@ -1051,8 +1051,8 @@
           "sha256": "d64c0c15dc240e0a146c95346baa8adcf8060b54a64bc7d59fad3d41d948ea54",
           "bytes": 1927,
           "lines": [
-            13483,
-            13519
+            13492,
+            13528
           ],
           "cut": "marker-sub",
           "marker": "动作服务器：这里开的才这里关；开的时候在 VRC_DIR 留个记号，DSH 没来得及关它时，下一次 leave 认得出来"
@@ -1062,8 +1062,8 @@
           "sha256": "0a80349e0cf8f2dec02102ce5e157eb1915ee2aabd6c5c143b216a3976288faf",
           "bytes": 2310,
           "lines": [
-            13520,
-            13541
+            13529,
+            13550
           ],
           "cut": "marker-sub",
           "marker": "这一轮里有没有别人的话：借的是主人的号，别人引起的那一轮不替她在头顶说话、不动身体（交还身体不拦）"
@@ -1073,8 +1073,8 @@
           "sha256": "cad7bd0dbec9c2b9bcd547e237e51857a37dd9b15b7d92e9960e2070c6d32901",
           "bytes": 4044,
           "lines": [
-            13542,
-            13604
+            13551,
+            13613
           ],
           "cut": "marker-sub",
           "marker": "聊天框：144 个字（按 UTF-16 算）、9 行以内一条；长的在句末拆开，前一条看得完再发下一条"
@@ -1084,8 +1084,8 @@
           "sha256": "7ff3548d2857c3d441741e29d1efb44b23e382d03253459ac03f2755ac1a5d0a",
           "bytes": 17533,
           "lines": [
-            13605,
-            13875
+            13614,
+            13884
           ],
           "cut": "marker",
           "marker": "接上、交还"
@@ -1104,8 +1104,8 @@
           "sha256": "9c8848cd84bf17520b4ec654341dd5665fe06bff8ee5994316fd6e3d452f7cd8",
           "bytes": 23687,
           "lines": [
-            13876,
-            14315
+            13885,
+            14324
           ],
           "cut": "marker"
         }
@@ -1123,8 +1123,8 @@
           "sha256": "b9f979f8c03568ed86c1caac24b21f9c10c3ec78b9807c39c4b6ad03525a190c",
           "bytes": 35631,
           "lines": [
-            14316,
-            14853
+            14325,
+            14862
           ],
           "cut": "marker-sub"
         }
@@ -1141,8 +1141,8 @@
           "sha256": "9e17f18f4069bc9152d58e67fdea9398cad63adeb2004d4a0bee7333f956e719",
           "bytes": 20,
           "lines": [
-            14854,
-            14856
+            14863,
+            14865
           ],
           "cut": "trailer"
         }

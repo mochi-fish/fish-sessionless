@@ -133,7 +133,8 @@
         }
       }
       const r = await imDeliver({ address, m, channel, text, sessionId, callId: exec?.callId, replyTo: replyTo === '' ? undefined : replyTo })
-      return { ok: r.ok, message: fwdSaid + r.message }
+      // 第 68 条：发成了就把真发出去的那句交回去（dsh-fish 自己醒的那一轮可以按它记「她说过什么」）；给她看的字只用 message，不变
+      return { ok: r.ok, message: fwdSaid + r.message, ...(r.ok === true ? imSentFor(address, r.said) : {}) }
     },
   }
   /** 第 63 条：im_send 的 forward → onebot sendForward 的节点（{ id } 转已有的消息，{ name, content } 自己写一条）；不对时回一句为什么*/

@@ -134,6 +134,9 @@ ok(r.ok === false && r.message === '没发出去：QQ 还没连上，过一会�
 b.onSessionEvent()
 r = await send(`qq:private:${OWNER}`, '在吗')
 ok(r.ok === true && r.message === `已发到 qq:private:${OWNER}。` && toOwner().at(-1) === '在吗', 'a1) 发出去了：回执和原来一字不差')
+ok(r.said === '在吗' && r.to === 'QQ 私聊' && JSON.stringify(r.who) === JSON.stringify({ id: 'owner', name: '' }) && r.scene === undefined && !JSON.stringify({ ...r, message: '' }).includes(OWNER),
+  `a1b) 第 68 条：发到主人的私聊，值里多带 said（原话）、to「QQ 私聊」、who owner，没有号（${JSON.stringify({ ...r, message: undefined })}）`)
+ok(JSON.stringify(registered.get('im_send').output.render({}, r)) === JSON.stringify([{ type: 'text', text: r.message }]), 'a1c) 第 68 条：她看到的回执只用 message')
 let n0 = b.sent.length
 plan = [NOTCONN()]
 r = await send(`qq:private:${OWNER}`, '断着呢')
@@ -141,6 +144,7 @@ ok(r.ok === false && r.message === '没发出去：OneBot WebSocket not connecte
 plan = [REFUSED()]
 r = await send(`qq:private:${OWNER}`, '被拒')
 ok(r.ok === false && r.message.startsWith('没发出去：OneBot action failed (retcode 1200)'), `a3) QQ 那头 retcode 明确拒绝：没发出去（${r.message}）`)
+ok(JSON.stringify(Object.keys(r).sort()) === JSON.stringify(['message', 'ok']), 'a3b) 第 68 条：没发出去的不带 said / to / who / scene')
 for (const [tag, mk, why] of [['a4', TIMEOUT, '超时'], ['a5', CLOSED, '发出去之后断线（WS closed，同一个错误类、文案不同）'], ['a5b', STOPPED, 'transport stopped'], ['a5c', REFUSED_TIMEOUT, 'retcode 但文案是超时']]) {
   plan = [mk()]
   r = await send(`qq:private:${OWNER}`, '这句到没到')
@@ -167,6 +171,16 @@ mkdirSync(join(PDIR, 'local-bridge.claude-heard.jsonl'), { recursive: true })
 r = await send('claude:desk', '写不进去')
 ok(r.ok === false && r.message.startsWith('没发出去：') && !r.message.includes('qq_history'), `a10) 别的渠道（claude:desk）出错：照旧说没发出去（${r.message.slice(0, 40)}）`)
 rmSync(join(PDIR, 'local-bridge.claude-heard.jsonl'), { recursive: true, force: true })
+// 第 68 条：发到群、发到别人的私聊、只说了一半的
+r = await send('qq:group:987654321', '群里一句')
+ok(r.ok === true && r.said === '群里一句' && r.to === 'QQ 群' && r.scene === 'group' && r.who === undefined && !JSON.stringify({ ...r, message: '' }).includes('987654321'), `a11) 第 68 条：发到群，to「QQ 群」、scene group，没有 who、没有群号（${JSON.stringify({ ...r, message: undefined })}）`)
+r = await send('qq:private:222222222', '跟别人说一句')
+ok(r.ok === true && r.said === '跟别人说一句' && r.to === 'QQ 私聊' && r.who === undefined && r.scene === undefined, `a12) 第 68 条：发到别人的私聊，没有 who / scene（${JSON.stringify({ ...r, message: undefined })}）`)
+plan = [{ ok: 1 }, NOTCONN()]
+r = await send('qq:group:987654321', '前半\n后半')
+ok(r.ok === false && r.said === undefined && r.to === undefined, `a13) 第 68 条：只发出去前几条的算没发成，不带 said（${r.message.slice(0, 30)}）`)
+r = await send(`qq:private:${OWNER}`, '润：交给回复器的那句')
+ok(r.ok === true && r.said === '交给回复器的那句', `a14) 第 68 条：开头的「润：」去掉以后才是发出去的那句（回复器没配，照她写的发）（${r.said}）`)
 
 // ---- b. 教学模式：放行、不发了的便条、im_review ----
 r = await api('POST', '/mode', { on: true })

@@ -607,6 +607,14 @@
     if (/\bretcode -?\d+/.test(msg) && !/timed out|timeout|超时/i.test(msg)) return 'refused'
     return 'unknown'
   }
+  // 第 68 条：发成时交回给 dsh-fish 的那几样（不进给她看的字）。to 只写渠道、不带号；发到主人的私聊 who 记成 owner，发到群 scene 记成 group
+  const imSentFor = (address, said) => {
+    if (typeof said !== 'string' || said.trim() === '') return {}
+    const group = /^qq:group:/.test(address)
+    const to = address.startsWith('qq:') ? (group ? 'QQ 群' : 'QQ 私聊')
+      : address === 'claude:desk' ? 'Claude 的 desk' : address.startsWith('mc:') ? '我的世界' : address.startsWith('vrc:') ? 'VRChat 头顶' : ''
+    return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
+  }
   /** 真发出去。结果的 outcome：sent / notsent / refused / unknown（第 47 条）*/
   const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined }) => {
     // 第 13 条：她在开头写「润：」的那一条才交给回复器；其余照她写的发。主人的那句不交
