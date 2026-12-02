@@ -44,7 +44,7 @@ const BLIND_LABELS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '�
  * 出盲评卷：answers = [{ id: '<臂>#<遍>', text }]。写 blind-answers.json（只有代号和答卷）和 blind-map.json（封存的对照表）。
  * outDir 必须在实验目录下面（不在工作区）。
  */
-// 第二轮修 4（11-19 晚）：评分员按半分给（第一轮两位都给过 0.5、1.5），每题 0–2 分、步长 0.5
+// 评分员按半分给（两位评分员都给过 0.5、1.5 这样的分），每题 0–2 分、步长 0.5
 export const ALLOWED_SCORES = Object.freeze([0, 0.5, 1, 1.5, 2])
 export const isAllowedScore = (x) => typeof x === 'number' && ALLOWED_SCORES.includes(x)
 

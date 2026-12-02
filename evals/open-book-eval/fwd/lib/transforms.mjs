@@ -79,7 +79,7 @@ export function applyTransforms (body, cfg, ctx = {}) {
     const trailingSystem = msgs[last]?.role === 'system'
     const at = trailingSystem ? last - 1 : last
     if (at >= 0 && msgs[at]?.role === 'user' && isNudgeText(singleText(msgs[at].content))) { msgs.splice(at, 1); counts.nudgeMessages++ }
-    // W 开卷：题接在尾部 system 后面（11-14 的协议），代理的提醒落在「提醒、system、题」的位置：末尾四条以内、紧挨 system 前面的那条也去掉
+    // W 开卷：题接在尾部 system 后面，代理的提醒落在「提醒、system、题」的位置：末尾四条以内、紧挨 system 前面的那条也去掉
     for (let i = msgs.length - 2; i >= Math.max(0, msgs.length - 4); i--) {
       if (msgs[i]?.role === 'user' && msgs[i + 1]?.role === 'system' && isNudgeText(singleText(msgs[i].content))) { msgs.splice(i, 1); counts.nudgeMessages++; break }
     }

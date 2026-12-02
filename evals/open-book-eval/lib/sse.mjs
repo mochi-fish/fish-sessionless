@@ -80,7 +80,7 @@ export function assembleMessage (events, { requireStop = true } = {}) {
     }
     msg.content.push(b)
   }
-  // 复核 A2（11-19）：流干净地结束、却没有 message_stop 也没有 stop_reason，是半截的回复（提供方照样收了钱），
+  // 流干净地结束、却没有 message_stop 也没有 stop_reason，是半截的回复（提供方照样收了钱），
   // 不能当成功：记 incomplete_stream（转发器按整份预留结账、不进成功缓存；执行器当出错）
   const complete = sawStop || msg.stop_reason !== null
   if (error === null && requireStop && !complete) error = { type: 'incomplete_stream', message: 'stream ended without message_stop / stop_reason' }

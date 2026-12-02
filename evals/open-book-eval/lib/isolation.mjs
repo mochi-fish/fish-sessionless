@@ -55,7 +55,7 @@ export function assertNotLive (p, what, roots = liveRoots()) {
   if (/^[\\/]{2}/.test(p)) fail(`${what} 是 \\\\ 开头的路径`)
   if (norm(p) === norm(REAL_HOME)) fail(`${what} 等于真的家目录`)
   for (const r of roots) if (under(p, r)) fail(`${what} 在线上的根 ${r} 下面`)
-  // ~/.dsh-watch-<名字> 按前缀认（列目录以后才建的也算；复核 B2）
+  // ~/.dsh-watch-<名字> 按前缀认（列目录以后才建的也算）
   { const h = norm(REAL_HOME); const n = norm(p); if (n.startsWith(h + sep) && /^\.dsh-watch-/i.test(n.slice(h.length + 1))) fail(`${what} 在 ~/.dsh-watch-* 下面`) }
   const rp = realish(p)
   if (rp !== null) {

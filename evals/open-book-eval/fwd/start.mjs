@@ -11,7 +11,7 @@ const i = process.argv.indexOf('--config')
 if (i < 0 || !process.argv[i + 1]) { console.error('usage: start.mjs --config <file>'); process.exit(2) }
 const cfgPath = resolve(process.argv[i + 1])
 const cfg = loadConfig(cfgPath)
-// 复核 A4 / A8：单独起的转发器不经编排器的全局账、付费锁和守卫，所以只许 testMode / offline、或者上限全是 0（免费的 scarletkc）。
+// 单独起的转发器不经编排器的全局账、付费锁和守卫，所以只许 testMode / offline、或者上限全是 0（免费的 scarletkc）。
 // 付费跑一律经 bin/run.mjs → ob.mjs run。
 const paidCaps = Object.entries(cfg.caps ?? {}).filter(([, v]) => Number(v) > 0).map(([k]) => k)
 if (!cfg.testMode && !cfg.offline && paidCaps.length) { console.error(`start.mjs: refusing a standalone paid forwarder (caps > 0 for ${paidCaps.join(',')}); paid runs go through bin/run.mjs ob.mjs run`); process.exit(2) }

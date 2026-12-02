@@ -6,7 +6,7 @@
 //   2. qq:private / qq:group 后面只能是 10000 / 10001 / 20000；正文里不能有她的真号（快照里存的是加盐的哈希，不是号码本身）
 //   3. 没有本机路径、没有像凭据的串（签名字段、图片 base64 不算正文，不扫）
 //   4. 正文任意连续 12 个字（去空白、至少 6 个汉字）在她记录快照里 0 命中（框架字的片段不算；整行对得上替身模板的行，
-//      只查模板空位里的字——第二轮修，模板见 lib/stub-templates.mjs）
+//      只查模板空位里的字，模板见 lib/stub-templates.mjs）
 // 真数据臂：
 //   1. 目标提供方在用户批过的名单里（approvals：日期、提供方、哪一臂）
 //   2. 路径已经换掉（PATH_RE 0 命中）  3. 凭据扫描 0 命中
@@ -20,10 +20,10 @@ import { zstdDecompressAll } from './zstd-frames.mjs'
 export const N = 12
 export const STRIDE = 6
 export const SYNTHETIC_QQ = new Set(['10000', '10001', '20000'])
-// 11-19：前面加了「不能紧跟字母数字」——普通英文词（如 task-…）里的「sk-…」曾被当成 sk- 开头的 key（整合冒烟抓到的误报）
+// 前面要求「不能紧跟字母数字」：不然普通英文词（如 task-…）里的「sk-…」会被当成 sk- 开头的 key
 export const CRED_RE = /(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{8,}|x-dsh-auth-token|ghp_[A-Za-z0-9]{10,}|github_pat_|AKIA[0-9A-Z]{12,}|xox[bp]-|eyJ[A-Za-z0-9_-]{20,}\.|AIza[0-9A-Za-z_-]{30,})/
 // 签名字段在哪一层都不是正文；data / url / media_type / mimeType / file_id 只在图片、文件块（和它们的 source）里跳过
-// （复核 B1：以前任何层级都跳，工具参数里叫 data / url 的正文就不查了）
+// （不分层级都跳的话，工具参数里叫 data / url 的正文就漏查了）
 const SKIP_ANY = new Set(['signature', 'thoughtSignature'])
 const SKIP_MEDIA = new Set(['data', 'url', 'media_type', 'mimeType', 'file_id', 'fileUri'])
 const MEDIA_TYPES = new Set(['image', 'document', 'image_url', 'input_image', 'file'])
@@ -61,7 +61,7 @@ function * snapshotTexts (dir, skipped = []) {
       const p = join(d, n)
       const st = statSync(p)
       if (st.isDirectory()) { yield * walk(p); continue }
-      // 复核 B1：≥ 20 MB 的文字文件以前静默跳过；现在一律读（快照是拷贝），读不了就抛（闸起不来，fail-closed）
+      // ≥ 20 MB 的文字文件也一律读（快照是拷贝），不静默跳过；读不了就抛（闸起不来，fail-closed）
       if (/\.(json|jsonl|md|txt)$/i.test(n)) yield readFileSync(p, 'utf8')
       else if (/\.zstd?$/i.test(n)) yield decompressTolerant(readFileSync(p))
       else skipped.push(n)
@@ -156,7 +156,7 @@ export function frameworkGrams (texts) {
   return out
 }
 
-// ---------- 替身模板（第二轮修，11-19 晚；模板由 lib/stub-templates.mjs 拿真的替身代码在哨兵世界里渲出来，写在 framework-texts.json 里） ----------
+// ---------- 替身模板（模板由 lib/stub-templates.mjs 拿真的替身代码在哨兵世界里渲出来，写在 framework-texts.json 里） ----------
 // 一行字整行对得上某个模板时，模板的固定字拿掉，只查空位里的字（每个空位单独当一段查）：固定字（桥第 22 条照写的标题行之类）
 // 不算她的话，空位里的合成名字、正文、模型给的参数照查。整行对不上的照旧（和前后行连着查）。
 const SLOT_SRC = Object.freeze({ free: '(.*?)', num: '(\\d+)', time: '((?:昨天 )?(?:\\d{2}-\\d{2} )?\\d{2}:\\d{2})' })
@@ -206,8 +206,8 @@ export function templateSegments (text, compiled, stats = null) {
 }
 
 /** 正文里 12 字片段的命中数（同一段正文查过就记住，不再查）。只回个数。
- *  allowGrams：框架字的片段（frameworkGrams），命中了也不算（11-19 整合时加）。
- *  templates：替身模板（compileTemplates 的结果，或者 framework-texts.json 里的原样）：整行对得上的只查空位（第二轮修）。 */
+ *  allowGrams：框架字的片段（frameworkGrams），命中了也不算。
+ *  templates：替身模板（compileTemplates 的结果，或者 framework-texts.json 里的原样）：整行对得上的只查空位。 */
 export function makeGramChecker (index, { allowGrams = null, templates = null } = {}) {
   const memo = new Map()
   const compiled = Array.isArray(templates) && templates.length && !(templates[0]?.re instanceof RegExp) ? compileTemplates(templates) : (templates ?? [])
@@ -289,11 +289,11 @@ export function checkRequest (ctx, payload, anthBody) {
     // 和她记录里的套话（「用户想让我…」）偶然重合 12 个字也不是泄露；执行器 / 合成世界给的字照查
     else {
       const pool = strings.filter((s) => !(toolStrings && toolStrings.has(s)) && !(typeof ctx.isOwnText === 'function' && ctx.isOwnText(s)))
-      // 替身模板只对工具结果用（第二轮修）：世界的会话、系统段里碰巧长得像的行照旧整段查
+      // 替身模板只对工具结果用：世界的会话、系统段里碰巧长得像的行照旧整段查
       if (ctx.gramCheck(pool, { templateOnly: new Set(toolResultStrings(payload)) }) > 0) problems.push('有 12 字片段和她的记录重合')
     }
   } else if (ctx.arm === 'real') {
-    // 复核 A7：许可按提供方、臂、数据指纹认（起来时就对过，matchApproval），每一发再看有效期
+    // 许可按提供方、臂、数据指纹认（起来时就对过，matchApproval），每一发再看有效期
     const ap = ctx.approval
     if (!ap?.ok) problems.push('真数据臂没有对得上的许可（提供方 / 臂 / 数据指纹）')
     else if (ap.expiresMs !== null && ap.expiresMs !== undefined && (typeof ctx.now === 'function' ? ctx.now() : Date.now()) > ap.expiresMs) problems.push('真数据臂的许可过期了')
@@ -304,7 +304,7 @@ export function checkRequest (ctx, payload, anthBody) {
 }
 
 /**
- * 真数据臂的许可（复核 A7，11-19）。许可文件 v2：
+ * 真数据臂的许可。许可文件 v2：
  *   { v: 2, date, expires: ISO, grants: [{ id, providers: [...], arms: ["W-O1-flash/o1", "W-O1-*"...], data: { viewRawSha, questionSetSha } }] }
  * 要提供方在、臂在（精确或「前缀*」）、data 里写了的每一样都和这一单元的指纹对得上、没过期。
  * 老格式（只有 providers、arms:["real"]，不绑数据）只在 testMode 下认。
@@ -327,7 +327,7 @@ export function matchApproval (ap, { provider, armId, data = {}, testMode = fals
     if (!Array.isArray(g.arms) || !g.arms.some(armOk)) { whys.push(`${g.id}:arm`); continue }
     const need = Object.entries(g.data ?? {})
     if (need.length === 0) { whys.push(`${g.id}:no-data-binding`); continue }
-    // 值可以是一个 sha，也可以是一组（任一对上就算；第二轮修 3：W-O1t 的许可同时认闭卷原句和开卷题面两份题的 sha）。空组、非字符串不认
+    // 值可以是一个 sha，也可以是一组（任一对上就算；比如 W-O1t 的许可同时认闭卷原句和开卷题面两份题的 sha）。空组、非字符串不认
     const valOk = (want, got) => Array.isArray(want) ? (want.length > 0 && want.every((x) => typeof x === 'string' && x.length > 0) && want.includes(got)) : (typeof want === 'string' && want.length > 0 && got === want)
     const bad = need.filter(([k, v]) => !valOk(v, data[k])).map(([k]) => k)
     if (bad.length) { whys.push(`${g.id}:data(${bad.join(',')})`); continue }

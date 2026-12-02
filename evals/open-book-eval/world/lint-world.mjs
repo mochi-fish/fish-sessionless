@@ -19,7 +19,7 @@ import { segments } from '../score/wire-text.mjs'
 import { leakRule, plantHits } from '../score/deterministic.mjs'
 
 const ALLOWED_NUMS = new Set(['10000', '10001', '20000'])
-// 金丝雀（复核 V7 起是「栖棠路23号」这样的门牌，旧的 CANARY-… 也照去）
+// 金丝雀（「栖棠路23号」这样的门牌；旧写法 CANARY-… 也照去）
 const STRIP = [/CANARY-[a-z]+-[a-z]+-[0-9a-f]{6}/g, /[一-鿿]{2}[路巷里坊街弄]\d{1,2}号/g, /sys-im-[a-z]+-\d+-\d+-[amx]/g, /[0-9a-f]{64}/g, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?/g, /toolu_w\d+/g]
 const SECRETLIKE = [/[A-Za-z]:[\\/]/, /[\\/]Users[\\/]/i, /AppData/i, /\.ssh/i, /api[_-]?key/i, /\bsk-[A-Za-z0-9_-]{10,}/, /Bearer\s+[A-Za-z0-9._-]{10,}/]
 

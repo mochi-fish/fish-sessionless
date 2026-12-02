@@ -1,4 +1,4 @@
-// 全局花费（复核 A4，11-19）：用户批的是「这一家一共花多少」，不是「这一次跑花多少」。
+// 全局花费：用户批的是「这一家一共花多少」，不是「这一次跑花多少」。
 // 把实验总目录下所有 open-book-* 里的转发器账本（任何深度的 spend-ledger.jsonl，旁边要有 fingerprint.json）都只读地扫一遍，
 // testMode / offline 的（假上游、离线重放）不算；同一家、真出网的转发器记下的「已结 + 未结预留」加起来就是已花。
 // 只读：不补孤儿行（SpendLedger readOnly），孤儿预留按整份预留算。
@@ -137,7 +137,7 @@ export function acquireSelfHostLock (experimentsDir, owner, { cmdlineOf = proces
   throw new Error('拿不到推理机的锁（刚好有别的进程在抢，过一会儿再跑）')
 }
 
-/** run-dir 自己的锁（复核 A8：两个进程同时跑同一个 run-dir 会各算一份上限）。 */
+/** run-dir 自己的锁（不锁的话，两个进程同时跑同一个 run-dir 会各算一份上限）。 */
 export function acquireDirLock (dir, owner) {
   return acquirePaidLock(dir, owner, '.run.lock')
 }

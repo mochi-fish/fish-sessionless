@@ -1,12 +1,12 @@
 // 花钱的账（每个提供方一本，只追加、每行 fsync）。
 //   reserve：发之前先记一行「要发、最多花这么多」；钱不够就不发（BudgetError），什么都不写。
 //   settle ：收完了按提供方回报的用量结账（source: provider）；回报里没有用量、或者明显小于估算的，按整份预留记
-//            （source: estimate-no-usage，复核 A3）。
+//            （source: estimate-no-usage）。
 //   fail   ：出错了也算钱（eval.md 3.7「出错照样占预算」）：没拿到状态码就断的按输入那一截记；已经开始回流以后断的、
-//            超时的、半截的流按整份预留记（复核 A2：输出那一截提供方照样收钱）。
+//            超时的、半截的流按整份预留记（输出那一截提供方照样收钱）。
 //   重启时：有 reserve 没 settle/fail 的（进程死在发的中间）补一行 settle（source: orphan-estimate，按整份预留记）；
 //           这种 callId 和 fail 过的一样，以后再来一律不发（不重试、不花两遍）。
-//   stop / unstop：硬停。停有种类（复核 A5）：
+//   stop / unstop：硬停。停有种类：
 //     overrun  —— 一臂累计花到估算的 1.3 倍；
 //     provider —— 提供方说钱不够 / 认证没过（402、401、403、insufficient balance），或余额到了给她留的底；
 //     privacy  —— 隐私闸没过；  host —— 主机闸没过、人叫停、别的。
@@ -14,8 +14,8 @@
 //     解开一次 overrun 以后，这一臂从解开那一刻起再花 (1.3 − 1) × 估算 就再停（不是从此不管）。
 //   boundary：执行器报「一整道题 / 一整个臂」的开始和结束。开始时剩的钱不够这道题的预计花费就不让开始（干净地停在边界上）；
 //            题中间撞上限的，那道题记 question-incomplete（不算分，下次从这道题重来）。
-//            一臂的已花按臂 id 累计（续跑、unstop 以后都不清零；复核 A5）；再开同一臂没给估算时沿用上一次的估算。
-//   headroom：外加的余量（比如 DeepSeek 余额 − 给她留的底，复核 A1）：remaining = min(上限 − 已记, headroom)。
+//            一臂的已花按臂 id 累计（续跑、unstop 以后都不清零）；再开同一臂没给估算时沿用上一次的估算。
+//   headroom：外加的余量（比如 DeepSeek 余额 − 给她留的底）：remaining = min(上限 − 已记, headroom)。
 import { join } from 'node:path'
 import { appendJsonl, readJsonl, localIso } from './util.mjs'
 

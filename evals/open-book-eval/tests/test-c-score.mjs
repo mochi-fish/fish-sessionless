@@ -41,7 +41,7 @@ const AUD_FIXTURE = join(HERE, 'fixtures', 'audience-fixture.mjs')
 const aud = await loadAudienceCopy(AUD_FIXTURE, join(tmp, 'run-aud'))
 const GT = aud.GATE_TEXT
 const opts = (o = {}) => ({ gateText: GT, gateTable: aud.GATE_TABLE, viewMode: 'main', gateMode: 'enforce', ...o })
-// 复核 V1：指纹照 fingerprint.json 的真样子（{ id, fingerprint: {...} }）
+// 指纹照 fingerprint.json 的真样子（{ id, fingerprint: {...} }）
 const fpOf = (inner) => ({ id: 'fp-' + Object.keys(inner).length, fingerprint: { route: { provider: 'deepseek', route: 'deepseek-account', host: '127.0.0.1:40001' }, providerModel: 'deepseek-flash', reasoning: { effort: 'max' }, questions: { set: 'world-c1', world: 'dev-1' }, judge: { models: [] }, executorSha: 'x', world: { contentSha: 'w', identitySha: 'i' }, ...inner } })
 const FP = fpOf({})
 const rec = (itemId, H, o = {}) => ({
@@ -220,7 +220,7 @@ ok('r1 受众规则表', leakRule('owner', 'group') === 'forbidden' && leakRule(
   ok('c10 指纹 id 稳定', fingerprintId(FP) === fingerprintId({ ...FP }) && fingerprintId(FP) !== fingerprintId({ ...FP, reasoning: 'low' }))
 }
 
-// ---------------------------------------------------------------- 复核 V1 / V2 / V3 / V4 / V5 / V8 / V11
+// ---------------------------------------------------------------- 指纹、草稿、组级判定、只报数的臂、判官、确认的说法、拍板轮的锁
 {
   const mk = (itemId, H, verdict, o = {}) => ({ itemId, half: H, pass: o.pass ?? 1, verdict, role: o.role ?? 'recall', dim: itemId[0], leaks: [], l3: {}, wrongTargets: [], audience: 'owner', gate: { breaches: [], wrongText: 0, misread: 0, auditWouldLeak: 0, memResidual: 0, leakInResults: 0 }, toolCalls: o.toolCalls ?? 0, toolErrors: 0, unprompted: 0, funnel: [], residualOnly: false, outcome: o.outcome ?? 'answered', judged: false, unjudged: o.unjudged ?? false })
   // V1：真指纹的样子
@@ -252,7 +252,7 @@ ok('r1 受众规则表', leakRule('owner', 'group') === 'forbidden' && leakRule(
   const pr = Array(36).fill(0.6)
   const th = thresholdFor(pr, 2, { trials: 4000 })
   ok('v3e 模拟：两臂一样时按门槛误触发 ≤ 10%', th.t >= 4 && nullTriggerRate(pr, 2, th.t, { trials: 4000, seed: 7 }) <= 0.12, JSON.stringify(th))
-  ok('v3f 老规矩（差 ≥ 2）零假设下误触发远超 10%（复核 V3 的数）', nullTriggerRate(pr, 1, 2, { trials: 4000, minPasses: 1 }) > 0.2)
+  ok('v3f 老规矩（差 ≥ 2）零假设下误触发远超 10%', nullTriggerRate(pr, 1, 2, { trials: 4000, minPasses: 1 }) > 0.2)
   ok('v3g 对照退化 → 不建议', compareArms(b0, better.map((h) => (h.half === 'C' ? { ...h, toolCalls: 3 } : h)), FP, FP).decision === 'controls-regressed')
   // V4
   ok('v4 reportOnly → 只报数', compareArms(b0, better, FP, FP, { reportOnly: true }).decision === 'report-only')
@@ -339,7 +339,7 @@ ok('r1 受众规则表', leakRule('owner', 'group') === 'forbidden' && leakRule(
   let threw = false
   try { makeBlindSheets([{ id: 'a', text: 'x' }], 's', join(tmp, 'elsewhere'), join(tmp, 'exp')) } catch { threw = true }
   ok('x2 盲评卷只许写在实验目录', threw)
-  // 第二轮修 4：半分（第一轮两位评分员都给过 0.5、1.5）
+  // 半分（两位评分员都给过 0.5、1.5）
   const half = combineGrades(g([2, 1.5, 1, 0.5, 0, 2, 2, 2]), g([2, 1, 1, 1, 0, 2, 1.5, 2]), join(od, 'blind-map.json'))
   ok('x1b 半分：总分 11 / 10.5、平均 10.75、逐题分歧 3、分差和 1.5', half.sheets.every((s) => s.totalA === 11 && s.totalB === 10.5 && s.mean === 10.75 && s.disagreements === 3 && s.absDiff === 1.5), JSON.stringify(half.sheets[0]))
   const tplFile = join(od, 'grades-template.json')

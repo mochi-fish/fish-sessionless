@@ -1,5 +1,5 @@
-// test-core.mjs —— ledger-core.mjs 的单元测试（DESIGN 6.1；node:test，零依赖）。
-// 用法：node --test sessionless/p0/core/tests/test-core.mjs（整套经 tools/run-exclusive.mjs 跑，见 ../README.md）
+// core.test.mjs —— ledger-core.mjs 的单元测试（node:test，零依赖）。
+// 用法（在 packages/ledger-core 下）：node --test "test/*.test.mjs"
 // - 只写临时目录（os.tmpdir() 下的 fish-ledger-core-test-*，跑完删掉；KEEP=1 留着）。
 // - 号码、原话一律虚构；跑完扫整个临时目录，哨兵串和虚构号码出现 0 次。
 // - 不碰真家目录：根、家目录都是临时目录；开头断言 FISH_LEDGER_DIR 不在真家目录的 .dsh-fish-ledger / .dsh 下面。

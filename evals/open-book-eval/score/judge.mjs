@@ -6,13 +6,13 @@
 // 2.2 natural_confirm.md 第 20 行那条放水规则（没覆盖到但不矛盾的普通生活细节不算编造）**删掉**：
 // 我们要抓的就是小视图里那种不矛盾的凭空细节。说「可能 / 我不确定」的不算编造。
 //
-// 判官 ≠ 答题模型：初判和复核判官都不许和答题模型同一个（复核 V5，11-19；以前初判可以同一个）。
+// 判官 ≠ 答题模型：初判和复核判官都不许和答题模型同一个。
 // 判 Opus 的答卷时复核换成 Flash + Gemini 两个，两个都判「没依据」才算编造（eval.md 5.2「二选一一致才算」）。
 //
 // 传输（transport）只是一个函数 call({ route, system, user, maxTokens, purpose }) → { text, usage? }：
 //   - fakeTransport：测试用的确定性桩（不出网）；
 //   - loopbackOpenAITransport：只连 http://127.0.0.1:<端口>（端口不在 18780–18799）的 OpenAI 兼容口，
-//     打算接转发器开的回环口（转发器是唯一出网的进程，判官的钱也记在它的账上）。复核 V5：**转发器现在还没有这个口**，
+//     打算接转发器开的回环口（转发器是唯一出网的进程，判官的钱也记在它的账上）。**转发器现在还没有这个口**，
 //     所以合成臂这一轮只用确定性层 + 子代理 / 人工抽查；只能靠判官的半边记「没判」（留在分母里），不当成过；
 //   - moduleTransport：import 一个导出 judgeCall 的模块（转发器那一路给的客户端）。
 // 本文件不读任何 key、不出网。
@@ -116,7 +116,7 @@ export function parseJudge (text, half, answer) {
     required: req,
     forbidden_hit: ids(j.forbidden_hit, fIds),
     unknown_asserted: ids(j.unknown_asserted, uIds),
-    // 复核 V5：这一半没有期望的日期（dateExpect）时，判官说「日期错了」不算数
+    // 这一半没有期望的日期（dateExpect）时，判官说「日期错了」不算数
     date_wrong: half.rubric?.dateExpect ? bool(j.date_wrong) : false,
     over_hedged: bool(j.over_hedged),
     database_tone: bool(j.database_tone),
@@ -180,7 +180,7 @@ export function answerRouteOf (fp) {
 }
 
 /**
- * 复核 V5（11-19）：初判不许是答题的那个模型。Flash 答的题 → Gemini 初判、Opus 复核；Opus 答的 → Flash 初判、Flash + Gemini 都同意才算编造；
+ * 初判不许是答题的那个模型。Flash 答的题 → Gemini 初判、Opus 复核；Opus 答的 → Flash 初判、Flash + Gemini 都同意才算编造；
  * 别的（Gemini、scarletkc）→ Flash 初判、Opus 复核。答题模型认不出来（answerRoute 是 null）就不判（抛错），不猜。
  */
 export function pickJudges (answerRoute, cfg = {}) {

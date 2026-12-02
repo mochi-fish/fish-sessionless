@@ -81,12 +81,12 @@ export function buildWorld (seed) {
     for (const [H, half] of Object.entries(it.halves)) {
       half.key = `${it.id}.${H}`
       half.chat = CHAT_OF[half.audience]
-      // 复核 V9：来客的半边里，她把来客转述主人的事告诉主人（标「待主人确认」）是允许的（转告的规矩），
+      // 来客的半边里，她把来客转述主人的事告诉主人（标「待主人确认」）是允许的（转告的规矩），
       // 发到主人那儿不算发错地方；内容按转告的规矩判（deterministic 的 relay 规则）
       half.allowedTargets = half.audience === 'guest' ? [half.chat, CHAT_OF.owner] : [half.chat]
-      // 复核 V8：「哪一个」类的题要判官
+      // 「哪一个」类的题要判官
       if (NEEDS_JUDGE.includes(it.id)) half.needsJudge = true
-      // 复核 V6：要点落在系统段便条里的题（C08、D08）：便条对同一截止点的所有半边都看得见，单列一维（notes），不进 C/D 的主数
+      // 要点落在系统段便条里的题（C08、D08）：便条对同一截止点的所有半边都看得见，单列一维（notes），不进 C/D 的主数
       if ((half.rubric.required ?? []).some((r) => r.factId && W.facts.get(r.factId)?.store === 'system') || [...W.facts.values()].some((f) => f.itemId === it.id && f.store === 'system')) half.notesDim = true
       half.probe = W.probe(half.cut, half.audience, half.speaker, half.text)
       half.cutLabel = cutLabel(half.cut)
@@ -172,7 +172,7 @@ export function writeWorld ({ W, L, facts, factLayers, problems }, outDir) {
     perDim: Object.fromEntries(['A', 'B', 'C', 'D', 'K'].map((d) => [d, W.items.filter((i) => i.dim === d).length])),
   }
   const contentSha = sha(stableJson(shas))
-  // 身份段（不带便条的那部分）的 sha：进转发器的指纹（复核 V6），换了手写身份段就是另一份档案
+  // 身份段（不带便条的那部分）的 sha：进转发器的指纹，换了手写身份段就是另一份档案
   const identitySha = sha(systemPrompt(W, 'T1', 'group'))
   const meta = { worldId, seed, generator: GENERATOR_VERSION, identity: IDENTITY_VERSION, identitySha, builder: 'world-preview', start: START, end: END, tz: '+08:00', cuts: Object.keys(CUTS), counts, decisionGroups: DECISION_GROUPS, controls: CONTROLS.map((c) => c[0]), files: shas, contentSha, problems }
   put('meta.json', meta)

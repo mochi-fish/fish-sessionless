@@ -23,7 +23,7 @@ const norm = (p) => {
   while (s.length > 3 && s.endsWith(path.sep)) s = s.slice(0, -1)
   return s
 }
-// 复核 B2（11-19）：加 ~/.dsh-fish-homes.json；~/.dsh-watch-* 按前缀认（起来以后才建的也算）；
+// 另封 ~/.dsh-fish-homes.json；~/.dsh-watch-* 按前缀认（起来以后才建的也算）；
 // 字符串比不中的，再对「存在的那一层」取 realpath 比一次（防目录联接 / 符号链接绕过去）——只在家目录所在的盘上取，
 // 别的盘（网络盘、SSHFS）不取，免得掉线时卡住。
 const roots = [

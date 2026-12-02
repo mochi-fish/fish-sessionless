@@ -1,4 +1,4 @@
-// child-writer.mjs —— test-concurrency.mjs 起的子进程：开一个写者，一直写（或写满 COUNT 行），每一步都 tick。
+// child-writer.mjs —— concurrency.test.mjs 起的子进程：开一个写者，一直写（或写满 COUNT 行），每一步都 tick。
 // 环境变量：CORE（核心路径）、ROOT、WRITER、COUNT（0 = 一直写到被杀）、PAD（每行填充的字节数）、DELAY（毫秒，0 = setImmediate）、
 //           LIMITS（JSON）、SLOW=1（往账本文件写时每 4 KiB 停 5 毫秒，模拟慢盘，好让测试在写到一半时杀掉它）。
 // 只写 ROOT 下面；stdout 每 100 毫秒报一行 JSON 状态（只有计数）。

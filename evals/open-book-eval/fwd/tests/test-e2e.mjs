@@ -72,7 +72,7 @@ async function startFwd (name, cfgOver, { expectFail = false } = {}) {
 }
 
 // ---- 扮代理拷贝：CONNECT + TLS（只认测试 CA）----
-// 复核 A6：CONNECT 要 Proxy-Authorization: Basic base64("fwd:<控制口令>")（undici 的 ProxyAgent 对 http://fwd:<口令>@… 就这么发）
+// CONNECT 要 Proxy-Authorization: Basic base64("fwd:<控制口令>")（undici 的 ProxyAgent 对 http://fwd:<口令>@… 就这么发）
 const TOKENS = new Map()
 const proxyAuth = (port) => 'Basic ' + Buffer.from('fwd:' + (TOKENS.get(port) ?? '')).toString('base64')
 function viaConnect (port, path, bodyObj, headers = {}) {
@@ -378,7 +378,7 @@ try {
     assert.equal(rows.at(-1).ob.half, 'h-test')
   })
 
-  // ======== 复核 11-19：A6 CONNECT 口令、A2 半截流、A3 没用量、A1 402 停账 ========
+  // ======== CONNECT 口令、半截流、没用量、402 停账 ========
   const connectStatus = (port, headers = {}) => new Promise((res, rej) => {
     const req = http.request({ host: '127.0.0.1', port, method: 'CONNECT', path: 'api.deepseek.com:443', headers })
     req.on('connect', (r, s) => { s.destroy(); res(r.statusCode) })
@@ -424,7 +424,7 @@ try {
   })
   await D.stop()
 
-  // ======== 复核 A1：DeepSeek 余额底（假上游的 /user/balance） ========
+  // ======== DeepSeek 余额底（假上游的 /user/balance） ========
   await t('balance floor: unreadable balance → forwarder refuses to start (fail-closed)', async () => {
     await fetch(`http://127.0.0.1:${fake.port}/__fake/balance`, { method: 'POST', body: JSON.stringify({ total: 'fail' }) })
     const r = await startFwd('ds-bal-fail', { arm: 'real', approvalsFile: join(TMP, 'approvals.json'), transforms: { images: 'placeholder' }, target: { provider: 'deepseek', model: 'deepseek-flash', baseUrl: `http://127.0.0.1:${fake.port}`, deepseek: { auth: 'account' } }, caps: { deepseek: 10 }, balanceFloor: 1 }, { expectFail: true })
@@ -443,7 +443,7 @@ try {
       assert.ok(st.balance && st.balance.readable === true && st.balance.reads >= 1)
     } finally { await DB.stop() }
   })
-  // ======== 复核 A7：真数据臂的许可 v2（strict 时对不上就不起） ========
+  // ======== 真数据臂的许可 v2（strict 时对不上就不起） ========
   await t('approvals v2: grant for another view sha → strict forwarder refuses to start', async () => {
     const ap2 = join(TMP, 'approvals-v2.json')
     writeFileSync(ap2, JSON.stringify({ v: 2, expires: '2099-01-01T00:00:00+08:00', grants: [{ id: 'g', providers: ['anthropic'], arms: ['W-O1-opus/*'], data: { viewRawSha: 'not-this-one', questionSetSha: 'q' } }] }))

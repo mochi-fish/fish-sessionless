@@ -51,7 +51,7 @@ export async function startForwarder (cfgFile, { extraImports = [], extraRequire
   // 被 kill 掉的子进程 exitCode 是 null、signalCode 有值：两样都要看，不然第二次 stop() 会一直等一个不会再来的 exit
   const exited = () => child.exitCode !== null || child.signalCode !== null
   const stop = () => new Promise((d) => { if (exited()) return d(child.exitCode ?? child.signalCode); child.once('exit', (c, s) => d(c ?? s)); child.kill() })
-  // CONNECT 入口要 Proxy-Authorization（复核 A6）：带口令的网址只给要走 CONNECT 的那一个调用方，别落盘、别打印
+  // CONNECT 入口要 Proxy-Authorization：带口令的网址只给要走 CONNECT 的那一个调用方，别落盘、别打印
   const connectUrl = ready.connectDoor === false ? null : `http://fwd:${encodeURIComponent(token)}@127.0.0.1:${ready.port}`
   return { ...ready, url: `http://127.0.0.1:${ready.port}`, connectUrl, token, stateDir: cfg.stateDir, cfg, allow, child, stop }
 }

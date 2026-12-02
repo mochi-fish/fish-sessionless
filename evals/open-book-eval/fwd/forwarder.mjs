@@ -122,7 +122,7 @@ if (cfg.arm === 'synthetic') {
     const idx = buildCorpusIndex(pv.snapshotDir)
     // 框架字（整合架子写的 framework-texts.json：代理拷贝的包、dsh-fish 拷贝的模板字、执行器的固定回复）：片段命中了不算
     let allowGrams = null
-    // 替身模板（第二轮修）：整行对得上的只查空位里的字，模板的固定字不算她的话
+    // 替身模板：整行对得上的只查空位里的字，模板的固定字不算她的话
     let templates = []
     if (pv.frameworkTextsFile) {
       const ft = readJson(pv.frameworkTextsFile)
@@ -135,14 +135,14 @@ if (cfg.arm === 'synthetic') {
     privacyCtx.indexStats = { ...idx.stats, frameworkTemplates: templates.length }
   }
 } else {
-  // 真数据臂的许可（复核 A7）：按提供方、臂、数据指纹（视图 rawSha、题集 sha）认，带有效期；起来时就对，对不上不起
+  // 真数据臂的许可：按提供方、臂、数据指纹（视图 rawSha、题集 sha）认，带有效期；起来时就对，对不上不起
   const approvals = cfg.approvalsFile && existsSync(cfg.approvalsFile) ? readJson(cfg.approvalsFile) : null
   const ex = cfg.fingerprintExtra ?? {}
   privacyCtx.approval = matchApproval(approvals, { provider, armId: cfg.armId, data: { viewRawSha: ex.view?.rawSha ?? null, questionSetSha: ex.questions?.setSha ?? null }, testMode: cfg.testMode })
   if (!privacyCtx.approval.ok && (cfg.strict === true || !cfg.testMode)) die(`real-data arm has no matching approval: ${privacyCtx.approval.why}`)
 }
 
-// ---- 5b. 余额底（复核 A1）：DeepSeek 真出网时读余额，能花的 = min(上限剩的, 余额 − 给她留的底 − 读完以后又记下的) ----
+// ---- 5b. 余额底：DeepSeek 真出网时读余额，能花的 = min(上限剩的, 余额 − 给她留的底 − 读完以后又记下的) ----
 const round6 = (x) => Math.round(x * 1e6) / 1e6
 function getJsonAuthed (url, headers, timeoutMs = 15000) {
   const u = new URL(url)
@@ -238,7 +238,7 @@ function serve (res, rec, { replay, callId, pinnedInput, reserve, row }) {
   Object.assign(row, { usage: norm, cost, stopReason: parsed.message?.stop_reason ?? null, extras: parsed.extras ?? {}, replay })
   if (!replay) {
     if (parsed.ok) {
-      // 复核 A3：回报里没有用量（输入、输出都是 0），或者回报的输入不到估算的 30%：按整份预留记，行里标出来
+      // 回报里没有用量（输入、输出都是 0），或者回报的输入不到估算的 30%：按整份预留记，行里标出来
       const reportedIn = (norm.input ?? 0) + (norm.cacheRead ?? 0) + (norm.cacheWrite ?? 0)
       const est = reserve?.inputTokensEst ?? 0
       const noUsage = reportedIn + (norm.output ?? 0) === 0 || (est > 0 && reportedIn < 0.3 * est)
@@ -252,7 +252,7 @@ function serve (res, rec, { replay, callId, pinnedInput, reserve, row }) {
         ledger.settle({ provider, callId, cost: Math.max(cost, reserve?.amount ?? 0), usage: norm, source: 'estimate-no-usage', extra: { reportedInput: reportedIn, inputTokensEst: est } })
       } else ledger.settle({ provider, callId, cost, usage: norm })
     } else {
-      // 复核 A2：200 以后半截的流（没有 message_stop / 流里报错）：输出那一截提供方照样收钱，按整份预留记
+      // 200 以后半截的流（没有 message_stop / 流里报错）：输出那一截提供方照样收钱，按整份预留记
       ledger.fail({ provider, callId, charged: Math.max(cost, reserve?.amount ?? 0), reason: `stream:${parsed.error?.type}` })
     }
   }
@@ -268,7 +268,7 @@ function serve (res, rec, { replay, callId, pinnedInput, reserve, row }) {
   res.end(out)
 }
 
-// ---- 只数 token（cfg.countOnly，ob count-w，11-19） ----
+// ---- 只数 token（cfg.countOnly，ob count-w） ----
 // 这一发和真跑一样变换、换协议（payload 就是真跑会发去 /chat/completions 的那一份），主机闸、隐私闸（真数据臂的许可）照过，
 // 然后只把同一份 messages / tools / chat_template_kwargs 交给 vLLM 的 /tokenize（同一个 host:port；它套同一个对话模板，
 // add_generation_prompt 和 add_special_tokens 取 chat/completions 的缺省 true / false）。数两份：带工具表（就是要发的那份）、
@@ -406,7 +406,7 @@ async function handleMessages (req, res) {
     } catch (e) {
       clearInterval(ping)
       counters.upstreamErrors++
-      // 复核 A2：已经拿到状态码以后断的（phase stream）、超时的：输出那一截可能已经在算钱，按整份预留记；还没连上的按输入那一截
+      // 已经拿到状态码以后断的（phase stream）、超时的：输出那一截可能已经在算钱，按整份预留记；还没连上的按输入那一截
       const full = e.phase === 'stream' || e.code === 'TIMEOUT'
       row.charged = full ? 'reserve' : 'input'
       ledger.fail({ provider, callId, charged: full ? rv.amount : rv.inputPart, reason: `${e.code ?? 'NET'}${e.phase ? ':' + e.phase : ''}` })
@@ -424,7 +424,7 @@ async function handleMessages (req, res) {
       cachePut(callId, { callId, provider, failed: true, status: rec.status, error: scrub(msg), at: localIso() })
       row.error = `http ${rec.status}`
       row.upstreamMessage = scrub(msg)
-      // 复核 A1：402 / 401 / 403、或者说余额不够的：整本账停（provider），不让后面每个半边各撞一次
+      // 402 / 401 / 403、或者说余额不够的：整本账停（provider），不让后面每个半边各撞一次
       if ([401, 402, 403].includes(rec.status) || PROVIDER_STOP.test(String(msg))) { ledger.stop(`provider: http ${rec.status}`, 'provider'); row.providerStop = true }
       return sendJsonError(res, 400, 'invalid_request_error', `fwd: upstream ${rec.status}: ${scrub(msg)}`)
     }
@@ -495,7 +495,7 @@ const front = http.createServer(async (req, res) => {
   }
   json(404, { ok: false })
 })
-// CONNECT 入口（复核 A6）：要 Proxy-Authorization: Basic base64("fwd:<控制口令>")；配置里 connectDoor:false 时一律不开
+// CONNECT 入口：要 Proxy-Authorization: Basic base64("fwd:<控制口令>")；配置里 connectDoor:false 时一律不开
 const connectAuth = 'Basic ' + Buffer.from(`fwd:${token}`).toString('base64')
 front.on('connect', (req, socket, head) => {
   if (!cfg.connectDoor) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return }

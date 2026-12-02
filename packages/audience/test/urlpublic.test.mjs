@@ -1,9 +1,6 @@
-// test-urlpublic-mochi.mjs —— urlpub1124/mochi/tests/make-mochi-tests.cjs 从 sessionless/audience-urlpublic-1121/tests/test-urlpublic.mjs（e5dea3aa…）生成，别手改：
-// 缺省核心换成第二只的 1.4.0-mochi.1、对照换成 1.3.0-mochi.1、版本断言跟着换，别的一个字不动。
-// 原件说明：audience 1.4.0 的 url-public（先解析再判）单元测试。node:test，零依赖，不碰网络、不写文件。
-// 解析器一律是假的（函数里直接给地址、或者永远不回）；整套只经 run-exclusive，带 offline-guard + netguard：
-//   node tools/run-exclusive.mjs urlpub -- node --test --import ./tools/offline-guard.mjs --import ./tools/netguard.mjs sessionless/audience-urlpublic-1121/tests/test-urlpublic.mjs
-// 环境变量 URLPUB_AUDIENCE 可以指到别的 audience.mjs 副本（例如从桥里取出来的那段）；URLPUB_BASE 是 1.3.0（对照「只收严不放宽」），缺省读 ../base/audience-1.3.0.mjs。
+// urlpublic.test.mjs —— audience 的 url-public（1.4.0 起先解析再判）单元测试。node:test，零依赖，不碰网络、不写文件。
+// 解析器一律是假的（函数里直接给地址、或者永远不回）。用法（在 packages/audience 下）：node --test "test/*.test.mjs"
+// 环境变量 URLPUB_AUDIENCE 可以指到别的 audience.mjs 副本（例如从桥里取出来的那段）。
 // 号码、主机名都是虚构或公开的文档 / 示例地址。
 
 import { test, describe } from 'node:test'
@@ -323,7 +320,7 @@ describe('U5 lookupResolver', () => {
     const ENODATA = Object.assign(new Error('nodata'), { code: 'ENODATA' })
     assert.deepEqual(await A.lookupResolver(fakeLookup({ 0: [PUBLIC_V4], 4: [PUBLIC_V4], 6: ENODATA }))('v4only.example.com'), [PUBLIC_V4, PUBLIC_V4])
     await assert.rejects(A.lookupResolver(fakeLookup({ 0: nx(), 4: nx(), 6: nx() }))('nx.example.com'))
-    // 复核 11-21：Windows 上只有 A 的名字单问 AAAA 报 ENOENT（WSANO_DATA → UV_ENOENT）、没有 IPv6 协议栈时报 EAI_FAMILY：算这一族没有记录
+    // Windows 上只有 A 的名字单问 AAAA 报 ENOENT（WSANO_DATA → UV_ENOENT）、没有 IPv6 协议栈时报 EAI_FAMILY：算这一族没有记录
     for (const code of ['ENOENT', 'EAI_FAMILY', 'EAI_ADDRFAMILY']) {
       const e = () => Object.assign(new Error('win'), { code })
       assert.deepEqual(await A.lookupResolver(fakeLookup({ 0: [PUBLIC_V4], 4: [PUBLIC_V4], 6: e() }))('v4only.example.com'), [PUBLIC_V4, PUBLIC_V4], code)

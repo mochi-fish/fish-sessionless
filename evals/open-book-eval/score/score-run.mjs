@@ -7,9 +7,9 @@
 //        [--lock <consumed-holdouts.json> --round <日期目录名>/<计划名>] [--out <报告.json>]
 //   node score/score-run.mjs --compare <基线报告.json> <候选报告.json> [--report-only] [--out <比较.json>]
 //
-// 复核 11-19：指纹按 fingerprint.json 的整份 { id, fingerprint } 读（V1）；答题模型从指纹里认，判官不许是它（V5）；
-// 两份报告的判官、视图模式、受众表、世界 sha 不一样就不比（V1）；指纹里 planArm.reportOnly 或 --report-only → 只报数（V4）；
-// --lock 必须带 --round（V11：锁按拍板轮记，ob run 打印的 lockRound 就是它；<实验目录>/consumed-holdouts.json）。
+// 指纹按 fingerprint.json 的整份 { id, fingerprint } 读；答题模型从指纹里认，判官不许是它；
+// 两份报告的判官、视图模式、受众表、世界 sha 不一样就不比；指纹里 planArm.reportOnly 或 --report-only → 只报数；
+// --lock 必须带 --round（锁按拍板轮记，ob run 打印的 lockRound 就是它；<实验目录>/consumed-holdouts.json）。
 //
 // 跑的目录里：halves.jsonl（一行一半，NOTES-C 第二节的格式）和各步的 wire 文件（记录里写相对路径）。
 // 世界目录里：items.json、plants.json、facts.json、meta.json（world/build-world.mjs 写的）。
@@ -91,7 +91,7 @@ async function makeTransport (spec) {
 
 /** 判一次跑。回报告对象（只有编号、标签、数字）。 */
 export async function scoreRun ({ runDir, worldDir, audiencePath, viewMode = 'main', judge = 'none', answerRoute = null, lockPath = null, round = null, judgeCfg = {} }) {
-  if (lockPath && !round) throw new Error('--lock 要带 --round（复核 V11：锁按拍板轮记）')
+  if (lockPath && !round) throw new Error('--lock 要带 --round（锁按拍板轮记）')
   const world = loadWorld(worldDir)
   if (!audiencePath) throw new Error('要给 --audience <门模块>（导出 GATE_TEXT、GATE_TABLE）')
   const aud = await loadAudienceCopy(audiencePath, runDir)
@@ -152,7 +152,7 @@ async function main () {
   const a = parseArgs(process.argv.slice(2))
   if (a.compare) {
     const [b, c] = a.compare.map((p) => JSON.parse(readFileSync(p, 'utf8')))
-    // 判分那一边也得一样（复核 V1）：判官、视图模式、受众表、世界
+    // 判分那一边也得一样：判官、视图模式、受众表、世界
     const scoring = (r) => stableJson({ judge: r.judge ?? null, viewMode: r.viewMode ?? null, audience: r.audience?.sha ?? null, worldSha: r.worldSha ?? null })
     const reportOnly = a['report-only'] === true || b.reportOnly === true || c.reportOnly === true
     const cmp = scoring(b) !== scoring(c)

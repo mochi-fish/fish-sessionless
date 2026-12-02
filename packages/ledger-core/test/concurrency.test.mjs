@@ -1,5 +1,5 @@
-// test-concurrency.mjs —— 多进程的锁、并发追加、强杀后的半行、追加耗时（DESIGN 6.1 末尾「并发」那几条）。
-// 用法：node --test sessionless/p0/core/tests/test-concurrency.mjs（经 tools/run-exclusive.mjs 跑，见 ../README.md）
+// concurrency.test.mjs —— 多进程的锁、并发追加、强杀后的半行、追加耗时。
+// 用法（在 packages/ledger-core 下）：node --test "test/*.test.mjs"
 // - 子进程是 child-writer.mjs，全是本测试自己起的；「强杀」用 child.kill()（Windows 上就是 TerminateProcess，同 taskkill /F），只杀自己起的。
 // - 只写 os.tmpdir() 下的 fish-ledger-conc-test-*，跑完删掉（KEEP=1 留着）。不碰真家目录、不连网、不动桌面。
 

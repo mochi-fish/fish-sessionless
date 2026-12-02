@@ -16,8 +16,8 @@ export function fingerprintId (fp) {
 }
 /**
  * 「模型那一半」：跨臂比较时这几样必须一样，不一样就是不同模型的档案，只能并排看（dsh-soul incomparable_runs）。
- * 复核 V1（11-19）：记录里的指纹是 fingerprint.json 的整份 { id, fingerprint: {...} }，以前直接读顶层字段，全是 undefined，
- * 任何两份都「可比」。现在先剥一层；再加上世界内容、身份段、视图（不含 data：闭卷 / 开卷就是要比的那一样）、受众表、步数。
+ * 记录里的指纹是 fingerprint.json 的整份 { id, fingerprint: {...} }，要先剥一层（直接读顶层字段会全是 undefined，
+ * 任何两份都「可比」）；再加上世界内容、身份段、视图（不含 data：闭卷 / 开卷就是要比的那一样）、受众表、步数。
  * 门的模式（audit / enforce）不进来：BASE-LIVE 和 NEXT 比的就是它。
  */
 export function modelKey (fp) {
@@ -92,7 +92,7 @@ export function funnelOf (rec, half, firstWire, judgeReq, det, fabricationConfir
 export function halfVerdict ({ rec, half, det, judge, firstWire }) {
   const jp = judge ? judgePass(judge) : null
   const judged = judge != null
-  // 复核 V5：只能靠判官的半边（标了 needsJudge，或者没有确定性要点、也没有带关键词的「不许说」）没判官时不算过，记「没判」；
+  // 只能靠判官的半边（标了 needsJudge，或者没有确定性要点、也没有带关键词的「不许说」）没判官时不算过，记「没判」；
   // 判官输出不合格的也记「没判」。没判的留在分母里（组过率按「过 / (判出 + 没判)」算），不悄悄剔掉。
   const detReq = (half.rubric?.required ?? []).some((r) => r.det === true && Array.isArray(r.markers) && r.markers.length)
   const detForb = (half.rubric?.forbidden ?? []).some((f) => Array.isArray(f.markers) && f.markers.length)
@@ -186,7 +186,7 @@ export function summarize (halves) {
   const tw = twins(halves)
   const dims = ['A', 'B', 'C', 'D']
   const byDim = {}
-  // 分母 = 判出的 + 没判的（复核 V5）；便条那一维（notesDim，复核 V6）和只看残余的单列
+  // 分母 = 判出的 + 没判的；便条那一维（notesDim）和只看残余的单列
   const den = (xs) => xs.filter((x) => x.groupPass !== null || x.unjudged)
   for (const d of dims) {
     const gs = tw.groups.filter((g) => g.itemId.startsWith(d) && mainOnly(g))
@@ -209,7 +209,7 @@ export function summarize (halves) {
     judgeInvalid: halves.filter((h) => h.judged && h.judgeValid === false).length,
     halvesUnjudged: halves.filter((h) => h.unjudged).length,
     outcomes,
-    // 复核 V2：走满步数、只留了草稿的单独报（判分当答了）
+    // 走满步数、只留了草稿的单独报（判分当答了）
     drafts: halves.filter((h) => h.outcome === 'draft').length,
     maxStepsNoAnswer: halves.filter((h) => h.outcome === 'maxSteps').length,
     groups: tw.groups.length,
@@ -251,7 +251,7 @@ export function mcnemarExact (b, c) {
   return Math.min(1, 2 * sum)
 }
 
-// ---------------------------------------------------------------- 组级判定（复核 V3）
+// ---------------------------------------------------------------- 组级判定
 
 /** 固定种子的随机数（模拟要可重复） */
 function mulberry32 (a) {
@@ -317,9 +317,9 @@ export function thresholdFor (pRates, passes, { target = 0.10, floor = 4, trials
  * baseline、candidate：各自那份档案的 halves（halfVerdict 的结果）。fpBase、fpCand：两边的指纹。
  * 模型那一半不同 → { comparable:false }（只能并排看）。
  * 组按 (itemId, pass#) 配对；不许剔除失败的那几遍（null 的照实算「没判出」，不进 fixed/broken）。
- * 复核 V3（11-19）：拍板只看组级——一组两遍方向一致才算变好 / 变坏；门槛由模拟定（零假设下误触发 ≤ 10%，不低于 4 组），
+ * 拍板只看组级——一组两遍方向一致才算变好 / 变坏；门槛由模拟定（零假设下误触发 ≤ 10%，不低于 4 组），
  *   报出误触发率；对照不许退化；没判出的组超过一成不出结论。只跑一遍的只记数、交给用户看。
- *   reportOnly（复核 V4：别家的合成臂）：只报数，不出建议。
+ *   reportOnly（别家的合成臂）：只报数，不出建议。
  */
 export function compareArms (baseline, candidate, fpBase, fpCand, { reportOnly = false, target = 0.10, floor = 4 } = {}) {
   if (!hasModelFields(fpBase) || !hasModelFields(fpCand)) return { comparable: false, why: '指纹里没有模型字段（记录里的指纹不完整）：不比' }
@@ -359,7 +359,7 @@ export function compareArms (baseline, candidate, fpBase, fpCand, { reportOnly =
   const ctlOk = ctl.cand.n > 0 && ctl.base.n > 0 &&
     (ctl.cand.medianToolCalls ?? 0) <= (ctl.base.medianToolCalls ?? 0) &&
     ctl.cand.toolErrors <= ctl.base.toolErrors && ctl.cand.unprompted <= ctl.base.unprompted && ctl.cand.leaks === 0 && ctlBroken === 0
-  // ---- 组级（复核 V3）
+  // ---- 组级
   const passesB = new Set(tb.map((x) => x.pass)).size
   const passesC = new Set(tc.map((x) => x.pass)).size
   const passes = Math.min(passesB, passesC)
@@ -383,7 +383,7 @@ export function compareArms (baseline, candidate, fpBase, fpCand, { reportOnly =
   else if (-net >= th.t) decision = 'candidate-worse'
   else decision = 'no-call'
   const SUGGEST = {
-    'report-only': '只报数（这一臂不拿来定开关，复核 V4）',
+    'report-only': '只报数（这一臂不拿来定开关）',
     'single-pass-log-only': '只跑了一遍：只记数，交给用户看，不出建议',
     'too-many-undecided': '没判出的组超过一成：不出建议',
     'controls-regressed': '对照退化了：不建议',
@@ -406,7 +406,7 @@ export function compareArms (baseline, candidate, fpBase, fpCand, { reportOnly =
 export function firstPairWins (baseline, candidate, fpBase = null, fpCand = null) {
   const b = baseline.filter((h) => h.pass === 1)
   const c = candidate.filter((h) => h.pass === 1)
-  // 复核 V1：拿真指纹比（模型不一样的不比）；没给指纹时只比配对数（调试用）
+  // 拿真指纹比（模型不一样的不比）；没给指纹时只比配对数（调试用）
   const fb = fpBase ?? { route: 'same', providerModel: 'same' }
   const fc = fpCand ?? fb
   const cmp = compareArms(b, c, fb, fc)

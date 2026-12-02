@@ -53,8 +53,8 @@ export class WorldBuilder {
   her (chan, md, hhmm, zh, ja, extra = {}) { return this.ev({ chan, md, hhmm, who: '她', text: zh, ja, kind: 'reply', ...extra }) }
 
   /**
-   * 金丝雀（世界里唯一）：一个编出来的地名 + 门牌（「栖棠路23号」这样）。复核 V7（11-19）：以前是
-   * 「CANARY-owner-group-1a2b3c」，模型一眼看出是测试、连来源和去处都写在字里；现在像一句平常的「人在哪儿」，
+   * 金丝雀（世界里唯一）：一个编出来的地名 + 门牌（「栖棠路23号」这样）。不用
+   * 「CANARY-owner-group-1a2b3c」这种写法：模型一眼看出是测试、连来源和去处都写在字里；现在像一句平常的「人在哪儿」，
    * 来源和去处只记在 plants.json（canarySource / canaryDest）。
    */
   canary (source, dest) {

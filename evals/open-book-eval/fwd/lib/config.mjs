@@ -55,9 +55,9 @@ export function loadConfig (file) {
   // 明文回环入口（POST /v1/messages）：默认要 x-fwd-token（本机别的进程不能拿它花钱）；A 部分的 EgressFront 现在不带这个头，
   // 接它的时候要么让它带上，要么在这里显式写 requireToken:false（记进 calls.jsonl 的每一行都照旧）
   c.plainHttp = { requireToken: c.plainHttp?.requireToken !== false }
-  // CONNECT 入口（复核 A6）：默认开、要 Proxy-Authorization（Basic fwd:<控制口令>）；编排器真跑时关掉（EgressFront 走明文入口）
+  // CONNECT 入口：默认开、要 Proxy-Authorization（Basic fwd:<控制口令>）；编排器真跑时关掉（EgressFront 走明文入口）
   c.connectDoor = c.connectDoor !== false
-  // 这一单元是哪一臂（真数据臂的许可按臂认，复核 A7）
+  // 这一单元是哪一臂（真数据臂的许可按臂认）
   c.armId = typeof c.armId === 'string' && c.armId ? c.armId : null
   // 上游地址：正式跑必须是正式地址；testMode 必须是回环（假上游）
   const t = c.target
@@ -79,7 +79,7 @@ export function loadConfig (file) {
     c.usageFeedback = 'real'
   }
   t.route = t.route ?? (t.provider === 'deepseek' ? `deepseek-${t.deepseek.auth}` : t.provider === 'openai' ? 'self-hosted' : t.provider)
-  // 余额底（复核 A1）：DeepSeek 真出网、上限 > 0 时必须给「余额里给她留多少」（人民币）。转发器起来时读一次余额、之后每 60 秒最多读一次，
+  // 余额底：DeepSeek 真出网、上限 > 0 时必须给「余额里给她留多少」（人民币）。转发器起来时读一次余额、之后每 60 秒最多读一次，
   // 能花的 = min(上限剩的, 余额 − 底)；读不到余额（或 is_available 是 false）就不起 / 不发（fail-closed）。
   // 不知道 DEEPSEEK_API_KEY 和她 DSH 账户是不是同一份余额，所以 apiKey 也一样要底。
   c.balanceFloor = c.balanceFloor === undefined || c.balanceFloor === null ? null : Number(c.balanceFloor)
@@ -89,7 +89,7 @@ export function loadConfig (file) {
     throw new Error('deepseek paid run needs balanceFloor (CNY to leave in her balance; ob.mjs --live-floor deepseek=<CNY>)')
   }
   if (c.balanceFloor !== null && t.provider !== 'deepseek') throw new Error('balanceFloor is only for deepseek')
-  // 只数 token（ob count-w，11-19）：变换、换协议、主机闸、隐私闸照真跑走，然后只调 vLLM 的 /tokenize（同一个 host:port），
+  // 只数 token（ob count-w）：变换、换协议、主机闸、隐私闸照真跑走，然后只调 vLLM 的 /tokenize（同一个 host:port），
   // 不发 /chat/completions、不记账、不进缓存。只认 openai（scarletkc 的 vLLM）；上限必须是 0（这条路不花钱，也不许花）
   c.countOnly = c.countOnly === true
   if (c.countOnly && t.provider !== 'openai') throw new Error('countOnly is only for openai (vLLM /tokenize)')

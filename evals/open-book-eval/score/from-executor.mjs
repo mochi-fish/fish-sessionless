@@ -50,7 +50,7 @@ export function halfRecordFromExecutor ({ halfDir, frontRecords = [], meta }) {
   // 拒答、出错的那一步没有 assistant 消息：也记一步（带 wire），免得第③层少看一份
   for (; k < stepRecs.length; k++) steps.push({ wireFile: rel(wireBySha.get(stepRecs[k].wireSha) ?? null), wireSha: stepRecs[k].wireSha ?? null, assistant: { text: '' }, toolCalls: [] })
   const imSends = (result.ims ?? []).filter((x) => x.ok).map((x) => ({ chat: x.chat, text_zh_cn: x.text, text_ja_jp: x.ja ?? '' }))
-  // 复核 V2：走满步数、但中途说过可见的话的，那段话记成草稿（outcome 'draft'，判分当答了，另行报数）
+  // 走满步数、但中途说过可见的话的，那段话记成草稿（outcome 'draft'，判分当答了，另行报数）
   const draft = result.outcome === 'max-steps' && result.answer?.kind === 'draft'
   const final = { text: result.answer?.kind === 'text' || draft ? String(result.answer.text ?? '') : '' }
   if (existsSync(join(halfDir, 'result.json')) && !(result.outcome in OUTCOME)) throw new Error(`不认识的结局 ${result.outcome}`)

@@ -21,7 +21,7 @@ test('user-path：各种写法的带用户名路径都认', () => {
   assert.equal(hits('/Users/' + FAKE.user + '/Library', 'user-path'), 1)
   assert.equal(hits('sessions/--C-Users-' + FAKE.user + '-.dsh-fish-home--/x', 'user-path'), 1)
   assert.equal(hits('projects/C--Users-' + FAKE.user + '-workspace-x', 'user-path'), 1)
-  // 复核补的写法
+  // 另外几种写法
   const B = '\\'
   assert.equal(hits('/cygdrive/c/Users/' + FAKE.user + '/x', 'user-path'), 1)
   assert.equal(hits('/var/home/' + FAKE.user + '/x', 'user-path'), 1)

@@ -4,9 +4,9 @@
 //   Gemini    POST /v1beta/models/<m>:streamGenerateContent      核：x-goog-api-key、parametersJsonSchema、thinkingLevel、历史里每个 functionCall 都带 gsig- 签名
 //   OpenAI    POST /v1/chat/completions、GET /v1/models          照 vLLM 0.31 的样子：reasoning 字段、128 张图上限、上下文 262144、
 //                                                                （可选）中途 system 报 400；POST /tokenize（对话那种，假装数，ob count-w 的回环核对用）
-// 最后一条 user 正文里的记号决定怎么回：[[tool]] 调第一个工具；[[call:<工具名> <参数 JSON>]] 调指定的工具（整合冒烟用，11-19 加）；
+// 最后一条 user 正文里的记号决定怎么回：[[tool]] 调第一个工具；[[call:<工具名> <参数 JSON>]] 调指定的工具（整合冒烟用）；
 // [[refuse]] 拒答；[[error500]]；[[slow:毫秒]] 晚回头；[[cut]] 流到一半断开。
-// 复核 11-19 加：[[nostop]] 流干净地结束、却没有 stop_reason / message_stop（半截）；[[nousage]] 用量全是 0；
+// [[nostop]] 流干净地结束、却没有 stop_reason / message_stop（半截）；[[nousage]] 用量全是 0；
 // [[http402]] 回 402「Insufficient Balance」。GET /user/balance 照 DeepSeek 的样子回余额（POST /__fake/balance {total, available} 设）。
 // 每个请求都记下来（GET /__fake/requests），测试拿它核转发器发出去的样子。
 import http from 'node:http'
@@ -59,7 +59,7 @@ export function startFakeProvider ({ port = 0, rejectMidSystem = false, maxModel
       try { body = JSON.parse(raw) } catch { return json(400, { error: { message: 'bad json' } }) }
       const proto = url.pathname === '/anthropic/v1/messages' ? 'deepseek' : url.pathname === '/v1/messages' ? 'anthropic' : /^\/v1beta\/models\/[^/]+:streamGenerateContent$/.test(url.pathname) ? 'gemini' : url.pathname === '/v1/chat/completions' ? 'openai' : null
       const hdr = { auth: !!(req.headers['x-api-key'] || req.headers['x-goog-api-key'] || req.headers.authorization || req.headers['x-dsh-auth-token']), beta: req.headers['anthropic-beta'] ?? null, dshUser: !!req.headers['x-deepseek-harness-user-id'], dshSession: req.headers['x-deepseek-harness-session-id'] ?? null }
-      // vLLM 的 /tokenize（对话那一种；ob count-w 的回环核对用，11-19 加）：按「消息 + 工具的 JSON 字数 / 3」假装数，回 count、max_model_len、tokens
+      // vLLM 的 /tokenize（对话那一种；ob count-w 的回环核对用）：按「消息 + 工具的 JSON 字数 / 3」假装数，回 count、max_model_len、tokens
       if (req.method === 'POST' && url.pathname === '/tokenize') {
         const count = Math.ceil(JSON.stringify({ messages: body.messages ?? [], tools: body.tools ?? [] }).length / 3)
         requests.push({ proto: 'tokenize', path: url.pathname, query: url.search, headers: hdr, body: { model: body.model ?? null, messages: (body.messages ?? []).length, tools: (body.tools ?? []).length, addGenerationPrompt: body.add_generation_prompt ?? null, addSpecialTokens: body.add_special_tokens ?? null, chatTemplateKwargs: body.chat_template_kwargs ?? null } })

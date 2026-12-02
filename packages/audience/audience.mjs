@@ -515,7 +515,7 @@ function emptySession() {
 
 /**
  * onebot 自己的会话 id（dsh-onebot-qq 0.10.0）：chat.js 的 sessionIdForChat 是「onebot-<group|private>-<号>」；registry.js 的 freshSessionId
- * 在它后面再接「-<毫秒时刻的 36 进制>」另起一个（她 home 里就有这种；复核 A S4、r2a S3，1.3.0 起认）；两种后面都可能再接「_sub:…」
+ * 在它后面再接「-<毫秒时刻的 36 进制>」另起一个（她 home 里就有这种；1.3.0 起认）；两种后面都可能再接「_sub:…」
  * （P0 baseSid 去掉的那一截；rc.3 源码里现在找不到谁造它，照旧认）。36 进制那段最长 16 个字（毫秒时刻现在是 8 个字），只认小写和数字。
  */
 const ONEBOT_SID = /^onebot-(group|private)-(\d{1,20})(?:-[0-9a-z]{1,16})?(?:_sub:[\s\S]*)?$/
@@ -884,7 +884,7 @@ function mediaWhy(p, g, c, dirKeys) {
 
 /**
  * qqbot_send_file 的路径正好是这一轮 send_meme 给出的某个 absPath（两边都过 normPath 再比），而且：
- * - 在图库根 ctx.memeDirs 里（1.3.0 起正向认，复核 r2a S1）。调用方给的是 dsh-meme 的两个缺省图库根：<DSH_MEME_HOME 或家目录>\.dsh\meme-packs
+ * - 在图库根 ctx.memeDirs 里（1.3.0 起正向认）。调用方给的是 dsh-meme 的两个缺省图库根：<DSH_MEME_HOME 或家目录>\.dsh\meme-packs
  *   （.send-cache 也在它下面）、<DSH_HOME>\profiles\desktop\node_modules\dsh-meme\memes。只比字符串、不碰盘：描述里带换行多造出来的一行，
  *   指到老 junction（C:\Documents and Settings\…）、.. 绕回豆包目录、8.3 短名，字面上都不在图库根里，不放；门的结论不再靠上游 send_meme
  *   把描述截到 80 字。设置里另配的 packsDir / memeRoot 不认（往严的方向错）；ctx 没给 memeDirs 的（旧调用方）一律不放；
@@ -914,7 +914,7 @@ const NOTE_ACTIONS = new Set(['add', 'list', 'update', 'log', 'drop', 'done'])
 const VRC_RELEASE = new Set(['free', 'stop', 'leave'])
 const VRC_BORROW = new Set(['join', 'do', 'look'])
 
-// ---------------------------------------------------------------- url-public（1.4.0：先解析再判；复核 S3）
+// ---------------------------------------------------------------- url-public（1.4.0：先解析再判）
 // 同步的一半（urlTarget、addrClass）只看字；异步的一半（resolveUrlPublic）问调用方注入的解析器。判定（CHECKS['url-public']）只认
 // resolveUrlPublic 造出来的记录（URL_RECS），不认手写的对象。
 

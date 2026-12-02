@@ -179,7 +179,7 @@ t('ledger: auto-stop at 1.3x the arm estimate, survives restart, unstop', () => 
   assert.equal(L2.boundary({ kind: 'question', phase: 'begin', id: 'q', provider: 'anthropic' }).reason, 'stopped')
   L2.unstop('user said go on')
   L2.reserve({ provider: 'anthropic', callId: 'c', amount: 0.1 })
-  // 复核 A3：解开以后再超 0.3 倍估算照样停（以前解开一次就再也不停）
+  // 解开以后再超 0.3 倍估算照样停（不是解开一次就再也不停）
   L2.settle({ provider: 'anthropic', callId: 'c', cost: 0.1, usage: {} })
   assert.equal(L2.stopped, null)
   L2.reserve({ provider: 'anthropic', callId: 'd', amount: 0.5 }); L2.settle({ provider: 'anthropic', callId: 'd', cost: 0.3, usage: {} })
@@ -193,7 +193,7 @@ t('ledger: unstop only the allowed kinds; headroom; read-only scan writes nothin
   assert.equal(r1.ok, false); assert.equal(r1.reason, 'kind-not-allowed')
   assert.ok(L.stopped)
   assert.equal(L.unstop('user looked', { kinds: ['privacy'] }).ok, true)
-  // 余额底（复核 A1）：remaining = min(上限 − 已花, 余额 − 底)
+  // 余额底：remaining = min(上限 − 已花, 余额 − 底)
   let head = 0.5
   L.setHeadroom('deepseek', () => head)
   assert.equal(L.remaining('deepseek'), 0.5)
@@ -281,7 +281,7 @@ t('privacy: real QQ (hashed), qq: tag, path, credential, tools', () => {
   assert.ok(CRED_RE.test('AIza' + 'a'.repeat(35)))
 })
 t('privacy: real arm needs a matching approval (provider + arm + data shas) and clean paths', () => {
-  // 复核 A7：许可 v2 按提供方、臂、数据指纹认；旧格式只在 testMode 认
+  // 许可 v2 按提供方、臂、数据指纹认；旧格式只在 testMode 认
   const ap = { v: 2, expires: '2026-12-19T23:59:59+08:00', grants: [{ id: 'g1', providers: ['anthropic', 'gemini', 'openai', 'deepseek'], arms: ['W-O1-opus/*', 'W-O1-flash/*'], data: { viewRawSha: 'V', questionSetSha: 'Q' } }] }
   const now = Date.parse('2026-11-19T12:00:00+08:00')
   const m = (o) => matchApproval(ap, { provider: 'anthropic', armId: 'W-O1-opus/o1', data: { viewRawSha: 'V', questionSetSha: 'Q' }, now, ...o })
@@ -325,7 +325,7 @@ t('privacy: real arm needs a matching approval (provider + arm + data shas) and 
   assert.equal(arr(['Q', 7]).ok, false)
   assert.equal(arr('').ok, false)
 })
-// ---------- 第二轮修 1：替身模板（整行对得上的只查空位；固定字不算她的话，空位里的照查） ----------
+// ---------- 替身模板（整行对得上的只查空位；固定字不算她的话，空位里的照查） ----------
 const snap2 = join(TMP, 'snap-tpl')
 mkdirSync(join(snap2, 'files'), { recursive: true })
 writeFileSync(join(snap2, 'files', 'diary.md'), '阿栗，就是主人）的私聊最近的消息\n窗外的雨一直下到半夜都没有停下来的意思\n')
