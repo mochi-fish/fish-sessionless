@@ -15,7 +15,7 @@
 
 **机器人进程**
 
-机器人是单独的包 `@mochi-fish/fish-minecraft-bot`（见它的 README：怎么生成口令、怎么写配置、什么时候需要 ViaProxy）。桥用 Node 的权限模式和精简的环境变量起它：她的程序就算逃出沙箱，也读不到账号凭据和别的文件、写不了东西、起不了进程。机器人只对本机开接口，要带口令，带 `Origin` 头的请求一律拒。
+机器人是单独的包 `@mochi-fish/fish-minecraft-bot`（在 [`packages/fish-minecraft-bot`](../../../packages/fish-minecraft-bot/README.md)，现在不发 npm；见它的 README：怎么装、怎么生成口令、怎么写配置、什么时候需要 ViaProxy）。桥用 Node 的权限模式和精简的环境变量起它：她的程序就算逃出沙箱，也读不到账号凭据和别的文件、写不了东西、起不了进程。机器人只对本机开接口，要带口令，带 `Origin` 头的请求一律拒。
 
 机器人的目录固定是 `<DSH_HOME>/minecraft-bot`（配置、口令、ViaProxy 都放在这里），不能另配；这个目录不在，`mc` 开着也不起。
 

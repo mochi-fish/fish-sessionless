@@ -1,6 +1,6 @@
 # packages
 
-这里是几个可以单独用的小包。都只用 Node 内置模块（Node 22 起），许可都是 MIT，都以 `@mochi-fish/` 名下的 npm 包发布（发包流程见 [docs/zh/npm-release.md](../docs/zh/npm-release.md)）。
+这里是几个可以单独用的小包。许可都是 MIT。除了 `fish-minecraft-bot`（要 mineflayer，现在不发 npm），都只用 Node 内置模块（Node 22 起），都以 `@mochi-fish/` 名下的 npm 包发布（发包流程见 [docs/zh/npm-release.md](../docs/zh/npm-release.md)）。
 
 | npm 包 | 版本 | 在不在 | 做什么 |
 |---|---|---|---|
@@ -11,6 +11,7 @@
 | [`@mochi-fish/audience`](audience/) | 1.4.4 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（图名表只收结构化附件；含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
 | [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.2.6 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根、门按线上算）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
 | [`@mochi-fish/fish-bridge`](fish-bridge/) | 0.1.0 | 在 | DSH 插件「桥」（`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert）：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包。功能开关全部缺省关；没配身份配置时没有主人、门按 `enforce`。源是片段（`src/`），发的是 `scripts/build.mjs` 拼好的单文件 |
+| [`@mochi-fish/fish-minecraft-bot`](fish-minecraft-bot/) | 0.1.0 | 在（不发 npm） | 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它。mineflayer 钉在 GitHub 的一个提交上，等 mineflayer 发了带这个提交的正式版再发 npm |
 
 ## 它们怎么连
 
@@ -38,4 +39,4 @@
 
 - 读不到配置、核不过、模块版本对不上，一律往严里错：没有主人，别人的话照别人的算，门照挡。
 - 测试一律用编的号（见 `tools/privacy-scan/fake-ids.json`）和编的句子；测试的临时目录或被测的模块在 `~/.dsh`、`~/.dsh-fish`、`~/.dsh-fish-ledger` 下面时直接拒跑。
-- 跑某个包的测试：`node --test "packages/<包>/test/*.test.mjs"`（`fish-pack-zh` 用 `node packages/fish-pack-zh/test/test-pack.mjs`，`reldate` 用 `node packages/reldate/test-reldate.mjs`，`fish-bridge` 在它的目录里 `npm run build && npm test`）。
+- 跑某个包的测试：`node --test "packages/<包>/test/*.test.mjs"`（`fish-pack-zh` 用 `node packages/fish-pack-zh/test/test-pack.mjs`，`reldate` 用 `node packages/reldate/test-reldate.mjs`，`fish-bridge` 在它的目录里 `npm run build && npm test`，`fish-minecraft-bot` 用 `node --test packages/fish-minecraft-bot/test/test-*.mjs`，假的 mineflayer 在它的测试目录里，不用装依赖）。

@@ -1,0 +1,36 @@
+{
+  "name": "@mochi-fish/fish-minecraft-bot",
+  "version": "0.1.0",
+  "description": "大肥鱼进我的世界用的机器人进程（mineflayer）：只对本机开带 token 的接口，给 fish-bridge 的「我的世界」用。",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fish-minecraft-bot": "bot.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bot.mjs",
+    "runner.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "mineflayer": "github:PrismarineJS/mineflayer#5a252e6d258882b042e60e21c37d552cdf3b3380",
+    "mineflayer-pathfinder": "^2.4.5",
+    "vec3": "^0.1.7"
+  },
+  "scripts": {
+    "test": "node test/test-runner.mjs && node test/test-bot-api.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-minecraft-bot"
+  }
+}

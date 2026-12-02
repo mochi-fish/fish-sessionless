@@ -2,6 +2,8 @@
 
 仓库里有九个包发在 npm 的 `@mochi-fish/` 名下。这一篇讲怎么发：每个包的**第一次**在维护者本机发，之后配好 npm 的「可信发布者」，再发新版就推一个标签，由 GitHub Actions（`.github/workflows/release.yml`）发，不用任何令牌，自动带出处证明（provenance）。
 
+`packages/fish-minecraft-bot` 不在这九个里，现在不发：它要的 mineflayer 钉在 GitHub 的一个提交上，npm 上还没有带这个提交的正式版，发出去就带着 git 依赖。所以它的 `package.json` 写着 `"private": true`，`release.yml` 也不认它；等 mineflayer 发了带这个提交的正式版，把依赖改成那个版本、去掉 `private` 再发。
+
 ## 九个包
 
 | 标签前缀 | 目录 | npm 包 | 是什么 |
