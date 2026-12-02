@@ -69,8 +69,8 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 从建镜像、备插件包、建家目录、放配置到升级、退回、急停、巡检都有脚本。DSH 容器只接一张没有出口的内部网络，出公网只经一个先解析再核地址的代理。
 隔离做了什么、没做什么，写在它的 README 里。
 
-那一套用的版本组合（DSH 0.2.3-alpha.2、dsh-fish 1.1.5、dsh-onebot-qq 0.11.2、`trillion-context` `v0.1.213-fish.1129`）还没有整套在真的 Docker 宿主上起过。
-证据账插件和桥跟别的插件一样从 npm 装；`pkgs/pins.txt` 里它们那两行在第一次发到 npm 之前注释着，在那之前这套停在备插件包那一步（见它的 README）。
+那一套用的版本组合（DSH 0.2.3-alpha.2、dsh-fish 1.1.5、dsh-onebot-qq 0.11.2、`@mochi-fish/trillion-context` 0.1.213-fish.1202）还没有整套在真的 Docker 宿主上起过。
+压缩代理、证据账插件和桥跟别的插件一样从 npm 装；`pkgs/pins.txt` 里它们那三行在第一次发到 npm 之前注释着，在那之前这套停在备插件包那一步（见它的 README）。
 
 ## 装之前
 

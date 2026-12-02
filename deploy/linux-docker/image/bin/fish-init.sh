@@ -46,6 +46,9 @@ mapfile -t ADDS < <(node -e '
 HAS_LEDGER=0
 for line in "${ADDS[@]}"; do if [ "${line%%$'\t'*}" = @mochi-fish/fish-ledger ]; then HAS_LEDGER=1; fi; done
 [ "$HAS_LEDGER" = 1 ] || die "manifest 里没有 @mochi-fish/fish-ledger（pkgs/pins.txt 里那一行还注释着？）：门靠它"
+HAS_PROXY=0
+for line in "${ADDS[@]}"; do if [ "${line%%$'\t'*}" = @mochi-fish/trillion-context ]; then HAS_PROXY=1; fi; done
+[ "$HAS_PROXY" = 1 ] || die "manifest 里没有 @mochi-fish/trillion-context（pkgs/pins.txt 里那一行还注释着？）：水位线和规则包靠它"
 
 dsh --version > "$REC/dsh-version.txt"
 pnpm --version > "$REC/pnpm-version.txt"

@@ -11,8 +11,9 @@
 > 钉的 DSH 0.2.3-alpha.2（`.env` 的 `FISH_DSH_VERSION`）配这些插件的组合也没起过。写这一版时 npm 上已经有更新的 0.2.3-alpha.3，
 > 要升照[升级 · DSH 本体](#dsh-本体)做。
 >
-> 证据账插件（[`@mochi-fish/fish-ledger`](../../packages/fish-ledger/)）和桥（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）
-> 都从 npm 装，这一版还没发到 npm：`pkgs/pins.txt` 里那两行先注释着，在那之前这套停在 `bin/fetch-pkgs.sh`（门靠证据账插件，没有它不起）。
+> 压缩代理（[`@mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)，billion-context 的 fork）、证据账插件（[`@mochi-fish/fish-ledger`](../../packages/fish-ledger/)）
+> 和桥（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）都从 npm 装，这一版还没发到 npm：`pkgs/pins.txt` 里那三行先注释着，
+> 在那之前这套停在 `bin/fetch-pkgs.sh`（水位线和规则包靠压缩代理、门靠证据账插件，少了哪样都不起）。
 > 见[证据账插件和桥](#证据账插件和桥)。只钉证据账插件、不钉桥时这套能起、能在 QQ 上收发，但还不是完整的大肥鱼。
 
 - [架构](#架构)
@@ -171,8 +172,8 @@ DSH 从 npm 装、版本钉在 `.env` 的 `FISH_DSH_VERSION`；构建记录在 `
 sudo bin/fetch-pkgs.sh
 ```
 
-照 `pkgs/pins.txt` 下载压缩代理（trillion-context 的 GitHub Release）、`dsh-onebot-qq`、`@ssamurias/dsh-fish`、证据账插件、桥（钉了的话），
-逐个核 sha256（见[证据账插件和桥](#证据账插件和桥)）；从本仓库 `packages/` 拷中文规则包的生成器。都放进 `/opt/fish/pkgs/`。没钉证据账插件就停。
+照 `pkgs/pins.txt` 从 npm 下载压缩代理 `@mochi-fish/trillion-context`、`dsh-onebot-qq`、`@ssamurias/dsh-fish`、证据账插件、桥（钉了的话），
+逐个核 sha256（见[证据账插件和桥](#证据账插件和桥)）；从本仓库 `packages/` 拷中文规则包的生成器。都放进 `/opt/fish/pkgs/`。没钉压缩代理或证据账插件就停。
 
 ### 6. 建家目录和 DSH profile
 
@@ -298,6 +299,11 @@ sudo docker compose up -d
 - **桥**（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）：认人（谁在说话、这一轮该给谁看）、把所有 QQ 聊天接进她的一份生活史、请求改写、发话。
   可以不钉；没钉时证据账插件认不出一轮是谁引起的，按最严的挡；QQ 消息按 dsh-onebot-qq 自己的方式进会话。
 
+压缩代理 `@mochi-fish/trillion-context`（billion-context 的 fork）也是这样从 npm 装、钉在同一个文件里：水位线、中文规则包、配置模板都是照它写的，
+没钉它 `bin/fetch-pkgs.sh` 就停，`bin/init-home.sh`、`bin/install-config.sh` 也拒。它的配置和账本在 `~/.config/trillion-context/`、
+`~/.local/state/trillion-context/`；容器入口认它新旧两种命令行（`/trillion-context/`、`trillion-proxy`，以及 fork 以前的 `/billion-context/`）。
+这一版发到 npm 以前，它那一行也先注释着，发了以后照下面同样的办法去掉 `#`、填 sha256。
+
 两样都适用的：
 
 - 这一版发到 npm 以前，`pkgs/pins.txt` 里这两行先注释着。发了以后去掉开头的 `#`，把 `<sha256>` 换成自己下下来算的 sha256
@@ -356,9 +362,10 @@ Linux 上跑，要 Node 24 和 bash，不要 root、不要 Docker、不连外网
 A reference deployment for running one 大肥鱼 (the companion) on a Linux server with Docker. **Status: scripts and configs are
 validated offline (compose config, bash -n / shellcheck, the tests in `tests/`); this exact version has not yet been run end-to-end
 on a real Docker host, and neither has the pinned DSH 0.2.3-alpha.2 with these plugins (npm already has 0.2.3-alpha.3; to move to it,
-follow the DSH upgrade steps below). The ledger plugin (`@mochi-fish/fish-ledger`, required: the tool gate lives there) and the bridge
-(`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins, but this version is not on npm yet: their lines in
-`pkgs/pins.txt` stay commented out until they are published, and until then `bin/fetch-pkgs.sh` stops. The bridge needs DSH
+follow the DSH upgrade steps below). The compression proxy (`@mochi-fish/trillion-context`, a fork of billion-context, required: the
+water level and the rule pack are written for it), the ledger plugin (`@mochi-fish/fish-ledger`, required: the tool gate lives there) and
+the bridge (`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins, but this version is not on npm yet: their
+lines in `pkgs/pins.txt` stay commented out until they are published, and until then `bin/fetch-pkgs.sh` stops. The bridge needs DSH
 0.2.3-alpha.2 or later (before 0.3).**
 
 - **Architecture.** Three containers from one image (Node 24 + pinned DSH and pnpm), one non-root uid, no capabilities:

@@ -331,8 +331,8 @@ else:
 # 6. 配置有没有被改过
 TRACKED = [
     f"~/.dsh/profiles/{PROFILE}/cordis.patch.yml",
-    "~/.config/billion-context/billion-context.json",
-    "~/.config/billion-context/packs/fish.json",
+    "~/.config/trillion-context/trillion-context.json",
+    "~/.config/trillion-context/packs/fish.json",
     "~/.config/fish/identity.json",
     "~/.dsh-fish-ledger/gate.json",
     "~/.dsh-fish-ledger/heard-switch.json",

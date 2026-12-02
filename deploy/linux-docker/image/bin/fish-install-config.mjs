@@ -13,14 +13,15 @@
 // 放什么、怎么放：
 //   managed（每次都按模板重写；内容变了先把旧的存成 <文件>.bak-<时间>）：
 //     ~/.dsh/profiles/<profile>/cordis.patch.yml     第一次另存一份 init 建的原样：cordis.patch.yml.from-init
-//     ~/.config/billion-context/billion-context.json  模板 + 规则包的 compress 那一块
-//     ~/.config/billion-context/packs/fish.json       packages/fish-pack-zh 现构建（--owner 用主人的称呼）
+//     ~/.config/trillion-context/trillion-context.json  模板 + 规则包的 compress 那一块（压缩代理 trillion-context，billion-context 的 fork）
+//     ~/.config/trillion-context/packs/fish.json         packages/fish-pack-zh 现构建（--owner 用主人的称呼）
 //     ~/.config/fish/identity.json                    写完用 @mochi-fish/config 的 parseIdentity 核，不认就整次不写
 //   seed（只在没有时写，有了不碰：她或设置页以后会改）：
 //     ~/.dsh-fish/config.json                         dsh-fish 的配置
 //     ~/.dsh/fish-bridge/local-bridge.debounce.json   只在装了桥时（桥的状态目录，缺省 <DSH_HOME>/fish-bridge）
 //     ~/.dsh-fish-ledger/                             证据账的根：salt、meta.json、config.json、gate.json、heard-switch.json、proxy/enabled
 //                                                     已经在就不碰（换盐以后旧账里的假名全对不上）
+// 压缩代理（@mochi-fish/trillion-context）：manifest 里必须钉了、profile 里必须装上了这个版本（水位线和规则包靠它），不然退 2。
 // 证据账插件（@mochi-fish/fish-ledger）：manifest 里必须钉了、profile 里必须装上了这个版本（门靠它），不然退 2。它带 bundle，
 //   自己挂进 profile，cordis.patch.yml 里不写它。@mochi-fish/config、ledger-core、audience 用它装着的那一份：从插件自己的目录
 //   按 Node 的规则解析（和插件在 DSH 里找它们的办法一样），版本要等于插件钉的。
@@ -111,14 +112,15 @@ if (bad.length) die(1, '参数不对：\n  ' + bad.join('\n  '))
 const P = path.join(HOME, '.dsh', 'profiles', V.profile)
 if (!fs.existsSync(path.join(P, 'package.json'))) die(2, `profile ${V.profile} 还没建（先跑 bin/init-home.sh）`)
 // 要写的目录不能是符号链接（她自己的家目录里，防写到别处去）
-for (const d of [path.join(HOME, '.dsh'), path.join(HOME, '.dsh', 'profiles'), P, path.join(HOME, '.dsh', 'fish-bridge'), path.join(HOME, '.config'), path.join(HOME, '.config', 'billion-context'),
-  path.join(HOME, '.config', 'billion-context', 'packs'), path.join(HOME, '.config', 'fish'), path.join(HOME, '.dsh-fish'), path.join(HOME, '.dsh-fish-ledger')]) {
+for (const d of [path.join(HOME, '.dsh'), path.join(HOME, '.dsh', 'profiles'), P, path.join(HOME, '.dsh', 'fish-bridge'), path.join(HOME, '.config'), path.join(HOME, '.config', 'trillion-context'),
+  path.join(HOME, '.config', 'trillion-context', 'packs'), path.join(HOME, '.config', 'fish'), path.join(HOME, '.dsh-fish'), path.join(HOME, '.dsh-fish-ledger')]) {
   try { if (fs.lstatSync(d).isSymbolicLink()) die(2, `${d} 是符号链接`) } catch (e) { if (e.code !== 'ENOENT') die(2, `${d}: ${e.code}`) }
 }
 
 // ---------------------------------------------------------------- 装着的插件
 const LEDGER_PKG = '@mochi-fish/fish-ledger'
 const BRIDGE_PKG = '@mochi-fish/fish-bridge'
+const PROXY_PKG = '@mochi-fish/trillion-context'
 const UPGRADE_HINT = '新装跑 bin/init-home.sh，已经在跑的用 MODE=apply bin/upgrade.sh'
 let manifest
 try { manifest = JSON.parse(fs.readFileSync(path.join(PKGS, 'manifest.json'), 'utf8')) } catch { die(2, `${PKGS}/manifest.json 读不了（先跑 bin/fetch-pkgs.sh）`) }
@@ -144,6 +146,9 @@ const ledgerPin = pinOf(LEDGER_PKG)
 if (!ledgerPin) die(2, `manifest 里没有 ${LEDGER_PKG}（pkgs/pins.txt 里那一行还注释着？）：门靠它，没有它不装配置`)
 const ledgerInst = installed(LEDGER_PKG)
 if (ledgerInst?.pkg?.version !== ledgerPin.version) die(2, `profile 里没装上 ${LEDGER_PKG} ${ledgerPin.version}（${UPGRADE_HINT}）`)
+const proxyPin = pinOf(PROXY_PKG)
+if (!proxyPin) die(2, `manifest 里没有 ${PROXY_PKG}（pkgs/pins.txt 里那一行还注释着？）：水位线和规则包靠它，没有它不装配置`)
+if (installed(PROXY_PKG)?.pkg?.version !== proxyPin.version) die(2, `profile 里没装上 ${PROXY_PKG} ${proxyPin.version}（${UPGRADE_HINT}）`)
 const bridgePinned = pinOf(BRIDGE_PKG) !== null
 const bridgeInst = installed(BRIDGE_PKG)
 if (bridgePinned && bridgeInst?.pkg?.version !== pinOf(BRIDGE_PKG).version) die(2, `manifest 里有 ${BRIDGE_PKG}，profile 里没装上这个版本（${UPGRADE_HINT}）`)
@@ -236,7 +241,7 @@ try {
   pack = fs.readFileSync(path.join(tmp, 'fish.json'), 'utf8')
   block = JSON.parse(fs.readFileSync(path.join(tmp, 'compress-block.json'), 'utf8'))
 } catch { die(3, '规则包构建失败（packages/fish-pack-zh/build.mjs）') } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
-const bc = renderJson(readTpl('billion-context/billion-context.json.tmpl'), 'billion-context.json')
+const bc = renderJson(readTpl('trillion-context/trillion-context.json.tmpl'), 'trillion-context.json')
 bc.compress = { ...bc.compress, ...block }
 const bcText = JSON.stringify(bc, null, 2) + '\n'
 
@@ -295,8 +300,8 @@ try {
   const fromInit = path.join(P, 'cordis.patch.yml.from-init')
   if (fs.existsSync(patchFile) && !fs.existsSync(fromInit)) fs.copyFileSync(patchFile, fromInit, fs.constants.COPYFILE_EXCL)
   managed(patchFile, patchText)
-  managed(path.join(HOME, '.config', 'billion-context', 'billion-context.json'), bcText)
-  managed(path.join(HOME, '.config', 'billion-context', 'packs', 'fish.json'), pack)
+  managed(path.join(HOME, '.config', 'trillion-context', 'trillion-context.json'), bcText)
+  managed(path.join(HOME, '.config', 'trillion-context', 'packs', 'fish.json'), pack)
   managed(ID_FILE, idText)
   seed(path.join(HOME, '.dsh-fish', 'config.json'), fishCfg)
   if (withBridge) seed(path.join(HOME, '.dsh', 'fish-bridge', 'local-bridge.debounce.json'), debounce)

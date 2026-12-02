@@ -6,8 +6,9 @@
 #     （一轮永远不会卡在等人点批准上。边界是容器、只放行几个口的转发和出网代理、证据账插件的门）。
 # 停（收到 TERM/INT，或者 dsh 自己退了）：
 #   1. 先给 dsh 发 TERM，最多等 FISH_STOP_DSH_WAIT_S 秒（缺省 15），过了就 KILL；
-#   2. 再找压缩代理（dsh 分离出去的 node 进程：命令行里有 /billion-context/、start、--port，属主是自己；
-#      另外认 ~/.local/state/billion-context/proxy-origin 里的 pid），发 TERM，等进程真的没了
+#   2. 再找压缩代理（dsh 分离出去的 node 进程：命令行里有 /trillion-context/（也认 fork 以前的 /billion-context/、
+#      bin 名 trillion-proxy）、start、--port，属主是自己；另外认 ~/.local/state 下 trillion-context、billion-context
+#      两个目录里 proxy-origin 的 pid），发 TERM，等进程真的没了
 #      （/proc 里没有，或者已是僵尸；不是等端口没人听），最多 FISH_STOP_PROXY_WAIT_S 秒（缺省 40），过了才 KILL；
 #   3. 打一行 FISH-STOP-REPORT {json} 到 stdout，同样写进 ~/.fish-entry/last-stop.json，然后退出
 #      （收到信号退 0；dsh 自己退的就退 dsh 的退出码）。
@@ -68,24 +69,26 @@ pid_gone() { # 0 = 已经没了（不存在或是僵尸）
 }
 pid_uid() { sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$1/status" 2>/dev/null; }
 pid_cmd() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null; }
-is_proxy_pid() { # 命令行形如：node …/billion-context/dist/index.js start --host 127.0.0.1 --port 18787
+is_proxy_pid() { # 命令行形如：node …/@mochi-fish/trillion-context/dist/index.js start --host 127.0.0.1 --port 18787
   local p="$1" c
   [ "$p" != "$$" ] || return 1
   [ "$(pid_uid "$p")" = "$MY_UID" ] || return 1
   pid_gone "$p" && return 1
   c="$(pid_cmd "$p")"
-  case "$c" in *"/billion-context/"*) ;; *) return 1;; esac
+  case "$c" in *"/trillion-context/"*|*"/billion-context/"*|*"/trillion-proxy "*) ;; *) return 1;; esac
   case " $c " in *" start "*) ;; *) return 1;; esac
   case " $c " in *" --port "*) ;; *) return 1;; esac
   return 0
 }
 find_proxy_pids() {
   local d p seen=" "
-  local f="$HOME/.local/state/billion-context/proxy-origin"
-  if [ -f "$f" ]; then
+  local f
+  for f in "$HOME/.local/state/trillion-context/proxy-origin" "$HOME/.local/state/billion-context/proxy-origin"; do
+    [ -f "$f" ] || continue
     p="$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$f" 2>/dev/null | head -1)"
+    case "$seen" in *" $p "*) continue;; esac
     if [ -n "$p" ] && is_proxy_pid "$p"; then seen="$seen$p "; fi
-  fi
+  done
   for d in /proc/[0-9]*; do
     p="${d#/proc/}"
     case "$seen" in *" $p "*) continue;; esac

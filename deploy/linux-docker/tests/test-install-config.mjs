@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // test-install-config.mjs —— 拿 .env.example 的值，在一个临时家目录里跑 image/bin/fish-install-config.mjs 和 fish-gate.mjs：
 //   占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对（盐只读、meta 对、门的档位对）、第二次跑不改东西、
-//   参数不对时什么都不写、证据账插件没钉 / 没装上 / 依赖的版本不对时什么都不写、钉了桥又装上了时 cordis.patch.yml 里加上桥那一项
+//   参数不对时什么都不写、证据账插件没钉 / 没装上 / 依赖的版本不对时什么都不写、压缩代理没钉 / 没装上时什么都不写、钉了桥又装上了时 cordis.patch.yml 里加上桥那一项
 //   （身份配置升到 schema 2）、门的档位改得动也拦得住乱改。profile 里的 @mochi-fish 包拿仓库 packages/ 里的摆成 dsh plugin add 装出来的平铺布局。
 // 只在 Linux 上跑（脚本按 uid 认人）；不需要 root、不连网。打印 PASS / FAIL，最后一行 CONFIG <过>/<总> FAILED=<n>。
 import fs from 'node:fs'
@@ -58,6 +58,9 @@ const BRIDGE_PKG = '@mochi-fish/fish-bridge'
 // bin/fetch-pkgs.sh 写的 manifest.json（schema 2）
 const PIN_FISH = { name: '@ssamurias/dsh-fish', version: '1.0.0', tgz: 'dsh-fish-1.0.0.tgz', sha256: '0'.repeat(64), url: 'https://example.invalid/x.tgz' }
 const PIN_LEDGER = { name: LEDGER_PKG, version: LEDGER_V, tgz: `fish-ledger-${LEDGER_V}.tgz`, sha256: '2'.repeat(64), url: 'https://example.invalid/z.tgz' }
+// 压缩代理 trillion-context（billion-context 的 fork）：装进 profile 的只摆一个 package.json（install-config 只核版本）
+const PROXY_PKG = '@mochi-fish/trillion-context'
+const PIN_PROXY = { name: PROXY_PKG, version: '0.1.213-fish.1202', tgz: 'trillion-context-0.1.213-fish.1202.tgz', sha256: '3'.repeat(64), url: 'https://example.invalid/p.tgz' }
 const writeManifest = (plugins, schema = 2) => fs.writeFileSync(path.join(PKGS, 'manifest.json'), JSON.stringify({ schema, at: '2030-01-01T00:00:00Z', plugins }, null, 2) + '\n')
 
 const TOKEN = 'test-token-' + crypto.randomBytes(6).toString('hex')
@@ -76,16 +79,25 @@ const untouched = () => fs.readFileSync(path.join(P, 'cordis.patch.yml'), 'utf8'
 writeManifest([PIN_FISH])
 let r = install()
 ok(r.status === 2 && untouched(), '没钉证据账插件（pins.txt 里那行注释着）：退 2、什么都不写', `退 ${r.status}`)
-writeManifest([PIN_FISH, PIN_LEDGER], 1)
+writeManifest([PIN_PROXY, PIN_FISH, PIN_LEDGER], 1)
 r = install()
 ok(r.status === 2 && untouched(), 'manifest 是旧的 schema 1：退 2、什么都不写', `退 ${r.status}`)
-writeManifest([PIN_FISH, PIN_LEDGER])
+writeManifest([PIN_PROXY, PIN_FISH, PIN_LEDGER])
 r = install()
 ok(r.status === 2 && untouched(), '钉了证据账插件、profile 里没装上：退 2、什么都不写', `退 ${r.status}`)
 for (const d of ['fish-ledger', 'config', 'ledger-core']) fakeInstall(d)
 fs.mkdirSync(path.join(NM, '@mochi-fish', 'audience'), { recursive: true })
 fs.writeFileSync(path.join(NM, '@mochi-fish', 'audience', 'package.json'), JSON.stringify({ ...pkgOf('audience'), version: '1.3.0' }) + '\n')
 fs.copyFileSync(path.join(REPO_PKGS, 'audience', 'audience.mjs'), path.join(NM, '@mochi-fish', 'audience', 'audience.mjs'))
+// ---- 压缩代理没钉 / 没装上：什么都不写（证据账插件这时已经装上，核到代理这一步）----
+writeManifest([PIN_FISH, PIN_LEDGER])
+r = install()
+ok(r.status === 2 && untouched() && /trillion-context/.test(r.stderr || ''), '没钉压缩代理（pins.txt 里那行注释着）：退 2、说明原因、什么都不写', `退 ${r.status}`)
+writeManifest([PIN_PROXY, PIN_FISH, PIN_LEDGER])
+r = install()
+ok(r.status === 2 && untouched(), '钉了压缩代理、profile 里没装上：退 2、什么都不写', `退 ${r.status}`)
+fs.mkdirSync(path.join(NM, '@mochi-fish', 'trillion-context'), { recursive: true })
+fs.writeFileSync(path.join(NM, '@mochi-fish', 'trillion-context', 'package.json'), JSON.stringify({ name: PROXY_PKG, version: PIN_PROXY.version }) + '\n')
 r = install()
 ok(r.status === 2 && untouched(), '证据账插件装着的 audience 版本和它钉的不一样：退 2、什么都不写', `退 ${r.status} ${(r.stderr || '').slice(0, 200)}`)
 fs.rmSync(path.join(NM, '@mochi-fish', 'audience'), { recursive: true, force: true })
@@ -106,12 +118,13 @@ ok(!patch.includes('id: fish-ledger') && !patch.includes('local-plugins'), '证�
 ok(patch.includes(`${JSON.stringify(envEx.FISH_MODEL_PROVIDER)}:\n        apiKeyEnv: ${JSON.stringify(envEx.FISH_MODEL_KEY_ENV)}`), '模型路线只写 key 的环境变量名')
 ok(patch.includes('maxRequestImages: 300') && patch.includes('defaultPreset: "danger-full-access"'), '图片上限、权限预设是数')
 ok(fs.readFileSync(path.join(P, 'cordis.patch.yml.from-init'), 'utf8') === '# from init\n', 'init 建的原样另存了一份')
-const bc = readJson(path.join(HOME, '.config', 'billion-context', 'billion-context.json'))
-ok(bc.compress.modelContextLimit === Number(envEx.FISH_CONTEXT_LIMIT) && bc.compress.promptPack === 'fish' && bc.compress.acknowledgePromptsRisk === true, 'billion-context.json：窗口是数、接上规则包')
+const bc = readJson(path.join(HOME, '.config', 'trillion-context', 'trillion-context.json'))
+ok(!fs.existsSync(path.join(HOME, '.config', 'billion-context')), '不建旧名字的 ~/.config/billion-context')
+ok(bc.compress.modelContextLimit === Number(envEx.FISH_CONTEXT_LIMIT) && bc.compress.promptPack === 'fish' && bc.compress.acknowledgePromptsRisk === true, 'trillion-context.json：窗口是数、接上规则包')
 ok(['compressPhilosophy', 'howToCompressRules', 'tier2DistillRules', 'tier3CondenseRules'].every((k) => typeof bc.compress.prompts?.[k] === 'string' && bc.compress.prompts[k].length > 50), '规则包的四段正文在')
 ok(JSON.stringify(bc.compress.search.ownerIds) === JSON.stringify([envEx.FISH_OWNER_QQ]) && bc.compress.search.ownerName === envEx.FISH_OWNER_NAME && bc.compress.search.hubs.includes(envEx.FISH_OWNER_NAME), '检索认得主人')
 ok(bc.autoUpdate === false && bc.advisoryCheck === false && bc.releaseNotesCheck === false, '压缩代理不自己更新、不出去查')
-const pack = readJson(path.join(HOME, '.config', 'billion-context', 'packs', 'fish.json'))
+const pack = readJson(path.join(HOME, '.config', 'trillion-context', 'packs', 'fish.json'))
 ok(pack.name === 'fish' || pack.id === 'fish' || typeof pack === 'object', '规则包本体是 JSON')
 ok(!JSON.stringify(pack).includes('{{owner}}') && JSON.stringify(pack).includes(envEx.FISH_OWNER_NAME), '规则包里称呼换成了主人的称呼')
 const C = await import(pathToFileURL(path.join(REPO_PKGS, 'config', 'index.mjs')).href)
@@ -169,7 +182,7 @@ ok(r.status === 0 && fs.readFileSync(patchFile, 'utf8').includes(`allowFrom: ${J
 // ---- 有桥：manifest 钉了、profile 里也装上了，才加上桥那一项、身份配置升到 schema 2、防抖设置只在没有时放 ----
 const idFile = path.join(HOME, '.config', 'fish', 'identity.json')
 const BSTATE = path.join(HOME, '.dsh', 'fish-bridge')
-writeManifest([PIN_FISH, PIN_LEDGER, { name: BRIDGE_PKG, version: '0.1.0', tgz: 'fish-bridge-0.1.0.tgz', sha256: '1'.repeat(64), url: 'https://example.invalid/y.tgz' }])
+writeManifest([PIN_PROXY, PIN_FISH, PIN_LEDGER, { name: BRIDGE_PKG, version: '0.1.0', tgz: 'fish-bridge-0.1.0.tgz', sha256: '1'.repeat(64), url: 'https://example.invalid/y.tgz' }])
 let before2 = { patch: sha(patchFile), id: sha(idFile) }
 r = install({ FISH_GROUPS: '20001,20002' })
 ok(r.status === 2 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '钉了桥、profile 里没装上：退 2、什么都不写', `退 ${r.status}`)

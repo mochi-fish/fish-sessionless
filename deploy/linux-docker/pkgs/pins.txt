@@ -3,8 +3,9 @@
 # kind 现在只有 plugin。顺序就是装的顺序（压缩代理要先装，它的 bundle 接管原生压缩）。
 # 改版本：同时改这一行的四列（版本、地址、sha256、文件名），sha256 自己从发布页 / npm 核过再填。
 #
-# billion-context 的 fork（trillion-context），GitHub Release 上的 tgz（包名照旧是 billion-context，MIT）。
-plugin billion-context 0.1.213-fish.1129 https://github.com/mochi-fish/trillion-context/releases/download/v0.1.213-fish.1129/trillion-context-0.1.213-fish.1129-oss.tgz 848fd11171c5b672ff549ef144a0c8c5fed3311c29c96303976cb3572bcc2578 trillion-context-0.1.213-fish.1129-oss.tgz
+# 压缩代理 @mochi-fish/trillion-context（billion-context 的 fork，MIT）：水位线、规则包、配置模板都是照它写的，没钉它这套配方不起
+# （fetch-pkgs.sh 直接停）。npm 上发之前这一行先注释着，发了以后照最下面那两行的办法去掉 # 填 sha256。
+#plugin @mochi-fish/trillion-context 0.1.213-fish.1202 https://registry.npmjs.org/@mochi-fish/trillion-context/-/trillion-context-0.1.213-fish.1202.tgz <sha256> trillion-context-0.1.213-fish.1202.tgz
 # QQ：OneBot v11 适配（BSD-3-Clause）。
 plugin dsh-onebot-qq 0.11.2 https://registry.npmjs.org/dsh-onebot-qq/-/dsh-onebot-qq-0.11.2.tgz c2ff2353063b11ad5d1bd628302eed236ccc785bcbdfe4ca195951bfd7105059 dsh-onebot-qq-0.11.2.tgz
 # 大肥鱼本体（MIT）。

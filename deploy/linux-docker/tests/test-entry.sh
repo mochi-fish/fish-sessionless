@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-entry.sh —— 测 image/bin/fish-entry.sh（容器入口）：拒起的几种情况、起的参数、收到 TERM 先停 dsh 再停压缩代理并等它真退出、
-# 代理不理 TERM 时 KILL、dsh 自己退出时带着它的退出码退并把代理收掉。dsh 和压缩代理都是假的（bash 脚本），不连网、不要 root。
+# 代理不理 TERM 时 KILL、dsh 自己退出时带着它的退出码退并把代理收掉；代理的命令行新旧两种都认（trillion-context 是 billion-context 的 fork）。dsh 和压缩代理都是假的（bash 脚本），不连网、不要 root。
 # 只在 Linux 上跑：bash tests/test-entry.sh。打印 PASS / FAIL，最后一行 ENTRY <过>/<总> FAILED=<n>；有不过的退 1。
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -96,6 +96,21 @@ wait "$EP"; rc=$?
 ok "$([ "$rc" = 3 ] && echo 0 || echo 1)" "dsh 自己退 3：入口也退 3" "退 $rc"
 ok "$(gone "$PP" && echo 0 || echo 1)" "dsh 自己退：代理也被停了"
 ok "$(grep -a '^FISH-STOP-REPORT ' "$T/out3" | grep -q '"reason":"dsh-exited","dshPid":[0-9]*,"dshExit":3' && echo 0 || echo 1)" "停机报告记了 dsh 的退出码"
+
+# ---- 新名字的代理：包路径 /@mochi-fish/trillion-context/、bin 名 trillion-proxy 两种命令行都认 ----
+mkdir -p "$T/lib/node_modules/@mochi-fish/trillion-context" "$T/lib/node_modules/.bin"
+cp "$T/lib/billion-context/proxy.sh" "$T/lib/node_modules/@mochi-fish/trillion-context/proxy.sh"
+cp "$T/lib/billion-context/proxy.sh" "$T/lib/node_modules/.bin/trillion-proxy"
+chmod +x "$T/lib/node_modules/@mochi-fish/trillion-context/proxy.sh" "$T/lib/node_modules/.bin/trillion-proxy"
+for PS in "$T/lib/node_modules/@mochi-fish/trillion-context/proxy.sh" "$T/lib/node_modules/.bin/trillion-proxy"; do
+  rm -f "$T/args" "$T/proxy.pid"
+  run_env PROXY_SCRIPT="$PS" bash "$ENTRY" > "$T/out4" 2>&1 &
+  EP=$!
+  wait_file "$T/proxy.pid"
+  PP="$(cat "$T/proxy.pid")"
+  kill -TERM "$EP"; wait "$EP"; rc=$?
+  ok "$([ "$rc" = 0 ] && gone "$PP" && grep -a '^FISH-STOP-REPORT ' "$T/out4" | grep -q "\"pid\":$PP,\"exited\":true" && echo 0 || echo 1)" "新名字的代理（${PS#"$T/lib/"}）也被停了" "退 $rc"
+done
 
 echo "ENTRY $((N - BAD))/$N FAILED=$BAD"
 [ "$BAD" = 0 ]

@@ -1,7 +1,7 @@
 #!/bin/bash
 # fetch-pkgs.sh —— 备好 $FISH_DATA/pkgs/（init、升级、装配置都只从这里拿东西）。
 #   1. 照 pkgs/pins.txt 下载插件包（只认 https），核 sha256，对不上整次不写；已经有、sha256 也对的不重下
-#      （证据账插件、桥也是这样的插件包；没钉证据账插件 @mochi-fish/fish-ledger 就停：门靠它）；
+#      （证据账插件、桥也是这样的插件包；没钉压缩代理 @mochi-fish/trillion-context、证据账插件 @mochi-fish/fish-ledger 就停）；
 #   2. 从本仓库 packages/ 拷规则包的生成器（src/fish-pack-zh；install-config 用它现构建规则包，不装进 profile）；
 #   3. 写 manifest.json（插件装的顺序、版本、sha256）和 SHA256SUMS（目录里每个文件）。
 # 目录属主是 root、她只读（容器里以只读挂在 /opt/fish-pkgs）。旧版本的 tgz 不删（退回时 profile 里还指着它们）。
@@ -27,6 +27,8 @@ trap 'rm -rf "$TMP"' EXIT
 PLUGINS_JSON=""
 LEDGER_PKG=@mochi-fish/fish-ledger
 HAS_LEDGER=0
+PROXY_PKG=@mochi-fish/trillion-context
+HAS_PROXY=0
 n=0
 while read -r kind name version url want file extra; do
   n=$((n + 1))
@@ -53,12 +55,14 @@ while read -r kind name version url want file extra; do
     rm -f "$TMP/dl"
   fi
   if [ "$name" = "$LEDGER_PKG" ]; then HAS_LEDGER=1; fi
+  if [ "$name" = "$PROXY_PKG" ]; then HAS_PROXY=1; fi
   [ -n "$PLUGINS_JSON" ] && PLUGINS_JSON="$PLUGINS_JSON,"
   PLUGINS_JSON="$PLUGINS_JSON
     {\"name\": \"$name\", \"version\": \"$version\", \"tgz\": \"$file\", \"sha256\": \"$want\", \"url\": \"$url\"}"
 done < "$PINS"
 [ -n "$PLUGINS_JSON" ] || die "pins.txt 里没有插件"
 [ "$HAS_LEDGER" = 1 ] || die "pins.txt 里没钉 $LEDGER_PKG（npm 上发之前那一行注释着）：门靠它，没有它这套配方不起"
+[ "$HAS_PROXY" = 1 ] || die "pins.txt 里没钉 $PROXY_PKG（npm 上发之前那一行注释着）：水位线和规则包靠它，没有它这套配方不起"
 
 # ---- 2. 仓库里的规则包生成器 ----
 copy_set() { # copy_set <目标目录（pkgs 下）> <源目录> <文件…>

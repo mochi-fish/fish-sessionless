@@ -34,8 +34,9 @@ export NPM_CONFIG_UPDATE_NOTIFIER=false
 node -e '
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   if (m.schema !== 2 || !Array.isArray(m.plugins)) process.exit(3);
-  if (!m.plugins.some((p) => p && p.name === "@mochi-fish/fish-ledger")) process.exit(4);' "$PKGS/manifest.json" \
-  || die "manifest 不是 schema 2（重跑 bin/fetch-pkgs.sh），或者没钉 @mochi-fish/fish-ledger（门靠它）"
+  if (!m.plugins.some((p) => p && p.name === "@mochi-fish/fish-ledger")) process.exit(4);
+  if (!m.plugins.some((p) => p && p.name === "@mochi-fish/trillion-context")) process.exit(5);' "$PKGS/manifest.json" \
+  || die "manifest 不是 schema 2（重跑 bin/fetch-pkgs.sh），或者没钉 @mochi-fish/fish-ledger（门靠它）、@mochi-fish/trillion-context（水位线和规则包靠它）"
 mapfile -t ADDS < <(node -e '
   const fs = require("fs"), path = require("path");
   const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
