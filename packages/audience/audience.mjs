@@ -132,7 +132,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('list_mcp_resources', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
   exactRow('list_mcp_resource_templates', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
   exactRow('read_mcp_resource', 'dsh', 'deny', { hidden: 'bridge-hidden' }),
-  // dsh-fish（10，另有藏着的 bili_sub）
+  // dsh-fish（12，另有藏着的 bili_sub）
   exactRow('her_recall', 'dsh-fish', 'deny'),
   exactRow('her_note', 'dsh-fish', 'args', { check: 'note-add' }),
   exactRow('her_diary', 'dsh-fish', 'deny'),
@@ -143,6 +143,10 @@ export const GATE_TABLE = Object.freeze([
   exactRow('ask_owner', 'dsh-fish', 'deny'),
   exactRow('ask_pronoun', 'dsh-fish', 'deny'),
   exactRow('bring_back', 'dsh-fish', 'deny'),
+  // 1.4.4：她认识的人。her_people 翻她怎么看一个人、那人说过什么、她拒绝过什么；her_person（dsh-fish 1.1.3 起）记人、看名单、加叫法、并人、放人，
+  // 名单上每个人带她私下写的一句话，第一行是主人。都是她私下的，外人借她改名单还会让以后的判断挂错人：群和来客那几轮都挡（以前表里没有，按 table-miss 挡）
+  exactRow('her_people', 'dsh-fish', 'deny'),
+  exactRow('her_person', 'dsh-fish', 'deny'),
   exactRow('bili_sub', 'dsh-fish', 'allow', { hidden: 'bridge-hidden' }),
   // local-bridge（12）
   exactRow('im_send', 'local-bridge', 'allow'),

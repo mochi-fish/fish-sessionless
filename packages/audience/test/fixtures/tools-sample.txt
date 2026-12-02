@@ -1,4 +1,4 @@
-# 合成会话可见工具清单（102 个非隐藏工具名，供 audience 白名单覆盖测试核对）
+# 合成会话可见工具清单（104 个非隐藏工具名，供 audience 白名单覆盖测试核对；1.4.4 加 her_people、her_person）
 acp_cache
 acp_read_original_image
 acp_status
@@ -35,6 +35,8 @@ her_diary
 her_dream
 her_leave
 her_note
+her_people
+her_person
 her_recall
 im_review
 im_send

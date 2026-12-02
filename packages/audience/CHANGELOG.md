@@ -5,6 +5,7 @@
 - 认 VRChat（桥的可选模块，功能开关 `vrc`）：信封是 `vrc:chatbox` 的消息归新种类 `vrc`。这几轮是桥从游戏日志里读出来送的，里面有别人起的名字，所以 `vrc` 受门管：进了 `AUDIENCE_KINDS`、`KNOWN_GATED`，`POLICY_DEFAULT` 是 `gate`，`gate.json` 的 `classes` 可以改。以前这几轮落成 `unknown`（认不清，按拿不准挡）。
 - 工具表多一行 `vrc`（按参数判）：`free`、`stop`、`leave` 哪一轮都放，交还身体、停下动作不拦；`join`、`do`、`look` 只在这一轮受门管的种类全是 `vrc`、而且没有认不清来源的时候放（`turnGate` 的结果多一个 `onlyVrc`，写法同 `onlyMc`）；别的 `action`、`action` 不是字符串、参数不是对象，都拒。以前表里没有这一行，连交还也按 `table-miss` 挡。
 - 主人的轮、`open` 的轮照旧不查表。`selfTest` 多核 `vrc` 的交还和借号。
+- 工具表多两行 dsh-fish 的 `her_people`、`her_person`，都挡（`her_person` 是 dsh-fish 1.1.3 起才有的：记人、看名单、加叫法、并人、放人）。两样都是她私下的：她怎么看一个人、名单上她写的那句话，外人借她改名单还会让以后的判断挂错人。以前表里没有这两行，群和来客那几轮按 `table-miss` 挡、另计 `tableMiss`；判定没变，只是不再算表外的名字。
 - 压缩代理那几行（`compress`、`acp_*` 等）的出处标签 `origin` 从 `billion-context` 改成 `trillion-context`（我们用的 fork 改了名）。`origin` 只是标签，判定不看它；工具名和判定都没变。
 - 给她看的字（`GATE_TEXT`、`GATE_TEXT_ID` `gate-v3`、`TOMBSTONE_TEXT`）、别的导出常量（上一条的出处标签除外）和不涉及 `vrc` 的判定，都和 1.4.3 逐字相同。
 

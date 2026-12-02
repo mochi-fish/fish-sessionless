@@ -368,9 +368,9 @@ const MEM_HIDDEN_8 = ['read_context_bundle', 'sync_thread', 'list_timeline_revie
   'trigger_memory_catchup', 'check_claims', 'visibility_reason'].map((x) => 'mcp__nowledge_mem__' + x)
 
 describe('T1-d 工具表', () => {
-  test('102 个非隐藏工具（含 1.4.1 qq 行）每个都有精确的一行；按判法数：放 28（非 Mem 17，Mem 11）、按参数 12、挡 62', () => {
-    assert.equal(fixture.length, 102)
-    assert.equal(new Set(fixture).size, 102)
+  test('104 个非隐藏工具（含 1.4.1 qq 行、1.4.4 her_people / her_person）每个都有精确的一行；按判法数：放 28（非 Mem 17，Mem 11）、按参数 12、挡 64', () => {
+    assert.equal(fixture.length, 104)
+    assert.equal(new Set(fixture).size, 104)
     const by = { allow: [], args: [], deny: [] }
     for (const name of fixture) {
       const { row, prefix } = A.rowOf(name)
@@ -379,7 +379,7 @@ describe('T1-d 工具表', () => {
     }
     assert.equal(by.allow.length, 28, by.allow.join(','))
     assert.equal(by.args.length, 12, by.args.join(','))
-    assert.equal(by.deny.length, 62)
+    assert.equal(by.deny.length, 64)
     assert.equal(by.allow.filter((x) => !x.startsWith('mcp__nowledge_mem__')).length, 17)
     assert.equal(by.deny.filter((x) => x.startsWith('mcp__nowledge_mem__')).length, 0, '看得到的 Mem 一个都不挡')
     assert.equal(fixture.filter((x) => x.startsWith('mcp__nowledge_mem__')).length, 11)
@@ -396,9 +396,27 @@ describe('T1-d 工具表', () => {
     assert.equal(A.rowOf('bili_sub').row.v, 'allow')
     assert.equal(A.rowOf('bili_sub').row.hidden, 'bridge-hidden')
     const exact = A.GATE_TABLE.filter((r) => r.match === 'exact')
-    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || r.name === 'vrc', `${r.name} 既不在 101 个里也没标藏着`) // 1.4.4：vrc 是可选模块（缺省关），不在这份清单里
-    assert.equal(exact.length, 102 + 8 + 1 + 3 + 1, '1.4.1：102 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件；1.4.4 多 vrc 一行')
+    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || r.name === 'vrc', `${r.name} 既不在 104 个里也没标藏着`) // 1.4.4：vrc 是可选模块（缺省关），不在这份清单里
+    assert.equal(exact.length, 104 + 8 + 1 + 3 + 1, '104 个可见（1.4.4 多 her_people、her_person）+ 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + vrc 一行（1.4.4）')
     assert.equal(new Set(A.GATE_TABLE.map((r) => r.id)).size, A.GATE_TABLE.length, '行 id 不重复')
+  })
+  test('1.4.4：her_people、her_person 是 dsh-fish 的明行：群、来客、Claude 桌都挡（不算 tableMiss），主人的轮照旧不查表', () => {
+    for (const name of ['her_people', 'her_person']) {
+      const { row, prefix } = A.rowOf(name)
+      assert.equal(row.id, name)
+      assert.equal(prefix, false)
+      assert.equal(row.origin, 'dsh-fish')
+      assert.equal(row.v, 'deny')
+      assert.equal(row.hidden, undefined)
+      for (const args of [{}, { action: 'list' }, { action: 'add', name: '小林', nature: 'group', note: '群里的人' }, { name: '小林' }]) {
+        const v = verdict(groupTurn(), name, args)
+        assert.equal(v.verdict, 'deny', `${name} ${JSON.stringify(args)}`)
+        assert.equal(v.rule, `${name}:deny`)
+        assert.equal(v.miss, false)
+        assert.equal(final(groupTurn(), name, args), 'deny')
+        assert.equal(final(ownerTurn(), name, args), 'pass')
+      }
+    }
   })
   test('动态名字按出处前缀认（长的先），Mem 的放、别的挡，都另计 tableMiss；表外的挡', () => {
     const cases = [
