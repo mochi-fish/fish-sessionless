@@ -54,8 +54,9 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
   const stats = { targets: 0, bytes: 0, binaries: 0, byRule: {}, suppressed: 0 }
 
   const publicAllowed = (path, rule) => config.allow.some((a) => a.rule === rule && a.re.test(path))
-  const add = (f) => {
-    if (f.layer === 'public' && publicAllowed(f.path, f.rule)) { stats.suppressed++; return }
+  // 公开放行表按真路径比（allowPath）：git 模式下历史版本的 path 是「<路径> @<提交>（历史）」，拿它比 glob 对不上；allowPath 不进报告
+  const add = ({ allowPath, ...f }) => {
+    if (f.layer === 'public' && publicAllowed(allowPath ?? f.path, f.rule)) { stats.suppressed++; return }
     if (f.layer === 'private' && f.id && allowIds.has(f.id)) { stats.suppressed++; return }
     findings.push(f)
     stats.byRule[f.rule] = (stats.byRule[f.rule] ?? 0) + 1
@@ -84,7 +85,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
           if (!keep(h.index, h.index + h.length)) continue
           const o = toOrig(h.index)
           if (!once(r.id, o)) continue
-          add({ layer: 'public', rule: r.id, path: where, ...at(o), length: h.length, ...pathTag, ...(viaEscape ? { viaEscape: true } : {}) })
+          add({ layer: 'public', rule: r.id, path: where, allowPath: path, ...at(o), length: h.length, ...pathTag, ...(viaEscape ? { viaEscape: true } : {}) })
         }
       }
       if (matcher.size) {
@@ -93,7 +94,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
           const o = toOrig(h.index)
           const rule = h.entry.layer === 'private' ? `private:${h.entry.kind}` : h.entry.id
           if (!once(`${rule}#${h.entry.id}`, o)) continue
-          add({ layer: h.entry.layer, rule, id: h.entry.id, path: where, ...at(o), length: h.length, ...pathTag, ...(viaEscape ? { viaEscape: true } : {}) })
+          add({ layer: h.entry.layer, rule, id: h.entry.id, path: where, allowPath: path, ...at(o), length: h.length, ...pathTag, ...(viaEscape ? { viaEscape: true } : {}) })
         }
       }
     }
@@ -137,7 +138,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
           }
           if (!once(`fp:${f.rule}`, `${pos.line}:${pos.col}`)) continue
           const id = termId(layer.key, f.rule, norm.units.slice(run.startUnit, run.endUnit).join(''))
-          add({ layer: 'private', rule: f.rule, id, path: where, line: pos.line, col: pos.col, endLine: end.line, endCol: end.col, units: run.endUnit - run.startUnit, ...(view ? { viaEscape: true } : {}) })
+          add({ layer: 'private', rule: f.rule, id, path: where, allowPath: path, line: pos.line, col: pos.col, endLine: end.line, endCol: end.col, units: run.endUnit - run.startUnit, ...(view ? { viaEscape: true } : {}) })
         }
       }
     }
@@ -159,7 +160,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
     const hits = []
     for (const r of TEXT_RULES) if (r.id === 'user-path') for (const h of r.scan(text, { path, config, isPath: false })) hits.push({ layer: 'public', rule: r.id })
     if (matcher.size) for (const h of matcher.scan(text)) hits.push({ layer: h.entry.layer, rule: h.entry.layer === 'private' ? `private:${h.entry.kind}` : h.entry.id, id: h.entry.id })
-    for (const h of hits) add({ ...h, path: where, line: 0, col: 0, inBinary: true })
+    for (const h of hits) add({ ...h, path: where, allowPath: path, line: 0, col: 0, inBinary: true })
   }
 
   /** 一个文件（buf 是全部字节） */
@@ -167,14 +168,14 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
     stats.targets++
     stats.bytes += buf.length
     scanText(path, path, { isPath: true, where })
-    if (mode === '120000') { add({ layer: 'public', rule: 'symlink', path: where, line: 0, col: 0 }); return }
-    if (mode === '160000') { add({ layer: 'public', rule: 'submodule', path: where, line: 0, col: 0 }); return }
+    if (mode === '120000') { add({ layer: 'public', rule: 'symlink', path: where, allowPath: path, line: 0, col: 0 }); return }
+    if (mode === '160000') { add({ layer: 'public', rule: 'submodule', path: where, allowPath: path, line: 0, col: 0 }); return }
     if (buf.length > config.maxBytes && !matchesAny(path, config.allowLarge)) {
-      add({ layer: 'public', rule: 'oversize', path: where, line: 0, col: 0, length: buf.length })
+      add({ layer: 'public', rule: 'oversize', path: where, allowPath: path, line: 0, col: 0, length: buf.length })
     }
     if (isBinary(buf, path)) {
       stats.binaries++
-      if (!matchesAny(path, config.allowBinary)) add({ layer: 'public', rule: 'binary', path: where, line: 0, col: 0, length: buf.length })
+      if (!matchesAny(path, config.allowBinary)) add({ layer: 'public', rule: 'binary', path: where, allowPath: path, line: 0, col: 0, length: buf.length })
       scanEmbedded(path, buf, where)
       return
     }
@@ -182,13 +183,13 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
     // 报 not-utf8，再按 GB18030 读出来照常扫
     let text
     try { text = UTF8.decode(buf) } catch {
-      add({ layer: 'public', rule: 'not-utf8', path: where, line: 0, col: 0 })
+      add({ layer: 'public', rule: 'not-utf8', path: where, allowPath: path, line: 0, col: 0 })
       try { text = new TextDecoder('gb18030').decode(buf) } catch { text = buf.toString('utf8') }
     }
     const crlf = text.indexOf('\r\n')
     if (crlf >= 0 && !matchesAny(path, config.crlfAllowed)) {
       const { line } = lineCol(text, crlf)
-      add({ layer: 'public', rule: 'crlf', path: where, line, col: 0 })
+      add({ layer: 'public', rule: 'crlf', path: where, allowPath: path, line, col: 0 })
     }
     scanText(path, text, { where })
   }
@@ -219,7 +220,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
     for (const [k, v] of readBlobsChunked(repo, want)) blobs.set(k, v)
     for (const b of g.blobs) {
       const where = b.inHead ? b.path : `${b.path} @${b.commit.slice(0, 10)}（历史）`
-      if (b.type !== 'blob') { scanText(b.path, b.path, { isPath: true, where }); add({ layer: 'public', rule: b.type === 'commit' ? 'submodule' : 'unreadable', path: where, line: 0, col: 0 }); continue }
+      if (b.type !== 'blob') { scanText(b.path, b.path, { isPath: true, where }); add({ layer: 'public', rule: b.type === 'commit' ? 'submodule' : 'unreadable', path: where, allowPath: b.path, line: 0, col: 0 }); continue }
       scanFile(b.path, blobs.get(b.sha), { where, mode: b.mode })
     }
     for (const t of g.texts) { stats.targets++; scanText(t.path, t.text, { where: t.path }) }

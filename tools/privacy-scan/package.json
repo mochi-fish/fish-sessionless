@@ -30,6 +30,7 @@
   },
   "files": [
     "scan.mjs",
+    "CHANGELOG.md",
     "index.mjs",
     "lib/",
     "fake-ids.json",

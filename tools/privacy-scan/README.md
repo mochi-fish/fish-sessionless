@@ -54,7 +54,7 @@ git 模式扫：历史里每个文件的每个版本、路径名、提交说明�
 | `crlfAllowed` | `**/*.bat`、`**/*.cmd` | 允许 CRLF 的路径 |
 | `allowBinary` / `allowLarge` | 空 | 允许的二进制 / 大文件 |
 | `fakeIds` | 空 | 追加假号：`{ "ids": [], "ranges": [[lo, hi]] }` |
-| `allow` | 空 | `[{ "path": glob, "rule": 规则, "reason": "…" }]`，只能放过公开规则；私有层、指纹、关键词的命中这里放不过 |
+| `allow` | 空 | `[{ "path": glob, "rule": 规则, "reason": "…" }]`，只能放过公开规则；私有层、指纹、关键词的命中这里放不过。git 模式下也管历史版本（按文件的真路径比） |
 
 ## 私有层的接口
 

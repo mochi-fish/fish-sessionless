@@ -4,8 +4,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomBytes } from 'node:crypto'
-import { createScanner, makeConfig, buildFingerprintSet, FP_DEFAULTS, validateLayer, termId, buildTermMatcher, loadProvider } from '../index.mjs'
-import { FAKE, HER_LINES, OTHER_LINES, TOOL, tmp, rmrf, writeTree, runScan } from './helpers.mjs'
+import { createScanner, makeConfig, buildFingerprintSet, FP_DEFAULTS, validateLayer, termId, buildTermMatcher, loadProvider, configFromCommit, revParse } from '../index.mjs'
+import { FAKE, HER_LINES, OTHER_LINES, TOOL, tmp, rmrf, writeTree, runScan, gitInit, gitCommitAll } from './helpers.mjs'
 
 function layerFor (key = randomBytes(32)) {
   const fp = { key, ...FP_DEFAULTS }
@@ -119,6 +119,28 @@ test('私有的放行表按编号放；公开配置的 allow 放不过私有命�
   const r = sc.result()
   assert.deepEqual(r.findings.map((f) => f.rule), ['private:group'])
   assert.equal(r.stats.suppressed, 1)
+})
+
+test('私有层的历史命中：公开配置的 allow 放不过，只认私有放行表的编号', () => {
+  const d = tmp('git-priv-hist')
+  try {
+    gitInit(d)
+    const allow = JSON.stringify({ allow: [{ path: 'docs/a.md', rule: 'private:qq', reason: '试图放过' }] })
+    writeTree(d, { '.privacy-scan.json': allow, 'docs/a.md': `const ID = '${FAKE.qq}'\n` })
+    gitCommitAll(d, 'add')
+    writeTree(d, { 'docs/a.md': '改过\n' })
+    gitCommitAll(d, 'edit')
+    const head = revParse(d, 'HEAD')
+    const config = configFromCommit(d, head)
+    const layer = layerFor()
+    const r = createScanner({ config, layer }).scanGit(d, { revs: [head] })
+    const priv = r.findings.filter((f) => f.layer === 'private')
+    assert.deepEqual(priv.map((f) => `${f.rule}:${f.path.replace(/@[0-9a-f]{10}/, '@X')}`), ['private:qq:docs/a.md @X（历史）'])
+    layer.allowIds = new Set([termId(layer.key, 'qq', FAKE.qq)])
+    const r2 = createScanner({ config, layer }).scanGit(d, { revs: [head] })
+    assert.deepEqual(r2.findings.filter((f) => f.layer === 'private'), [])
+    assert.ok(r2.stats.suppressed >= 1)
+  } finally { rmrf(d) }
 })
 
 test('额外关键词（禁发）：命中只报标签', () => {
