@@ -8,6 +8,10 @@
 //   fakeIds        追加的假号：{ "ids": ["…"], "ranges": [[lo, hi]] }
 //   allow          [{ "path": glob, "rule": 规则 id, "reason": "…" }]：只能放过公开规则的命中，
 //                  私有层、原话指纹、禁发关键词的命中这里放不过
+//   built          构建产物的路径 glob（把第三方代码打进去的 dist 这类），默认 []。这些文件少跑几条在第三方代码里
+//                  大片误报的公开规则（qq-context、email、private-ip、secret 的赋值写法、oversize）；私有层、原话指纹、
+//                  禁发关键词、user-path、lan-host、像真凭据的形状照跑，路径名本身照全套规则扫。不是放行开关：
+//                  每项要指到具体的目录或文件（整条不带通配符，或者最后一段之前有一段不带通配符的目录名）
 import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,15 +32,31 @@ export function loadFakeIds (extra) {
   return { set: new Set(ids), ranges }
 }
 
+const WILD = /[*?]/
+// built 的 glob 不能只靠通配符（写成「**」或「**/*.js」就等于全放）：
+// 整条不带通配符，或者最后一段之前有一段不带通配符的目录名（dist/**、packages/x/dist/*.mjs、**/dist/** 都行）
+export function pinnedGlob (g) {
+  const segs = String(g).split(/[\\/]/).filter((s) => s !== '' && s !== '.')
+  if (!segs.length || segs.includes('..')) return false
+  if (!segs.some((s) => WILD.test(s))) return true
+  return segs.slice(0, -1).some((s) => !WILD.test(s))
+}
+
 /** raw：已经解析好的 .privacy-scan.json 对象（git 模式下从要推的提交里取，不看工作树） */
 export function makeConfig (raw = {}) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${CONFIG_NAME} 要是一个对象`)
-  const known = new Set(['maxBytes', 'crlfAllowed', 'allowBinary', 'allowLarge', 'fakeIds', 'allow', '$comment'])
+  const known = new Set(['maxBytes', 'crlfAllowed', 'allowBinary', 'allowLarge', 'fakeIds', 'allow', 'built', '$comment'])
   for (const k of Object.keys(raw)) if (!known.has(k)) throw new Error(`${CONFIG_NAME} 里有认不出的键：${k}`)
   const allow = (raw.allow ?? []).map((a) => {
     if (!a || typeof a.path !== 'string' || typeof a.rule !== 'string') throw new Error('allow 每项要有 path 和 rule')
     if (!a.reason) throw new Error('allow 每项要写 reason')
     return { re: globToRegExp(a.path), rule: a.rule }
+  })
+  if (raw.built !== undefined && !Array.isArray(raw.built)) throw new Error('built 要是 glob 的数组')
+  const built = (raw.built ?? []).map((g) => {
+    if (typeof g !== 'string' || !g.trim()) throw new Error('built 每项要是非空的 glob')
+    if (!pinnedGlob(g)) throw new Error(`built 每项要指到具体的目录或文件（比如 dist/**），不能只写通配符：${g}`)
+    return globToRegExp(g)
   })
   return {
     maxBytes: Number.isInteger(raw.maxBytes) && raw.maxBytes > 0 ? raw.maxBytes : 1024 * 1024,
@@ -45,6 +65,7 @@ export function makeConfig (raw = {}) {
     allowLarge: (raw.allowLarge ?? []).map(globToRegExp),
     fakeIds: loadFakeIds(raw.fakeIds),
     allow,
+    built,
   }
 }
 

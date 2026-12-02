@@ -101,15 +101,15 @@ jobs:
         working-directory: ${{ steps.pkg.outputs.dir }}
         run: npm run build --if-present
 
-      # 扫的是这个包的目录：根上 .privacy-scan.json 里写给这个目录的放行，去掉目录前缀再用；
-      # 体积上限调到 4 MiB（桥的单文件约 900 KB，离缺省的 1 MiB 不远）
+      # 扫的是这个包的目录：根上 .privacy-scan.json 里写给这个目录的放行和构建产物（allow、allowBinary、built），
+      # 去掉目录前缀再用；体积上限调到 4 MiB（桥的单文件约 900 KB，离缺省的 1 MiB 不远）
       - name: privacy-scan（公开规则，这个包的目录，含构建产物）
         shell: bash
         env:
           PKG_DIR: ${{ steps.pkg.outputs.dir }}
         run: |
           set -euo pipefail
-          node -e "const fs=require('fs');const d=process.env.PKG_DIR+'/';const c=JSON.parse(fs.readFileSync('.privacy-scan.json','utf8'));const cut=(a)=>a.filter((x)=>(x.path??x).startsWith(d)).map((x)=>typeof x==='string'?x.slice(d.length):{...x,path:x.path.slice(d.length)});c.allow=cut(c.allow??[]);c.allowBinary=cut(c.allowBinary??[]);c.maxBytes=4*1024*1024;fs.writeFileSync(process.env.RUNNER_TEMP+'/ps-pkg.json',JSON.stringify(c))"
+          node -e "const fs=require('fs');const d=process.env.PKG_DIR+'/';const c=JSON.parse(fs.readFileSync('.privacy-scan.json','utf8'));const cut=(a)=>a.filter((x)=>(x.path??x).startsWith(d)).map((x)=>typeof x==='string'?x.slice(d.length):{...x,path:x.path.slice(d.length)});c.allow=cut(c.allow??[]);c.allowBinary=cut(c.allowBinary??[]);c.built=cut(c.built??[]);c.maxBytes=4*1024*1024;fs.writeFileSync(process.env.RUNNER_TEMP+'/ps-pkg.json',JSON.stringify(c))"
           node tools/privacy-scan/scan.mjs --config "$RUNNER_TEMP/ps-pkg.json" "$PKG_DIR"
 
       # 这个 job 拿得到发包用的 OIDC 令牌，所以这里不装第三方的包：fish-bridge 只跑 T0，

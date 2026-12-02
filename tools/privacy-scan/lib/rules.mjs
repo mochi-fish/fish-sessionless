@@ -1,7 +1,7 @@
 // 公开规则。只认形状，不认任何真值（真值在私有层）。
 // 每条规则：{ id, what, scan(text, ctx) → [{ index, length }] }。命中只报位置和长度，不带命中的字。
 //
-// ctx：{ path（仓库里的相对路径，正斜杠）, config（见 config.mjs）, isPath（扫的是路径名本身） }
+// ctx：{ path（仓库里的相对路径，正斜杠）, config（见 config.mjs）, isPath（扫的是路径名本身）, built（内容属于构建产物） }
 
 // ---------------------------------------------------------------- 带用户名的家目录路径
 
@@ -233,7 +233,7 @@ export function looksFakeSecret (s) {
   if (/(.)\1{5,}/.test(s)) return true
   return false
 }
-function secret (text) {
+function secret (text, ctx) {
   const out = []
   const seen = new Set()
   for (const re of SECRET_SHAPES) {
@@ -246,6 +246,8 @@ function secret (text) {
       out.push({ index: m.index, length: m[0].length })
     }
   }
+  // 构建产物（config.built）只认像真凭据的形状：赋值写法（password = …、token: …）在打进去的第三方库里大片误报
+  if (ctx?.built) return out
   SECRET_ASSIGN.lastIndex = 0
   for (const m of text.matchAll(SECRET_ASSIGN)) {
     const v = m[1]
@@ -287,6 +289,11 @@ export const TEXT_RULES = [
 
 // 路径名本身也过一遍（文件名里带号、带用户名的）
 export const PATH_RULES = TEXT_RULES.filter((r) => ['user-path', 'private-ip', 'lan-host', 'qq-context', 'email', 'secret'].includes(r.id))
+
+// 构建产物（config.built）的内容不跑的公开规则：第三方代码里大片误报（库的许可头里的邮箱、码位表和常量里的长数字、
+// 测试用的内网地址）。secret 只去掉赋值写法（见 secret()），文件级的 oversize 在引擎里去掉。
+// 私有层、原话指纹、禁发关键词、user-path、lan-host 都不在这里：构建机的路径和主机名打进产物是真泄漏
+export const BUILT_SKIP = new Set(['qq-context', 'email', 'private-ip'])
 
 export const FILE_RULE_IDS = ['binary', 'oversize', 'crlf', 'not-utf8', 'symlink', 'submodule', 'unreadable']
 

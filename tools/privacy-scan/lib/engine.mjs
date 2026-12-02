@@ -2,7 +2,7 @@
 // 目标可以是目录树（scanDir）或 git 的一份要推的历史（scanGit）。命中只记位置和长度，不记命中的字。
 import { readdirSync, readFileSync, lstatSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { TEXT_RULES, PATH_RULES, isBinary } from './rules.mjs'
+import { TEXT_RULES, PATH_RULES, BUILT_SKIP, isBinary } from './rules.mjs'
 import { matchesAny } from './config.mjs'
 import { buildTermMatcher, privateEntries, termId } from './private.mjs'
 import { normalizeUnits, matchRuns } from './fingerprint.mjs'
@@ -51,7 +51,8 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
   const fps = layer ? layer.fingerprints.filter((f) => f.set.size > 0) : []
   const allowIds = layer?.allowIds ?? new Set()
   const findings = []
-  const stats = { targets: 0, bytes: 0, binaries: 0, byRule: {}, suppressed: 0 }
+  const stats = { targets: 0, bytes: 0, binaries: 0, built: 0, byRule: {}, suppressed: 0 }
+  const builtRes = config.built ?? []
 
   const publicAllowed = (path, rule) => config.allow.some((a) => a.rule === rule && a.re.test(path))
   // 公开放行表按真路径比（allowPath）：git 模式下历史版本的 path 是「<路径> @<提交>（历史）」，拿它比 glob 对不上；allowPath 不进报告
@@ -67,10 +68,13 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
    *   1. 原文（全角 ASCII 先换半角，下标不变）：公开规则、真值；原话指纹按 NFKC 规整后的原文。
    *   2. 有转义时的解码视图（\uXXXX、%HH、\xHH、&#…;，见 decode.mjs）：同样的规则再过一遍，
    *      只留下碰到了解码出来的字的命中（别的第一遍已经报过），位置换回原文。
+   * built：内容属于构建产物（config.built，按真路径认）：不跑 BUILT_SKIP 里的规则，secret 只认像真凭据的形状。
+   * 路径名本身（isPath）照全套规则扫。私有层、原话指纹、禁发关键词不受影响。
    */
-  function scanText (path, text, { isPath = false, where = path } = {}) {
-    const rules = isPath ? PATH_RULES : TEXT_RULES
-    const ctx = { path, config, isPath }
+  function scanText (path, text, { isPath = false, where = path, built = false } = {}) {
+    const asBuilt = built && !isPath
+    const rules = isPath ? PATH_RULES : (asBuilt ? TEXT_RULES.filter((r) => !BUILT_SKIP.has(r.id)) : TEXT_RULES)
+    const ctx = { path, config, isPath, built: asBuilt }
     const canon = canonWidth(text)
     const lc = lineColFn(text)
     const pathTag = isPath ? { inPathName: true } : {}
@@ -170,7 +174,10 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
     scanText(path, path, { isPath: true, where })
     if (mode === '120000') { add({ layer: 'public', rule: 'symlink', path: where, allowPath: path, line: 0, col: 0 }); return }
     if (mode === '160000') { add({ layer: 'public', rule: 'submodule', path: where, allowPath: path, line: 0, col: 0 }); return }
-    if (buf.length > config.maxBytes && !matchesAny(path, config.allowLarge)) {
+    // 构建产物按真路径认（git 模式下历史版本也一样）；符号链接、子模块不算文件内容，上面照报
+    const built = builtRes.length > 0 && matchesAny(path, builtRes)
+    if (built) stats.built++
+    if (buf.length > config.maxBytes && !matchesAny(path, config.allowLarge) && !built) {
       add({ layer: 'public', rule: 'oversize', path: where, allowPath: path, line: 0, col: 0, length: buf.length })
     }
     if (isBinary(buf, path)) {
@@ -191,7 +198,7 @@ export function createScanner ({ config, layer = null, extraTerms = [] }) {
       const { line } = lineCol(text, crlf)
       add({ layer: 'public', rule: 'crlf', path: where, allowPath: path, line, col: 0 })
     }
-    scanText(path, text, { where })
+    scanText(path, text, { where, built })
   }
 
   function scanDir (root) {
@@ -250,7 +257,7 @@ function readBlobsChunked (repo, shas) {
 export function formatReport ({ findings, stats }, { max = 200 } = {}) {
   const lines = []
   const files = new Set(findings.map((f) => f.path))
-  lines.push(`privacy-scan：${findings.length} 处命中，${files.size} 个位置（扫了 ${stats.targets} 项，${stats.bytes} 字节${stats.commits !== undefined ? `，${stats.commits} 个提交` : ''}；放过 ${stats.suppressed} 处）`)
+  lines.push(`privacy-scan：${findings.length} 处命中，${files.size} 个位置（扫了 ${stats.targets} 项，${stats.bytes} 字节${stats.commits !== undefined ? `，${stats.commits} 个提交` : ''}；放过 ${stats.suppressed} 处${stats.built ? `；${stats.built} 个文件按构建产物扫` : ''}）`)
   for (const [r, n] of Object.entries(stats.byRule).sort()) lines.push(`  ${r}: ${n}`)
   for (const f of findings.slice(0, max)) {
     const loc = f.line ? `${f.path}:${f.line}:${f.col}` : f.path
