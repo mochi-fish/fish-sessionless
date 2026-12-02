@@ -278,7 +278,7 @@ d = await post({ name: 'doubao_paint', arguments: {}, agent: main }, errResult('
 const nText = JSON.stringify(d.feedback ?? '')
 ok(d.kind === 'block' && nText.includes('兔那边') && !nText.includes('doubaoAppExe'), 'n3) 插件找不到豆包程序：换成「这得兔那边弄」，不叫她改配置')
 
-// p. 报错里的豆包页面文字（补丁 b）。2026-11-13 桥第 47 条把这道兜底删了（插件 0.5.1-local.1 起自己不带页面文字，只报命中的词）：
+// p. 报错里的豆包页面文字。桥第 47 条把这道兜底删了（插件 0.5.1-local.1 起自己不带页面文字，只报命中的词）：
 //    这一组改成断言桥原样交给她；「可以重启豆包后再试」那句照旧换（p6、p7）。
 {
   d = await post({ name: 'doubao_paint', arguments: {}, agent: main }, errResult('豆包没有返回图片。等待超时。\n页面尾部文本：国宴预约指南\n一起做面包\n简单的小画'))
@@ -309,7 +309,7 @@ ok(d.kind === 'block' && nText.includes('兔那边') && !nText.includes('doubaoA
   await send.execute({ file_path: join(OUT, 'doubao-a.png'), chat: 'qq:group:987654321' }, { agent: main })
   const sp = status().doubao ?? {}
   ok(String(sp.lastError).includes('额度不足') && sp.pageTextDropped === undefined, `p5) 状态里记插件报错的原文（第 47 条，不再有 pageTextDropped：${sp.pageTextDropped}）`)
-  // 2026-11-12（桥第 40 条）：本地包重打成 0.5.1-local.2（PR #3 的 3ffeb41），批量模式 item.error 里多了插件自己的两句（原文照 3ffeb41 的 lib/bridge.mjs）
+  // 桥第 40 条：本地补丁版 0.5.1-local.2（上游 PR #3 的 3ffeb41），批量模式 item.error 里多了插件自己的两句（原文照 3ffeb41 的 lib/bridge.mjs）
   if (/^const DOUBAO_RESTART_SEEN = /m.test(readFileSync(pluginPath, 'utf8'))) { // 看代码，不看头注释
     const lost = '发送后找不到豆包输入框，没法确认消息发出去了（可能页面结构变了，或豆包没停在聊天页）。已经重新加载了豆包页面，可以再试一次；反复出现的话，豆包那边需要有人看一眼。'
     const noUpload = '没法上传参考图：拦不下系统的文件选择框（Page.setInterceptFileChooserDialog 失败），页面上也没有现成的文件上传框；去点「上传文件或图片」会弹出系统对话框把流程卡住，所以没点。可以重启豆包后再试。'
@@ -320,7 +320,7 @@ ok(d.kind === 'block' && nText.includes('兔那边') && !nText.includes('doubaoA
     ] }
     d = await post({ name: 'doubao_paint', arguments: {}, agent: main }, { isError: false, value: bv6, content: render({}, bv6) })
     const fb6 = d.value?.batch ?? []
-    // 2026-11-12（桥第 41 条）：「没法上传参考图」末尾那句「可以重启豆包后再试。」换成桥的说法（豆包是兔在用的程序），别的原样
+    // 桥第 41 条：「没法上传参考图」末尾那句「可以重启豆包后再试。」换成桥的说法（豆包是兔在用的程序），别的原样
     const noUploadTrue = noUpload.replace('可以重启豆包后再试。', '豆包要不要重开是兔的事。')
     ok(d.kind === 'accept' && fb6[0]?.error === lost && fb6[1]?.error === noUploadTrue && fb6[2]?.error === bv6.batch[2].error, 'p6) 3ffeb41 的两句新报错（发送后找不到输入框、没法上传参考图）给她；「可以重启豆包后再试」换成「豆包要不要重开是兔的事」，别的原样（第 47 条：第三条也原样）')
     // 状态只在有些事件上写：建一个别处的 agent，桥会立即写一次

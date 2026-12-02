@@ -179,7 +179,7 @@ const c1 = { name: W('screenshot'), arguments: {}, agent: main }
 ok(allowed(guardFn(c1)), 'w9e) 截图给一次')
 await post(c1, errRes('Error: COMPUTER_USE_BUSY: Another batch is running.'))
 ok(allowed(guard(W('screenshot'))), 'w9f) 另一个 batch 在跑、什么都没截到：退回，还能再看一次')
-// 2026-11-12（桥第 40 条）：wincu 0.5.7 的 ocr 带上没装的语言，PowerShell 在报错前面包一层本地化的字，^ 锚定的认不出。
+// 桥第 40 条：wincu 0.5.7 的 ocr 带上没装的语言，PowerShell 在报错前面包一层本地化的字，^ 锚定的认不出。
 // 这几条只在带这个修法的桥上测（老桥上 w9h、w9i 会按设计失败）
 if (src.includes('WINCU_OCR_LANG_RE')) {
   await pm('看一眼'); deliver()

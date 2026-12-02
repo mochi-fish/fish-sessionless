@@ -4,7 +4,7 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 43 条，d-fix）：lb-1112c 复核以后补的几样（拿 lb-1112c 及更早的桥跑会按设计失败）——
+// 桥第 43 条：复核以后补的几样（拿没有第 43 条的桥跑会按设计失败）——
 //   D1 身份段 Mem 那段：sync 明写 false 时 thread_search 那句带「（只到 2026-11-06，那以后的聊天没有自动存进去）」，true / 认不出时不带
 //   D2 sync 是 true 时那句带上条件（附来的「群里前面这几句」里带着的才存）
 //   D3 没有存档的 retry 那一轮，qzone_read 的 mine 末尾那句照实说（兔的话进来以后也是）；平常群友那一轮照旧
@@ -18,7 +18,7 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 //   a 假宿主（apply_patch 和文件那道门）；m-false / m-true / m-none 身份段 Mem 那段（cordis.patch.yml 三种写法各起一份桥）；
 //   b 假 onebot（QQ 空间、群记录、qq_history、引用）；c 真 onebot 的入站代码（InboundPipeline），
 //   ONEBOT_LIBS（分号隔开）给的 lib 各跑一遍；不给就用 ONEBOT_LIB 那一份
-// 用法：node test-1112d.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+// 用法：node case-nickname-and-limits.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 // 跑 c 段用的是第三方插件的代码：照规矩套离线挡板（test-bridge-suite.mjs 给的 NODE_OPTIONS 里那一份）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -26,7 +26,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 import { homedir, tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 const [pluginPath, tmp, part, libArg] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112d.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-nickname-and-limits.mjs <bridge copy> <tmp dir>')
 const SELF = fileURLToPath(import.meta.url)
 const PDIR = dirname(pluginPath)
 const clearState = () => { for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true }) }

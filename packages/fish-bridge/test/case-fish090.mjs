@@ -23,7 +23,7 @@ const { deskFor } = await imp('desk.js')
 const { TOOL_ASK_NOTE } = await imp('proactive.js')
 const { FREE_NOTE } = await imp('freewake.js')
 const { PROACTIVE_BRIEF: PROACTIVE_RAW, DREAM_BRIEF: DREAM_RAW, LETTER_BRIEF: LETTER_RAW } = await imp('persona.js')
-// 第 51 条（fish100）：1.0 起模板里指兔的地方写 {T}，dsh-fish 出口才按代称填（pronoun.js fillOwner），桥看到的是填好的。照出口的做法填（配置没写代称，缺省「他」）；0.9.9 的原文没有 {T}，不变
+// 第 51 条：1.0 起模板里指兔的地方写 {T}，dsh-fish 出口才按代称填（pronoun.js fillOwner），桥看到的是填好的。照出口的做法填（配置没写代称，缺省「他」）；0.9.9 的原文没有 {T}，不变
 const fillT = await imp('pronoun.js').then((p) => (s) => (typeof p.fillOwner === 'function' ? p.fillOwner(s, '他') : s), () => (s) => s)
 const [PROACTIVE_BRIEF, DREAM_BRIEF, LETTER_BRIEF] = [PROACTIVE_RAW, DREAM_RAW, LETTER_RAW].map(fillT)
 

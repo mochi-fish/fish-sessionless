@@ -1,6 +1,6 @@
-// 桥第 44 条（2026-11-12 e）：叫醒里「最近你自己又翻到了…」那一行（dsh-fish browseDigestLine）最后那句按她这一轮真实可见的工具换
-// 用法：node test-1112e.mjs <local-bridge 副本> <临时目录> [<dsh-fish 目录，缺省环境变量 FISH_DIR>]
-// 拿 lb-1112d 及更早的桥跑会按设计失败。dsh-fish 只 import 它的 lib/scheduler.js 拿真的 browseDigestLine（纯函数，不起调度、不读她的文件）
+// 桥第 44 条：叫醒里「最近你自己又翻到了…」那一行（dsh-fish browseDigestLine）最后那句按她这一轮真实可见的工具换
+// 用法：node case-wake-digest.mjs <local-bridge 副本> <临时目录> [<dsh-fish 目录，缺省环境变量 FISH_DIR>]
+// 拿没有第 44 条的桥跑会按设计失败。dsh-fish 只 import 它的 lib/scheduler.js 拿真的 browseDigestLine（纯函数，不起调度、不读她的文件）
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -4,22 +4,22 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 桥第 46 条（2026-11-12 g）：dsh-fish 0.9.9 来了以后桥改的两处，用 0.9.9 的真代码过一遍
+// 桥第 46 条：dsh-fish 0.9.9 来了以后桥改的两处，用 0.9.9 的真代码过一遍
 //   P 代称：真 ask_pronoun → 桥第 28 条把卡发到兔的 QQ 私聊 → 兔引用卡回「2」→ 真 answerCard 写进 config.json → 真 writeSelfDoc 写出换了代称的身份文档
 //     （0.9.9 在写盘时 pronounize）→ 桥的 system-prompt/assemble：her_leave 三行、放行那句、叫醒段约定那段的标签，他 / 她 / TA 三种代称下都对，换上去的都是兔
 //   N 便条：真 at.renderMentions / comment.renderReplies / outing.rejectNoteText 拼的字，经真 sessionnote.appendNote 拿到的消息形状喂进桥：
 //     不算兔的话（没有存档的「继续」那一轮里不再被当成「兔的话进来了」）；不是 dsh-fish 自己写的交接句的，读到它的那一轮帮手、QQ 空间、眼耳嘴按别人的话拦，
 //     拒绝的话照实说是便条；模型带着它答完一步之前（两轮之间落进来的、一步开始以后落进来的、请求失败或没起步的那一轮之后），后面的每一轮都算；
 //     「继续」那一轮从存档恢复；status.fishNotes；主人 @ 的当场叫醒照旧算她自己的一轮
-//   F 复核 FG-1（11-12）：便条之后那一轮请求失败（只有 assistant/attempt）、没起步就结束，再下一轮（兔又说了一句、定时叫醒）照样算
-//   G 复核 FG-3（11-12）：还没被带着答过一次的便条遇上重启（同一个进程里再起一份桥），存档 local-bridge.fish-notes.json 读回来，重启后第一轮照样算；
+//   F 便条之后那一轮请求失败（只有 assistant/attempt）、没起步就结束，再下一轮（兔又说了一句、定时叫醒）照样算
+//   G 还没被带着答过一次的便条遇上重启（同一个进程里再起一份桥），存档 local-bridge.fish-notes.json 读回来，重启后第一轮照样算；
 //     存档坏了按没有算；主会话换了，旧会话里的便条不算
-//   I 再核（11-13）：流到一半被取消的那一步（宿主发 data.interrupted 为 true 的 assistant/message，turn/end 是 aborted）不算「答完」：
+//   I 流到一半被取消的那一步（宿主发 data.interrupted 为 true 的 assistant/message，turn/end 是 aborted）不算「答完」：
 //     被掐断以后兔又说一句，照样按别人的话算；被掐断的那一步后面又起一步并答完，才算读过
-// 用法：node test-1112g.mjs <local-bridge 副本> <临时目录> [<dsh-fish 目录>]
+// 用法：node case-pronoun-fish-notes.mjs <local-bridge 副本> <临时目录> [<dsh-fish 目录>]
 //   dsh-fish 目录不给：用环境变量 FISH_DIR。要 0.9.9 及以后（有 lib/pronounask.js、lib/at.js）
-// 拿 11-13 改之前的 lb-1112g（4addb989…）、lb-1112g-on-e（6743f135…）跑，i1、i2、i2b、i3、i4、i5、i8、c3 按设计失败（被掐断的那一步被算成答完）。
-// 拿 lb-1112e / lb-1112f（没打第 46 条）跑会按设计失败。只拿副本跑：开头删掉副本旁边的 local-bridge.*.json；给的是 DSH 家目录底下的桥就不跑。
+// 拿把被掐断的那一步也算成答完的旧桥跑，i1、i2、i2b、i3、i4、i5、i8、c3 按设计失败。
+// 拿没有第 46 条的桥跑会按设计失败。只拿副本跑：开头删掉副本旁边的 local-bridge.*.json；给的是 DSH 家目录底下的桥就不跑。
 // dsh-fish 只 import 它 lib 里的函数，不起调度、不连网；DSH_HOME、DSH_FISH_HOME、HOME、USERPROFILE 都指到临时目录，不读她的文件
 import { mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync, existsSync, utimesSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
@@ -27,7 +27,7 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
 const [pluginPath, tmp, fishArg] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112g.mjs <bridge copy> <tmp dir> [<dsh-fish dir>]')
+if (!pluginPath || !tmp) throw new Error('usage: node case-pronoun-fish-notes.mjs <bridge copy> <tmp dir> [<dsh-fish dir>]')
 const realDsh = resolve(homedir(), '.dsh').toLowerCase()
 if (resolve(pluginPath).toLowerCase().startsWith(realDsh)) throw new Error('只拿桥的副本跑，不拿 ~/.dsh 底下的：' + pluginPath)
 const FISH_DIR = fishArg ?? need('FISH_DIR')
@@ -153,7 +153,7 @@ const OWN = outing.rejectNoteText({ items: [{ text: '那天学到的一句' }], 
 const OWN_AUTO = outing.rejectNoteText({ auto: true, total: 3 })
 const UNKNOWN = '（以后新加的一种便条：有人托 dsh-fish 带一句话给你）'
 const shape = noteData(STRANGER_AT)
-// 第 51 条（fish100）：1.0.2 起便条的 source 多了 fish: 'note'（#136），两种都认；没有 rpcId、没有时区照查
+// 第 51 条：1.0.2 起便条的 source 多了 fish: 'note'（#136），两种都认；没有 rpcId、没有时区照查
 ok(/^fish-note-/.test(shape.id) && shape.role === 'user' && ['{"kind":"user"}', '{"kind":"user","fish":"note"}'].includes(JSON.stringify(shape.source)) && shape.content[0].text.startsWith('## 有人在 B 站 @ 你了') && shape.content[0].text.includes(EVIL),
   `a2) 0.9.9 的便条：user/message，id fish-note-…，source ${JSON.stringify(shape.source)}（没有 rpcId、没有时区），陌生人的原话原样在里面`)
 ok(OWN.startsWith('这趟里我不认这几条') && OWN_AUTO.startsWith('这趟里的 3 条，我一条都不收。') && OWNER_AT.startsWith('## 他在 B 站 @ 你了') && REPLY.startsWith('## 有人在你下面说话了'),
@@ -251,7 +251,7 @@ for (const p of ['她', 'TA', '他']) {
   ok(pronounFor(FISHROOT) === p, `p4) 代称「${p}」写进了配置`)
   await writeSelfDoc(FISHROOT)
   const idRaw = readFileSync(join(FISH, '她的身份.md'), 'utf8')
-  // 第 51 条（fish100）：0.9.9 用 pronounize 整份换；1.0 起模板写 {T}、叫醒段出口用 fillOwner 填（pronounize 删了）：哪个有用哪个
+  // 第 51 条：0.9.9 用 pronounize 整份换；1.0 起模板写 {T}、叫醒段出口用 fillOwner 填（pronounize 删了）：哪个有用哪个
   const pron = await fish('pronoun.js')
   const wkRaw = (typeof pron.pronounize === 'function' ? pron.pronounize : pron.fillOwner)('现在是 21:30，这一次是你自己醒的。\n\n' + appointPrompt({ due: '2026-11-12', what: '一起看电影' }, Date.parse('2026-11-12T12:00:00+09:00')), p)
   const hasUpstream = idRaw.includes(`可以留一句话给${p}——${p}不在的时候也留着，${p}回来会看到。`) && idRaw.includes(`另外，${p}还放行了这几样：qq_history、im_send。`) && wkRaw.includes(`你跟${p}约好的日子就是今天`)
@@ -388,7 +388,7 @@ const fin = statusOf().fishNotes
 // 因此按别人的算的轮：r 段那一轮、n1、n3、n5、n6、n9、n18 = 7（r10 是从存档恢复的，不另算）
 ok(fin?.notes === 8 && fin?.others === 6 && fin?.bili === 5 && fin?.turns === 7, `c1) status.fishNotes：收到 8 条、6 条按别人的话算、其中 5 条带 B 站段首、7 轮因此按别人的算（${JSON.stringify(fin)}）`)
 
-// ---- F：复核 FG-1（11-12）：便条落进来以后，下一轮请求失败（限流、断流）或者没起步就结束，模型其实没读到；再下一轮照样算 ----
+// ---- F：便条落进来以后，下一轮请求失败（限流、断流）或者没起步就结束，模型其实没读到；再下一轮照样算 ----
 ev('user/message', noteData(STRANGER_AT))
 ok(noteState()?.fresh === true && noteState()?.sent === false && noteState()?.session === 'session-main', `f0) 两轮之间落进便条：存档里记着 fresh 和会话（${JSON.stringify(noteState())}）`)
 ev('turn/start')
@@ -440,7 +440,7 @@ const fin2 = statusOf().fishNotes
 // 上面 c1 之后又来了 2 条（陌生人的 @、别人在她下面回话，都带 B 站段首）；按别人的算的轮：f2、f4、没起步的那一轮、f10 = 4
 ok(fin2?.notes === 10 && fin2?.others === 8 && fin2?.bili === 7 && fin2?.turns === 11 && fin2?.pending === false && fin2?.restored === 0, `c2) status.fishNotes：10 条、8 条按别人的话算、7 条带 B 站段首、11 轮，眼下没有还没读过的（${JSON.stringify(fin2)}）`)
 
-// ---- I：再核（11-13）：流到一半被取消的那一步不算「答完」 ----
+// ---- I：流到一半被取消的那一步不算「答完」 ----
 // 宿主（rc.2 packages/core/agent-loop/src/agent.ts 508–525 行）在取消、已经有半截内容时发 data.interrupted 为 true 的 assistant/message（内容可以只有半截思考），
 // 这一轮的 turn/end 是 aborted。桥清 sent 时要看 interrupted：被掐断的不算模型带着便条答完了一步
 const cut = () => ev('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'reasoning', text: '我看看这条' }] }, interrupted: true, stream: [] })
@@ -501,7 +501,7 @@ const fin3 = statusOf().fishNotes
 // c2 之后又来了 2 条（陌生人的 @、别人在她下面回话，都带 B 站段首）；按别人的算的轮：i0、i2、i8 那一轮 = 3
 ok(fin3?.notes === 12 && fin3?.others === 10 && fin3?.bili === 9 && fin3?.turns === 14 && fin3?.pending === false && fin3?.restored === 0, `c3) status.fishNotes：12 条、10 条按别人的话算、9 条带 B 站段首、14 轮，眼下没有还没读过的（${JSON.stringify(fin3)}）`)
 
-// ---- G：复核 FG-3（11-12）：还没被带着答过一次的便条遇上重启（同一个进程里再起一份桥），存档读回来 ----
+// ---- G：还没被带着答过一次的便条遇上重启（同一个进程里再起一份桥），存档读回来 ----
 /** 再起一份桥（重启）：同一个假宿主的服务，新的监听、新的工具 */
 const bootAgain = async () => {
   const l2 = {}; const effects2 = []; const reg2 = new Map(); const guards2 = []

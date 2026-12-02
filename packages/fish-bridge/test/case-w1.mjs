@@ -3,7 +3,7 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 桥第 47 条（2026-11-13 第一周）：im_send 发 QQ 出错分三种、三个调用方和教学便条拿到的结果、身份段 Mem 那段的新写法、删掉的死代码以后相关路径照常。
+// 桥第 47 条：im_send 发 QQ 出错分三种、三个调用方和教学便条拿到的结果、身份段 Mem 那段的新写法、删掉的死代码以后相关路径照常。
 // 用法：node test-w1.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
 // 全是假的：onebot 是写在临时目录里的假模块，dsh-fish、Mem 都不接；不出网（setTimeout 大于 1 秒的按 1/200 跑，拆句的停顿也是）
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync } from 'node:fs'

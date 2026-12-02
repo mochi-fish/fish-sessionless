@@ -1,5 +1,5 @@
 // 第 31 条：QQ 卡片的内容进 onebot 之前换成文字。
-// 2026-11-13 第 47 条起桥不再转（onebot 0.9.19 起自己的 parseMessage 是同一套规则，#45）：帧原样交给 onebot（p0），
+// 第 47 条起桥不再转（onebot 0.9.19 起自己的 parseMessage 是同一套规则，#45）：帧原样交给 onebot（p0），
 // 她看到的字改由真的 onebot cq.js 算（ONEBOT_LIB，不给就用 profile 里装着的那份，只读），原来的断言照旧，标签是半角冒号。
 // 用法：node test-qqcard.mjs <local-bridge 副本> <临时目录>
 // 第 16 条：戳一戳 + 群里的表情包 + 发表情包的提示

@@ -1,9 +1,9 @@
-// 2026-11-12（桥第 40 条，F12/F13）：Nowledge Mem 的自动回忆不进她的历史，只在引起它的那一轮、接在那句话后面。
+// 桥第 40 条：Nowledge Mem 的自动回忆不进她的历史，只在引起它的那一轮、接在那句话后面。
 // 假的 nowledge：形状照 nowledge-mem-deepseek-harness 的 pluginContextMessage（createUserMessage：role user、id、content 一个 text 块、
 // source { kind: 'plugin:nowledge-mem', form: 'recall' }），也照它在 agent/pre-step 里 prepend、等后面返回再追加到末尾；
 // 触发判断用 nowledge 自己的 src/recall.js（只读 import，它不依赖宿主）：NOWLEDGE_DIR 给了包目录就用它，没给用装着的那份，都没有就用抄下的 0.2.0 词表。
 // 搜索词照 0.1.7 拿这一步所有不是它自己的消息的字（0.2.0 只拿 source.kind 'user' 的）：故意的，测桥的防守（工具结果、运行时上下文那一步引起的不带）。
-// 第 41 条（b-fix）以后：每个会话最多 8 块、满了新的丢；过期从最后一次用到算 2 小时；身份段照 yml 里的开关说（这里两个都开）。
+// 第 41 条以后：每个会话最多 8 块、满了新的丢；过期从最后一次用到算 2 小时；身份段照 yml 里的开关说（这里两个都开）。
 // 用法：node test-mem-recall.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'

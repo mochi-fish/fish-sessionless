@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-// 第三个参数 name-on：桥旁边放 local-bridge.group-name.json {"on": true, "peek": true}，「有人提到她（没 @）就叫她」和「热闹时瞄一眼」都开着；2026-11-11 起两样默认关
+// 第三个参数 name-on：桥旁边放 local-bridge.group-name.json {"on": true, "peek": true}，「有人提到她（没 @）就叫她」和「热闹时瞄一眼」都开着；两样缺省关
 const NAME_ON = process.argv[4] === 'name-on'
 const NAME_FILE = join(dirname(pluginPath), 'local-bridge.group-name.json')
 rmSync(NAME_FILE, { force: true })

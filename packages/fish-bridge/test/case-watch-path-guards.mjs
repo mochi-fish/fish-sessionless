@@ -3,9 +3,9 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 上线前复核（11-10）找到的几处，修完以后钉住：帮手替她用眼耳嘴、qq_history 读到别人的话、像路径的参数才查 .dsh-watch-、
+// 复核找到的几处，修完以后钉住：帮手替她用眼耳嘴、qq_history 读到别人的话、像路径的参数才查 .dsh-watch-、
 // 看失败退回许可不重新起算、mouth_status 停用、localhost. 末尾的点、身份副本的门认 ~/ 写法和别名、grep 起点认家目录别名。
-// 用法：node test-1110-fixes.mjs <local-bridge 副本> <临时目录>   （只拿副本跑；临时目录要在家目录下面，~/ 的用例靠它）
+// 用法：node case-watch-path-guards.mjs <local-bridge 副本> <临时目录>   （只拿副本跑；临时目录要在家目录下面，~/ 的用例靠它）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { homedir } from 'node:os'
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
 // 下面有几样是 Windows 文件系统才有的写法（反斜杠分隔、~\、::流、目录::$INDEX_ALLOCATION、末尾的点）：Linux 上它们是别的文件名、不是那个文件，只在 Windows 上断言
 const WIN = process.platform === 'win32'
-if (!pluginPath || !tmp) throw new Error('usage: node test-1110-fixes.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-watch-path-guards.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

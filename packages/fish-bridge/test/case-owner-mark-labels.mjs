@@ -3,16 +3,16 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 41 条，b-fix）：冒充兔的记号（B7）和 qzone_write 的拒绝话（B9），假 onebot + 假宿主 + 快进的时钟。
+// 桥第 41 条：冒充兔的记号（B7）和 qzone_write 的拒绝话（B9），假 onebot + 假宿主 + 快进的时钟。
 //   - 别人的 QQ 昵称正好是「兔」「他」、或者以「（兔）」「（他）」结尾：私聊标签写成「QQ 私聊 · 昵称（QQ 号）」，聊完那一下跟着带号
 //   - 群友名片末尾的「（兔）」「（他）」（半角也算）：进群记录、groupNames（@ 换出来的名字）、qq_history、好友列表之前去掉；存着的旧记录给她看时也去掉
 //   - qzone_write 的拒绝话里是「claude:desk 上的 Claude」，不是「桌上那位」
-// 拿 lb-1112 及更早的桥跑会按设计失败。用法：node test-1112b-qq.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
+// 拿没有第 41 条的桥跑会按设计失败。用法：node case-owner-mark-labels.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112b-qq.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-owner-mark-labels.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true })

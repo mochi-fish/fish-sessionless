@@ -573,7 +573,7 @@ const NOT_CHECKED = {
   MEM_PREFIX: 'nowledge 的工具名前缀（不在这几个包里）',
   WAKE_WORDS_MAX_LINES: '数字，不是字（第 57 条）',
   WAKE_WORDS_DEFAULT: '桥自己的缺省句子（第 57 条，她的叫醒的话.md 没有那段时用）',
-  MEM_RECALL_WORDS: 'nowledge 的回忆词表：test-1112b 的 c0、test-1112c 的 c2 拿装着的 nowledge 核',
+  MEM_RECALL_WORDS: 'nowledge 的回忆词表：case-patch-gate-mem-recall 的 c0、case-retry-steer-refusals 的 c2 拿装着的 nowledge 核',
   MEM_BRIDGE_HEAD: '桥自己的抬头',
   AFTER_REACT_PER_LINE: '数字，不是字',
   LIFE_TAIL_LINES: '数字，不是字',

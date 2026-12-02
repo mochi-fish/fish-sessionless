@@ -8,7 +8,7 @@ const [pluginPath, tmp] = process.argv.slice(2)
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of ['local-bridge.replier.json', 'local-bridge.groups.json', 'local-bridge.status.json', 'local-bridge.router.json', 'local-bridge.helper.json']) rmSync(join(PDIR, f), { force: true })
-// 2026-11-12 起兔的记号是「（兔）」；以前存下的群记录（groups.json，重启读回）里还是「（他）」，@ 兔、戳一戳那几句的正文里也有
+// 现在兔的记号是「（兔）」；以前存下的群记录（groups.json，重启读回）里还是「（他）」，@ 兔、戳一戳那几句的正文里也有
 const seedAt = Date.now() - 10 * 60_000
 writeFileSync(join(PDIR, 'local-bridge.groups.json'), JSON.stringify({ groups: { 987654321: { seq: 3, lastShown: 3, lines: [
   { seq: 1, id: 'old1', at: seedAt, uid: '111111111', who: 'Usagi（他）', text: '旧的一句' },

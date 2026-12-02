@@ -4,18 +4,18 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 第 48 条（heard1，11-14）：兔在 QQ 上的话（-a）送到以后，桥用 dsh-fish 自己的模块洗好正文、写一条 heard。
+// 第 48 条：兔在 QQ 上的话（-a）送到以后，桥用 dsh-fish 自己的模块洗好正文、写一条 heard。
 // 用法：node test-h1.mjs <local-bridge 副本> <临时目录>
 //   ONEBOT_LIB=<onebot 的 lib 目录>（缺省用 profile 里装着的 dsh-onebot-qq，只读 import）；FISH_DIR=<dsh-fish 包目录>（缺省用 profile 里装着的，lib 拷进临时目录）
 //   REAL_SESSION=<她会话日志 session.v4.jsonl.zstd 的拷贝>：多跑一组只出计数的核对（不打印正文）
 // 只拿副本跑：开头删掉副本旁边的 local-bridge.*.json。onebot 用真的入站代码（InboundPipeline、cq、media、connection），ChatBridge 是假的；
 // dsh-fish 用真的 hear / store / derive / settings，事件流在临时目录里。不出网（DNS、fetch 都是假的；照规矩套离线挡板跑）。
-// 复核（11-14）以后多了：a26–a34（信封上的号、图和字同一行）、c3b（adminUsers 里另一个号）、n 组（her_recall 的「他说：」换成「兔说：」，
+// 复核以后多了：a26–a34（信封上的号、图和字同一行）、c3b（adminUsers 里另一个号）、n 组（her_recall 的「他说：」换成「兔说：」，
 // 用 dsh-fish 真的 registerRecall）、m 组（local-bridge.heard.json 的 dry / off / 文件坏了）。
-// 换底到 dsh-fish 1.0（11-16）以后多了：u 组（1.0 那一套的 heardRecallRelabel 单测，lb-h1 那一代打 SKIP）、n 组的断言认
+// 换到 dsh-fish 1.0 以后多了：u 组（1.0 那一套的 heardRecallRelabel 单测，没有它的旧桥打 SKIP）、n 组的断言认
 // 他 / 她 / TA（1.0 起 her_recall 按 owner.pronoun 填）、n2b（她自己以「她说：」「TA说：」开头的话不动）、
 // n8 / n9（1.0.2 的两种接续行；dsh-fish 没有接续行时打 SKIP）、p 组（第一次上线 HEARD_MODE=dry 的样子：只有 {"dry": true} 起来）。
-// 失败即关（11-16）以后多了（GEN_FC：桥里有 heardSwitchAt 的那一代；lb-h1、c748943c 那一代照旧跑老的 m / p 组）：
+// 失败即关以后多了（GEN_FC：桥里有 heardSwitchAt 的那一代；没有它的旧桥照旧跑老的 m / p 组）：
 //   开关在证据账根里（这里是临时目录里的假根，FISH_LEDGER_DIR 指它、FISH_LEDGER_CORE 指 P0 的核心、假盐），b 组之前写 {"write": true}；
 //   su 组（heardSwitchAt 单测：不在 → dry、write、off、EBUSY / EPERM / EMFILE / EISDIR / 内容坏 → off、根不在 → off）；
 //   l 组（op/heard-write 进了账、渠道和聊天编号是假名、账里没有号码）；s 组（真桥上：开关不在 → dry、off、开关是目录（EISDIR）、内容坏、
@@ -49,10 +49,10 @@ const PARITY_PRELUDE = (() => { const a = src.indexOf('\nconst QQ_PLAIN_INDENT =
 const end = src.indexOf("\nconst DSH_HOME = process.env.DSH_HOME")
 const ownerLine = /^const OWNER_QQ = .*$/m.exec(src)?.[0]
 ok(start > 0 && end > start && ownerLine !== undefined, 'a0) 副本里有第 48 条的 heardBodyOf、RECALL_HEARD_RE（顶层）')
-// 2026-11-16 换底到 dsh-fish 1.0：1.0 那一套多一个纯函数 heardRecallRelabel（her_recall 换称呼，认 他 / 她 / TA / {T}、接续行）。
-// lb-h1 那一代没有它：u 组跳过（打 SKIP 行，不算 PASS），别的照旧
+// 换到 dsh-fish 1.0：1.0 那一套多一个纯函数 heardRecallRelabel（her_recall 换称呼，认 他 / 她 / TA / {T}、接续行）。
+// 旧桥没有它：u 组跳过（打 SKIP 行，不算 PASS），别的照旧
 const GEN10 = src.slice(start, end).includes('const heardRecallRelabel = ')
-// 失败即关那一代（11-16）：开关在证据账根里、身份段换字
+// 失败即关那一代：开关在证据账根里、身份段换字
 const GEN_FC = src.slice(start, end).includes('const heardSwitchAt = ')
 writeFileSync(join(tmp, 'heard-body.mjs'), `${ownerLine}\n${PARITY_PRELUDE}\n${src.slice(start, end)}\nexport { heardBodyOf, RECALL_HEARD_RE${GEN10 ? ', heardRecallRelabel' : ''}${GEN_FC ? ', heardSwitchAt, heardIdentityFix' : ''} }\n`)
 const { heardBodyOf, heardRecallRelabel, heardSwitchAt, heardIdentityFix } = await import(pathToFileURL(join(tmp, 'heard-body.mjs')).href)
@@ -101,11 +101,11 @@ const Q2 = '[引用]大肥鱼: 多行的原话第一行\n第二行很长很长�
 unit('a23) 按原串裁：多行带图的引用整段去掉', run(P, env(`${Q2}\n[引用]好`), [Q2]), { quote: 'exact', pick: '' })
 unit('a24) 原串对不上（不是开头）：退回按行猜', run(P, env('[引用]大肥鱼: 别的引用很长很长很长很长\n[引用]兔回的这句话够长够长够长'), ['[引用]大肥鱼: 不是这一条']), { quote: 'guess', pick: '兔回的这句话够长够长够长' })
 unit('a25) 合并投递的两段信封都取', run(P, `${env('第一段兔说的话很长很长很长')}\n${env('嗯')}`), { pick: '第一段兔说的话很长很长很长' })
-// 复核（11-14）：-a 只说明是管理员，信封上的 qq 要是兔的号
+// 复核补的：-a 只说明是管理员，信封上的 qq 要是兔的号
 unit('a26) 信封上不是兔的号：整条不记', run(P, env('另一个管理员说的一句很长很长很长的话', '别人', '11111')), { skip: 'not-owner' })
 unit('a27) 合并投递里并进了一段群友的：整条不记', run(G, `${env('兔在群里说的一句很长很长的话')}\n${env('群友跟着说的一句很长很长很长的话', '群友', '22222')}`), { skip: 'not-owner' })
 unit('a28) 信封里没写 qq：整条不记', run(P, '<user_message nickname="白兔">\n没有号的一句很长很长很长的话\n</user_message>'), { skip: 'not-owner' })
-// 复核（11-14）：图、表情包和字在同一行（cq.js textParts.join('')），去掉标签以后同一行兔的字要留着
+// 复核补的：图、表情包和字在同一行（cq.js textParts.join('')），去掉标签以后同一行兔的字要留着
 unit('a29) 图和字同一行：字留着', run(P, env('[图片:media_1.jpg]你看这个是不是特别好笑')), { quote: 'none', pick: '你看这个是不是特别好笑' })
 unit('a30) 表情包和字同一行：字留着', run(P, env('[表情包:C:/m/s.gif]今天上班真的累死了啊')), { pick: '今天上班真的累死了啊' })
 unit('a31) 引用以后回图带字（按行猜）：字留着', run(P, env('[引用]大肥鱼: 她说的一句很长很长很长的话呀\n[引用][图片:C:/m/q.jpg]这张图就是我说的那个地方')), { quote: 'guess', pick: '这张图就是我说的那个地方' })
@@ -113,7 +113,7 @@ unit('a32) 引用以后回图带字（按原串）：字留着', run(P, env(`${Q
 unit('a33) 分享卡片的标题不算兔的话', run(P, env('[分享:别人起的一个很长很长很长的标题]')), { pick: '' })
 unit('a34) 字在前、图在后', run(P, env('晚饭做了这个你看看[图片:media_2.jpg]')), { pick: '晚饭做了这个你看看' })
 
-// ---- u 组（2026-11-16，1.0 那一套）：heardRecallRelabel 单测。行格式照 dsh-fish 1.0.2 recall.js 的 renderRecall / relationLines ----
+// ---- u 组（1.0 那一套）：heardRecallRelabel 单测。行格式照 dsh-fish 1.0.2 recall.js 的 renderRecall / relationLines ----
 if (GEN10) {
   const HEARD = new Set(['h-a', 'h-b', 'h-g', 'h-t'])
   const rl = (lines) => heardRecallRelabel(lines.join('\n'), (id) => HEARD.has(id))
@@ -131,9 +131,9 @@ if (GEN10) {
   ok(r.changed === 1 && r.text.endsWith('  她后来接着说：不该换'), 'u6) 不缩进的行把上面那条列表行断开')
   r = heardRecallRelabel('- 2026-11-15 10:00｜她说：好了（h-b）\n  2026-11-15 10:00，她后来接着说：好了', () => false)
   ok(r.changed === 0 && r.kept === 2, 'u7) 读不了事件流（谁都不是 heard）：一行都不换')
-} else skip('u) 这份桥是 lb-h1 那一代，没有 heardRecallRelabel')
+} else skip('u) 这份桥是旧的，没有 heardRecallRelabel')
 
-// ---- su 组（2026-11-16，失败即关）：heardSwitchAt 单测。读盘的两样换成假的：stat 回目录或抛，read 回字或抛 ----
+// ---- su 组（失败即关）：heardSwitchAt 单测。读盘的两样换成假的：stat 回目录或抛，read 回字或抛 ----
 if (GEN_FC) {
   const DIR = { isDirectory: () => true }
   const errOf = (code) => Object.assign(new Error(`fake ${code}`), { code })
@@ -171,7 +171,7 @@ const lib = join(DSH, 'profiles', 'desktop', 'node_modules', 'dsh-onebot-qq', 'l
 const MEDIA = join(DSH, 'media', 'onebot')
 mkdirSync(lib, { recursive: true }); mkdirSync(FISH, { recursive: true }); mkdirSync(MEDIA, { recursive: true })
 for (const f of ['chat', 'inbound', 'cq', 'media', 'connection']) writeFileSync(join(lib, f + '.js'), `export * from '${realLib}/${f}.js'\n`)
-// 11111 是第二个管理员（复核 11-14：adminUsers 多一个号时，那个号的 -a 不能记成兔说的）
+// 11111 是第二个管理员（复核补的：adminUsers 多一个号时，那个号的 -a 不能记成兔说的）
 const POLICY = { dmPolicy: 'allowlist', groupPolicy: 'allowlist', allowFrom: ['111111111', '222222222', '11111'], groupAllowFrom: ['987654321'], adminUsers: ['111111111', '11111'], allowAllUsers: false }
 writeFileSync(join(lib, 'bridge.js'), [
   `import { InboundPipeline, normalizeOneBot11 } from '${realLib}/inbound.js'`,
@@ -493,7 +493,7 @@ frame(pmOf(CAT, [text('这条没送进她的会话很长很长很长')])); await
 promptFails = false
 ok((await heards()).length === n && hb().count === c0, 'h4) 没送进她会话的（prompt 失败、退回 onebot）：不记、不进数')
 
-// ---- her_recall 的称呼（复核 11-14）：heard 那几行换成「兔说：」「兔在群里说：」，她自己以「他说：」开头的话不动 ----
+// ---- her_recall 的称呼（复核补的）：heard 那几行换成「兔说：」「兔在群里说：」，她自己以「他说：」开头的话不动 ----
 await store.appendEvent({ type: 'utterance', text: '他说：火锅就是要吃毛肚，这是我自己记下的一句' }, { day: 1, stage: 1, source: 'tool' })
 const potId = (await heards()).find((e) => e.text.includes('火锅'))?.id
 let reviseOk = true
@@ -509,7 +509,7 @@ const postExec = async (exec, result) => {
   }
   return d
 }
-// 2026-11-16（换底到 1.0）：dsh-fish 1.0 起 her_recall 给 heard 写的代称按 config 的 owner.pronoun 填（他 / 她 / TA），0.9.9 写死「他」。
+// dsh-fish 1.0 起 her_recall 给 heard 写的代称按 config 的 owner.pronoun 填（他 / 她 / TA），0.9.9 写死「他」。
 // 直接调 registerRecall 时没人先读配置，填的是缺省「他」；生成变体的脚本照 index.js 的注册法挂、
 // config 写 owner.pronoun，填的就是「她」「TA」。下面的断言哪一种都认（WHO），换上去的一律是「兔」
 const WHO = '(?:他|她|TA)'
@@ -553,7 +553,7 @@ if (recallSrc.includes('后来接着说：')) {
   ok(reToBefore && rc.after.includes('  接的是兔说过的「晚上想吃火锅') && rc.after.includes('｜兔说：好了'), `n9) 1.0.2 的接续行「接的是…说过的「…」」换成「接的是兔说过的」，那条短状态句本身也换（原文里有这一行 ${reToBefore}）`)
 } else skip(`n8、n9) 这一版 dsh-fish（${fishVersion}）的 her_recall 没有接续行`)
 
-// ---- iu / i 组（2026-11-16，失败即关那一代）：身份段两段（「{T}说过的话，和你的判断」、chat.anchor 的「关于把话说到具体处」）指兔的代称换成「兔」 ----
+// ---- iu / i 组（失败即关那一代）：身份段两段（「{T}说过的话，和你的判断」、chat.anchor 的「关于把话说到具体处」）指兔的代称换成「兔」 ----
 // 拿 1.0.2 真的 personaLine / anchorSection 渲染（代称照参数填）；她自己的话（「- 你 …」那几行、「你自己说过的话」里以「她说：」开头的）不动
 const personaLib = await import(FL('persona.js'))
 let speechLib = null
@@ -616,7 +616,7 @@ if (GEN_FC && typeof personaLib.personaLine === 'function' && typeof speechLib?.
 const HEARD_JSON = join(PDIR, 'local-bridge.heard.json')
 const hj = () => JSON.parse(readFileSync(HEARD_JSON, 'utf8'))
 if (GEN_FC) {
-  // ---- s 组（2026-11-16，失败即关）：开关在证据账根里，每条现读；local-bridge.heard.json 只放计数 ----
+  // ---- s 组（失败即关）：开关在证据账根里，每条现读；local-bridge.heard.json 只放计数 ----
   const h0 = (await heards()).length
   const r0 = heardRows().length
   rmSync(SWITCH, { force: true })
@@ -669,7 +669,7 @@ if (GEN_FC) {
   await pm('计数文件好了以后第一句很长很长的话')
   ok(hb().counts === 'ok' && hb().count === nGood + 1 && hj().n === nGood + 1, `s6b) 文件好了：从文件里的数接着数（count ${hb().count}）`)
 } else {
-  // ---- m 组（复核 11-14，lb-h1 / c748943c 那一代）：local-bridge.heard.json 的 dry / off，每条现读 ----
+  // ---- m 组（复核补的，失败即关之前的旧桥）：local-bridge.heard.json 的 dry / off，每条现读 ----
   const setSwitch = (o) => { const j = hj(); delete j.off; delete j.dry; writeFileSync(HEARD_JSON, JSON.stringify({ ...j, ...o })) }
   const h0 = (await heards()).length
   setSwitch({ dry: true })
@@ -705,7 +705,7 @@ if (GEN_FC) {
 
 // ---- p 组 ----
 if (GEN_FC) {
-  // 2026-11-16（失败即关）：第一次上线是 dry——证据账根里没有开关文件（上线脚本什么都不写），local-bridge.heard.json 也还没有；起来以后只数不写，
+  // 失败即关：第一次上线是 dry——证据账根里没有开关文件（上线脚本什么都不写），local-bridge.heard.json 也还没有；起来以后只数不写，
   // 挑中的累计数存在 heard.json 里，重启以后接着数，和账里 dry 的 op/heard-write 行数对得上
   for (const c of cleanups) c()
   await sleep(150)
@@ -761,7 +761,7 @@ if (GEN_FC) {
   ok(heardRows(OTHER).length === 0 && !existsSync(join(tmp, 'ledger-missing')), 'z5) 那几种情况账里也没有 op/heard-write，桥不建账本目录')
   setLedgerEnv(LEDGER)
 } else {
-  // ---- p 组（2026-11-16，c748943c 那一代）：第一次上线用 HEARD_MODE=dry 的样子——DSH 停着时桥旁边只写了 {"dry": true}（还没有计数），起来以后只数不写 ----
+  // ---- p 组（失败即关之前的旧桥）：第一次上线用 HEARD_MODE=dry 的样子——DSH 停着时桥旁边只写了 {"dry": true}（还没有计数），起来以后只数不写 ----
   for (const c of cleanups) c()
   await sleep(150)
   writeFileSync(HEARD_JSON, JSON.stringify({ dry: true }))

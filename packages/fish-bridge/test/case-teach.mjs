@@ -226,7 +226,7 @@ if (PART === '1') {
   r = await review({ id: 't-99', pick: 'cat' })
   ok(r.ok === false && /没有 t-99/.test(r.message), 'k) id 不对')
   ok(r.message.includes(ids[4]) && r.message.includes('等你选的还有'), 'k0) id 不对时列出还在等她选的编号（她不会以为条目没了）')
-  // 11-10 线上：她选 mine 时漏了 id，原来回「没有 这一条。」，她以为条目已经出队
+  // 线上见过：她选 mine 时漏了 id，原来回「没有 这一条。」，她以为条目已经出队
   r = await review({ pick: 'mine', reason: '我想发我那句' })
   ok(r.ok === false && r.message.startsWith('id 没填') && r.message.includes(ids[4]), 'k0b) 漏了 id：说清楚是 id 没填，并列出等她选的编号')
   ok(/一定要填/.test(JSON.stringify(registered.get('im_review').parameters)) && /每次都要填 id/.test(registered.get('im_review').description), 'k0c) 说明里写着 id 每次都要填')
@@ -409,7 +409,7 @@ if (PART === '1') {
   ok(saved().notes.length === Number(process.env.TEACH_NOTES) + 2, 's3) 没带过去的结果还在，另外多了「发到一半」和「作废」两条（存盘以后在文件里）')
   await pm('重启后')
   const lp = lastPrompt()
-  // 2026-11-12（桥第 40 条）：「qq_history」里有 Mem 的触发词 history，改成不点工具名的说法
+  // 桥第 40 条：「qq_history」里有 Mem 的触发词 history，改成不点工具名的说法
   ok(lp.includes(`（${process.env.TEACH_HALF}）发到一半桥重启了，不知道发出去没有，可以翻一下那个聊天的记录看看。`) && !lp.includes('qq_history'), 's6) 「发到一半、不知道发没发出去」告诉她（不点 qq_history 的名）')
   ok(lp.includes(`（${ids[8]}），兔给了另一种写法，你一直没选，过了 7 天作废了，没发。`), 's7) 「过了 7 天作废」也告诉她')
   const r = await review({ id: ids[8], pick: 'cat' })

@@ -4,7 +4,7 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 40 条，F1/F2/F3）：拿 onebot 真的入站代码（InboundPipeline.processInbound、normalizeOneBot11、
+// 桥第 40 条：拿 onebot 真的入站代码（InboundPipeline.processInbound、normalizeOneBot11、
 // OneBotConnection.prototype.onFrame、0.10.0 才有的 createPokeHandler、MediaStore、cq.js）接上桥副本，0.9.19 和 0.10.0 都要过：
 //   F1 兔在 QQ 私聊单独说「看一眼」：0.10.0 在前面加「[HH:MM] 」，照样放行 screen_look
 //   F2 引用里的图：只由桥那份严的下载器下（只下 QQ 图床、最多 3 张、不下内网），onebot 自己不下，就地标成「[图片:文件名]」「[表情包:文件名]」

@@ -1,4 +1,4 @@
-// 桥送进会话的 requestId 都带 sys-，装着的 dsh-fish 把它们判成插件消息，不记「他来过」「他说」（2026-11-09，上游 ssamurias/dsh-fish#96）
+// 桥送进会话的 requestId 都带 sys-，装着的 dsh-fish 把它们判成插件消息，不记「他来过」「他说」（上游 mochi-fish/dsh-fish#96）
 // 用法：node test-sysprefix.mjs <local-bridge.mjs 副本> <临时目录> [<dsh-fish 目录>]
 // 只把桥副本当文本读，不 import 它；dsh-fish 只 import lib/turns.js，import 之前 HOME 等都指到临时目录
 import { need } from './_lib/upstream.mjs'
@@ -32,7 +32,7 @@ ok(!appointRe.test('你跟他约好的那件事，到今天该有结果了。'),
 ok(!appointRe.test('- 她以前写过：你跟他约好的日子就是今天（2026-11-11），约的是：「x」'), 'g4) 不在行首的不算')
 ok(src.includes("${FISH_APPOINT_MARK.test(wakeText) ? FISH_APPOINT_LABEL : ''}"), 'g5) 标签后面按这个认法接例外')
 
-// 到期便条那几行：0.9.3「（桌上压着N张）」，0.9.6 起「（压着N张便条）」（2026-11-09）
+// 到期便条那几行：0.9.3「（桌上压着N张）」，0.9.6 起「（压着N张便条）」
 const nm0 = /const FISH_NOTE_MARK = \/(.+)\/\n/.exec(src)
 ok(nm0 !== null, 'n) 找到便条的认法')
 const noteRe = nm0 !== null ? new RegExp(nm0[1]) : /$^/

@@ -3,7 +3,7 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 第 12 条补（2026-11-11）：她托给帮手的事里，装、卸、升 DSH 插件的不放行（命令行、fix-legacy-link --write、plugin_manager 工具）；
+// 第 12 条补：她托给帮手的事里，装、卸、升 DSH 插件的不放行（命令行、fix-legacy-link --write、plugin_manager 工具）；
 // 她自己的会话里的 plugin_manager 一样挡；「她托的事」连着算到没有人开口、自己起来的轮。
 // 假宿主 + 假帮手会话，只调桥的 guard，不跑任何命令。
 // 用法：node test-helper-plugin.mjs <local-bridge 副本> <临时目录>   （只拿副本跑）
@@ -125,7 +125,7 @@ const catTurn = (text = '帮我装个插件') => { emitTo('session-helper', 'tur
 const DSHCMD = "$dsh = 'C:\\Users\\someone\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd'\n"
 const TAIL = ' 2>&1 | Out-String -Width 200\n"EXITCODE=$LASTEXITCODE"'
 const PROF = 'C:\\Users\\someone\\.dsh\\profiles\\desktop'
-// 11-10 夜里帮手真的跑过的三条（原样，连 description）
+// 帮手真的跑过的三条（原样，连 description）
 const REAL = [
   [DSHCMD + '& $dsh plugin add "@ssamurias/dsh-fish@0.9.7-fix.1"' + TAIL, 'Install dsh-fish 0.9.7-fix.1 via dsh CLI'],
   [DSHCMD + '& $dsh plugin add "@ssamurias/dsh-fish@0.9.7-fix.1" --profile desktop' + TAIL, 'Install dsh-fish 0.9.7-fix.1 with desktop profile'],

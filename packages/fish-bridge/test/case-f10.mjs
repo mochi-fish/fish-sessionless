@@ -1,4 +1,4 @@
-// 桥第 51 条（2026-11-15，fish100）：和 dsh-fish 1.0 对上。her_leave 的工具说明、参数说明按代称认；身份段 bili_sub 那一行；fish:tools 末尾那段；
+// 桥第 51 条：和 dsh-fish 1.0 对上。her_leave 的工具说明、参数说明按代称认；身份段 bili_sub 那一行；fish:tools 末尾那段；
 // bili_sub 藏起来；RULES.md 能读不能写；dsh-fish 真的组装钩子（attachAssembleFix）包在外面、或者反过来，桥的改动都还在。
 // 用法：node test-f10.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json，跑的时候还往那里写）
 //   FISH_DIR=<dsh-fish 包目录>（只读 import 它的 lib）。
@@ -99,7 +99,7 @@ const TOOL_PARAM = `要说给兔听的那一句。写你自己的话，不要写
 console.log('SKIP 0) 头注释有第 51 条，写了版本要成对、退回时桥一起退（作废：公开版头注释是重写的，版本要求写在 README）')
 console.log('SKIP 0e) 头注释不再说「桥认的那几处都在不会被挪走的小节里」，写的是实话（作废：公开版头注释是重写的）')
 ok((src.includes("const FISH_PRONOUNS = ['他', '她', 'TA', '兔']") || src.includes("const FISH_PRONOUNS = () => ['他', '她', 'TA', ...OWNER_LABELS()]")) && /const HIDDEN = Object\.freeze\((?:LB_FEAT\.biliHumanismOnly \? )?\[[^\]]*'bili_sub'/.test(src), '0b) FISH_PRONOUNS 多认「兔」，HIDDEN 里有 bili_sub')
-ok(!src.includes('dsh-fish/source'), '0c) 桥照旧不往 dsh-fish/source 登记（PLAN 5.6：登记了 1.0 就会把兔的 QQ 话算成人、绕过 heard1 的 dry）')
+ok(!src.includes('dsh-fish/source'), '0c) 桥照旧不往 dsh-fish/source 登记（登记了 1.0 就会把兔的 QQ 话算成人、绕过第 48 条的只数不写）')
 ok(JSON.stringify(status().fishFold) === JSON.stringify({ dropped: 0, kept: 0 }), '0d) 启动就写进 status.fishFold')
 
 // ---- a. her_leave 的工具说明（真的 registerLetter + withUse 注册出来的，三种代称）----
@@ -131,7 +131,7 @@ for (const p of ['他', '她', 'TA']) {
   const { out } = send([def])
   const t = (out?.tools ?? []).find((x) => x.name === 'her_leave')
   ok(t?.description === TOOL_DESC && t?.parameters?.properties?.text?.description === TOOL_PARAM,
-    `a1-${p}) 代称「${p}」：请求里 her_leave 的说明和参数说明换成兔那两句，和今天（lb-w1 + 0.9.9）逐字相同（${t?.description?.slice(9, 25)}… / ${t?.parameters?.properties?.text?.description?.slice(0, 12)}…）`)
+    `a1-${p}) 代称「${p}」：请求里 her_leave 的说明和参数说明换成兔那两句，和 dsh-fish 0.9.9 上的写法逐字相同（${t?.description?.slice(9, 25)}… / ${t?.parameters?.properties?.text?.description?.slice(0, 12)}…）`)
   ok(!JSON.stringify(t).includes('回来会看到') && !JSON.stringify(t).includes(`说给${p === '兔' ? 'x' : p}听`), `a2-${p}) 换完以后没有「回来会看到」，也没有「说给${p}听」`)
   // addition-only 路由：toolHistory 里的那份（基线、增量里的都换；第 29 条把增量并进基线）
   const { out: out2 } = send([def], { tools: [def], updates: [{ messageId: 'u1', additions: [{ ...def, deferLoading: true }], removals: [] }] })
@@ -218,7 +218,7 @@ if (V1) {
 
 // ---- d. dsh-fish 真的组装钩子（identity.js attachAssembleFix）和桥一起跑 ----
 // 宿主的段：harness:identity、persona-prefix（桥和 dsh-fish 都会摘）、她的身份段（带 1.0 会挪走的「## 你自己说过的话」「## 我做过的事」）、fish:tools、叫醒段（空）
-// 11-16（fish100 复核 S2）：身份段照 selfdoc.js renderSelfDoc 的真先后摆：「## 我手上有什么」→ toolBrief → 履历（## 我做过的事）→ 空两行 →
+// 复核补的：身份段照 selfdoc.js renderSelfDoc 的真先后摆：「## 我手上有什么」→ toolBrief → 履历（## 我做过的事）→ 空两行 →
 // RECALL_BRIEF → LETTER_BRIEF（her_leave 那三行在履历后面，1.0.2 会跟着履历一起被剪进 fish:beliefs）。以前这里把 LETTER_BRIEF 摆在履历前面，
 // e 组（钩子先后反过来）因此测不出 fish:beliefs 里漏换
 const herIdentity = (p) => [
@@ -289,7 +289,7 @@ ok(String(g('apply_patch', { input: ['*** Begin Patch', '*** Update File: RULES.
 ok(g('write', { file_path: join(FISH, 'notes', 'RULES.md'), content: 'x' }) === undefined && g('write', { file_path: join(FISH, '我的规矩.md'), content: 'x' }) === undefined, 'g5) 别处同名的、她自己的文件：照常能写')
 ok(g('write', { file_path: join(FISH, '她的身份.md'), content: 'x' }) === '这个文件你能读，不能写：它是 dsh-fish 写的。', 'g6) 身份副本那道门照旧')
 
-// ---- 11-16（fish100 两路复核）补的三处：便条那一行、「你刚醒。」、fish:catalog ----
+// ---- 复核补的三处：便条那一行、「你刚醒。」、fish:catalog ----
 const noteLib = await imp('note.js')
 const wakeSec = async (text) => (await assemble([{ name: 'fish:identity', text: identityText('她') }, { name: 'fish:wake', text }])).find((s) => s.name === 'fish:wake')?.text ?? ''
 const NOTE_LABEL = '最前面那几行便条除外，那是你自己用 her_note 记的。'

@@ -3,7 +3,7 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 40 条，F6）：DSH rc.2 的「失败后继续」——一轮失败后兔点继续，同一段历史上开一轮，
+// 桥第 40 条：DSH rc.2 的「失败后继续」——一轮失败后兔点继续，同一段历史上开一轮，
 // 头一条是内容为空、source.kind 'retry' 的 user/message（rc.2 dsh-api-session-controller：带 rpcId 和 clientTimeZone）。
 // 桥每轮 turn/end 存一份角色和标记，retry 那一轮恢复：群友引起的一轮失败后 retry，helper / qzone_write / 眼耳嘴照样按别人的轮拦；
 // 兔的一轮照样是兔的；没有存档（重启过）按别人的轮算。帮手会话里她托的那一轮失败后 retry，结果照样转给她。

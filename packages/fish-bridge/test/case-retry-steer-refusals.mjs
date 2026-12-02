@@ -4,7 +4,7 @@ import { need } from './_lib/upstream.mjs'
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 42 条，c-fix）：lb-1112b 复核以后补的几样（拿 lb-1112b 及更早的桥跑会按设计失败）——
+// 桥第 42 条：复核以后补的几样（拿没有第 42 条的桥跑会按设计失败）——
 //   C1 没有存档的 retry 那一轮，兔的话 steer 进来以后：照样拦（「既有别人也有兔」），拒绝的话改说「这一轮先停下；兔下一句来的时候是新的一轮」
 //   C2 同样那一轮，qzone_read / qzone_write 的拒绝话照实说分不清
 //   C4 her_leave：身份段第三行、工具参数 text 的说明里的「他」换成兔（装着的 dsh-fish、0.9.8-local.2 拆开的包的原文）
@@ -18,7 +18,7 @@ import { dirname as db55Dir, join as db55Join } from 'node:path'
 // 分三段，各起一个子进程（各自一份桥、各自的假家目录；时钟、onebot 都不互相搅）：
 //   a 假宿主（帮手、眼耳嘴、身份段、apply_patch、Mem 回忆）；b 假 onebot（QQ 空间、群记录、qq_history、引用）；
 //   c 真 onebot 的入站代码（InboundPipeline），ONEBOT_LIBS（分号隔开）或 ONEBOT_LIB 给的 lib 各跑一遍，都不给就用 profile 里装着的（只读 import）
-// 用法：node test-1112c.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+// 用法：node case-retry-steer-refusals.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 // 跑 c 段用的是第三方插件的代码：照规矩套离线挡板（test-bridge-suite.mjs 给的 NODE_OPTIONS 里那一份）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -26,7 +26,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 const [pluginPath, tmp, part, libArg] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112c.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-retry-steer-refusals.mjs <bridge copy> <tmp dir>')
 const SELF = fileURLToPath(import.meta.url)
 const PDIR = dirname(pluginPath)
 const clearState = () => { for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs' && f !== 'local-bridge.debounce.json') rmSync(join(PDIR, f), { force: true }) }
@@ -102,7 +102,7 @@ if (part === 'a') {
   mod.apply(ctx)
   await sleep(60)
   await (await import('./_lib/attach.mjs')).waitOnebotAttached() // 等桥真接上 onebot（慢的机器上固定睡几十毫秒不够；没有假 onebot 时马上返回）
-  // 假的 nowledge（照 test-1112b：插件加载时 prepend，桥的过滤等第一个 agent 建出来再 prepend、排在它外面）。
+  // 假的 nowledge（照 case-patch-gate-mem-recall：插件加载时 prepend，桥的过滤等第一个 agent 建出来再 prepend、排在它外面）。
   // 假 nowledge 的搜索词照 0.1.7：这一步所有不是它自己的消息的字拼起来。0.2.0 只拿 source.kind 'user' 的字（transcript.js isHumanInput），
   // 这里照旧什么都拿，是故意的：测桥那几道防守。触发判断用 nowledge 自己的 recall.js（只读 import，它不依赖宿主）：
   // NOWLEDGE_DIR 给了包目录就用它（比如拆开的新包），没给用 profile 里装着的那份；都没有就用这里抄下的 0.2.0 那张词表
@@ -125,7 +125,7 @@ if (part === 'a') {
   }
   // 英文按整词（0.2.0）还是按子串（0.1.7）：c2 的预期跟着它。两张都不是就是上游又改了，先对着新版改这个测试
   const NW020 = realWords === null || realWords === WORDS_020.source
-  if (!NW020 && realWords !== WORDS_017.source) ok(false, `nowledge ${NW_VERSION} 的词表两张都对不上：先对着新版改 test-1112c 的 c 组`)
+  if (!NW020 && realWords !== WORDS_017.source) ok(false, `nowledge ${NW_VERSION} 的词表两张都对不上：先对着新版改 case-retry-steer-refusals 的 c 组`)
   const textOf = (m) => (Array.isArray(m?.content) ? m.content : []).map((b) => (b?.type === 'text' ? b.text : '')).filter((t) => t.trim() !== '').join('\n')
   let recallSeq = 0
   let lastSearched = false
@@ -221,7 +221,7 @@ if (part === 'a') {
     const t = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
     const at = t.indexOf('export const LETTER_BRIEF = [')
     if (at < 0) return null
-    // 第 51 条（fish100）：1.0 起原文里指兔的地方是 {T}，dsh-fish 出口按代称填；这里按她的代称「她」填好再喂（0.9.9 的原文没有 {T}，不变）
+    // 第 51 条：1.0 起原文里指兔的地方是 {T}，dsh-fish 出口按代称填；这里按她的代称「她」填好再喂（0.9.9 的原文没有 {T}，不变）
   return [...t.slice(at, t.indexOf("].join('\\n')", at)).matchAll(/^ {2}'([^'\n]*)',$/gm)].map((x) => x[1]).join('\n').replaceAll('{T}', '她')
   }
   const PKGS = [
@@ -245,7 +245,7 @@ if (part === 'a') {
   for (const [label, dir] of PKGS) {
     const f = join(dir, 'lib', 'letter.js')
     if (!existsSync(f)) continue
-    // 第 51 条（fish100）：1.0 是「要说给{T}听的那一句。」（注册时按代称填），{T} 当「他」数，和 anchor-check 一样
+    // 第 51 条：1.0 是「要说给{T}听的那一句。」（注册时按代称填），{T} 当「他」数，和 anchor-check 一样
   ok(readFileSync(f, 'utf8').replaceAll('{T}', '他').split('要说给他听的那一句。').length === 2, `g3) ${label} 的 letter.js 里「要说给他听的那一句。」（1.0 是 {T}）正好一处（锚点认得出）`)
   }
   const sys = Object.freeze({ role: 'system', content: [{ type: 'text', text: 'system prompt' }], source: { kind: 'system-prompt' } })
@@ -363,7 +363,7 @@ if (part === 'b') {
     '}',
   ].join('\n'))
   writeFileSync(join(DSH, 'media', 'onebot', 'chat-sessions.json'), JSON.stringify({ 'private:111111111': 'x', 'group:987654321': 'y' }))
-  // 时钟：今天的某个钟点；1 秒以上的定时器缩成 1/200（照 test-1112b-qq）
+  // 时钟：今天的某个钟点；1 秒以上的定时器缩成 1/200（照 case-owner-mark-labels）
   const day0 = new Date(); day0.setHours(0, 0, 0, 0)
   const at = (clock) => { const [hh, mm] = clock.split(':').map(Number); const d = new Date(day0); d.setHours(hh, mm, 0, 0); return d.getTime() }
   const realNow = Date.now

@@ -1,4 +1,4 @@
-// 2026-11-12（桥第 41 条，b-fix）：lb-1112 复核以后补的几样，全用假宿主测（拿 lb-1112 跑会按设计失败）——
+// 桥第 41 条：复核以后补的几样，全用假宿主测（拿没有第 41 条的桥跑会按设计失败）——
 //   B1 apply_patch 补丁正文里的路径过身份副本 / 账本那道门
 //   B2 decompress 的 toFile 参数：她的工作区和帮手那边都不给用
 //   B3 她的请求里已经写进历史的 Mem recall：从送出去的请求里拿掉
@@ -10,15 +10,15 @@
 //   B10 没有存档的 retry：帮手、眼耳嘴的拒绝话照实说分不清
 //   B12 工作区里按旧「他」写法还原桥字的两个脚本，两种写法都认（只看脚本里的正则，和桥无关）
 //   B14 头注释第 41 条
-// 冒充兔的记号（B7）和 qzone_write 的拒绝话在 test-1112b-qq.mjs；豆包那句（B11）在 case-doubao.mjs 的 p6、p7。
-// 用法：node test-1112b.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
+// 冒充兔的记号（B7）和 qzone_write 的拒绝话在 case-owner-mark-labels.mjs；豆包那句（B11）在 case-doubao.mjs 的 p6、p7。
+// 用法：node case-patch-gate-mem-recall.mjs <local-bridge 副本> <临时目录>   （只拿副本跑：开头删掉副本旁边的 local-bridge.*.json）
 import { need } from './_lib/upstream.mjs'
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 const [pluginPath, tmp] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112b.mjs <bridge copy> <tmp dir>')
+if (!pluginPath || !tmp) throw new Error('usage: node case-patch-gate-mem-recall.mjs <bridge copy> <tmp dir>')
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)
 for (const f of readdirSync(PDIR)) if (f.startsWith('local-bridge.') && f !== 'local-bridge.mjs') rmSync(join(PDIR, f), { force: true })
@@ -305,7 +305,7 @@ const briefOf = (file) => {
   const t = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
   const at = t.indexOf('export const LETTER_BRIEF = [')
   if (at < 0) return null
-  // 第 51 条（fish100）：1.0 起原文里指兔的地方是 {T}，dsh-fish 出口按代称填；这里按她的代称「她」填好再喂（0.9.9 的原文没有 {T}，不变）
+  // 第 51 条：1.0 起原文里指兔的地方是 {T}，dsh-fish 出口按代称填；这里按她的代称「她」填好再喂（0.9.9 的原文没有 {T}，不变）
   return [...t.slice(at, t.indexOf("].join('\\n')", at)).matchAll(/^ {2}'([^'\n]*)',$/gm)].map((x) => x[1]).join('\n').replaceAll('{T}', '她')
 }
 const NEW1 = '你还有一个工具 her_leave，可以留一句话给兔——兔不在的时候也留着，兔偶尔会看。'

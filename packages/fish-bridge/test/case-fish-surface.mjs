@@ -54,7 +54,7 @@ const fish = mk('session-main', FISH)
 const her = mk('session-her', join(FISH, 'her'))
 const other = mk('session-other', 'C:/Users/someone/Documents/GitHub/wetware-502')
 
-ok(teams.tryMembership === originalTry && teams.tryMembership(fish)?.role === 'lead', 'a) rc.1 的 tryMembership 不再包（第 47 条：rc.2 没有这个方法；rc.2 包的是 isEnabled，见 test-1112-misc f7）')
+ok(teams.tryMembership === originalTry && teams.tryMembership(fish)?.role === 'lead', 'a) rc.1 的 tryMembership 不再包（第 47 条：rc.2 没有这个方法；rc.2 包的是 isEnabled，见 case-host-hooks-misc 的 f7）')
 ok(teams.tryMembership(other)?.role === 'lead', 'b) 别的工作区照旧是 lead')
 ok(status().teams === undefined, 'c) 只有 tryMembership 的 rc.1 形状：什么都不包，status.teams 不写（第 47 条）')
 

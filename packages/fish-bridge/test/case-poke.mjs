@@ -70,7 +70,7 @@ const say = (uid, nick, text, extra = {}) => b.processInbound({ kind: 'group', u
 const poke = (from, target, group = '987654321', raw = []) => conn.onFrame(JSON.stringify({ post_type: 'notice', notice_type: 'notify', sub_type: 'poke', self_id: 123456789, user_id: Number(from), target_id: Number(target), ...(group ? { group_id: Number(group) } : {}), raw_info: raw }))
 
 await say(10987654, '百叶', '在吗')
-// 2026-11-12（桥第 40 条）：截下的戳一戳不再交给原来的 onFrame（onebot 0.10.0 会把它变成「[戳一戳]」伪消息，和桥这条叠成两条）
+// 桥第 40 条：截下的戳一戳不再交给原来的 onFrame（onebot 0.10.0 会把它变成「[戳一戳]」伪消息，和桥这条叠成两条）
 ok(poke(10987654, 123456789, '987654321', [{ type: 'qq', uid: 'x' }, { type: 'nor', txt: '捏了捏' }, { type: 'qq', uid: 'y' }, { type: 'nor', txt: '的肉垫' }]) === undefined, 'a0) 戳一戳截下就不再交给原来的 onFrame')
 ok(conn.onFrame(JSON.stringify({ post_type: 'notice', notice_type: 'group_increase', self_id: 123456789 })) === 'ignored', 'a0b) 别的 notice 照常交给原来的 onFrame')
 await sleep(80)

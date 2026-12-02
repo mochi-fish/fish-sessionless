@@ -3,20 +3,20 @@
 import { writeFileSync as db55Write, statSync as db55Stat } from 'node:fs'
 import { dirname as db55Dir, join as db55Join } from 'node:path'
 { const a = process.argv[2]; if (a) { let d; try { d = db55Stat(a).isDirectory() ? a : db55Dir(a) } catch { d = db55Dir(a) } try { db55Write(db55Join(d, 'local-bridge.debounce.json'), '{"ms":0}') } catch { /* 写不了就照缺省，测试会按设计失败 */ } } }
-// 2026-11-12（桥第 40 条）：几样小的，全用假宿主测——
+// 桥第 40 条：几样小的，全用假宿主测——
 //   F4 未来 onebot 的群聊旁观（dispatchFollowup 第 5 个参数 { bystander: true }）：GROUP_PEEK_ON 关着就丢，计数 status.groups.bystanderDropped
 //   F5 rc.2 的 subagent:identity：她工作区的 agent 在自己的作用域里登记同名、不必带、空字的一份（真宿主上另验过）
 //   F7 Agent Teams：rc.2 只有 isEnabled / setEnabled 的 TeamService：对她回 false；setEnabled 跑的那一下给真值（开、关都记得下）
 //   F8 FISH_TOOL_HIDDEN 多了 office_* 三样、user_terminal_* 两样
 //   F10 seen.md 标题里转义的竖线
 //   F14 头注释第 40 条、过时的注释
-// 用法：node test-1112-misc.mjs <local-bridge 副本> <临时目录> [peek-on]
+// 用法：node case-host-hooks-misc.mjs <local-bridge 副本> <临时目录> [peek-on]
 //   第三个参数 peek-on：桥旁边放 local-bridge.group-name.json {"peek": true}，旁观的照常送她（只跑 F4 那一段）
 import { mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp, mode] = process.argv.slice(2)
-if (!pluginPath || !tmp) throw new Error('usage: node test-1112-misc.mjs <bridge copy> <tmp dir> [peek-on]')
+if (!pluginPath || !tmp) throw new Error('usage: node case-host-hooks-misc.mjs <bridge copy> <tmp dir> [peek-on]')
 const PEEK = mode === 'peek-on'
 rmSync(tmp, { recursive: true, force: true })
 const PDIR = dirname(pluginPath)

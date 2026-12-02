@@ -36,7 +36,7 @@ const STS_GONE = '（这一份局面已经过去了，省略）' // 更早的局
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // ---- 假的 STS2-Agent ----
-// 照 2026-10-31 实测的样子：带版本号、空块、整张地图
+// 照真实格式：带版本号、空块、整张地图
 const combat = (turn, hand) => ({
   version: 2,
   run_id: 'RUN123',
