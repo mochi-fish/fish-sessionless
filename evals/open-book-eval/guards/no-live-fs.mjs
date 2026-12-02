@@ -28,8 +28,8 @@ const norm = (p) => {
 // 别的盘（网络盘、SSHFS）不取，免得掉线时卡住。
 const roots = [
   '.dsh', '.dsh-fish', '.dsh-fish-ledger', '.dsh-fish-location.json', '.dsh-fish-homes.json', '.nowledge', '.nmem',
-  path.join('.config', 'billion-context'), path.join('.local', 'share', 'billion-context'),
-  path.join('.local', 'state', 'billion-context'), path.join('.cache', 'billion-context'),
+  // 压缩代理 trillion-context（billion-context 的 fork）：新旧两个目录名都算
+  ...['trillion-context', 'billion-context'].flatMap((n) => [path.join('.config', n), path.join('.local', 'share', n), path.join('.local', 'state', n), path.join('.cache', n)]),
 ].map((r) => norm(path.join(home, r)))
 try { for (const n of fs.readdirSync(home)) if (/^\.dsh-watch-/i.test(n)) roots.push(norm(path.join(home, n))) } catch { /* */ }
 const homeN = norm(home)

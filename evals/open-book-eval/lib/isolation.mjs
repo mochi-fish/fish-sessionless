@@ -5,8 +5,10 @@
 //   1. 正向白名单：该换的环境变量（HOME、USERPROFILE、XDG_*、DSH_HOME、FISH_LEDGER_DIR、TEMP…）一个都不能少，
 //      而且都得落在这次跑的目录（runDir）下面——字符串比一次，存在的那一层取 realpath 再比一次（防目录联接）。
 //   2. 反向黑名单：任何环境变量的值里都不许出现线上的根（~/.dsh、~/.dsh-fish、~/.dsh-fish-ledger、
-//      ~/.config|.local/share|.local/state|.cache 下的 billion-context、~/.dsh-watch-*），也不许等于真的家目录。
+//      ~/.config|.local/share|.local/state|.cache 下的 trillion-context 和 billion-context（前者是后者的 fork，两个名字都算）、
+//      ~/.dsh-watch-*），也不许等于真的家目录。
 // 端口：不许落在 18780–18799（线上代理那一段）；BILI_ZONE_PORT 往上顺延 17 次也不许碰到这一段。
+// 新版代理先认 TRILLION_ 开头的名字、没设才从 BILI_ 开头的抄：两种名字都按同一套规矩查。
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { LIVE_PORT_HI, LIVE_PORT_LO, REAL_HOME } from './paths.mjs'
@@ -39,8 +41,7 @@ export function realish (p) {
 export function liveRoots (home = REAL_HOME) {
   const roots = [
     join(home, '.dsh'), join(home, '.dsh-fish'), join(home, '.dsh-fish-ledger'), join(home, '.dsh-fish-location.json'), join(home, '.dsh-fish-homes.json'),
-    join(home, '.config', 'billion-context'), join(home, '.local', 'share', 'billion-context'),
-    join(home, '.local', 'state', 'billion-context'), join(home, '.cache', 'billion-context'),
+    ...['trillion-context', 'billion-context'].flatMap((n) => [join(home, '.config', n), join(home, '.local', 'share', n), join(home, '.local', 'state', n), join(home, '.cache', n)]),
     join(home, '.nowledge'), join(home, '.nmem'),
   ]
   // 眼耳嘴的口令目录（~/.dsh-watch-<名字>）
@@ -95,11 +96,11 @@ export const MUST_SWAP = Object.freeze([
   'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA',
 ])
 /** 给了就也得在 runDir 下面的。 */
-export const MAY_SWAP = Object.freeze(['DSH_FISH_HOME', 'DSH_FISH_LOCATION', 'DSH_FISH_HOMES', 'DSH_FISH_PROFILES','BILI_CONFIG_FILE', 'BILI_SESSIONS_DIR', 'ACP_DUMP_DIR', 'LIVE_PORT_LOG', 'OFFLINE_GUARD_LOG', 'NETGUARD_LOG', 'NODE_EXTRA_CA_CERTS', 'OB_NO_LIVE_FS_LOG', 'OB_LOOPBACK_LOG', 'OB_CLOCK_FILE'])
+export const MAY_SWAP = Object.freeze(['DSH_FISH_HOME', 'DSH_FISH_LOCATION', 'DSH_FISH_HOMES', 'DSH_FISH_PROFILES','BILI_CONFIG_FILE', 'BILI_SESSIONS_DIR', 'TRILLION_CONFIG_FILE', 'TRILLION_SESSIONS_DIR', 'ACP_DUMP_DIR', 'LIVE_PORT_LOG', 'OFFLINE_GUARD_LOG', 'NETGUARD_LOG', 'NODE_EXTRA_CA_CERTS', 'OB_NO_LIVE_FS_LOG', 'OB_LOOPBACK_LOG', 'OB_CLOCK_FILE'])
 /** 名字像凭据的变量：代理拷贝的环境里一个都不许有（凭据只在转发器进程里）。 */
 const CRED_NAME = /(?:API_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE|SESSION_?KEY)/i
 /** 会改变代理拷贝认法的线上记号：不许带进来。 */
-const LIVE_MARKERS = ['BILI_LAUNCHER_LANE', 'NODE_TEST_CONTEXT', 'BILI_CLAUDE_NATIVE_PORT', 'DSH_PROFILE', 'DSH_AUTH_TOKEN']
+const LIVE_MARKERS = ['BILI_LAUNCHER_LANE', 'TRILLION_LAUNCHER_LANE', 'NODE_TEST_CONTEXT', 'BILI_CLAUDE_NATIVE_PORT', 'TRILLION_CLAUDE_NATIVE_PORT', 'DSH_PROFILE', 'DSH_AUTH_TOKEN']
 
 /**
  * 代理拷贝（或临时宿主）的环境：起之前断言。
@@ -144,6 +145,10 @@ export function assertProxyEnv (env, runDir, { zonePort } = {}) {
   if (zonePort !== undefined && z !== zonePort) fail(`BILI_ZONE_PORT 不是约定的 ${zonePort}`)
   report.zonePort = z
   if (!report.strictPort) fail('BILI_STRICT_PORT 不是 1（代理被占时会往上顺延换端口）')
+  // 新版代理认 TRILLION_ 的名字：给了就得和旧名字的一样，不然代理拷贝实际用的是它
+  for (const [t, b] of [['TRILLION_ZONE_PORT', 'BILI_ZONE_PORT'], ['TRILLION_STRICT_PORT', 'BILI_STRICT_PORT']]) {
+    if (env[t] !== undefined && String(env[t]) !== String(env[b])) fail(`${t} 和 ${b} 不一样（新版代理认 ${t}）`)
+  }
   return report
 }
 

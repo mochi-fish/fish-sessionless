@@ -35,7 +35,7 @@ export const SOURCES = Object.freeze({
   noLiveFs: join(HERE, 'guards', 'no-live-fs.mjs'),
 })
 
-/** 线上代理（billion-context）的端口段：不许连、不许听（它首选 18787，被占往上顺延）。 */
+/** 线上代理（trillion-context，billion-context 的 fork）的端口段：不许连、不许听（它首选 18787，被占往上顺延）。 */
 export const LIVE_PORT_LO = 18780
 export const LIVE_PORT_HI = 18799
 /** 代理拷贝的端口区底（BILI_ZONE_PORT）：放在线上那一段以外，顺延 17 次也碰不到。 */
