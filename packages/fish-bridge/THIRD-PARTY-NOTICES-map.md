@@ -1,6 +1,6 @@
 # THIRD-PARTY-NOTICES 对照表：桥逐字认的上游原文
 
-这张表把桥的锚点体检表（升上游插件之前跑的 `packages/fish-bridge/tools/anchor-check.mjs`）里的每一行，以及表外几处照抄上游的地方，对到 `THIRD-PARTY-NOTICES.bridge` 的条目上。
+这张表把桥的锚点体检表（升上游插件之前跑的 [`tools/anchor-check.mjs`](tools/anchor-check.mjs)）里的每一行，以及表外几处照抄上游的地方，对到同目录 [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES) 的条目（B1–B10）上。这张表只在仓库里，不进 npm 包。
 
 - 「锚点」：桥在代码里逐字写着、用来认上游输出的字（字符串或正则），体检时去上游包的指定文件里数。
 - 「文件」：桥 import 或按路径读的上游内部文件和导出名。只是接口名，不拷代码；也列在这里，方便升级时一起看。
