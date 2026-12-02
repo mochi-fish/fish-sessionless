@@ -216,11 +216,11 @@ const fix = async (value, agent = main, extra = {}) => { const d = await postExe
   const s0 = status().toolOwner
   const dL = await fix(list)
   const lines = String(dL.value?.note ?? '').split('\n')
-  ok(lines[0] === head.replace('除了她，', `除了${OWNER}，`) && lines[1] === `- 阿蓝（${OWNER}本人）3 条判断，最近一条：「她说她不在乎」` && lines[2] === zhou,
-    `p0) 名单：表头和第一行的「她」换成「${OWNER}」，第一行里引的那条判断、别人那几行一个字不动（${lines[1]}）`)
+  ok(lines[0] === head.replace('除了她，', `除了${OWNER}，`) && lines[1] === `- 阿蓝（这一行就是${OWNER}）3 条判断，最近一条：「她说她不在乎」` && lines[2] === zhou,
+    `p0) 名单：表头的「她」换成「${OWNER}」、第一行的括号换成「这一行就是${OWNER}」，第一行里引的那条判断、别人那几行一个字不动（${lines[1]}）`)
   ok(dL.value?.ok === true && dL.value?.id === 'owner', 'p1) 回执的 ok、id 不变，只换 note')
   const dB = await fix(bare)
-  ok(String(dB.value?.note ?? '').startsWith(`除了${OWNER}，你现在还没单独记过别人。`) && dB.value.note.split('\n')[1] === `- ${OWNER}（${OWNER}本人）还没有判断`, `p2) 没起称呼：「- 她（她本人）」换成「- ${OWNER}（${OWNER}本人）」`)
+  ok(String(dB.value?.note ?? '').startsWith(`除了${OWNER}，你现在还没单独记过别人。`) && dB.value.note.split('\n')[1] === `- ${OWNER}（这一行就是${OWNER}）还没有判断`, `p2) 没起称呼：「- 她（她本人）」换成「- ${OWNER}（这一行就是${OWNER}）」，不写成「${OWNER}（${OWNER}本人）」`)
   const dD = await fix(drop); const dA = await fix(alias)
   ok(dD.value?.note === `这一行说的是${OWNER}本人，不能从名单里放掉。` && dA.value?.note === `这一行说的是${OWNER}本人，不用再起别的叫法；你想怎么叫${OWNER}，下次直接叫就行。`, `p3) 放掉 / 加叫法主人那一行的回执换成「${OWNER}」`)
   const dAdd = await fix({ ok: true, id: 'p_ming001', note: '记下了：阿明（p_ming001）。她群里的人' })

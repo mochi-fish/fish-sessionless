@@ -647,7 +647,8 @@ const fishToolOwner = (t, tally = null) => {
   return out
 }
 // 第 67 条：her_person 回给她的名单表头、第一行和三句回执，dsh-fish 写成按代称填的 {T}（「除了{T}」「X（{T}本人）」「这一行说的是{T}本人」）时换成主人的叫法。
-// 上游 1.1.7 这几处写的是「你」（「除了你」「X（你本人）」），认不出、不动。只认这几处的样子
+// 上游 1.1.7 这几处写的是「你」（「除了你」「X（你本人）」），认不出、不动。只认这几处的样子。
+// 第一行的括号换成「这一行就是<叫法>」，不写「<叫法>本人」：她给主人起的叫法正好是主人的叫法时会成「X（X本人）」
 const PERSON_OWNER_HEAD_RE = /^除了(?:他|她|TA)，你现在还/
 const PERSON_OWNER_ROW_RE = /^- (?:(他|她|TA)|([^\n（]*))（(?:他|她|TA)本人）/
 const PERSON_OWNER_SELF_RE = /^这一行说的是(?:他|她|TA)本人，/
@@ -659,7 +660,7 @@ const herPersonOwnerFix = (note) => {
   if (PERSON_OWNER_HEAD_RE.test(note)) {
     const lines = note.split('\n')
     lines[0] = lines[0].replace(/^除了(?:他|她|TA)，/, () => `除了${who}，`)
-    if (lines.length > 1) lines[1] = lines[1].replace(PERSON_OWNER_ROW_RE, (_m, bare, name) => `- ${bare !== undefined ? who : name}（${who}本人）`)
+    if (lines.length > 1) lines[1] = lines[1].replace(PERSON_OWNER_ROW_RE, (_m, bare, name) => `- ${bare !== undefined ? who : name}（这一行就是${who}）`)
     return lines.join('\n')
   }
   if (PERSON_OWNER_SELF_RE.test(note)) {
