@@ -3,9 +3,9 @@
 # 构建：bin/build-image.sh（读 .env 里的 FISH_IMAGE、FISH_UID、FISH_GID、FISH_DSH_VERSION、FISH_PNPM_VERSION）。
 #
 # 基础镜像按摘要钉住。换版本时一起改 tag 和摘要（docker buildx imagetools inspect node:<tag> 查摘要）。
-FROM node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
 
-ARG DSH_VERSION=0.2.2-rc.5
+ARG DSH_VERSION=0.2.3-alpha.2
 ARG PNPM_VERSION=11.28.5
 # 跑她的用户。宿主上别的服务常占着 1000，这里缺省用 1500；改的话 .env 里的 FISH_UID / FISH_GID 一起改。
 ARG FISH_UID=1500

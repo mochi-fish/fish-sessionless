@@ -7,7 +7,10 @@
 模型用你自己的 key（缺省写的是 Gemini，经出网代理出去）。
 
 > [!WARNING]
-> **状态：脚本和配置都离线验过（见[测试](#测试)），这一版还没有在真的 Docker 宿主上从零整套起过。**
+> **状态：脚本和配置都离线验过（见[测试](#测试)），这一版还没有在真的 Docker 宿主上从零整套起过**，
+> 钉的 DSH 0.2.3-alpha.2（`.env` 的 `FISH_DSH_VERSION`）配这些插件的组合也没起过。写这一版时 npm 上已经有更新的 0.2.3-alpha.3，
+> 要升照[升级 · DSH 本体](#dsh-本体)做。
+>
 > 负责认人、路由、请求改写的**桥还没公开**：装桥那一步现在是占位（见[桥](#桥还没公开)）。没有桥时这套能起、能在 QQ 上收发，
 > 但还不是完整的大肥鱼。
 
@@ -332,7 +335,8 @@ Linux 上跑，要 Node 24 和 bash，不要 root、不要 Docker、不连外网
 
 A reference deployment for running one 大肥鱼 (the companion) on a Linux server with Docker. **Status: scripts and configs are
 validated offline (compose config, bash -n / shellcheck, the tests in `tests/`); this exact version has not yet been run end-to-end
-on a real Docker host. The bridge (`local-bridge`) is not public yet, so its install step is a placeholder.**
+on a real Docker host, and neither has the pinned DSH 0.2.3-alpha.2 with these plugins (npm already has 0.2.3-alpha.3; to move to it,
+follow the DSH upgrade steps below). The bridge (`local-bridge`) is not public yet, so its install step is a placeholder.**
 
 - **Architecture.** Three containers from one image (Node 24 + pinned DSH and pnpm), one non-root uid, no capabilities:
   `fish-dsh` (DSH web host, plugins, the context-compression proxy) sits only on an *internal* network with no default route;
