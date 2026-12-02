@@ -49,11 +49,10 @@
 
 ### 副本写不进真账
 
-拿桥或插件的副本做测试、起副本宿主时，不能写进真的账本。所以根要同时满足几条才算「线上」：
+拿桥或插件的副本做测试、起副本宿主时，不能写进真的账本。
 
-- 没设 `FISH_LEDGER_DIR`（设了就用它，测试一律设它）；
-- 加载的文件就是上线位置那一份；
-- `DSH_HOME`、`DSH_FISH_HOME` 没指到别处。
+- **桥**：只有环境变量 `FISH_BRIDGE_TEST=1` 时，桥按测试副本处理：证据账的根由测试给，写不进真账；别的情况一律按线上（见 [ADR 0009](../adr/0009-state-dir-outside-package.md)）。
+- **插件 `fish-ledger`**：设了 `FISH_LEDGER_DIR` 就用它（测试一律设它）；`DSH_HOME` 指到别处、设了 `DSH_FISH_HOME` 时没有缺省的根。和桥一起装时按同一份身份配置定根，细节见 [fish-ledger 的 README](../../packages/fish-ledger/README.md)。
 
 代理另外要 `proxy/enabled` 存在、而且是宿主那条车道起的；在测试环境里（`node --test`）一律没有根。
 

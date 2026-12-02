@@ -12,6 +12,12 @@
 | [0006](0006-mem-tools-every-turn.md) | 外部记忆库的工具每一轮都放 | 采用 |
 | [0007](0007-heard-writes-fail-closed.md) | heard 的写入失败即关 | 采用 |
 | [0008](0008-water-level-via-forked-proxy.md) | 水位做在压缩代理的 fork 里 | 采用 |
+| [0009](0009-state-dir-outside-package.md) | 桥的状态目录不在包里；只有显式的环境变量才算测试副本 | 采用 |
+| [0010](0010-companion-features-off-and-hidden.md) | 她专属的功能缺省关，连工具名一起藏 | 采用 |
+| [0011](0011-inbound-debounce.md) | 传入消息先攒一会儿再送 | 采用 |
+| [0012](0012-monotonic-tombstones.md) | 撤回墓碑只增不减 | 采用 |
+| [0013](0013-resolve-urls-before-judging.md) | 网址先解析再判 | 采用 |
+| [0014](0014-bridge-source-as-slices.md) | 桥的源是片段，发的是单文件 | 采用 |
 
 格式：
 

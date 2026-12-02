@@ -1,21 +1,21 @@
 # 部署前提
 
-**先说清楚**：这是自用为主的项目，下面写的是我们自己跑过的组合。别的版本没验过，不保证能用。第一批单独装，拼不成一套能聊天的系统（见最后一节）。
+**先说清楚**：这是自用为主的项目，下面写的是我们自己跑过的组合。别的版本没验过，不保证能用。桥（`@mochi-fish/fish-bridge`）配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套；不装桥时，别的包也能各自单独用（见「当前仓库能单独用什么」）。
 
 ## 宿主：DSH
 
 | 项 | 要求 |
 |---|---|
-| DSH 版本 | 0.2.2-rc.3 到 0.2.2-rc.5 跑过。更早、更新的都没验过 |
+| DSH 版本 | 0.2.2-rc.3 到 0.2.2-rc.5、0.2.3-alpha.2 跑过。桥要 0.2.3-alpha.2 起、0.3 以前（它 `package.json` 的 `engines.dsh`）。更早、更新的都没验过 |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
-| 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂 |
+| 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂。桥从 npm 装：`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert（包不自己加，见 [packages/fish-bridge/README.md](../../packages/fish-bridge/README.md)） |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |
 
 宿主升级时要注意的几件事：
 
 - **兼容检查会悄悄跳过插件。** DSH 会看插件声明的宿主版本范围；当前版本不在范围里，整个插件包被跳过，桌面版不报错。升了宿主以后，看一眼插件提供的工具还在不在。需要的话，在宿主停着时用新版自带的命令行给那一对精确版本开豁免。
 - **宿主的接口会变。** 每次升宿主前，对照新旧两个版本标签的源码，看插件用到的接口有没有改。DSH 是开源的，按标签比代码，不要从安装包里读。
-- **模型请求流口子是文档里说「只读」的。** 桥在那里改写请求（第二批），靠的是宿主现在的实现。宿主改了这一点，桥的请求改写就失效。见[已知局限](known-limitations.md)。
+- **模型请求流口子是文档里说「只读」的。** 桥在那里改写请求（见[会话与路由](bridge/routing.md#请求期改写)），靠的是宿主现在的实现。宿主改了这一点，桥的请求改写就失效。见[已知局限](known-limitations.md)。
 
 ## 陪伴体：dsh-fish
 
@@ -61,7 +61,7 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 | `tools/` | 能。隐私扫描（npm `@mochi-fish/privacy-scan`）、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |
 | `recorder/` | 能（npm `@mochi-fish/onebot-recorder`）。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
-| 认人、送消息、请求改写、发话 | 不能。这些在桥（`bridge/`）里，完成模块化拆分后在第二批公开 |
+| `packages/fish-bridge`（`0.1.0`，npm `@mochi-fish/fish-bridge`） | 能装。认人、送消息、请求改写、发话都在它里面；配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套。她专属的功能全部缺省关、连工具名一起藏；没配身份配置时没有主人、门按 `enforce`（见[桥的模块文档](bridge/README.md)） |
 
 ## 在 Linux + Docker 上从零起一只
 
