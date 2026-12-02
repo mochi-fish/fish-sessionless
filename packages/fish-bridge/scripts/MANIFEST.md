@@ -2,7 +2,7 @@
 
 桥部署时是一个单文件插件。拆成模块之前先做一步**机械切片**：把单文件按它自己的分段切成有序的片段，再用 `build.mjs` 按清单原样拼回去。拼回来的文件和原文件**逐字节相同**（sha256 相等），就证明切片这一步什么都没改。之后的配置化、拆模块都在切好的片段上做，每一步都拿同样的办法核对。
 
-带部署值的切片（真实账号、称呼这类）不进这个仓库，放在部署方自己的私有仓里；这里只放 `build.mjs` 和这份格式说明。配置化把个人值换成配置以后，片段才能公开。
+公开版的片段在 [`../src/parts/`](../src/parts/)，清单是 [`../src/manifest.json`](../src/manifest.json)：个人值（账号、称呼这类）都已经换成身份配置，片段里没有。部署方要是还有带个人值的覆盖，放在自己的私有仓里，不进这个仓库。
 
 ## 拼法
 
@@ -81,11 +81,17 @@
 ## build.mjs
 
 ```
-node build.mjs <manifest.json> --out <输出文件> [--force] [--verify] [--node-check]
-node build.mjs <manifest.json> --verify
+node scripts/build.mjs <manifest.json> --out <输出文件> [--force] [--verify] [--node-check]
+node scripts/build.mjs <manifest.json> --verify
 ```
 
-- `--out`：写出拼好的文件（先写临时文件再改名）。文件已经在时要加 `--force`。不往 DSH 的数据目录里写（家目录下的 `.dsh`、`.dsh-*`、`.config/billion-context` 和 `DSH_HOME`）：构建只出产物，换上线是另一步。输出文件所在的目录要已经在，判断前先解析成真路径（跟着 junction、符号链接、8.3 短名走，Windows 上每段末尾的点和空格去掉再比）；Windows 上 `\\` 或 `//` 开头的路径（UNC、`\\?\`、`\\.\`）和带 `:流` 的路径一律不收，用盘符写。
+公开版在包目录里这样构建（`npm run build`，`prepack` 也是这一条）：
+
+```
+node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
+```
+
+- `--out`：写出拼好的文件（先写临时文件再改名）。文件已经在时要加 `--force`。不往 DSH 的数据目录里写（家目录下的 `.dsh`、`.dsh-*`、`.config/billion-context` 和 `DSH_HOME`）：构建只出产物，换上线是另一步。输出目录没有就建（判过不在上面这些目录里以后才建）；判断前先把它（还没有的话取最近一层在的上级）解析成真路径（跟着 junction、符号链接、8.3 短名走，Windows 上每段末尾的点和空格去掉再比）；Windows 上 `\\` 或 `//` 开头的路径（UNC、`\\?\`、`\\.\`）和带 `:流` 的路径一律不收，用盘符写。
 - `--verify`：核对每个片段的 `sha256` / `bytes`，以及整份的 `expect.sha256` / `expect.bytes`。
 - `--node-check`：写出以后对整份跑一次 `node --check`。
 - 输出一行：整份的 sha256、字节数、片段数。
@@ -94,9 +100,9 @@ node build.mjs <manifest.json> --verify
 切片证明就是：
 
 ```
-node build.mjs <私有仓里的 manifest.json> --out <临时目录>/local-bridge.mjs --verify --node-check
+node scripts/build.mjs <清单> --out <临时目录>/fish-bridge.mjs --verify --node-check
 ```
 
-退出码 0，打印出来的 sha256 等于线上那份桥的 sha256。
+退出码 0，打印出来的 sha256 等于切之前那份的 sha256（清单 `source.sha256`）。公开版的清单里 `source` 和 `expect` 是同一份，`--verify` 不过就说明片段和清单对不上。
 
 没有依赖，Node 18 起都能跑。

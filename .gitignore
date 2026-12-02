@@ -1,7 +1,6 @@
 # 依赖和构建产物。单文件的桥和中文规则包 dist/ 由各自的 build.mjs 现生成，不进仓库；
 # evals 里的 vendor/kernel-wire.mjs 依赖仓外源码打包，随仓保留以保证离线自包含可测。
 node_modules/
-/bridge/dist/
 /packages/fish-bridge/dist/
 /packages/fish-bridge/test/node_modules/
 /packages/fish-pack-zh/dist/
