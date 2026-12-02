@@ -68,6 +68,8 @@
   const RECALL_ID_RE = /（[A-Za-z0-9_.:-]{1,64}）$/
   const RECALL_REVISE_RE = /（(?:推翻了|修正了|仍然成立|改口)[^（）\n]{0,400}那是更早说的）$/
   const RECALL_CHAT_SUFFIX = '｜聊天里说的'
+  const RECALL_SRC_TAG_RE = /｜(?:亲见|转述|我推的|自记|未验)$/ // 第 66 条：dsh-fish 1.1.5 起（编号）后面的来路
+  const RECALL_EXCERPT_RE = lbDynRe(() => String.raw`（只记了(?:${OWNER_ALT()}|他|她|TA|\{T\})当时那句话的开头这一段）$`, '') // 第 66 条：heard 被截过的说明
   const RECALL_ANCHOR_OPEN = '——当时你在说「'
   /** her_recall 的整份结果：只认列表行，锚点是这一行自己的日期钟点。回 { text, hits }；一处都没标时 text 原样*/
   const relDateRecall = (text) => {
@@ -94,8 +96,10 @@
       rest = rest.slice(who.length)
       let tail = ''
       const cut = (re) => { const t = re.exec(rest); if (t !== null) { tail = t[0] + tail; rest = rest.slice(0, t.index) } }
+      cut(RECALL_SRC_TAG_RE)
       cut(RECALL_ID_RE)
       cut(RECALL_REVISE_RE)
+      cut(RECALL_EXCERPT_RE)
       if (rest.endsWith(RECALL_CHAT_SUFFIX)) { tail = RECALL_CHAT_SUFFIX + tail; rest = rest.slice(0, rest.length - RECALL_CHAT_SUFFIX.length) }
       const at = rest.lastIndexOf(RECALL_ANCHOR_OPEN)
       if (at >= 0 && rest.endsWith('」')) { tail = rest.slice(at) + tail; rest = rest.slice(0, at) }
@@ -221,7 +225,8 @@
     const r = heardRecallRelabel(v.text, (id) => heardIds !== null && heardIds.has(String(id)))
     hb.recallRelabeled += r.changed
     hb.recallKept += r.kept
-    return r.changed > 0 ? { ...decision, value: { ...v, text: r.text } } : decision
+    hb.recallTally = (hb.recallTally ?? 0) + r.tally // 第 66 条
+    return r.changed > 0 || r.tally > 0 ? { ...decision, value: { ...v, text: r.text } } : decision
   })
   /**
    * 第 48 条：系统提示组装时（patchFishIdentity 开头，第 51 条那几处之前，不看 visible）把 fish:identity 里两段按代称填的、指主人的字

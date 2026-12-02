@@ -74,12 +74,17 @@ const heardBodyOf = (label, text, quotes, owner = OWNER_QQ) => {
 // 按她 config.json 的 owner.pronoun 填成 主人 / 她 / TA（0.9.9 写死「他」）。她的代称是「她」，主人的话于是写成「她说：」，和她自己分不清。
 // 认的是 renderRecall 的两种行：列表行「- 日期 钟点（N 天前）｜她说：…（id）」，改口关系那几行「 这句改的是：她说：…（id）」。
 // 行尾的 id 要在事件流里真是一条 heard 才换。代称三种都认，没填上的 {T} 也认；换上去的一律是「主人」
-const RECALL_HEARD_RE = /^(- [^｜\n]*｜| {2}(?:这句推翻的是|这句确认的是|这句改的是|后来你推翻了这句，改说|后来你又确认过这句|后来你改过这句，改说)：)(?:他|她|TA|\{T\})(说：|在群里说：)(.*（([^（）\n]+)）)$/
+const RECALL_HEARD_RE = /^(- [^｜\n]*｜| {2}(?:这句推翻的是|这句确认的是|这句改的是|后来你推翻了这句，改说|后来你又确认过这句|后来你改过这句，改说)：)(?:他|她|TA|\{T\})(说：|在群里说：)(.*（([^（）\n]+)）(?:｜(?:亲见|转述|我推的|自记|未验))?)$/
 // 1.0.2 起 heard 的短状态句带 re（hear.js latestHeardId），renderRecall 在那一条列表行下面多两种接续行：「 接的是她说过的「…」（日期）」「 日期 钟点，她后来接着说：…」。
 // 行尾没有 id，这两行只跟在 heard 的列表行后面：上面那一条列表行的 id 是 heard 才换
 const RECALL_HEARD_LINK_RE = /^( {2}接的是)(?:他|她|TA|\{T\})(说过的「.*)$|^( {2}(?:\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?，)?)(?:他|她|TA|\{T\})(后来接着说：.*)$/
 // 先看一眼有没有可能要换的（没有就不读事件流）
-const RECALL_HEARD_HINT = /(?:他|她|TA|\{T\})(?:说：|在群里说：|说过的「|后来接着说：)/
+const RECALL_HEARD_HINT = /(?:他|她|TA|\{T\})(?:说：|在群里说：|说过的「|后来接着说：|说的 \d+ 条)/
+// 第 66 条：dsh-fish 1.1.5 起 heard 那一行被截过时（id）前面多一句（recall.js HEARD_EXCERPT_MARK），随那一行一起换成主人的叫法；
+// 结果第二行的来源计数（recall.js sourceTally）不看 id，那个代称一律换
+const RECALL_HEARD_EXCERPT_RE = /（只记了(?:他|她|TA|\{T\})当时那句话的开头这一段）(?=（[^（）\n]+）(?:｜(?:亲见|转述|我推的|自记|未验))?$)/
+const RECALL_HEARD_EXCERPT_TRUE = () => '（只记了' + OWNER() + '当时那句话的开头这一段）'
+const RECALL_TALLY_RE = /^（这次摆出来的：你说的 (\d+) 条、(?:他|她|TA|\{T\})说的 (\d+) 条((?:、别的 \d+ 条)?)。）$/
 /**
  * 纯函数，不抛。text 是 her_recall 交回的正文，isHeard(id) 说这个 id 在事件流里是不是一条 heard。
  * 返回 { text, changed（换了几行）, kept（像是 heard 的行、可 id 不是 heard 而没换的几行） }
@@ -87,18 +92,21 @@ const RECALL_HEARD_HINT = /(?:他|她|TA|\{T\})(?:说：|在群里说：|说过�
 const heardRecallRelabel = (text, isHeard) => {
   let changed = 0
   let kept = 0
+  let tally = 0
   let rowHeard = false
   const out = String(text ?? '').split('\n').map((line) => {
     // 列表行开一条新的；缩进两格的是挂在它下面的；别的行（开头那句、便条那一段的标题、「这不是全部」）把它断掉
     if (line.startsWith('- ')) {
-      const id = /（([^（）\n]+)）$/.exec(line)?.[1]
+      const id = /（([^（）\n]+)）(?:｜(?:亲见|转述|我推的|自记|未验))?$/.exec(line)?.[1] // 第 66 条：1.1.5 起（id）后面多一个来路
       rowHeard = id !== undefined && isHeard(id) === true
     } else if (!line.startsWith('  ')) rowHeard = false
+    const t = RECALL_TALLY_RE.exec(line)
+    if (t !== null) { tally += 1; return `（这次摆出来的：你说的 ${t[1]} 条、${OWNER()}说的 ${t[2]} 条${t[3]}。）` }
     const m = RECALL_HEARD_RE.exec(line)
     if (m !== null) {
       if (isHeard(m[4]) !== true) { kept += 1; return line }
       changed += 1
-      return `${m[1]}${m[2] === '在群里说：' ? (OWNER() + '在群里说：') : (OWNER() + '说：')}${m[3]}`
+      return `${m[1]}${m[2] === '在群里说：' ? (OWNER() + '在群里说：') : (OWNER() + '说：')}${m[3].replace(RECALL_HEARD_EXCERPT_RE, () => RECALL_HEARD_EXCERPT_TRUE())}`
     }
     const k = RECALL_HEARD_LINK_RE.exec(line)
     if (k !== null) {
@@ -108,7 +116,7 @@ const heardRecallRelabel = (text, isHeard) => {
     }
     return line
   })
-  return { text: out.join('\n'), changed, kept }
+  return { text: out.join('\n'), changed, kept, tally }
 }
 // 第 48 条：开关在证据账根里（heard-switch.json，第 49 条的路径挡板挡着她、帮手、她托的事）。
 // 纯函数，不抛；读盘的两样由调用方给（io.stat、io.read，单测换成假的）。root 是第 49 条算出来的证据账根（没有是 null），file 是开关文件。回 { mode, why }：

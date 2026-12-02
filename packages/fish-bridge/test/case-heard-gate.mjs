@@ -581,7 +581,7 @@ ok(rc.after.includes('｜她说：火锅也可以只吃素的') && rc.after.incl
 const recallSrc = readFileSync(join(fishPkg, 'lib', 'recall.js'), 'utf8')
 if (recallSrc.includes('后来接着说：')) {
   let reOk = true
-  try { await store.appendEvent({ type: 'heard', text: '好了', re: potId, sessionId: 'session-main' }, { day: 1, stage: 1, source: 'system' }) } catch { reOk = false }
+  try { await store.appendEvent({ type: 'heard', text: '好了', re: potId, sessionId: 'session-main', who: { id: 'owner', name: '' } }, { day: 1, stage: 1, source: 'system' }) } catch { reOk = false }
   rc = await recall({ query: '火锅' })
   const linkBefore = new RegExp(`\\n {2}(?:\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?，)?${WHO}后来接着说：好了`).test(rc.before)
   ok(reOk && linkBefore && /\n {2}(?:\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?，)?兔后来接着说：好了/.test(rc.after) && !has(rc.after, `${WHO}后来接着说：`), `n8) 1.0.2 的接续行「…后来接着说：好了」（跟在 heard 后面）换成「兔后来接着说：」（re 写${reOk ? '成了' : '不进去'}，原文里有这一行 ${linkBefore}）`)
@@ -599,7 +599,8 @@ const deriveLib = await import(FL('derive.js'))
 if (GEN_FC && typeof personaLib.personaLine === 'function' && typeof speechLib?.anchorSection === 'function') {
   const now0 = Date.now()
   const mkModel = ({ conflict = true, heard = true, belief = '她说：我觉得火锅最好吃' } = {}) => {
-    const m = deriveLib.deriveSelf([], { growthDays: 180 })
+    // dsh-fish 1.1.6 起 deriveSelf 按输入缓存、回同一个对象：拷一层再改，不然上一次挂上的 conflicts 会留到下一次
+    const m = { ...deriveLib.deriveSelf([], { growthDays: 180 }) }
     if (conflict) m.conflicts = [{ heardAt: new Date(now0 - 3600e3).toISOString(), heardText: '火锅其实一点也不好吃她说的不对', beliefAt: new Date(now0 - 86400e3).toISOString(), beliefText: belief, topic: '火锅' }]
     m.recentHeard = heard ? [{ at: now0 - 7200e3, text: '今天下班路上看见一只很胖的橘兔' }] : []
     m.beliefs = [...(m.beliefs ?? []), { id: 'ev_00000000000000000000000000', text: belief, status: 'active', since: new Date(now0 - 86400e3).toISOString(), topic: '火锅' }]

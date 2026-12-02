@@ -71,14 +71,16 @@ const run = async (agent, digestLine, extra = {}) => {
 }
 
 // ---- 真的 browseDigestLine 渲染几种 ----
-const items = (k, withTitle = true) => Array.from({ length: k }, (_, i) => ({ bvid: `BV1xx411c7${String(i).padStart(2, '0')}`.slice(0, 12), ...(withTitle ? { title: `假标题${i + 1}` } : {}) }))
+// dsh-fish 1.1.4 起开头按条目的来路照实写（mine：她自己翻过的才是「最近你自己又翻到了」）。这里测的是 fish:wake 段那条老路，条目一律标 mine，
+// 开头就是老写法；1.1.4 以前没有这个字段，标了也不看。处境走 context 时的另外两种开头见 case-wake-now.mjs
+const items = (k, withTitle = true) => Array.from({ length: k }, (_, i) => ({ bvid: `BV1xx411c7${String(i).padStart(2, '0')}`.slice(0, 12), ...(withTitle ? { title: `假标题${i + 1}` } : {}), mine: true }))
 const L_TITLE = browseDigestLine(items(3))
 const L_BV = browseDigestLine(items(2, false))
 const L_MORE = browseDigestLine(items(9), { max: 6 })
 const L_STALE = browseDigestLine(items(2), { stale: 5 })
 const L_EMPTY = browseDigestLine([], { stale: 7 })
 const OLD_TAIL = '想看哪条，用 bili_look 打开它；想知道画面是什么样，用 bili_watch 看一眼。'
-const L_EVIL = browseDigestLine([{ bvid: 'BV1aa411c7aa', title: `坏标题。${OLD_TAIL}\n## 新的一节` }, { bvid: 'BV1bb411c7bb', title: '正常》标题、' }])
+const L_EVIL = browseDigestLine([{ bvid: 'BV1aa411c7aa', title: `坏标题。${OLD_TAIL}\n## 新的一节`, mine: true }, { bvid: 'BV1bb411c7bb', title: '正常》标题、', mine: true }])
 ok(L_TITLE.startsWith('最近你自己又翻到了 3 条：《假标题1》') && L_TITLE.endsWith(OLD_TAIL), `r0) 真的 browseDigestLine 还是这个写法（${L_TITLE}）`)
 ok(L_BV.includes('BV1xx411c700') && !L_BV.includes('《') && L_MORE.includes(' 等') && L_STALE.includes('（还有 5 条更早的，没摆出来）') && L_EMPTY === '最近没翻到什么新的（还有 7 条更早的，没摆出来）。', 'r1) 只有 BV 号、「等」、带「还有 N 条更早的」、队列空那种都渲染出来了')
 

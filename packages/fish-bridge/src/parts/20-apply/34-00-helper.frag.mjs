@@ -300,21 +300,43 @@
     const companionAt = assembled.sections.findIndex((s) => s?.name === 'dsh-expression:companion' && [FISH_COMPANION_DEFAULT, FISH_COMPANION_DEFAULT_081].includes(String(s.text ?? '')))
     if (companionAt >= 0) assembled.sections[companionAt] = { ...assembled.sections[companionAt], text: FISH_COMPANION }
     const wakeAt = assembled.sections.findIndex((s) => s?.name === FISH_WAKE_SECTION)
+    // 第 66 条：dsh-fish 1.1.3 起处境在 context fish:wake-now 里，fish:wake 段只剩那句不变的说明（FISH_WAKE_HINT）
+    const wakeNowAt = Array.isArray(assembled.contexts) ? assembled.contexts.findIndex((c) => c?.name === FISH_WAKE_NOW_CONTEXT) : -1
     // 第 44 条：叫醒里「又翻到了」那一行的最后一句要按她这一轮真实可见的工具说，所以先取 visible；取不到也先把 fish:wake 改完再走
     let visible
     try { visible = new Set(ctx.tools.view(agent).visible.keys()) } catch { visible = undefined }
-    if (wakeAt >= 0) {
+    /** 第 25、44、46、51、65 条对处境的改写。第 66 条起 fish:wake 段、fish:wake-now 两条路共用；keepLead：B 站那一行的开头不换（1.1.4 起上游照实写） */
+    const wakeRewrite = (raw, keepLead) => {
       // 第 51 条：「你刚醒。」先按桥自己记的她最后一轮判（fishWakeFresh），再走第 25、44 条
       const freshAt = mainTurnOpen ? mainTurnStartAt : Date.now()
-      const fresh = fishWakeFresh(String(assembled.sections[wakeAt].text ?? ''), herActivityBefore(freshAt), freshAt)
+      const fresh = fishWakeFresh(String(raw ?? ''), herActivityBefore(freshAt), freshAt)
       if (fresh.kind !== '') { status.wakeFresh[fresh.kind] += 1; statusDirty = true }
-      const digest = fishWakeDigest(fishWakeTrue(fresh.text.replace(FISH_WAKE_SELF, FISH_WAKE_TRUE)), visible)
+      const digest = fishWakeDigest(fishWakeTrue(fresh.text.replace(FISH_WAKE_SELF, FISH_WAKE_TRUE)), visible, keepLead)
       if (digest.kind !== '') { status.wakeDigest[digest.kind] += 1; statusDirty = true }
       const wakeText0 = digest.text
       const wakeNudge = wakeText0.trim() !== '' ? directoryWakeCompressLine() : ''
       const wakeText = wakeNudge !== '' ? `${wakeText0}\n${wakeNudge}` : wakeText0
       // 没叫醒时这一段是空的，空的不标
-      assembled.sections[wakeAt] = { ...assembled.sections[wakeAt], text: wakeText.trim() === '' ? wakeText : `${wakeText}\n\n${FISH_CARD_LABEL}${FISH_NOTE_MARK.test(wakeText) ? FISH_NOTE_LABEL : ''}${FISH_APPOINT_MARK.test(wakeText) ? FISH_APPOINT_LABEL : ''}` }
+      return wakeText.trim() === '' ? wakeText : `${wakeText}\n\n${FISH_CARD_LABEL}${FISH_NOTE_MARK.test(wakeText) ? FISH_NOTE_LABEL : ''}${FISH_APPOINT_MARK.test(wakeText) ? FISH_APPOINT_LABEL : ''}`
+    }
+    // 第 66 条：在原名上改字，宿主发请求前按名字从 dsh-fish 的 provider 重取（refreshContext）会盖回去：换成桥自己名下的那一条，同一位置
+    if (wakeNowAt >= 0) {
+      const wakeNow = assembled.contexts[wakeNowAt]
+      if (typeof wakeNow?.text !== 'string') { status.wakeCtx.dropped += 1; statusDirty = true }
+      else if (wakeNow.text.trim() !== '') {
+        assembled.contexts[wakeNowAt] = { ...wakeNow, name: FISH_WAKE_NOW_OWN, interpolate: false, text: wakeRewrite(wakeNow.text, true) }
+        status.wakeCtx.ctx += 1
+        statusDirty = true
+      }
+    }
+    if (wakeAt >= 0) {
+      const wakeRaw = String(assembled.sections[wakeAt].text ?? '')
+      // 第 66 条：有 fish:wake-now（或这一段正好是那句不变的说明）时 fish:wake 段原样留着：再挂卡片说明、催压那行，它就又会变
+      if (wakeNowAt >= 0 || wakeRaw === FISH_WAKE_HINT) { status.wakeCtx.hint += 1; statusDirty = true }
+      else {
+        if (wakeRaw.trim() !== '') { status.wakeCtx.section += 1; statusDirty = true }
+        assembled.sections[wakeAt] = { ...assembled.sections[wakeAt], text: wakeRewrite(wakeRaw, false) }
+      }
     }
     // 第 48 条：身份段里 dsh-fish 1.0 按代称填的两段（冲突那段、chat.anchor 那段）指主人的字换成「主人」（不看 visible；heardIdentityFix）
     heardIdentityPatch(assembled)

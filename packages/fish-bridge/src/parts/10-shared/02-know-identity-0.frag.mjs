@@ -92,7 +92,13 @@ const ONEBOT_MEME_HINT = '（本机）QQ 会话里发表情：qqbot_send_file �
 
 
 const FISH_SECTION = 'fish:identity'
-const FISH_WAKE_SECTION = 'fish:wake' // dsh-fish 这一次叫醒的处境
+const FISH_WAKE_SECTION = 'fish:wake' // dsh-fish 这一次叫醒的处境（第 66 条：1.1.3 起只剩一句不变的说明，处境在 FISH_WAKE_NOW_CONTEXT）
+// 第 66 条：dsh-fish 1.1.3 起「这一次的处境」拆成两半：fish:wake 段只剩一句不变的说明（identity.js WAKE_HINT），
+// 处境改走 systemPrompt.context 的 fish:wake-now（identity.js WAKE_NOW_SECTION，宿主落成 runtime-context 快照）。
+// 宿主每一步发请求前按名字从 provider 重取 context 的字（SystemPrompt.refreshContext），所以改过的字放在桥自己名下的 FISH_WAKE_NOW_OWN
+const FISH_WAKE_NOW_CONTEXT = 'fish:wake-now'
+const FISH_WAKE_NOW_OWN = 'local-bridge:wake-now'
+const FISH_WAKE_HINT = '有时候对话里会出现一条空白或极短的提示，或者一句括号里的旁白。那都不是谁在跟你说话，是叫醒你的信号。'
 const FISH_WAKE_SELF = '这一次是你自己醒的' // dsh-fish/lib/scheduler.js 非手动叫醒的原话。升级后查这个锚点，查不到就是原话变了
 const FISH_WAKE_TRUE = '这一轮没人找你，是定时叫的'
 const FISH_CARD_LABEL = '（这段是 dsh-fish 按条件拼的：卡片是模板，摊开的句子是你以前写的，挑哪几句是代码判的，前提不一定是真的。' + (LB_FEAT.changeLog ? '哪几张卡写在你 home 里的 改动记录.md。' : '') + '）' // 她 要的：不求删，只求知道
@@ -131,6 +137,8 @@ const fishWakeFresh = (text, lastAt, at) => {
 // 标题是别人写的，里面也可能有这一整句：段里每一处都换（换成真话，不会更糟）
 const FISH_DIGEST_TAIL = '想看哪条，用 bili_look 打开它；想知道画面是什么样，用 bili_watch 看一眼。'
 const FISH_DIGEST_HEAD = '又翻到了'
+// 第 66 条：dsh-fish 1.1.4 起另外两种开头（scheduler.js browseDigestLine：全是后台刷的、混着），只用来记 missed
+const FISH_DIGEST_HEAD_116 = /(?:^|\n)最近(?:后台自动刷到了|攒下了) /
 const FISH_DIGEST_LEAD = /(^|\n)最近你自己又翻到了 ([^：\n]{1,12})：/g
 const FISH_DIGEST_LEAD_TRUE = '$1dsh-fish 最近在后台刷到了 $2（不是你翻的，标题是 B 站上别人起的）：'
 // 同一行（以及队列空时那句「最近没翻到什么新的（…）。」）里窗外的条数：「没摆出来」对 0.9.0 以前叫醒摆过素材的旧条目不成立，改说事实
@@ -149,11 +157,14 @@ const fishDigestTail = (visible) => {
   return read + look
 }
 /** fish:wake 里那一行：返回改过的字和这次算哪一种（fixed / dropped / missed / ''）*/
-const fishWakeDigest = (text, visible) => {
+const fishWakeDigest = (text, visible, keepLead = false) => {
   let t = String(text).replace(FISH_DIGEST_FOLD, FISH_DIGEST_FOLD_TRUE)
-  if (!t.includes(FISH_DIGEST_TAIL)) return { text: t, kind: t.includes(FISH_DIGEST_HEAD) ? 'missed' : '' }
+  // 第 66 条：走 context 时（1.1.4 起）开头是「最近后台自动刷到了」「最近攒下了」也认作这一行（只用来记 missed）
+  if (!t.includes(FISH_DIGEST_TAIL)) return { text: t, kind: t.includes(FISH_DIGEST_HEAD) || (keepLead && FISH_DIGEST_HEAD_116.test(t)) ? 'missed' : '' }
   const tail = fishDigestTail(visible)
-  t = t.split(FISH_DIGEST_TAIL).join(tail).replace(FISH_DIGEST_LEAD, FISH_DIGEST_LEAD_TRUE)
+  t = t.split(FISH_DIGEST_TAIL).join(tail)
+  // 第 66 条：dsh-fish 1.1.4 起开头按「全是她翻过的 / 全是后台刷的 / 混着」照实写；走 context 时（keepLead）不再换
+  if (!keepLead) t = t.replace(FISH_DIGEST_LEAD, FISH_DIGEST_LEAD_TRUE)
   return { text: t, kind: tail === '' ? 'dropped' : 'fixed' }
 }
 // 第 44 条：身份段 her_recall 说明里拿 bili_watch 举例（persona.js RECALL_BRIEF），她看不到 bili_watch 时只留 her_note

@@ -69,6 +69,9 @@ const ANCHORS = [
   { id: 'FISH_SECTION', pkg: 'fish', bridge: { const: 'FISH_SECTION' }, files: ['lib/identity.js'] },
   // patchFishIdentity 找叫醒段
   { id: 'FISH_WAKE_SECTION', pkg: 'fish', bridge: { const: 'FISH_WAKE_SECTION' }, files: ['lib/identity.js'] },
+  // 第 66 条：1.1.3 起处境在 context fish:wake-now（identity.js WAKE_NOW_SECTION），fish:wake 段只剩 WAKE_HINT；桥认出 WAKE_HINT 原文就不动那一段
+  { id: 'FISH_WAKE_NOW_CONTEXT', pkg: 'fish', bridge: { const: 'FISH_WAKE_NOW_CONTEXT' }, files: ['lib/identity.js'], since: '1.1.3', bridgeHas: 'const FISH_WAKE_NOW_OWN = ', extra: [{ raw: 'sp.context(', what: '处境是用 systemPrompt.context 登记的' }] },
+  { id: 'FISH_WAKE_HINT', pkg: 'fish', bridge: { const: 'FISH_WAKE_HINT' }, files: ['lib/identity.js'], since: '1.1.3', bridgeHas: 'const FISH_WAKE_NOW_OWN = ' },
   // ctx.on('dsh-fish/busy')：dsh-fish 投递叫醒前问她忙不忙（第 27 条）
   { id: "'dsh-fish/busy'", pkg: 'fish', bridge: { literal: 'dsh-fish/busy' }, files: ['lib/scheduler.js'] },
   // ctx.on('dsh-fish/card')：弹卡前问一声（第 28 条，卡转到主人的 QQ）
@@ -116,6 +119,18 @@ const ANCHORS = [
     files: ['lib/scheduler.js'],
     within: 'browseDigestLine',
     extra: [{ re: '\\$\\{\\s*[A-Za-z0-9_$]+\\s*\\} \\$\\{[^}]+\\}：', within: 'browseDigestLine', what: '模板里「${…} ${…}：」（又翻到了后面空一格，数字后面是全角冒号）' }],
+    before: '1.1.4', // 1.1.4 起开头照实写三种（`${head}：`），桥走 context 时不换开头（第 66 条）
+  },
+  // 第 66 条：1.1.4 起另外两种开头（全是后台刷的、混着）；桥只用来在认不出最后那句时记 missed
+  {
+    id: 'FISH_DIGEST_HEAD_116',
+    pkg: 'fish',
+    bridge: { const: 'FISH_DIGEST_HEAD_116', frags: ['最近后台自动刷到了 ', '最近攒下了 '], inBridge: ['最近(?:', '后台自动刷到了|攒下了) '] },
+    files: ['lib/scheduler.js'],
+    within: 'browseDigestLine',
+    since: '1.1.4',
+    bridgeHas: 'const FISH_WAKE_NOW_OWN = ',
+    extra: [{ raw: '`${head}：', within: 'browseDigestLine', what: '开头后面直接接全角冒号（三种开头共用一个模板）' }],
   },
   // 「没摆出来」换成「是一周以前的」
   { id: 'FISH_DIGEST_FOLD', pkg: 'fish', bridge: { const: 'FISH_DIGEST_FOLD', frags: ['（还有 ', ' 条更早的，没摆出来）'] }, files: ['lib/scheduler.js'] },
@@ -222,6 +237,38 @@ const ANCHORS = [
       { raw: '｜${body}${mark}', within: 'renderRecall', what: '列表行「- 日期｜」后面直接接 body，行尾接（id）' },
       { str: '这句改的是', within: 'relationLines', what: '改口关系行的词' },
       { str: '，改说：', within: 'relationLines', what: '改口关系行「后来你改过这句，改说：」' },
+    ],
+  },
+  // 第 66 条：1.1.5 起列表行在（id）后面接来路「｜亲见 / 转述 / 我推的 / 自记 / 未验」（recall.js sourceTagOf，renderRecall 里 `｜${r.sourceTag}`）；
+  // 桥的 RECALL_HEARD_RE、行尾 id、第 53 条切行尾都认它
+  {
+    id: 'RECALL_HEARD_RE[来路]',
+    pkg: 'fish',
+    bridge: { const: 'RECALL_HEARD_RE', frags: ['亲见', '转述', '我推的', '自记', '未验'], inBridge: ['｜(?:亲见|转述|我推的|自记|未验)'] },
+    files: ['lib/recall.js'],
+    within: 'sourceTagOf',
+    since: '1.1.5',
+    bridgeHas: 'const FISH_WAKE_NOW_OWN = ',
+    extra: [
+      { raw: '｜${body}${mark}${sourceTag}', within: 'renderRecall', what: '列表行（id）后面接来路' },
+      { raw: '`｜${r.sourceTag}`', within: 'renderRecall', what: '来路前面是全角竖线' },
+    ],
+  },
+  // 第 66 条：1.1.5 起 heard 截过时（id）前面多一句（recall.js HEARD_EXCERPT_MARK），桥随 heard 那一行换成主人的叫法
+  { id: 'RECALL_HEARD_EXCERPT_RE', pkg: 'fish', bridge: { const: 'RECALL_HEARD_EXCERPT_RE', frags: ['（只记了他当时那句话的开头这一段）'], inBridge: ['（只记了', '当时那句话的开头这一段）'] }, files: ['lib/recall.js'], since: '1.1.5', bridgeHas: 'const FISH_WAKE_NOW_OWN = ', extra: [{ raw: 'body += HEARD_EXCERPT_MARK', within: 'renderRecall', what: '接在 body 末尾（（id）前面）' }] },
+  // 第 66 条：1.1.5 起结果第二行的来源计数（recall.js sourceTally），桥把那个代称换成主人的叫法（不看 id）
+  {
+    id: 'RECALL_TALLY_RE',
+    pkg: 'fish',
+    bridge: { const: 'RECALL_TALLY_RE', frags: ['（这次摆出来的：'], inBridge: ['（这次摆出来的：你说的 ', '说的 (\\d+) 条', '、别的 '] },
+    files: ['lib/recall.js'],
+    within: 'sourceTally',
+    since: '1.1.5',
+    bridgeHas: 'const FISH_WAKE_NOW_OWN = ',
+    extra: [
+      { raw: '`你说的 ${mine} 条`, `{T}说的 ${his} 条`', within: 'sourceTally', what: '「你说的 N 条、{T}说的 M 条」' },
+      { raw: '`别的 ${other} 条`', within: 'sourceTally', what: '有别的才加「、别的 K 条」' },
+      { raw: '`（这次摆出来的：${bits.join(\'、\')}。）`', within: 'sourceTally', what: '顿号连起来、句号收尾' },
     ],
   },
   // 1.0.2 起 heard 的短状态句带 re，renderRecall 在 heard 那一行下面多两种接续行，
@@ -570,6 +617,7 @@ const KNOWN_DEAD = new Set([])
 
 // 桥里名字像锚点、但不归这张表查的顶层常量（桥自己的字，或别处已经在查）
 const NOT_CHECKED = {
+  FISH_WAKE_NOW_OWN: '桥自己的 context 名（第 66 条：换下 fish:wake-now 用的，没有 provider）',
   MEM_PREFIX: 'nowledge 的工具名前缀（不在这几个包里）',
   WAKE_WORDS_MAX_LINES: '数字，不是字（第 57 条）',
   WAKE_WORDS_DEFAULT: '桥自己的缺省句子（第 57 条，她的叫醒的话.md 没有那段时用）',

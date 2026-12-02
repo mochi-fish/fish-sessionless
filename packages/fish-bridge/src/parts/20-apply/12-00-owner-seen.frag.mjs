@@ -31,7 +31,7 @@
     skippedSwitchOff: 0, skippedSwitchBad: 0, skippedNoLedger: 0, skippedSwitchChanged: 0, skippedNoGate: 0, skippedCounts: 0, skippedNoPseudo: 0,
     skippedTeach: 0, skippedNoEnvelope: 0, skippedNotOwner: 0, skippedForward: 0, skippedOff: 0, skippedEvery: 0, skippedNoSentence: 0, skippedQuote: 0,
     quoteExact: 0, quoteGuessed: 0, notReady: 0, failed: 0, ledgerNoted: 0, ledgerMissed: 0,
-    recallCalls: 0, recallRelabeled: 0, recallKept: 0, identityFixed: 0, identityMissed: 0,
+    recallCalls: 0, recallRelabeled: 0, recallKept: 0, recallTally: 0, identityFixed: 0, identityMissed: 0,
     lastAt: null, lastScene: '', lastChars: 0, lastError: '',
   }
   const heardError = (what, err) => `${new Date().toISOString()} ${what}${String(err?.message ?? err).slice(0, 160)}`
@@ -289,7 +289,7 @@
         // 写之前再现读一次开关和 P1 的门：不再是 write 就这一条不写、不往前数
         const again = heardGate()
         if (again.mode !== 'write') { heardSetMode(again); if (again.noGate === true) hb.skippedNoGate += 1; else hb.skippedSwitchChanged += 1; return }
-        ev = await store.appendEvent({ type: 'heard', text: sentence, scene, sessionId: String(sessionId ?? '') }, { day: stamp.day, stage: stamp.stage, source: 'system' }, root)
+        ev = await store.appendEvent({ type: 'heard', text: sentence, scene, sessionId: String(sessionId ?? ''), who: { id: 'owner', name: '' } }, { day: stamp.day, stage: stamp.stage, source: 'system' }, root) // 第 66 条：dsh-fish 1.1.4 起私聊的 heard 要带 who
         hb.written += 1
         heardCount.written += 1
       }

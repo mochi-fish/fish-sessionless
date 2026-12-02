@@ -42,7 +42,17 @@ dsh-fish 的叫醒段（`fish:wake`）里有几句只看得到它自己的事、
 - 「这次隔了 N 个小时」只数 dsh-fish 自己的叫醒：去掉。
 - 「这些天再没被提起过」「桌上还有一件没合上的事」：改成不下结论的说法。
 - 「是你自己醒着」：改成实话，是 dsh-fish 算她攒够了才叫的。
-- dsh-fish 后台刷 B 站那一行（「最近你自己又翻到了 N 条…」）：开头改成「dsh-fish 最近在后台刷到了 N 条（不是你翻的，标题是 B 站上别人起的）」；最后那句点名的工具，按她这一轮看得见的换；读不了视频就整句去掉。认不出就整行不动。计数 `status.wakeDigest`。
+- dsh-fish 后台刷 B 站那一行（「最近你自己又翻到了 N 条…」）：开头改成「dsh-fish 最近在后台刷到了 N 条（不是你翻的，标题是 B 站上别人起的）」；最后那句点名的工具，按她这一轮看得见的换；读不了视频就整句去掉。认不出就整行不动。计数 `status.wakeDigest`。dsh-fish 1.1.4 起开头自己照实写（她翻过的、后台刷的、混着三种），处境走 context 时桥不再换开头，只换最后那句和「没摆出来」。
+
+**dsh-fish 1.1.3 起处境走 context**
+
+1.1.3 起 `fish:wake` 段只剩一句不变的说明（空白、旁白是叫醒的信号），这一次的处境改走运行时上下文 `fish:wake-now`（宿主把它落成一条 `<system-reminder>` 包着的消息，变了才追加；不再改系统提示，也就不会在处境变空时插「earlier instructions … no longer apply」那句）。桥上面那些改写照旧做，改的地方跟着换：
+
+- 有 `fish:wake-now` 而且有字：改它的字，再把这一条换成桥自己名下的 `local-bridge:wake-now`（同一位置、`interpolate: false`）。宿主每一步发请求前会按名字从 dsh-fish 重取 context 的字，在原名上改会被盖回去；换了名、没有 provider 的这一条，宿主就用组装时改过的字。
+- `fish:wake` 段原样不动（它是那句不变的说明，再挂卡片说明就又会变）。卡片、便条、约定那几句说明挂在处境里。
+- `fish:wake-now` 是空的（没叫醒）：原样留着，不换名。
+- 没有 `fish:wake-now`（dsh-fish 1.1.2 及更早，或宿主压掉了可选的 context）：照旧改 `fish:wake` 段；那一段正好是那句不变的说明就不动。
+- 计数 `status.wakeCtx`：`ctx`（换成 `local-bridge:wake-now`）、`section`（照旧改 `fish:wake` 段）、`hint`（`fish:wake` 段原样留着）、`dropped`（`fish:wake-now` 的字不是字符串、没法接手，应当一直是 0）。
 
 ## 主动找主人、夜里那一轮
 
