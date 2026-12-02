@@ -10,7 +10,7 @@ export {
   FP_DEFAULTS, normalizeUnits, normalizedString, windowHash, forEachWindow, buildFingerprintSet, matchRuns,
   writeFingerprintFile, readFingerprintFile,
 } from './lib/fingerprint.mjs'
-export { TEXT_RULES, isPlaceholderName, isPrivateIPv4, isAllowedEmail, isFakeId, looksFakeSecret } from './lib/rules.mjs'
+export { TEXT_RULES, isPlaceholderName, isPrivateIPv4, isAllowedEmail, isFakeId, looksFakeSecret, isBinary } from './lib/rules.mjs'
 export { collectGit, revParse } from './lib/git.mjs'
 
 export const SCANNER_VERSION = '0.3.0'
