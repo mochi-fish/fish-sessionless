@@ -25,6 +25,11 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PREFIX_KINDS = new Set(['user-name', 'identity'])
 // 号被空格、下划线（JS 的数字分隔符）、连字符拆成几段写的：相邻几段拼起来再查表
 const SPLIT_DIGITS = /\d+(?:[ _-]\d+)+/g
+// 拆得更散的号：一位到四位一组、至少三组，中间夹一到三个分隔字符（连着几个空白、逗号、顿号、点、冒号、斜杠、竖线、
+// 引号、看不见的填充字 ㅤ 和零宽字符）。只拼七位以上的，免得一串小数字（列表、日期）凑巧拼出短号。不跨行。
+const LOOSE_SEP = String.raw`(?:[^\S\n\r]{1,3}|[^\S\n\r]{0,2}[_.,，、;；:：/|·・'"\-ㅤﾠ⠀​-‍⁠]{1,2}[^\S\n\r]{0,2})`
+const SPLIT_LOOSE = new RegExp(String.raw`(?<!\d)\d{1,4}(?:${LOOSE_SEP}\d{1,4}){2,}(?!\d)`, 'g')
+const LOOSE_MIN = 7
 
 /** 一段数字查哈希表（provider 交来的「见过的号」，只存带密钥的哈希） */
 function digitHash (key, s) {
@@ -37,6 +42,7 @@ export { digitHash }
  * 真值匹配器。扫之前先把全角的 ASCII 换成半角（下标不变）。
  *   纯数字的值：只认整段数字（前后不挨着别的数字），在文字里取每段连续数字查表；
  *     被空格、_、- 拆成几段的，相邻的几段拼起来也查；
+ *     拆得更散的（一位到四位一组、至少三组，夹逗号、顿号、点、斜杠、填充字 ㅤ、零宽字符或连着几个空白）拼出七位以上的也查；
  *     digitSets（[{ rule, set, key }]）：同样取每段数字，算带密钥的哈希查集合（以前见过、现在配置里没有了的号）；
  *   kind 是 secret 的：区分大小写的子串；
  *   两头是英文字母或数字的（用户名、主机名、英文昵称）：不分大小写，前后不挨着别的英文字母或数字（整词）；
@@ -103,6 +109,24 @@ export function buildTermMatcher (entries, { digitSets = [] } = {}) {
               if (acc.length > dMax) break
               const e = lookupDigits(acc)
               if (e) out.push({ index: groups[i].at, length: groups[j].at + groups[j].s.length - groups[i].at, entry: e })
+            }
+          }
+        }
+        const had = new Set(out.map((o) => `${o.index}:${o.length}`))
+        SPLIT_LOOSE.lastIndex = 0
+        for (const m of text.matchAll(SPLIT_LOOSE)) {
+          const groups = []
+          for (const g of m[0].matchAll(/\d+/g)) groups.push({ s: g[0], at: m.index + g.index })
+          for (let i = 0; i < groups.length; i++) {
+            let acc = groups[i].s
+            for (let j = i + 1; j < groups.length; j++) {
+              acc += groups[j].s
+              if (acc.length > dMax) break
+              if (acc.length < LOOSE_MIN) continue
+              const length = groups[j].at + groups[j].s.length - groups[i].at
+              if (had.has(`${groups[i].at}:${length}`)) continue
+              const e = lookupDigits(acc)
+              if (e) { had.add(`${groups[i].at}:${length}`); out.push({ index: groups[i].at, length, entry: e }) }
             }
           }
         }

@@ -61,6 +61,36 @@ test('真值：数字只认整段，名字不分大小写，密钥分大小写',
   assert.match(termId(key, 'qq', FAKE.qq), /^qq#[0-9a-f]{10}$/)
 })
 
+test('真值：拆得很散的号也认（逗号、顿号、填充字、零宽字符、几个空格），小数字凑不出号', () => {
+  const key = randomBytes(32)
+  const m = buildTermMatcher([
+    { kind: 'qq', value: FAKE.qq, id: 'q', layer: 'private' },
+    { kind: 'group', value: FAKE.group, id: 'g', layer: 'private' },
+  ])
+  const q = FAKE.qq.split('')
+  const g = FAKE.group.split('')
+  const hits = (s) => m.scan(s).map((h) => h.entry.id)
+  assert.deepEqual(hits(`号：${q.join(',')}。`), ['q'])
+  assert.deepEqual(hits(`号：${q.join('、')}`), ['q'])
+  assert.deepEqual(hits(`号：${q.join('，')}`), ['q'])
+  assert.deepEqual(hits(`号：${q.join('ㅤ')}`), ['q'])
+  assert.deepEqual(hits(`号：${q.join('​')}`), ['q'])
+  assert.deepEqual(hits(`号：${q.join('  ')}`), ['q'])
+  assert.deepEqual(hits(`号：${q.join(' , ')}`), ['q'])
+  assert.deepEqual(hits(`群 ${g.slice(0, 3).join('')}.${g.slice(3, 6).join('')}.${g.slice(6).join('')} 里`), ['g'])
+  assert.deepEqual(hits(`群 ${g.slice(0, 3).join('')}/${g.slice(3, 6).join('')}/${g.slice(6).join('')} 里`), ['g'])
+  // 全角的分隔也认（扫之前全角先换成半角）
+  assert.deepEqual(hits(`号：${q.join('，')}`.replace(/\d/g, (d) => String.fromCharCode(d.charCodeAt(0) + 0xfee0))), ['q'])
+  // 不跨行
+  assert.deepEqual(hits(q.slice(0, 4).join(',') + '\n' + q.slice(4).join(',')), [])
+  // 挨着别的数字的不算整段
+  assert.deepEqual(hits(`9${q.join(',')}`), [])
+  // 平常的数字串：列表、日期、版本号
+  assert.deepEqual(hits('[1, 2, 3, 4, 5, 6, 7, 8, 9]'), [])
+  assert.deepEqual(hits('2026-12-02 12:44:07'), [])
+  assert.deepEqual(hits('v0.1.213'), [])
+})
+
 test('私有层：脏树每个文件都命中，干净树 0，报告里没有值', () => {
   const layer = layerFor()
   const d1 = tmp('dirty')
