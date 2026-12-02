@@ -8,7 +8,9 @@
 //   node anchor-check.mjs --find <一段字> [同上的目录参数]     只找这段字在各个包的哪个文件里（更新锚点表时用）
 // --profile 给 DSH 的 profile 目录（里面有 node_modules），或者直接给那个 node_modules；各个包的目录照它拼
 // （dsh-fish 照桥的找法：有 @ssamurias/dsh-fish 用它，否则 dsh-fish）。单独给的 --fish 等盖过 --profile 拼出来的。
-// 都没给的包算「包不在」：不猜任何缺省位置。新版本还没装时，把解开的新包目录（npm pack 解出来的 package/）用 --fish 等传进来。
+// 都没给的包不猜任何缺省位置：dsh-fish、dsh-onebot-qq 算「包不在」；可选的三个（豆包、表情包、梗百科）没给、或给的 profile 里没装，
+// 记「可选插件不在（不查）」、跳过（桥没有它们照常跑，认它们的那几处只在装了时才用得上）。
+// 新版本还没装时，把解开的新包目录（npm pack 解出来的 package/）用 --fish 等传进来。
 //
 // 只读：桥文件和各个包都只读、只做静态检查（自带一个小的 JS 词法扫描，认字符串、模板、注释、正则字面量），不 import、不执行任何插件代码。
 // --json 只写给出的那个文件：不许在 profile 目录、~/.dsh、~/.dsh-fish 下面，已经在的不覆盖（都退 2）。
@@ -17,6 +19,7 @@
 // 查三类：
 //   ① 桥照上游原文认的字面锚点：先看桥里这个常量还在不在、还在用（不在就「桥已不用」，跳过）；带正则的另给字面片段，片段必须还在桥的正则里
 //      （不在就「表跟不上桥」：桥改了，这张表要跟着改）；再在上游包的指定文件里数这段字在字符串字面量里出现几次（注释里的不算）。
+//      带叫法的正则（lbDynRe(() => String.raw`…${OWNER_ALT()}…`, flags)，桥按眼下认过的主人叫法现拼）按模板原文读，${…} 只当占位。
 //      桥要整段逐字相同的多行锚点（陪伴段、梗百科规则、her_leave 两行）按上游的常量名把整段拼回来（'…' + '…'，或 [...].join('…')）再比；
 //      拼不回来、或别的多行锚点整段找不到时才逐行找，逐行都在也只给「逐行在，拼法要人看」（退出码 2），不判「在」。
 //      正则锚点除了字面片段，另有「附加检查」查正则真正卡住的那几段（模板的接法、函数里的那几个字），within 限定只数某个函数里的。
@@ -37,9 +40,9 @@
 //   - bridgeHas（可选）：桥源码里要有的一段字；没有就跳过这一行（「桥已不用」），不报「表跟不上桥」。给只归新桥认的锚点用。
 //
 // 结论：在 / 没找到 / 换了文件，要看 / 逐行在，拼法要人看 / 已知死锚点 / 桥已不用 / 表跟不上桥 / 表里没有 / 上游已不出（桥是兜底）
-//       / 上游按代称填，桥只认「他」（算 1）/ 这一版还没有、这一版已不出（桥留着给旧版）（都跳过）
-// 退出码：0 全部在（「已知死锚点」「桥已不用」「上游已不出」不算）；1 有「应该在却没找到」（含「换了文件，要看」、②③ 缺东西）；
-//         2 没有 1 的情况，但要人看（「逐行在，拼法要人看」）或体检本身要更新（「表跟不上桥」「表里没有」「包不在」），或参数错、桥或包目录读不了。
+//       / 上游按代称填，桥只认「他」（算 1）/ 这一版还没有、这一版已不出（桥留着给旧版）、可选插件不在（不查）（都跳过）
+// 退出码：0 全部在（「已知死锚点」「桥已不用」「上游已不出」「可选插件不在」不算）；1 有「应该在却没找到」（含「换了文件，要看」、②③ 缺东西）；
+//         2 没有 1 的情况，但要人看（「逐行在，拼法要人看」）或体检本身要更新（「表跟不上桥」「表里没有」），或 dsh-fish / dsh-onebot-qq「包不在」，或参数错、桥或包目录读不了。
 // 表里的注释写桥这一侧怎么用这个锚点（第几条、哪个函数），不写行号：跑的时候报表里另给这一份桥里的实际行号。
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
@@ -344,8 +347,12 @@ const ANCHORS = [
     within: 'anchorSection',
     since: '1.0.0',
   },
-  // 1.0.7 起 anchorSection 改了列表标题和结尾句，桥还没跟；这一段只在 dsh-fish 的 chat.anchor 开着时出现
-  { id: 'HEARD_ANCHOR_LIST_RE', pkg: 'fish', bridge: { const: 'HEARD_ANCHOR_LIST_RE', frags: ['最近几天能引的有：'] }, files: ['lib/speechanchor.js'], within: 'anchorSection', since: '1.0.0', before: '1.0.7' },
+  // 1.0.7 起 anchorSection 换了列表抬头和结尾句、她自己的话另起「你自己认领过的：」一节；桥两代都认（heardIdentityFix），
+  // 1.0.0–1.0.6 那几样查到 1.0.7 以前，1.0.7 起的另有带 @1.0.7 的几行。这一段只在 dsh-fish 的 chat.anchor 开着时出现
+  { id: 'HEARD_ANCHOR_LIST_RE', pkg: 'fish', bridge: { const: 'HEARD_ANCHOR_LIST_RE', frags: ['最近几天能引的有：'], inBridge: ['最近几天能引的有', '：$'] }, files: ['lib/speechanchor.js'], within: 'anchorSection', since: '1.0.0', before: '1.0.7' },
+  { id: 'HEARD_ANCHOR_LIST_RE@1.0.7', pkg: 'fish', bridge: { const: 'HEARD_ANCHOR_LIST_RE', frags: ['最近能引到的：'], inBridge: ['最近能引到的', '：$'] }, files: ['lib/speechanchor.js'], within: 'anchorSection', since: '1.0.7' },
+  // 1.0.7 起她自己认领过的话单列一节，这一行起主人那几行的列表就完了（桥不动这一节）
+  { id: 'HEARD_ANCHOR_OWN_RE', pkg: 'fish', bridge: { const: 'HEARD_ANCHOR_OWN_RE', frags: ['你自己认领过的：'] }, files: ['lib/speechanchor.js'], within: 'anchorSection', since: '1.0.7' },
   // 第 61 条：dsh-fish 1.0.9 身份段新加的「## 你认识的{T}」（1.0.9 在 persona.js buildSections，1.1.0 起挪到 lib/people.js peopleSection / ownerLines）和 growth_commit 那句（toolBrief），
   // 桥在系统提示一侧换成主人的叫法、去掉「第一次说话」那一行（knowIdentityFix）。这一节到空行或下一个「## 」为止，每一行都得是认得的四种之一
   { id: 'KNOW_HEAD_RE', pkg: 'fish', bridge: { const: 'KNOW_HEAD_RE', frags: ['## 你认识的他'], inBridge: ['## 你认识的'] }, files: ['lib/persona.js'], within: 'buildSections', since: '1.0.9', before: '1.1.0' },
@@ -432,6 +439,27 @@ const ANCHORS = [
     within: 'anchorSection',
     since: '1.0.0',
     before: '1.0.7', // 见 HEARD_ANCHOR_LIST_RE 上面那句
+  },
+  {
+    id: 'HEARD_ANCHOR_SAID_RE@1.0.7',
+    pkg: 'fish',
+    bridge: { const: 'HEARD_ANCHOR_SAID_RE', frags: ['说过：「'], inBridge: ['说过：「', ' 月 ', ' 日'] },
+    files: ['lib/speechanchor.js'],
+    within: 'anchorSection',
+    since: '1.0.7',
+    extra: [
+      { raw: '`- {T} ${it.date}说过：「${it.text}」`', within: 'anchorSection', what: '主人那几行是「- {T} 日期说过：「原话」」' },
+      { raw: '`- 你看过', within: 'anchorSection', what: '看过的那几行以「- 你」开头（桥不动它）' },
+      { raw: '`${d.getMonth() + 1} 月 ${d.getDate()} 日`', within: 'dateOf', what: '日期写成「M 月 D 日」' },
+    ],
+  },
+  {
+    id: 'HEARD_ANCHOR_END_RE@1.0.7',
+    pkg: 'fish',
+    bridge: { const: 'HEARD_ANCHOR_END_RE', frags: ['这些都能用就用，用不上别硬套。', '（最近没有能引的东西。想不出就直说，别编一句来引。）'] },
+    files: ['lib/speechanchor.js'],
+    within: 'anchorSection',
+    since: '1.0.7',
   },
   // markHeard 的阶段：deriveSelf().stageGate.gateStage（改名不会报错，信封上的阶段就不再压到门上，issue #128 那个「曾到第 N 阶段」）
   { id: 'deriveSelf 的 stageGate', pkg: 'fish', bridge: { text: 'stageGate' }, files: ['lib/derive.js'], where: 'code' },
@@ -640,6 +668,10 @@ const METHODS = [
   { pkg: 'onebot', file: 'lib/inbound.js', cls: null, code: ['this.ctx.buildBody(', 'this.ctx.expandQuote(', 'this.ctx.dispatchFollowup('], use: 'attachQQ' },
 ]
 
+// 可选插件：桥没有它们也照常跑（认它们的那几处只在装了时才用得上）。没给目录、或 profile 里没装时这几个包的行跳过，不算进退出码
+const OPTIONAL_PKGS = new Set(['painter', 'meme', 'memewiki'])
+const OPTIONAL_GONE = '可选插件不在（不查）'
+
 // 已知的死锚点：桥里还在、上游已经不出的，命中「没找到」时标「已知死锚点」，不算进退出码 1。
 // 现在是空的；以后再有，先记在这里、下次改桥时删。
 const KNOWN_DEAD = new Set([])
@@ -674,6 +706,14 @@ const NOT_CHECKED = {
   ONEBOT_SID: '第 52 条嵌进去的 audience.mjs（1.3.0）：onebot 会话 id 的认法（带不带 36 进制后缀；门自己的认法，core T1、test-p1 核）',
   INBOX_FILE_MAX_LINES: '数字，不是字（第 62 条，群信箱文件最大行数）',
   INBOX_MAX_WORDS: '数字，不是字（第 62 条，每群最多词数）',
+  LB_LABEL_DEFAULT: '桥自己的缺省叫法（身份配置没给主人的叫法时用），不是上游的字',
+  LB_ID: '桥读进来的身份配置（对象），不是字',
+  LB_OWNER_KNOWN: '布尔（身份配置读没读成），不是字',
+  VRC_CHAT_LINES: '数字，不是字（第 33 条，头顶聊天框一条最多几行）',
+  VRC_BRIEF_TAIL: '桥自己写的 vrc 工具说明（第 33 条）',
+  VRC_LINE: 'VRChat 自己日志的行格式（第 33 条），不在这几个包里；case-vrc 拿真格式的假日志核',
+  VRC_SELF: 'VRChat 自己日志里登录那一行（第 33 条），不在这几个包里；case-vrc 拿真格式的假日志核',
+  VRC_SERVER_MARK: '桥自己的记号文件路径（第 33 条：动作服务器是桥开的才由桥关）',
 }
 const ANCHOR_NAME_RE = /^[ \t]*const ([A-Z][A-Z0-9_]*(?:SEEN|MARK|DEFAULT|TAIL|HEAD|LEAD|FOLD|BRIEF|LINE|LINES|SELF|WATCH|RULES|MISS_RE|UNDER|OWN|BILI|ID|PREFIX|EXACT|SECTION|CLOCK|WORDS))\s*=/gm
 
@@ -813,11 +853,49 @@ function decodeJsString (raw) {
     }
   })
 }
-/** 从 pos 起读一个值：字符串（可以用 + 拼几段）、不带 ${} 的模板、或正则字面量；读不懂返回 null */
+/** lbDynRe 里 ${…} 换成的记号：「⟨名字⟩」。只是占位，不含括号和 |，不会被当成字面片段或选择组里的一支 */
+const DYN_SLOT = (name) => `⟨${name}⟩`
+/**
+ * 从 pos 起读一个值：字符串（可以用 + 拼几段）、不带 ${} 的模板、正则字面量，
+ * 或者带叫法的正则 lbDynRe(() => String.raw`…`, flags)（桥按眼下认过的叫法现拼的那种）：读成正则的源码，
+ * 里面的 ${名字()} 换成 DYN_SLOT(名字)，回 { kind: 'regex', source, dyn: true }。读不懂返回 null
+ */
 function readValueAt (src, pos) {
   let i = pos
   const ws = () => { while (i < src.length && /\s/.test(src[i])) i++ }
   ws()
+  if (src.startsWith('lbDynRe(', i)) {
+    i += 'lbDynRe('.length
+    ws()
+    if (!src.startsWith('()', i)) return null
+    i += 2
+    ws()
+    if (!src.startsWith('=>', i)) return null
+    i += 2
+    ws()
+    const rawTag = src.startsWith('String.raw', i)
+    if (rawTag) { i += 'String.raw'.length; ws() }
+    if (src[i] !== '`') return null
+    i++
+    let raw = ''
+    while (i < src.length && src[i] !== '`') {
+      if (src[i] === '\\') { raw += src[i] + src[i + 1]; i += 2; continue }
+      if (src[i] === '$' && src[i + 1] === '{') {
+        // 只认一个名字的调用或引用（${OWNER_ALT()} 这样）；里面再有括号以外的东西就不猜
+        const end = src.indexOf('}', i + 2)
+        const expr = end < 0 ? '' : src.slice(i + 2, end).trim()
+        const m = /^([A-Za-z_$][\w$]*)(?:\(\))?$/.exec(expr)
+        if (m === null) return null
+        raw += DYN_SLOT(m[1])
+        i = end + 1
+        continue
+      }
+      raw += src[i]
+      i++
+    }
+    if (src[i] !== '`') return null
+    return { kind: 'regex', source: rawTag ? raw : decodeJsString(raw), dyn: true }
+  }
   if (src[i] === '/') {
     const from = i + 1
     let cls = false
@@ -870,6 +948,38 @@ function matchBracket (bare, open) {
     }
   }
   return -1
+}
+/**
+ * 正则源码里每一个括号组按它这一层的 | 分出来的那几支（组的开头 ?: ?= ?! ?<= ?<! ?<名字> 不算进支里；
+ * 转义的字符、字符类 [...] 里的括号和 | 不算）。里层的组整段算外层的一支，自己另算一组
+ */
+function regexGroupAlts (source) {
+  const out = []
+  const stack = []
+  let cls = false
+  const addTo = (s) => { if (stack.length > 0) stack[stack.length - 1].cur += s }
+  for (let k = 0; k < source.length; k++) {
+    const c = source[k]
+    if (c === '\\') { addTo(source.slice(k, k + 2)); k++; continue }
+    if (cls) { if (c === ']') cls = false; addTo(c); continue }
+    if (c === '[') { cls = true; addTo(c); continue }
+    if (c === '(') {
+      const head = /^\?(?::|=|!|<=|<!|<[A-Za-z_$][\w$]*>)/.exec(source.slice(k + 1))?.[0] ?? ''
+      stack.push({ head, alts: [], cur: '' })
+      k += head.length
+      continue
+    }
+    if (c === ')' && stack.length > 0) {
+      const g = stack.pop()
+      g.alts.push(g.cur)
+      out.push(g.alts)
+      addTo(`(${g.head}${g.alts.join('|')})`)
+      continue
+    }
+    if (c === '|' && stack.length > 0) { const g = stack[stack.length - 1]; g.alts.push(g.cur); g.cur = ''; continue }
+    addTo(c)
+  }
+  return out
 }
 const lineOf = (src, pos) => src.slice(0, pos).split('\n').length
 const countIn = (hay, needle) => (needle === '' ? 0 : hay.split(needle).length - 1)
@@ -1214,8 +1324,8 @@ function main (argv = process.argv.slice(2)) {
     if (c === null) return ''
     const v = readValueAt(bridgeSrc, c.pos)
     if (v?.kind === 'regex') {
-      // 要有一个选择组同时列着 他、她、TA（「其他」「TA」出现在别处不算）
-      const groups = [...v.source.matchAll(/\((?:\?:)?([^()]*)\)/g)].map((m) => m[1].split('|'))
+      // 要有一个选择组同时列着 他、她、TA（「其他」「TA」出现在别处不算）。组里可以再套组（(?:他|她|TA|(?:⟨OWNER_ALT⟩)) 这样），按这一层的 | 分支
+      const groups = regexGroupAlts(v.source)
       const best = groups.reduce((acc, g) => { const miss = ['他', '她', 'TA'].filter((p) => !g.includes(p)); return miss.length < acc.length ? miss : acc }, ['他', '她', 'TA'])
       return best.length > 0 ? `上游这里是 {T}（按代称填），桥的正则没有一个同时认 他 / 她 / TA 的选择组（缺：${best.join('、')}）` : ''
     }
@@ -1228,6 +1338,10 @@ function main (argv = process.argv.slice(2)) {
   const rows = []
   const add = (r) => rows.push(r)
   const missingPkgs = Object.keys(pkgDirs).filter((p) => !existsSync(pkgDirs[p]))
+  // 可选插件（豆包、表情包、梗百科）：没给它的目录、或给的 profile 里没装，桥认它的那几处在这台用不上，记「可选插件不在（不查）」，
+  // 跳过、不算进退出码。dsh-fish、dsh-onebot-qq 不在照旧算「包不在」。单独给了 --painter 等却读不了的，前面已经按参数错退 2
+  const optionalGone = (pkg) => OPTIONAL_PKGS.has(pkg) && missingPkgs.includes(pkg)
+  const optionalRow = (pkg) => ({ verdict: OPTIONAL_GONE, ok: null, actual: pkgDirs[pkg] === NOT_GIVEN ? '没给这个包的目录' : '这个 profile 里没装' })
   const shortLines = (arr) => (arr.length <= 4 ? arr.join('、') : `${arr.slice(0, 3).join('、')} 等 ${arr.length} 处`)
 
   for (const a of ANCHORS) {
@@ -1280,6 +1394,7 @@ function main (argv = process.argv.slice(2)) {
     // 某一条只归某一版起的桥认（bridgeHas：桥源码里要有这段字）。更早的桥没有它：这一行跳过（桥还没认这一种），不算表跟不上桥
     if (a.bridgeHas !== undefined && !bridgeSrc.includes(a.bridgeHas)) { add({ ...base, expect: '-', actual: `桥里没有「${a.bridgeHas.trim()}」：这一版桥还不认这一处`, verdict: '桥已不用', ok: null, bridgeAt }); continue }
     if (drift !== '') { add({ ...base, expect: '-', actual: drift, verdict: '表跟不上桥', ok: false, drift: true, bridgeAt }); continue }
+    if (optionalGone(a.pkg)) { add({ ...base, expect: '-', ...optionalRow(a.pkg), bridgeAt }); continue }
     if (missingPkgs.includes(a.pkg)) { add({ ...base, expect: '≥1', actual: `包目录不在：${pkgDirs[a.pkg]}`, verdict: '包不在', ok: false, pkgMissing: true, bridgeAt }); continue }
     // 第 51 条：只在某个版本起 / 以前才查的
     { const gate = versionGate(a); if (gate !== '') { add({ ...base, expect: '-', actual: gate, verdict: a.since !== undefined && gate.endsWith('这一版还没有') ? '这一版还没有' : '这一版已不出（桥留着给旧版）', ok: null, bridgeAt }); continue } }
@@ -1413,6 +1528,7 @@ function main (argv = process.argv.slice(2)) {
   const exportRe = (name) => new RegExp(`export\\s+(?:default\\s+)?(?:async\\s+)?function\\s*\\*?\\s*${esc(name)}\\b|export\\s+(?:const|let|var|class)\\s+${esc(name)}\\b|export\\s*\\{[^}]*\\b${esc(name)}\\b[^}]*\\}`)
   for (const f of FILES) {
     const base = { cat: '②', pkg: PKG_LABEL[f.pkg], src: f.file, bridgeAt: `用在 ${f.use}` }
+    if (optionalGone(f.pkg)) { add({ ...base, id: f.file, expect: '-', ...optionalRow(f.pkg) }); continue }
     if (missingPkgs.includes(f.pkg)) { add({ ...base, id: f.file, expect: '在', actual: '包目录不在', verdict: '包不在', ok: false, pkgMissing: true }); continue }
     const abs = join(pkgDirs[f.pkg], f.file)
     if (f.dir) {
@@ -1440,6 +1556,7 @@ function main (argv = process.argv.slice(2)) {
   // ③ 类的方法和字段
   for (const c of METHODS) {
     const base = { cat: '③', pkg: PKG_LABEL[c.pkg], src: c.file, bridgeAt: `用在 ${c.use}` }
+    if (optionalGone(c.pkg)) { add({ ...base, id: c.cls, expect: '-', ...optionalRow(c.pkg) }); continue }
     if (missingPkgs.includes(c.pkg)) { add({ ...base, id: c.cls, expect: '在', actual: '包目录不在', verdict: '包不在', ok: false, pkgMissing: true }); continue }
     const abs = join(pkgDirs[c.pkg], c.file)
     const all = [...(c.methods ?? []).map((m) => ['method', m]), ...(c.fields ?? []).map((m) => ['field', m]), ...(c.code ?? []).map((m) => ['code', m]), ...(c.re ?? []).map((m) => ['re', m])]
@@ -1506,7 +1623,7 @@ function main (argv = process.argv.slice(2)) {
   for (const r of rows) console.log(`| ${r.cat} | ${cell(r.id)} | ${cell(r.pkg)} | ${cell(r.src)} | ${cell(r.expect)} | ${cell(r.actual)} | ${cell(r.verdict)} | ${cell(r.bridgeAt)} |`)
   console.log('')
   console.log(`合计 ${rows.length} 行：在 ${rows.filter((r) => r.ok === true).length}，应该在却没找到 ${failed.length}，逐行在、拼法要人看 ${reviewed.length}，表跟不上桥 / 表里没有 ${drifted.length}，包不在 ${pkgMiss.length}，` +
-    `跳过 ${skipped.length}（桥已不用 ${skipped.filter((r) => r.verdict === '桥已不用').length}、已知死锚点 ${knownDead.length}、上游已不出 ${skipped.filter((r) => r.verdict === '上游已不出（桥是兜底）').length}、这一版还没有 ${skipped.filter((r) => r.verdict === '这一版还没有').length}、这一版已不出 ${skipped.filter((r) => r.verdict === '这一版已不出（桥留着给旧版）').length}）`)
+    `跳过 ${skipped.length}（桥已不用 ${skipped.filter((r) => r.verdict === '桥已不用').length}、已知死锚点 ${knownDead.length}、上游已不出 ${skipped.filter((r) => r.verdict === '上游已不出（桥是兜底）').length}、这一版还没有 ${skipped.filter((r) => r.verdict === '这一版还没有').length}、这一版已不出 ${skipped.filter((r) => r.verdict === '这一版已不出（桥留着给旧版）').length}、可选插件不在 ${skipped.filter((r) => r.verdict === OPTIONAL_GONE).length}）`)
   if (failed.length > 0) console.log(`没找到：${failed.map((r) => r.id).join('、')}`)
   if (knownDead.length > 0) console.log(`已知死锚点（不算进退出码）：${knownDead.map((r) => r.id).join('、')}`)
   if (reviewed.length > 0) console.log(`拼法要人看：${reviewed.map((r) => r.id).join('、')}`)
@@ -1527,7 +1644,7 @@ function main (argv = process.argv.slice(2)) {
 }
 
 // ---------------------------------------------------------------- import 时只给表和词法扫描，不跑检查
-export { ANCHORS, FILES, METHODS, KNOWN_DEAD, NOT_CHECKED, ANCHOR_NAME_RE, scanJs, decodeJsString, readValueAt, matchBracket, readStringExpr, upstreamConstValue, fnRange }
+export { ANCHORS, FILES, METHODS, KNOWN_DEAD, NOT_CHECKED, OPTIONAL_PKGS, ANCHOR_NAME_RE, scanJs, decodeJsString, readValueAt, regexGroupAlts, matchBracket, readStringExpr, upstreamConstValue, fnRange }
 const isMain = (() => {
   try { return process.argv[1] !== undefined && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
 })()

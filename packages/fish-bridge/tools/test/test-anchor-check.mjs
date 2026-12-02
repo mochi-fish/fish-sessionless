@@ -1,9 +1,9 @@
 // anchor-check 的测试：不带参数跑（node --test tools/test/test-anchor-check.mjs）。
-// 只用临时目录里现造的假桥、假 profile；不读任何装着的包。
+// 只用临时目录里现造的假桥、假 profile；不读任何装着的包（只有一条读这个包自己的 src/parts）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeScratch } from '../_lib/scratch.mjs'
@@ -61,7 +61,14 @@ test('锚点表的注释里没有行号基准、改动史、本机路径', () =>
   }
   assert.doesNotMatch(src, /USERPROFILE/)
   assert.doesNotMatch(src, /[A-Za-z]:[\\/]Users[\\/]/)
-  assert.doesNotMatch(src, /bridgeHas:\s*'/, '表里不再有只认某一代桥的 bridgeHas')
+})
+
+test('bridgeHas 要的字，这份桥的源码里都有（仓库里只有这一份桥，没有的就是一直跳过的死行）', () => {
+  const parts = join(HERE, '..', '..', 'src', 'parts')
+  const text = readdirSync(parts, { recursive: true }).filter((p) => p.endsWith('.mjs')).map((p) => readFileSync(join(parts, p), 'utf8')).join('\n')
+  const wants = [...new Set(mod.ANCHORS.filter((a) => a.bridgeHas !== undefined).map((a) => a.bridgeHas))]
+  assert.ok(wants.length > 0)
+  for (const w of wants) assert.ok(text.includes(w), `桥的源码里没有「${w}」`)
 })
 
 // ---------------------------------------------------------------- 词法扫描
@@ -95,6 +102,26 @@ test('decodeJsString / readValueAt / matchBracket', () => {
   assert.equal(mod.readValueAt(s3, s3.indexOf('=') + 1), null)
   const b = 'f([1, (2), {a: [3]}]) + 1'
   assert.equal(mod.matchBracket(b, 1), b.indexOf(') +'))
+})
+
+test('readValueAt 读带叫法的正则 lbDynRe：模板原文，${名字()} 只当占位', () => {
+  const s1 = "const R = lbDynRe(() => String.raw`^## 你认识的(?:他|她|TA|\\{T\\}|(?:${OWNER_ALT()}))$`, '')\n"
+  assert.deepEqual(mod.readValueAt(s1, s1.indexOf('=') + 1), { kind: 'regex', source: '^## 你认识的(?:他|她|TA|\\{T\\}|(?:⟨OWNER_ALT⟩))$', dyn: true })
+  // 不带 String.raw 的模板：按字符串解码（\\d 成 \d）
+  const s2 = 'const R = lbDynRe(() => `^a\\\\d(?:${OWNER_ALT()})`, "")\n'
+  assert.deepEqual(mod.readValueAt(s2, s2.indexOf('=') + 1), { kind: 'regex', source: '^a\\d(?:⟨OWNER_ALT⟩)', dyn: true })
+  // ${} 里是名字以外的表达式、不是箭头函数、模板没收尾：都读不懂
+  for (const bad of [
+    'const R = lbDynRe(() => String.raw`x${a + b}`, "")\n',
+    'const R = lbDynRe(make, "")\n',
+    'const R = lbDynRe(() => String.raw`x\n',
+  ]) assert.equal(mod.readValueAt(bad, bad.indexOf('=') + 1), null, bad)
+})
+
+test('regexGroupAlts：每个组按自己这一层的 | 分，里层的组整段算一支', () => {
+  const g = mod.regexGroupAlts('^- 你对(?:他|她|TA|\\{T\\}|(?:⟨OWNER_ALT⟩))有过[(|)]一句(a|b)')
+  assert.deepEqual(g, [['⟨OWNER_ALT⟩'], ['他', '她', 'TA', '\\{T\\}', '(?:⟨OWNER_ALT⟩)'], ['a', 'b']])
+  assert.deepEqual(mod.regexGroupAlts('(?<n>x|y)(?=z)\\(|\\)'), [['x', 'y'], ['z']])
 })
 
 test('import 不跑检查', async () => {
@@ -131,7 +158,7 @@ test('参数错都退 2', async () => {
   })
 })
 
-test('没给 --profile 也没给包目录：不猜缺省位置，全算「包不在」', async () => {
+test('没给 --profile 也没给包目录：不猜缺省位置，dsh-fish / onebot 算「包不在」，可选的三个跳过', async () => {
   await withScratch(async (dir) => {
     put(join(dir, 'bridge.mjs'), 'export function apply () {}\n')
     const r = run([join(dir, 'bridge.mjs')], dir)
@@ -139,9 +166,68 @@ test('没给 --profile 也没给包目录：不猜缺省位置，全算「包不
     assert.match(r.out, /没给 --profile/)
     const rows = rowsOf(r.out)
     assert.ok(rows.length > 0)
-    assert.ok(rows.every((x) => x.verdict === '桥已不用' || x.verdict === '包不在'), '空桥 + 没有包：只该有这两种')
+    assert.ok(rows.every((x) => ['桥已不用', '包不在', '可选插件不在（不查）'].includes(x.verdict)), '空桥 + 没有包：只该有这三种')
     assert.ok(rows.some((x) => x.verdict === '包不在'))
+    const optional = ['dsh-doubao-painter', 'dsh-meme', 'dsh-memewiki']
+    assert.ok(!rows.some((x) => x.verdict === '包不在' && optional.includes(x.pkg)), '可选的三个不算「包不在」')
+    assert.ok(!rows.some((x) => x.verdict === '可选插件不在（不查）' && !optional.includes(x.pkg)), 'dsh-fish / onebot 不跳过')
+    assert.ok(rows.some((x) => x.verdict === '可选插件不在（不查）' && x.actual === '没给这个包的目录'))
+    assert.match(r.out, /可选插件不在 [1-9]\d*）/)
     assert.ok(!r.out.includes('.dsh'), '不该提到任何 .dsh 下的缺省位置')
+  })
+})
+
+test('可选插件：profile 里没装的跳过、不算进退出码；装了的照查', async () => {
+  await withScratch(async (dir) => {
+    const nm = join(dir, 'profile', 'node_modules')
+    put(join(nm, 'dsh-memewiki', 'package.json'), JSON.stringify({ name: 'dsh-memewiki', version: '0.1.20' }))
+    put(join(dir, 'bridge.mjs'), 'export function apply () {}\n')
+    const r = run([join(dir, 'bridge.mjs'), '--profile', join(dir, 'profile')], dir)
+    const rows = rowsOf(r.out)
+    // 空桥：常量、字面量那几行先落「桥已不用」，剩下的（按路径读的文件等）才看包在不在
+    const of = (pkg) => rows.filter((x) => x.pkg === pkg && x.verdict !== '桥已不用')
+    assert.ok(of('dsh-meme').length > 0 && of('dsh-meme').every((x) => x.verdict === '可选插件不在（不查）' && x.actual === '这个 profile 里没装'), r.out)
+    assert.ok(of('dsh-doubao-painter').every((x) => x.verdict === '可选插件不在（不查）'))
+    assert.ok(!rows.some((x) => x.pkg === 'dsh-memewiki' && (x.verdict === '可选插件不在（不查）' || x.verdict === '包不在')), '装了的照查')
+    // dsh-fish、onebot 没装照旧算「包不在」，退 2
+    assert.ok(rows.some((x) => x.pkg === 'dsh-fish' && x.verdict === '包不在'))
+    assert.equal(r.code, 2)
+    // 表情包装上（缺 memes 目录）：它那几行照查，查不到就是「没找到」，不跳过
+    put(join(nm, 'dsh-meme', 'package.json'), JSON.stringify({ name: 'dsh-meme', version: '0.1.81' }))
+    const r2 = run([join(dir, 'bridge.mjs'), '--profile', join(dir, 'profile')], dir)
+    const meme2 = rowsOf(r2.out).filter((x) => x.pkg === 'dsh-meme' && x.verdict !== '桥已不用')
+    assert.ok(meme2.length > 0 && !meme2.some((x) => x.verdict === '可选插件不在（不查）' || x.verdict === '包不在'), r2.out)
+    assert.equal(r2.code, 1)
+  })
+})
+
+test('带叫法的正则（lbDynRe）：读得懂就照查；桥改了字报「表跟不上桥」，少认一种代称报「桥只认「他」」', async () => {
+  await withScratch(async (dir) => {
+    const fish = join(dir, 'fish')
+    put(join(fish, 'package.json'), JSON.stringify({ name: 'dsh-fish', version: '1.1.1' }))
+    put(join(fish, 'lib', 'people.js'), "export function ownerLines (t) {\n  return ['- 你记着{T}说过的一句：「' + t + '」']\n}\n")
+    const bridge = (group, text = '说过的一句：「') => [
+      "const OWNER_ALT = () => '主人'",
+      'const lbDynRe = (fn, flags) => new RegExp(fn(), flags)',
+      `const KNOW_HEARD_RE = lbDynRe(() => String.raw\`^- 你记着(?:${group}|(?:\${OWNER_ALT()}))${text}\`, '')`,
+      'export function apply () { return KNOW_HEARD_RE }',
+      '',
+    ].join('\n')
+    const row = (out) => rowsOf(out).find((x) => x.id === 'KNOW_HEARD_RE@1.1.0')
+    put(join(dir, 'b1.mjs'), bridge('他|她|TA|\\{T\\}'))
+    let r = run([join(dir, 'b1.mjs'), '--fish', fish], dir)
+    assert.equal(row(r.out)?.verdict, '在', r.out)
+    assert.match(row(r.out).actual, /桥按代称认/)
+    assert.equal(rowsOf(r.out).find((x) => x.id === 'KNOW_HEARD_RE')?.verdict, '这一版已不出（桥留着给旧版）')
+    put(join(dir, 'b2.mjs'), bridge('他|TA|\\{T\\}'))
+    r = run([join(dir, 'b2.mjs'), '--fish', fish], dir)
+    assert.equal(row(r.out)?.verdict, '上游按代称填，桥只认「他」', r.out)
+    assert.match(row(r.out).actual, /缺：她/)
+    assert.equal(r.code, 1)
+    put(join(dir, 'b3.mjs'), bridge('他|她|TA|\\{T\\}', '说过一句：「'))
+    r = run([join(dir, 'b3.mjs'), '--fish', fish], dir)
+    assert.equal(row(r.out)?.verdict, '表跟不上桥', r.out)
+    assert.match(row(r.out).actual, /不再含：说过的一句：「/)
   })
 })
 

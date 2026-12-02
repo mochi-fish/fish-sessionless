@@ -23,10 +23,10 @@ node tools/anchor-check.mjs dist/fish-bridge.mjs --profile <profile 目录> --fi
 node tools/anchor-check.mjs --find '一段字' --profile <profile 目录>
 ```
 
-- `--profile` 给 DSH 的 profile 目录（里面有 `node_modules`），或者直接给那个 `node_modules`。没给 `--profile` 也没单独给的包算「包不在」，不猜缺省位置。
+- `--profile` 给 DSH 的 profile 目录（里面有 `node_modules`），或者直接给那个 `node_modules`。没给 `--profile` 也没单独给的包不猜缺省位置：dsh-fish、dsh-onebot-qq 算「包不在」；可选的三个（dsh-doubao-painter、dsh-meme、dsh-memewiki）没给、或 profile 里没装，记「可选插件不在（不查）」，跳过（桥没有它们照常跑）。
 - 只做静态检查：自带一个小的 JS 词法扫描，不 import、不执行任何插件代码。
 - 报表是一张 Markdown 表，每行一个锚点：期望、实际、结论、这一份桥里在哪几行。`--json <文件>` 另存一份（不写进 profile、`~/.dsh`、`~/.dsh-fish`，已经在的不覆盖）。
-- 退出码：0 全在；1 有「应该在却没找到」；2 要人看、表要更新、包不在，或者参数错。
+- 退出码：0 全在（跳过的不算）；1 有「应该在却没找到」；2 要人看、表要更新、dsh-fish 或 dsh-onebot-qq 不在，或者参数错。
 
 锚点表（`ANCHORS`、`FILES`、`METHODS`）也是 THIRD-PARTY-NOTICES 里「桥认哪些上游原文」的来源：表里每一行就是桥照着某个上游包写的一处。改桥时动了这些地方，表要跟着改；跑一遍，「表跟不上桥」「表里没有」两种结论就是在提醒这件事。`import` 这个文件只拿到表和词法扫描，不跑检查。
 

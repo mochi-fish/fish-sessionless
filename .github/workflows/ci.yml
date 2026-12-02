@@ -164,7 +164,7 @@ jobs:
         run: node --test --test-concurrency=2 tools/test/test-*.mjs
 
       # 拿 T1 钉住的上游版本查桥逐字认的那些原文。退出码 1（应该在却没找到）算红；
-      # 2 多半是 T1 没装的包（豆包、表情包、梗百科）报「包不在」，只记下不算红
+      # 2 是体检本身要更新（表跟不上桥、表里没有）或要人看，只记下不算红；T1 没装的可选插件（豆包、表情包、梗百科）跳过，不算
       - name: anchor-check（T1 钉住的上游版本）
         run: |
           set -uo pipefail
