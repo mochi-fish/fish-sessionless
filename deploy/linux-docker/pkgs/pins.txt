@@ -16,4 +16,4 @@ plugin @ssamurias/dsh-fish 1.1.7 https://registry.npmjs.org/@ssamurias/dsh-fish/
 #     把身份配置升到 schema 2、在桥的状态目录（~/.dsh/fish-bridge/）放防抖设置。要 DSH 0.2.3-alpha.2 起（.env 的 FISH_DSH_VERSION）。
 #   两样的依赖（@mochi-fish/config、audience、ledger-core，桥另有 reldate，都钉精确版本）由 dsh plugin add 从 npm 现装，两样共用同一份。
 plugin @mochi-fish/fish-ledger 0.2.6 https://registry.npmjs.org/@mochi-fish/fish-ledger/-/fish-ledger-0.2.6.tgz fe1d01d9a1eca76b741b6f5c264125087b6dd1e7a777fae25db078bd13086062 fish-ledger-0.2.6.tgz
-plugin @mochi-fish/fish-bridge 0.1.0 https://registry.npmjs.org/@mochi-fish/fish-bridge/-/fish-bridge-0.1.0.tgz a7c3fd611a55d99c2239ff1a755c19c331818d9bdf6dde8f45320ee3ece998a4 fish-bridge-0.1.0.tgz
+plugin @mochi-fish/fish-bridge 0.1.0 https://registry.npmjs.org/@mochi-fish/fish-bridge/-/fish-bridge-0.1.0.tgz 93b8420dd1bf9dc069697f255f078f62bc9d8d733ff9eaf32adf20b34f36f852 fish-bridge-0.1.0.tgz
