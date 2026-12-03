@@ -61,8 +61,8 @@ while read -r kind name version url want file extra; do
     {\"name\": \"$name\", \"version\": \"$version\", \"tgz\": \"$file\", \"sha256\": \"$want\", \"url\": \"$url\"}"
 done < "$PINS"
 [ -n "$PLUGINS_JSON" ] || die "pins.txt 里没有插件"
-[ "$HAS_LEDGER" = 1 ] || die "pins.txt 里没钉 $LEDGER_PKG（npm 上发之前那一行注释着）：门靠它，没有它这套配方不起"
-[ "$HAS_PROXY" = 1 ] || die "pins.txt 里没钉 $PROXY_PKG（npm 上发之前那一行注释着）：水位线和规则包靠它，没有它这套配方不起"
+[ "$HAS_LEDGER" = 1 ] || die "pins.txt 里没钉 $LEDGER_PKG（那一行注释掉了或删了？）：门靠它，没有它这套配方不起"
+[ "$HAS_PROXY" = 1 ] || die "pins.txt 里没钉 $PROXY_PKG（那一行注释掉了或删了？）：水位线和规则包靠它，没有它这套配方不起"
 
 # ---- 2. 仓库里的规则包生成器 ----
 copy_set() { # copy_set <目标目录（pkgs 下）> <源目录> <文件…>

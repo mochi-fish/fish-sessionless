@@ -12,8 +12,8 @@
 > 要升照[升级 · DSH 本体](#dsh-本体)做。
 >
 > 压缩代理（[`@mochi-fish/trillion-context`](https://github.com/mochi-fish/trillion-context)，billion-context 的 fork）、证据账插件（[`@mochi-fish/fish-ledger`](../../packages/fish-ledger/)）
-> 和桥（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）都从 npm 装，这一版还没发到 npm：`pkgs/pins.txt` 里那三行先注释着，
-> 在那之前这套停在 `bin/fetch-pkgs.sh`（水位线和规则包靠压缩代理、门靠证据账插件，少了哪样都不起）。
+> 和桥（[`@mochi-fish/fish-bridge`](../../packages/fish-bridge/)）都从 npm 装、钉在 `pkgs/pins.txt` 里。
+> 水位线和规则包靠压缩代理、门靠证据账插件，这两样少了哪样 `bin/fetch-pkgs.sh` 都停。
 > 见[证据账插件和桥](#证据账插件和桥)。只钉证据账插件、不钉桥时这套能起、能在 QQ 上收发，但还不是完整的大肥鱼。
 
 - [架构](#架构)
@@ -302,12 +302,11 @@ sudo docker compose up -d
 压缩代理 `@mochi-fish/trillion-context`（billion-context 的 fork）也是这样从 npm 装、钉在同一个文件里：水位线、中文规则包、配置模板都是照它写的，
 没钉它 `bin/fetch-pkgs.sh` 就停，`bin/init-home.sh`、`bin/install-config.sh` 也拒。它的配置和账本在 `~/.config/trillion-context/`、
 `~/.local/state/trillion-context/`；容器入口认它新旧两种命令行（`/trillion-context/`、`trillion-proxy`，以及 fork 以前的 `/billion-context/`）。
-这一版发到 npm 以前，它那一行也先注释着，发了以后照下面同样的办法去掉 `#`、填 sha256。
+它那一行的 sha256 也照下面同样的办法自己算。
 
 两样都适用的：
 
-- 这一版发到 npm 以前，`pkgs/pins.txt` 里这两行先注释着。发了以后去掉开头的 `#`，把 `<sha256>` 换成自己下下来算的 sha256
-  （npm 给的 integrity 是 sha512，不能直接填）。
+- `pkgs/pins.txt` 里钉的 sha256 是从 npm 把 tgz 下下来自己算的（npm 给的 integrity 是 sha512，不能直接填）；升版本时同样自己算。
 - 它们的依赖（`@mochi-fish/config`、`audience`、`ledger-core`，桥另有 `reldate`，都钉精确版本）由 `dsh plugin add` 从 npm 现装，两样用同一份。
   `bin/init-home.sh`、`bin/upgrade.sh` 装完都核一遍：从插件自己的目录解析出来的版本等于它钉的版本。`bin/install-config.sh`、`bin/gate.sh`
   用的也是证据账插件装着的那一份（版本不对就拒，退 2）。
@@ -364,8 +363,8 @@ validated offline (compose config, bash -n / shellcheck, the tests in `tests/`);
 on a real Docker host, and neither has the pinned DSH 0.2.3-alpha.2 with these plugins (npm already has 0.2.3-alpha.3; to move to it,
 follow the DSH upgrade steps below). The compression proxy (`@mochi-fish/trillion-context`, a fork of billion-context, required: the
 water level and the rule pack are written for it), the ledger plugin (`@mochi-fish/fish-ledger`, required: the tool gate lives there) and
-the bridge (`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins, but this version is not on npm yet: their
-lines in `pkgs/pins.txt` stay commented out until they are published, and until then `bin/fetch-pkgs.sh` stops. The bridge needs DSH
+the bridge (`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins and pinned in `pkgs/pins.txt`
+(version, URL, a sha256 computed from the downloaded tgz); without the proxy or the ledger plugin `bin/fetch-pkgs.sh` stops. The bridge needs DSH
 0.2.3-alpha.2 or later (before 0.3).**
 
 - **Architecture.** Three containers from one image (Node 24 + pinned DSH and pnpm), one non-root uid, no capabilities:

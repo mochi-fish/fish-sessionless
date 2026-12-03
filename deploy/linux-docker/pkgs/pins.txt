@@ -1,21 +1,19 @@
 # 要装进 DSH profile 的插件包：bin/fetch-pkgs.sh 照这张表下载、核 sha256，再按这个顺序 dsh plugin add。
 # 每行六列（空白分隔）：kind  包名  版本  下载地址  sha256  存成的文件名
 # kind 现在只有 plugin。顺序就是装的顺序（压缩代理要先装，它的 bundle 接管原生压缩）。
-# 改版本：同时改这一行的四列（版本、地址、sha256、文件名），sha256 自己从发布页 / npm 核过再填。
+# 改版本：同时改这一行的四列（版本、地址、sha256、文件名）。sha256 自己从 npm 下下来算（npm 给的 integrity 是 sha512，不能直接填）。
 #
 # 压缩代理 @mochi-fish/trillion-context（billion-context 的 fork，MIT）：水位线、规则包、配置模板都是照它写的，没钉它这套配方不起
 # （fetch-pkgs.sh 直接停）。版本是 fork 自己的版本线（1.0.0 起；底是上游 billion-context 0.1.213，记在它 package.json 的 trillion.upstreamBase）。
-# npm 上发之前这一行先注释着，发了以后照最下面那两行的办法去掉 # 填 sha256。
-#plugin @mochi-fish/trillion-context 1.0.0 https://registry.npmjs.org/@mochi-fish/trillion-context/-/trillion-context-1.0.0.tgz <sha256> trillion-context-1.0.0.tgz
+plugin @mochi-fish/trillion-context 1.0.0 https://registry.npmjs.org/@mochi-fish/trillion-context/-/trillion-context-1.0.0.tgz 9e10aefb73eb153ed3caf9094c5223f380120ad4f377cb47aa1b9b3700387397 trillion-context-1.0.0.tgz
 # QQ：OneBot v11 适配（BSD-3-Clause）。
 plugin dsh-onebot-qq 0.11.2 https://registry.npmjs.org/dsh-onebot-qq/-/dsh-onebot-qq-0.11.2.tgz c2ff2353063b11ad5d1bd628302eed236ccc785bcbdfe4ca195951bfd7105059 dsh-onebot-qq-0.11.2.tgz
 # 大肥鱼本体（MIT）。
-plugin @ssamurias/dsh-fish 1.1.5 https://registry.npmjs.org/@ssamurias/dsh-fish/-/dsh-fish-1.1.5.tgz c714c1c9dfd9b610888085232f5d03b93e84b49d82c9531450d79db3e0dfcbbb dsh-fish-1.1.5.tgz
+plugin @ssamurias/dsh-fish 1.1.7 https://registry.npmjs.org/@ssamurias/dsh-fish/-/dsh-fish-1.1.7.tgz 72f99585ac3bbc78af42731db6ecbe7844fc062b990fbf4b1edf0c42fc43e7be dsh-fish-1.1.7.tgz
 # 下面两样是本仓库自己的包（MIT），和上面的插件一样从 npm 装：
 #   - 证据账插件 @mochi-fish/fish-ledger：带 dsh.bundle，装上就挂进 profile（id fish-ledger）。门靠它，没钉它这套配方不起（fetch-pkgs.sh 直接停）。
 #   - 桥 @mochi-fish/fish-bridge：不带 bundle。钉了它、profile 里也装上了，install-config.sh 才往 cordis.patch.yml 里加它那一项、
 #     把身份配置升到 schema 2、在桥的状态目录（~/.dsh/fish-bridge/）放防抖设置。要 DSH 0.2.3-alpha.2 起（.env 的 FISH_DSH_VERSION）。
 #   两样的依赖（@mochi-fish/config、audience、ledger-core，桥另有 reldate，都钉精确版本）由 dsh plugin add 从 npm 现装，两样共用同一份。
-# 这一版发到 npm 以前这两行先注释着：发了以后去掉开头的 #，把 <sha256> 换成自己下下来算的 sha256（npm 给的 integrity 是 sha512，不能直接填）。
-#plugin @mochi-fish/fish-ledger 0.2.6 https://registry.npmjs.org/@mochi-fish/fish-ledger/-/fish-ledger-0.2.6.tgz <sha256> fish-ledger-0.2.6.tgz
-#plugin @mochi-fish/fish-bridge 0.1.0 https://registry.npmjs.org/@mochi-fish/fish-bridge/-/fish-bridge-0.1.0.tgz <sha256> fish-bridge-0.1.0.tgz
+plugin @mochi-fish/fish-ledger 0.2.6 https://registry.npmjs.org/@mochi-fish/fish-ledger/-/fish-ledger-0.2.6.tgz fe1d01d9a1eca76b741b6f5c264125087b6dd1e7a777fae25db078bd13086062 fish-ledger-0.2.6.tgz
+plugin @mochi-fish/fish-bridge 0.1.0 https://registry.npmjs.org/@mochi-fish/fish-bridge/-/fish-bridge-0.1.0.tgz a7c3fd611a55d99c2239ff1a755c19c331818d9bdf6dde8f45320ee3ece998a4 fish-bridge-0.1.0.tgz
