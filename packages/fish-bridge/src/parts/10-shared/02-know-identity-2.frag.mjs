@@ -42,12 +42,16 @@ const FISH_TILDE_SEARCH_REASON = 'grep / glob 不认 ~ 开头的写法：写相�
 const fishTilde = (p) => /^~(?:$|[\\/])/.test(p)
 /** \\…（UNC、\\?\、\\.\）和 \??\（NT 路径，rg 照样打得开）：她用不着*/
 const fishOddPrefix = (p) => /^[\\/]{2}/.test(p) || /^[\\/][?]{2}[\\/]/.test(p)
-// 只在家目录所在的盘上取 realpath：她的账本、身份副本、家目录都在这块盘上。别的盘（映射的网络盘、SSHFS、
-// 移动盘）不去碰：掉线的远端盘在 guard 里同步 realpath 会卡住整个 DSH。
-const fishHomeDrive = (/^([a-z]):/i.exec(homedir())?.[1] ?? '').toUpperCase()
-const fishLiteralOnly = (abs) => {
-  const d = (/^([a-z]):/i.exec(abs)?.[1] ?? '').toUpperCase()
-  return d !== '' && d !== fishHomeDrive
+// 只在她的东西所在的盘上取 realpath：家目录所在的盘，加上桥要挡的那些目录所在的盘（dsh-fish 的根和她的 home、桥目录、状态目录、
+// 会话目录、压缩代理的状态目录、身份配置里的 privateDirs；证据账的根由路径挡板另给）。别的盘（映射的网络盘、SSHFS、
+// 移动盘）不去碰：掉线的远端盘在 guard 里同步 realpath 会卡住整个 DSH
+const fishDriveOf = (p) => (/^([a-z]):/i.exec(p)?.[1] ?? '').toUpperCase()
+const fishHomeDrive = fishDriveOf(homedir())
+const fishLiteralOnly = (abs, alsoRoots = []) => {
+  const d = fishDriveOf(abs)
+  if (d === '' || d === fishHomeDrive) return false
+  return ![FISH_STATE_ROOT, FISH_HOME, LB_BRIDGE_DIR, LB_STATE_DIR, SESSIONS_DIR, ...DIKE_BC_STATE_DIRS, ...LB_PRIVATE_DIRS, ...alsoRoots]
+    .some((r) => typeof r === 'string' && r !== '' && fishDriveOf(resolve(r)) === d)
 }
 // 第 43 条：去每段末尾的点和空格不再用 /(?<=[^\\/.])[. ]+(?=[\\/]|$)/g：一串空格后面跟一个字，每个起点都要扫到头，耗时是平方的
 // （guard 是同步的，「*** Add File:」后面 19 万个空格能卡住整个 DSH 半分钟）。改成按段从尾巴往前扫，去掉的和原来那个正则一样：
@@ -63,11 +67,12 @@ const fishTrimSegEnds = (s) => s.split(/([\\/])/).map((seg, i) => {
 }).join('')
 // Windows 上一个路径最长 32767 个字符；比这还长的不碰盘、不再化（fishOffLimits 在 4096 就拒了，这里管的是别的门顺路调到的）
 const FISH_REALISH_MAX = 32767
-const fishRealish = (absIn) => {
+// alsoRoots：调用方另外要挡的根（证据账的根），它们所在的盘也取 realpath
+const fishRealish = (absIn, alsoRoots) => {
   if (absIn.length > FISH_REALISH_MAX) return absIn
   // Windows 的路径规则会去掉每段末尾的点和空格（rg 这类程序照这个走；node 自己写文件不去，会另建一个文件）：两种都按去掉的算，偏严
   const abs = process.platform === 'win32' ? fishTrimSegEnds(absIn) : absIn
-  if (fishLiteralOnly(abs)) return abs
+  if (fishLiteralOnly(abs, alsoRoots)) return abs
   const missing = []
   let cur = abs
   for (let i = 0; i < 128; i += 1) {

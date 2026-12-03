@@ -16,11 +16,11 @@
   }
   const ledgerUnder = (abs, roots) => { const a = ledgerNorm(abs); return roots.some((r) => a === r || a.startsWith(r + LEDGER_SEP)) }
   const ledgerOver = (abs, roots) => { const a = ledgerNorm(abs); return roots.some((r) => r.startsWith(a + LEDGER_SEP)) }
-  /** 照 fishOffLimits 的认法化成真位置：展开 ~（grep / glob 不展开）、整串 resolve、每段去 :流、fishRealish*/
+  /** 照 fishOffLimits 的认法化成真位置：展开 ~（grep / glob 不展开）、整串 resolve、每段去 :流、fishRealish（账本的根在别的盘上时那块盘也取 realpath）*/
   const ledgerWhere = (p, cwd, search) => {
     let abs = resolve(typeof cwd === 'string' && cwd !== '' ? cwd : FISH_HOME, search ? p : fishExpandHome(p))
     if (process.platform === 'win32') abs = abs.slice(0, 2) + abs.slice(2).replace(/:[^\\/]*/g, '')
-    return fishRealish(abs)
+    return fishRealish(abs, typeof ledgerRootDir === 'string' && ledgerRootDir !== '' ? [ledgerRootDir] : [])
   }
   /** 原来的门已经会拒的写法（太长、\\ 开头、grep / glob 的 ~）：路径这一条不判（帮手那边退到按字面认）*/
   const ledgerOdd = (p, search) => p.length > FISH_PATH_MAX || fishOddPrefix(p) || (search && fishTilde(p))
