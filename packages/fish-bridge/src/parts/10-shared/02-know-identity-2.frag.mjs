@@ -5,11 +5,18 @@ const samePath = (a, b) => {
   const norm = (p) => resolve(String(p)).replace(/[\\/]+$/, '')
   return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b)
 }
+// 根的真位置两种写法都认：realpathSync（JS 版）不展开 8.3 短名（PROGRA~1 这种）、不把 subst 出来的盘换成底下那块盘；
+// 要比的路径经 fishRealish 走的是 realpathSync.native，短名展开了、盘换了。只认 JS 版那一种的话，根写成短名或在 subst 盘上时，根下面的路径和根对不上
 const isInside = (file, root) => {
-  let real
-  try { real = realpathSync(root) } catch { return false }
-  const prefix = real.endsWith(sep) ? real : real + sep
-  return process.platform === 'win32' ? file.toLowerCase().startsWith(prefix.toLowerCase()) : file.startsWith(prefix)
+  const reals = []
+  try { reals.push(realpathSync(root)) } catch { return false }
+  try { const n = realpathSync.native(root); if (n !== reals[0]) reals.push(n) } catch { /* 只有 JS 版那一种*/ }
+  const win = process.platform === 'win32'
+  const f = win ? file.toLowerCase() : file
+  return reals.some((real) => {
+    const prefix = real.endsWith(sep) ? real : real + sep
+    return f.startsWith(win ? prefix.toLowerCase() : prefix)
+  })
 }
 const agentCwd = (agent) => agent?.session?.header?.cwd ?? agent?.header?.cwd ?? agent?.session?.cwd
 const isFishAgent = (agent) => {
