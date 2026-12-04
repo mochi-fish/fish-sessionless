@@ -56,7 +56,7 @@ export const CASES = [
   { name: 'sysprefix', needs: ['fish'] }, { name: 'seen', needs: ['fish'] }, { name: 'wincu-look' }, { name: 'fish100', needs: ['fish'] },
   { name: 'heard-gate', needs: ['fish', 'onebot'], timeout: 900 }, { name: 'heard-write', needs: ['fish', 'onebot'], timeout: 900 },
   { name: 'teach' }, { name: 'im-send-errors' }, { name: 'teach-night' }, { name: 'watch-gate' }, { name: 'watch-path-guards' },
-  { name: 'memewiki-bridge', needs: ['memewiki'] }, { name: 'helper-plugin' }, { name: 'ambient-text' },
+  { name: 'memewiki-bridge', needs: ['memewiki'] }, { name: 'helper-plugin' }, { name: 'ambient-text' }, { name: 'wait-wake' },
   { name: 'vrc', features: { vrc: true }, solo: true, env: { FISH_TEST_CLOCK: 'real' } },
   { name: 'vrc-public', ledgerPlugin: true, env: { FISH_LEDGER_TEST: '1' } },
 ]

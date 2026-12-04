@@ -281,6 +281,70 @@
     if (sessionId !== mainSessionId()) return undefined
     return busySessions.has(sessionId) || reaching.has(sessionId) || stsBusy() || vrcBusy() || status.mc?.state === 'online' ? true : undefined
   })
+  // ---- 69. 她在 wait_agent 里等插话时，别处的消息排上了队就叫醒她 ----
+  // 第 64 条：她正忙着时，别的对象的话不插进这一轮、排到下一轮。宿主的 wait_agent 只在「下一步」有输入（插话）时醒，排到下一轮的叫不醒它。
+  // 这里包住她主会话里的 wait_agent：换上桥能掐断的信号（宿主 tools/execute 钩子允许换 exec.signal，会和原来的合在一起），
+  // 这一轮里有别处的消息排上了队就掐断，回她一句；排着的时候再调，直接回同一句、不等。别的工具、别的会话原样放过去。
+  const WAIT_WAKE_TEXT = '这次等待提前结束了：别处来了新消息。它不插进这一轮，排在这一轮后面，这一轮结束以后马上就进来；在这一轮里接着等也等不到它。这边要说的说完，就结束这一轮吧。'
+  const WAIT_WAKE_REFUSE = '现在不用等：别处有新消息排在这一轮后面，这一轮结束以后马上就进来；在这一轮里等也等不到它。这边要说的说完，就结束这一轮吧。'
+  status.waitWake = { waits: 0, woke: 0, refused: 0, queued: 0, swapFailed: 0, lastAt: '' }
+  const waitWake = { queued: 0, live: new Set() }
+  const waitWakeResult = (text) => ({ isError: true, error: { message: text }, content: [{ type: 'text', text }] })
+  /** routeNow 把别处的一条排进了她正忙着的那一轮后面（送成了才调）：记一笔，她要是正在 wait_agent 里等，掐断 */
+  const waitWakeQueued = (sessionId) => {
+    if (sessionId === null || sessionId !== mainSessionId()) return
+    waitWake.queued += 1
+    status.waitWake.queued += 1
+    statusDirty = true
+    for (const ac of waitWake.live) {
+      try { ac.abort(new Error(WAIT_WAKE_TEXT)) } catch { /* 已经结束了 */ }
+    }
+  }
+  ctx.on('session/event', (session, event) => {
+    if (String(session?.id ?? '') !== mainSessionId()) return
+    // 排着的那几条在下一轮开头送进来；轮和轮之间来的不算（她不忙，routeNow 不走排队这条）
+    if (event?.type === 'turn/start' || event?.type === 'turn/end') waitWake.queued = 0
+  })
+  ctx.on('tools/execute', async (exec, next) => {
+    const sid = mainSessionId()
+    if (exec?.name !== 'wait_agent' || sid === null || String(exec?.agent?.session?.id ?? '') !== sid) return next()
+    status.waitWake.waits += 1
+    statusDirty = true
+    if (waitWake.queued > 0) {
+      status.waitWake.refused += 1
+      status.waitWake.lastAt = new Date().toISOString()
+      writeStatus()
+      return waitWakeResult(WAIT_WAKE_REFUSE)
+    }
+    const ac = new AbortController()
+    const orig = exec.signal
+    try {
+      exec.signal = orig instanceof AbortSignal && typeof AbortSignal.any === 'function' ? AbortSignal.any([orig, ac.signal]) : ac.signal
+    } catch { /* 下面核对 */ }
+    if (exec.signal === orig) {
+      // 宿主哪天不让换信号：照原样等（和没有这一条一样），记一笔
+      status.waitWake.swapFailed += 1
+      return next()
+    }
+    waitWake.live.add(ac)
+    try {
+      let result
+      try {
+        result = await next()
+      } catch (err) {
+        if (!ac.signal.aborted) throw err // 不是桥掐断的：原样往外抛
+      }
+      if (!ac.signal.aborted) return result
+      status.waitWake.woke += 1
+      status.waitWake.lastAt = new Date().toISOString()
+      writeStatus()
+      return waitWakeResult(WAIT_WAKE_TEXT)
+    } finally {
+      waitWake.live.delete(ac)
+      try { exec.signal = orig } catch { /* 宿主自己会换回去 */ }
+    }
+  })
+
   let mainTriggerRole = 'admin'
   let routeSeq = 0
 
@@ -296,6 +360,7 @@
     if (typeof sc?.prompt !== 'function' || sessionId === null) return false
     const canSteer = dikeCanSteer(sessionId, { channel, chat, role, others, inbox })
     const mode = !inbox && channel !== 'sts' && busySessions.has(sessionId) && canSteer ? 'steer' : 'queue'
+    const wakeWait = mode === 'queue' && !inbox && channel !== 'sts' && busySessions.has(sessionId) // 第 69 条：她忙着、这条排到了下一轮
     const requestId = `sys-im-${channel}-${Date.now()}-${++routeSeq}-${role !== 'admin' ? 'm' : others ? 'x' : 'a'}`
     triggerRoles.set(requestId, role === 'admin' ? 'admin' : 'member')
     if (look) watchHook.ask(requestId)
@@ -320,6 +385,7 @@
       throw err
     }
     try { ledgerRouteOut(ledgerIn, 'routed') } catch { /* 第 49 条：记不上只计数*/ }
+    if (wakeWait) waitWakeQueued(sessionId) // 第 69 条：她要是正在 wait_agent 里等插话，叫醒她
     routerState.lastInbound[`${channel}:${chat}`] = Date.now()
     if (him) markSeen(`${channel}:${chat}`)
     if (debounced === undefined) markHeard({ requestId, channel, chat, label, text, quotes, sessionId, ledgerIn }) // 第 48 条：只认 -a，不等它（ledgerIn：第 49 条记的那一行，op/heard-write 连上它）
