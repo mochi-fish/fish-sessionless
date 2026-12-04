@@ -10,11 +10,12 @@
     recalledFrames: 0,
     tombstonesSeeded: 0,
     tombstonesAppended: 0,
+    loopbackHttpRefused: 0,
   }
   status.cardsP4 = { state: 'off', ownerRevision: 0, outsiderPending: 0, superseded: 0 }
   status.assembleView = { mode: 'audit', checked: 0, ownerTurns: 0, nonOwnerTurns: 0, wouldFilterMessages: 0, ownerMisclassified: 0, lastKey: null }
   status.directory = { state: 'off', refreshed: 0, day: '', chars: 0, unifiedGuidance: 0, wakeNudges: 0 }
-  status.offer = { mode: 'off', checked: 0, dryHits: 0, injected: 0, skippedNonOwner: 0, skippedShort: 0, skippedBudget: 0, skippedBelowScore: 0, lastMs: 0, p95Ms: 0 }
+  status.offer = { mode: 'off', source: 'none', corpusDocs: 0, checked: 0, dryHits: 0, injected: 0, skippedNonOwner: 0, skippedShort: 0, skippedBudget: 0, skippedBelowScore: 0, lastMs: 0, p95Ms: 0 }
 
   // 1) 当前主会话轮次受众与本轮入站附件跟踪
   const dikeState = {
@@ -241,6 +242,7 @@
     SESSIONS_DIR,
     LB_STATE_DIR,
     ...LB_PRIVATE_DIRS,
+    ...(process.env.DSH_FISH_DREAM_DIR ? [process.env.DSH_FISH_DREAM_DIR] : []),
   ]
   const DIKE_SHELL_ALWAYS_RE = [
     /她认识的人/,
@@ -285,6 +287,87 @@
     } catch { /* ignore*/ }
     return false
   }
+  const AUD_OWNER_ALLOWED_KINDS = new Set(['owner', 'cat', 'desk-cmd', 'instructions'])
+  const AUD_ONEBOT_SID_RE = /^onebot-(group|private)-(\d{1,20})(?:-[0-9a-z]{1,16})?(?:_sub:[\s\S]*)?$/
+  const heardRoomPseudoOf = (rawAddr) => {
+    try {
+      if (typeof rawAddr !== 'string' || !rawAddr.startsWith('qq:group:')) return ''
+      const L = heardLedger()
+      if (L === null || L.core === null || typeof L.root !== 'string' || L.root === '') return ''
+      const key = L.core.loadKey(L.root)
+      if (key === null) return ''
+      const p = L.core.pseudoAddress(key, rawAddr)
+      return typeof p === 'string' && /^qq:group:h[0-9a-f]{16}$/.test(p) ? p : ''
+    } catch {
+      return ''
+    }
+  }
+  const answerFishAudience = (req) => {
+    const deny = { ownerOnly: false, room: '' }
+    try {
+      if (req !== null && typeof req === 'object' && Object.hasOwn(req, 'agent')) {
+        const ag = req.agent
+        if (!ag) return deny
+        if (watchHelperBusy(ag) || helperSide(ag)) return deny
+        if (!inFishWorkspace(ag)) return deny
+      }
+      const sid = typeof req === 'string'
+        ? req.trim()
+        : typeof req?.sessionId === 'string' && req.sessionId.trim() !== ''
+          ? req.sessionId.trim()
+          : String(req?.agent?.session?.id ?? '').trim()
+      if (sid === '' || sid === gateHelperSid()) return deny
+      const mainSid = mainSessionId()
+      const obMatch = AUD_ONEBOT_SID_RE.exec(sid)
+      const isMain = mainSid !== null && sid === mainSid
+      let isOwnerOnebot = false
+      let isGroupOnebot = false
+      if (!isMain) {
+        if (obMatch === null) return deny
+        if (obMatch[1] === 'group') isGroupOnebot = true
+        else {
+          const ownM = typeof GATE_OWNER_SESSION === 'string' ? AUD_ONEBOT_SID_RE.exec(GATE_OWNER_SESSION) : null
+          if (ownM !== null && ownM[1] === 'private' && ownM[2] === obMatch[2]) isOwnerOnebot = true
+          else return deny
+        }
+      }
+      const merged = AUD.turnOf(gateTable, sid)
+      if (merged === null) return deny
+      const g = AUD.turnGate(merged, AUD.POLICY_DEFAULT)
+      if (g.lost || g.empty) return deny
+      if (!isGroupOnebot && g.cls === 'open' && !g.uncertain) {
+        const pureKinds = g.kinds.length > 0
+          && g.kinds.every((k) => AUD_OWNER_ALLOWED_KINDS.has(k))
+          && g.kinds.some((k) => k === 'owner' || k === 'cat' || k === 'desk-cmd')
+        const cleanAgg = (merged.ownerMismatch ?? 0) === 0
+          && (merged.ownerUnverified ?? 0) === 0
+          && merged.noteIn !== true
+          && merged.retryNoSnap !== true
+        const cleanMain = !isMain || (
+          !foreignRead
+          && !mainOtherLines
+          && !mainRetryBlind
+          && !mainRetryOwner
+          && !mainNoteOthers
+          && mainTriggerRole !== 'member'
+          && dikeState.ownerOnly === true
+          && dikeState.activeAud === 'owner'
+        )
+        if ((isMain || isOwnerOnebot) && pureKinds && cleanAgg && cleanMain) {
+          return { ownerOnly: true, room: '' }
+        }
+      }
+      if (!g.uncertain && typeof g.single === 'string' && g.single.startsWith('qq:group:') && g.kinds.every((k) => k === 'group' || k === 'instructions')) {
+        return { ownerOnly: false, room: heardRoomPseudoOf(g.single) }
+      }
+      return deny
+    } catch {
+      return deny
+    }
+  }
+  ctx.on('dsh-fish/audience', (req) => answerFishAudience(req))
+  const DIKE_LOOPBACK_CLIENT_RE = /(?:\b(?:curl(?:\.exe)?|wget(?:\.exe)?|iwr|irm|invoke-webrequest|invoke-restmethod)\b|net\.webclient|httpclient|https?:\/\/)/i
+  const DIKE_LOOPBACK_TARGET_RE = /(?:https?:\/\/|\s|^|["'`=(])(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|localhost(?:\.localdomain)?|\[::1\]|::1)(?=[:/\s"'`)]|$)/i
   const dikeResolveArgPaths = (exec, args, cwd) => {
     const tool = String(exec?.name ?? '')
     const base = typeof cwd === 'string' && cwd !== '' ? cwd : FISH_HOME
@@ -413,6 +496,11 @@
         status.dike.nonOwnerWriteRefused += 1
         statusDirty = true
         return inboxEditRefusedText()
+      }
+      if (DIKE_LOOPBACK_CLIENT_RE.test(cmd) && DIKE_LOOPBACK_TARGET_RE.test(cmd)) {
+        status.dike.loopbackHttpRefused += 1
+        statusDirty = true
+        return '这一轮有别人的话，命令行里不访问本机回环服务。'
       }
       if (DIKE_SHELL_NONOWNER_RE.some((re) => re.test(cmd)) || !isAbsolute(String(cwd ?? '')) || dikePathIn(fishRealish(resolve(String(cwd))), FISH_HOME)) {
         if (/\.md\b|cat\b|type\b|get-content\b|set-content\b|out-file\b|add-content\b|remove-item\b|copy-item\b|move-item\b|ri\b|rm\b|cp\b|mv\b|gc\b|sc\b|ac\b|>>|>|\.dsh|(?:billion|trillion)-context/i.test(cmd) || LB_PRIVATE_DIR_RES.some((re) => re.test(cmd))) {
@@ -709,7 +797,20 @@
     return DIRECTORY_COMPRESS_NUDGE
   }
 
-  // 7) D-05 答前递旧话（local-bridge.offer.json：off / dry / on）
+  // 7) D-05 / 第 70 条：答前递旧话（local-bridge.offer.json：off / dry / on；优先读私密原话池 + 单双字倒排，不在则回退 events.jsonl）
+  const OFFER_STOP_UNI = new Set([...'的了是我你\u4ed6她它们吗呢吧啊呀哦噢喔哈嘿嗯唔呐啦嘛么呗哇诶欸嗷喵在有就不也都还又很这那和跟与及或而但一个着过把被给让对于之以为得地呃哎唉嘻呵嗨'])
+  const OFFER_STOP_BI = new Set([
+    '什么', '怎么', '这个', '那个', '这样', '那样', '这么', '那么', '就是', '不是', '还是', '可以', '没有', '一个', '一下', '一样',
+    '我们', '你们', '\u4ed6们', '她们', '自己', '知道', '觉得', '因为', '所以', '但是', '然后', '如果', '已经', '的话', '是不', '有点',
+    '一点', '这种', '那种', '时候', '的时', '了吗', '了吧', '是吗', '的吗', '好的', '嗯嗯', '哈哈', '喵喵',
+    '私聊', '醒一', '一醒', '引用', '合并', '并转', '转发', '桌面', '戳一', '一戳', '图片', '表情', '情包', '卡片', '教学', '学模', '模式',
+  ])
+  const OFFER_STOP_WORD = new Set(['qq', 'user', 'message', 'nickname', 'mid', 'private', 'group', 'desk', 'http', 'https', 'www', 'com', 'cn',
+    'html', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'media', 'onebot'])
+  const offerIsCjk = (c) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0xf900 && c <= 0xfaff)
+    || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af)
+  const offerNormText = (s) => String(s ?? '').normalize('NFKC').replace(/\s+/gu, '')
+
   const offerLatencies = []
   const offerRecordMs = (ms) => {
     const r = Math.round(ms * 100) / 100
@@ -717,23 +818,24 @@
     offerLatencies.push(r)
     if (offerLatencies.length > 200) offerLatencies.shift()
     const sorted = [...offerLatencies].sort((a, b) => a - b)
-    status.offer.p95Ms = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? r
+    status.offer.p95Ms = sorted[Math.min(sorted.length - 1, Math.floor(offerLatencies.length * 0.95))] ?? r
   }
   const offerSwitch = () => {
     try {
-      if (!existsSync(OFFER_SWITCH_FILE)) { status.offer.mode = 'off'; return { mode: 'off', minScore: OFFER_MIN_SCORE } }
+      if (!existsSync(OFFER_SWITCH_FILE)) { status.offer.mode = 'off'; return { mode: 'off', minScore: OFFER_MIN_SCORE, tokenizer: 'unibi' } }
       const j = JSON.parse(readFileSync(OFFER_SWITCH_FILE, 'utf8'))
       const m = j?.mode === 'on' ? 'on' : j?.mode === 'dry' ? 'dry' : 'off'
       const minScore = typeof j?.minScore === 'number' && Number.isFinite(j.minScore) && j.minScore > 0 ? j.minScore : OFFER_MIN_SCORE
+      const tokenizer = j?.tokenizer === 'bigram' ? 'bigram' : 'unibi'
       status.offer.mode = m
-      return { mode: m, minScore }
+      return { mode: m, minScore, tokenizer }
     } catch {
       status.offer.mode = 'off'
-      return { mode: 'off', minScore: OFFER_MIN_SCORE }
+      return { mode: 'off', minScore: OFFER_MIN_SCORE, tokenizer: 'unibi' }
     }
   }
   const OFFER_STOPWORDS_RE = new RegExp('^(?:什么|怎么|这个|那个|一个|可以|不是|没有|就是|还是|因为|所以|如果|但是|我们|你们|\u4ed6们|她们)$')
-  const offerTokens = (text) => {
+  const offerTokensBigram = (text) => {
     const s = String(text ?? '').normalize('NFKC').toLowerCase()
     const out = []
     const hanSeqs = s.match(/[\u4e00-\u9fff]{2,}/g) ?? []
@@ -745,42 +847,136 @@
     for (const w of words) out.push(w)
     return out.filter((tok) => !OFFER_STOPWORDS_RE.test(tok))
   }
+  const offerTokensUniBi = (text) => {
+    const s = String(text ?? '').normalize('NFKC').toLowerCase()
+    const out = []
+    const cps = [...s]
+    let i = 0
+    while (i < cps.length) {
+      const c = cps[i].codePointAt(0)
+      if (offerIsCjk(c)) {
+        let j = i
+        while (j < cps.length && offerIsCjk(cps[j].codePointAt(0))) j++
+        for (let k = i; k < j; k++) {
+          const u = cps[k]
+          if (!OFFER_STOP_UNI.has(u)) out.push(u)
+          if (k > i) {
+            const bg = cps[k - 1] + u
+            if (!OFFER_STOP_BI.has(bg)) out.push(bg)
+          }
+        }
+        i = j
+        continue
+      }
+      if (/[\p{L}\p{M}\p{N}]/u.test(cps[i])) {
+        let j = i
+        while (j < cps.length && !offerIsCjk(cps[j].codePointAt(0)) && /[\p{L}\p{M}\p{N}]/u.test(cps[j])) j++
+        const w = cps.slice(i, j).join('')
+        if (/\p{L}/u.test(w) && [...w].length >= 2 && !OFFER_STOP_WORD.has(w)) out.push(`w:${w}`)
+        i = j
+        continue
+      }
+      i++
+    }
+    return out
+  }
+  const offerTokens = (text, tokenizer = 'unibi') => (tokenizer === 'bigram' ? offerTokensBigram(text) : offerTokensUniBi(text))
 
-  let offerIdxCache = { sig: '', docs: [], df: new Map(), avgDl: 1 }
-  const offerLoadIndex = (t0) => {
+  let offerIdxCache = { sig: '', source: 'none', docs: [], postings: new Map(), avgDl: 1 }
+  const offerSafeRegularStat = (fp) => {
+    try {
+      const lst = lstatSync(fp)
+      if (!lst.isFile() || lst.isSymbolicLink() || lst.nlink > 1) return null
+      return lst
+    } catch { return null }
+  }
+  const offerLoadIndex = (t0, tokenizer) => {
+    const corpusSt = offerSafeRegularStat(OFFER_CORPUS_FILE)
     const evFile = join(FISH_STATE_ROOT, 'events.jsonl')
-    let st
-    try { st = statSync(evFile) } catch { return null }
-    const sig = `${st.mtimeMs}:${st.size}`
-    if (sig === offerIdxCache.sig) return offerIdxCache
+    let evSt = null
+    try { evSt = statSync(evFile) } catch { evSt = null }
+    if (corpusSt === null && evSt === null) {
+      status.offer.source = 'none'
+      status.offer.corpusDocs = 0
+      return null
+    }
+    const sig = `${tokenizer}|c:${corpusSt ? `${corpusSt.mtimeMs}:${corpusSt.size}` : '0'}|e:${evSt ? `${evSt.mtimeMs}:${evSt.size}` : '0'}`
+    if (sig === offerIdxCache.sig) {
+      status.offer.source = offerIdxCache.source
+      status.offer.corpusDocs = offerIdxCache.docs.length
+      return offerIdxCache
+    }
     if (performance.now() - t0 > OFFER_BUDGET_MS) return 'budget'
-    let raw = ''
-    try { raw = readFileSync(evFile, 'utf8') } catch { return null }
+
     const docs = []
-    const df = new Map()
+    const postings = new Map()
     let totalDl = 0
-    for (const line of raw.split('\n')) {
-      if (performance.now() - t0 > OFFER_BUDGET_MS) return 'budget'
-      const s = line.trim()
-      if (!s) continue
-      let ev
-      try { ev = JSON.parse(s) } catch { continue }
-      if (!ev || typeof ev !== 'object') continue
-      if (ev.type !== 'utterance' && ev.type !== 'heard' && ev.type !== 'revise') continue
-      if (ev.scene && String(ev.scene) !== 'private' && String(ev.scene) !== '') continue
-      const text = String(ev.text ?? '').replace(/\s+/g, ' ').trim()
-      if (text === '' || text.startsWith('diary:') || text.startsWith('letter:')) continue
-      const tsMs = Date.parse(String(ev.ts ?? ''))
-      if (!Number.isFinite(tsMs)) continue
-      const toks = offerTokens(text)
-      if (toks.length === 0) continue
+    let maxCorpusTs = 0
+    let usedCorpus = false
+
+    const pushDoc = (id, mid, tsMs, date, kind, text) => {
+      const toks = offerTokens(text, tokenizer)
+      if (toks.length === 0) return
       const tf = new Map()
       for (const tok of toks) tf.set(tok, (tf.get(tok) ?? 0) + 1)
-      for (const tok of tf.keys()) df.set(tok, (df.get(tok) ?? 0) + 1)
+      const dIdx = docs.length
+      docs.push({ id, mid, tsMs, date, kind, text, norm: offerNormText(text), dl: toks.length })
       totalDl += toks.length
-      docs.push({ id: String(ev.id ?? ''), tsMs, date: localDay(new Date(tsMs)), type: ev.type, text, dl: toks.length, tf })
+      for (const [tok, f] of tf) {
+        let p = postings.get(tok)
+        if (!p) { p = []; postings.set(tok, p) }
+        p.push(dIdx, f)
+      }
     }
-    offerIdxCache = { sig, docs, df, avgDl: docs.length > 0 ? totalDl / docs.length : 1 }
+
+    if (corpusSt !== null && corpusSt.size > 0) {
+      let rawC = ''
+      try { rawC = readFileSync(OFFER_CORPUS_FILE, 'utf8') } catch { rawC = '' }
+      for (const line of rawC.split('\n')) {
+        if (performance.now() - t0 > OFFER_BUDGET_MS) return 'budget'
+        const s = line.trim()
+        if (!s) continue
+        let row
+        try { row = JSON.parse(s) } catch { continue }
+        if (!row || typeof row !== 'object') continue
+        const text = String(row.text ?? '').replace(/\s+/g, ' ').trim()
+        if (text === '' || text.startsWith('diary:') || text.startsWith('letter:')) continue
+        const tsMs = Number(row.tsMs)
+        if (!Number.isFinite(tsMs) || tsMs <= 0) continue
+        const spk = (row.speaker === 'owner' || row.speaker === 'cat') ? 'owner' : 'fish-say'
+        const date = typeof row.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : localDay(new Date(tsMs))
+        pushDoc(String(row.id ?? ''), String(row.mid ?? ''), tsMs, date, spk, text)
+        if (tsMs > maxCorpusTs) maxCorpusTs = tsMs
+        usedCorpus = true
+      }
+    }
+
+    if (evSt !== null) {
+      let rawE = ''
+      try { rawE = readFileSync(evFile, 'utf8') } catch { rawE = '' }
+      for (const line of rawE.split('\n')) {
+        if (performance.now() - t0 > OFFER_BUDGET_MS) return 'budget'
+        const s = line.trim()
+        if (!s) continue
+        let ev
+        try { ev = JSON.parse(s) } catch { continue }
+        if (!ev || typeof ev !== 'object') continue
+        if (ev.type !== 'utterance' && ev.type !== 'heard' && ev.type !== 'revise') continue
+        if (ev.type === 'heard' && ev.via === 'qq') continue
+        if (ev.scene && String(ev.scene) !== 'private' && String(ev.scene) !== '') continue
+        const text = String(ev.text ?? '').replace(/\s+/g, ' ').trim()
+        if (text === '' || text.startsWith('diary:') || text.startsWith('letter:')) continue
+        const tsMs = Date.parse(String(ev.ts ?? ''))
+        if (!Number.isFinite(tsMs)) continue
+        if (usedCorpus && tsMs <= maxCorpusTs) continue
+        pushDoc(String(ev.id ?? ''), '', tsMs, localDay(new Date(tsMs)), ev.type === 'heard' ? 'owner' : 'fish-note', text)
+      }
+    }
+
+    const source = usedCorpus ? 'corpus' : 'events'
+    status.offer.source = source
+    status.offer.corpusDocs = docs.length
+    offerIdxCache = { sig, source, docs, postings, avgDl: docs.length > 0 ? totalDl / docs.length : 1 }
     return offerIdxCache
   }
 
@@ -793,14 +989,14 @@
       return ''
     }
     const own = qqOwnText(text).replace(HEARD_INLINE_RE, '').replace(/\s+/g, ' ').trim()
-    const qToks = [...new Set(offerTokens(own))]
+    const qToks = [...new Set(offerTokens(own, sw.tokenizer))]
     if (qToks.length < 2) {
       status.offer.skippedShort += 1
       return ''
     }
     const t0 = performance.now()
     status.offer.checked += 1
-    const idx = offerLoadIndex(t0)
+    const idx = offerLoadIndex(t0, sw.tokenizer)
     if (idx === 'budget') {
       offerRecordMs(performance.now() - t0)
       status.offer.skippedBudget += 1
@@ -813,25 +1009,32 @@
     const tombIds = dikeLoadTombstoneIds()
     const now = Date.now()
     const N = idx.docs.length
-    const scored = []
-    for (const doc of idx.docs) {
+    const scores = new Float64Array(N)
+    const touched = []
+    for (const qt of qToks) {
       if (performance.now() - t0 > OFFER_BUDGET_MS) {
         offerRecordMs(performance.now() - t0)
         status.offer.skippedBudget += 1
         return ''
       }
-      if (now - doc.tsMs < OFFER_RECENT_SKIP_MS) continue
-      if (doc.id !== '' && tombIds.has(doc.id)) continue
-      let score = 0
-      for (const qt of qToks) {
-        const f = doc.tf.get(qt) ?? 0
-        if (f === 0) continue
-        const df = idx.df.get(qt) ?? 0
-        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5))
+      const p = idx.postings.get(qt)
+      if (!p) continue
+      const df = p.length >> 1
+      const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5))
+      for (let i = 0; i < p.length; i += 2) {
+        const d = p[i]
+        const doc = idx.docs[d]
+        if (now - doc.tsMs < OFFER_RECENT_SKIP_MS) continue
+        if ((doc.id !== '' && tombIds.has(doc.id)) || (doc.mid !== '' && tombIds.has(doc.mid))) continue
+        const f = p[i + 1]
         const denom = f + OFFER_BM25_K1 * (1 - OFFER_BM25_B + OFFER_BM25_B * (doc.dl / idx.avgDl))
-        score += idf * ((f * (OFFER_BM25_K1 + 1)) / denom)
+        if (scores[d] === 0) touched.push(d)
+        scores[d] += idf * ((f * (OFFER_BM25_K1 + 1)) / denom)
       }
-      if (score >= sw.minScore) scored.push({ doc, score })
+    }
+    const scored = []
+    for (const d of touched) {
+      if (scores[d] >= sw.minScore) scored.push({ doc: idx.docs[d], score: scores[d] })
     }
     offerRecordMs(performance.now() - t0)
     if (scored.length === 0) {
@@ -840,13 +1043,20 @@
       return ''
     }
     scored.sort((a, b) => b.score - a.score || b.doc.tsMs - a.doc.tsMs)
-    const top = scored.slice(0, OFFER_MAX_SNIPPETS)
+    const top = []
+    const seenNorm = new Set()
+    for (const item of scored) {
+      if (seenNorm.has(item.doc.norm)) continue
+      seenNorm.add(item.doc.norm)
+      top.push(item)
+      if (top.length >= OFFER_MAX_SNIPPETS) break
+    }
     status.offer.dryHits += 1
     statusDirty = true
     if (sw.mode !== 'on') return ''
     status.offer.injected += 1
     const items = top.map(({ doc }) => {
-      const who = doc.type === 'heard' ? `${OWNER()}当时说：` : '你当时记下：'
+      const who = doc.kind === 'owner' ? `${OWNER()}当时说：` : doc.kind === 'fish-say' ? '你当时说：' : '你当时记下：'
       const body = [...doc.text].length > OFFER_SNIPPET_CHARS ? [...doc.text].slice(0, OFFER_SNIPPET_CHARS - 1).join('') + '…' : doc.text
       return `- ${doc.date}｜${who}${body}${doc.id ? `（${doc.id}）` : ''}`
     })

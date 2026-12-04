@@ -6,6 +6,7 @@ const KNOW_FIRST_RE = /^- 第一次说话：\d{1,2} 月 \d{1,2} 日(?:，到今�
 const KNOW_HEARD_RE = lbDynRe(() => String.raw`^- 你记着(?:他|她|TA|\{T\}|(?:${OWNER_ALT()}))说过的一句：「`, '')
 const KNOW_SAY_RE = lbDynRe(() => String.raw`^- 你对(?:他|她|TA|\{T\}|(?:${OWNER_ALT()}))有过一句准话：「`, '')
 const KNOW_GUESS_RE = /^- 你猜过：「/
+const KNOW_SHARED_PTR_RE = lbDynRe(() => String.raw`^- (?:\u4ed6|她|TA|\{T\}|(?:${OWNER_ALT()}))私下说过的话，只有你们俩的时候用 her_recall 翻得到。?$`, '')
 const KNOW_GROWTH_HEAD = '你有一个工具 growth_commit：'
 const KNOW_GROWTH_RE = lbDynRe(() => String.raw`^(你有一个工具 growth_commit：[^\n]*?——对某人的一句准话、你看着)(?:他|她|TA|\{T\}|(?:${OWNER_ALT()}))(老那样的地方、)`, '')
 /**
@@ -27,7 +28,7 @@ const knowIdentityFix = (text) => {
       let j = i + 1
       while (j < lines.length && lines[j] !== '' && !lines[j].startsWith('## ')) j += 1
       const body = lines.slice(i + 1, j)
-      const kinds = body.map((l) => (KNOW_FIRST_RE.test(l) ? 'first' : KNOW_HEARD_RE.test(l) ? 'heard' : KNOW_SAY_RE.test(l) ? 'say' : KNOW_GUESS_RE.test(l) ? 'guess' : ''))
+      const kinds = body.map((l) => (KNOW_FIRST_RE.test(l) ? 'first' : KNOW_HEARD_RE.test(l) ? 'heard' : KNOW_SAY_RE.test(l) ? 'say' : KNOW_GUESS_RE.test(l) ? 'guess' : KNOW_SHARED_PTR_RE.test(l) ? 'ptr' : ''))
       if (body.length === 0 || kinds.includes('')) {
         missed += 1
         out.push(...lines.slice(i, j))
@@ -39,6 +40,7 @@ const knowIdentityFix = (text) => {
         if (kinds[k] === 'first' && LB_FEAT.knowFirstDrop) { firstDropped += 1; return }
         if (kinds[k] === 'heard') kept.push(l.replace(KNOW_HEARD_RE, () => `- 你记着${OWNER()}说过的一句：「`))
         else if (kinds[k] === 'say') kept.push(l.replace(KNOW_SAY_RE, () => `- 你对${OWNER()}有过一句准话：「`))
+        else if (kinds[k] === 'ptr') kept.push(`- ${OWNER()}私下说过的话，只有你们俩的时候用 her_recall 翻得到。`)
         else kept.push(l)
       })
       if (kept.length === 0) {

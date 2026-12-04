@@ -90,6 +90,7 @@ const OFFER_BM25_K1 = 1.2
 const OFFER_BM25_B = 0.75
 const OFFER_MAX_SNIPPETS = 3
 const OFFER_SNIPPET_CHARS = 160
+const OFFER_CORPUS_FILE = process.env.DSH_FISH_DREAM_DIR ? join(process.env.DSH_FISH_DREAM_DIR, 'offer-corpus.jsonl') : stateFile('local-bridge.offer-corpus.jsonl')
 
 
 /** 新入站消息标签里的本机家目录路径洗成 ~/…（只对新进来的消息调，绝不改历史消息或图片卸载标签）*/
