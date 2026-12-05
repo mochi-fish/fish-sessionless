@@ -13,7 +13,7 @@
 <div>
 <a href="https://github.com/mochi-fish/fish-sessionless/actions/workflows/ci.yml"><img src="https://github.com/mochi-fish/fish-sessionless/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2A78D6?style=flat-square" alt="License: MIT"></a>
-<a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22%2B-1BAF7A?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+"></a>
+<a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.15%2B-1BAF7A?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22.15+"></a>
 <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/Host-DSH-3F4F59?style=flat-square" alt="Host: DSH"></a>
 <a href="https://baka.studio/p/sessionless-architecture/"><img src="https://img.shields.io/badge/Design_Spec-sessionless--architecture-EB6834?style=flat-square" alt="Design Spec"></a>
 </div>
@@ -119,7 +119,7 @@
 
 ## 🚀 快速开始与测试
 
-要求 **Node.js 22+**。只想用某个包的话，直接从 npm 装（发包流程见 [npm 发包](docs/zh/npm-release.md)）：
+要求 **Node.js 22.15 或更新**（`tools/` 的 `engines.node` 是 `>=22.15`；26 上也跑过）。只想用某个包的话，直接从 npm 装（发包流程见 [npm 发包](docs/zh/npm-release.md)）：
 
 ```bash
 npm install @mochi-fish/reldate                         # 库：import { annotateText } from '@mochi-fish/reldate'
@@ -146,7 +146,8 @@ node --test "packages/fish-ledger/test/*.test.mjs"
 # 桥：先拼单文件再测；入口自己带 FISH_BRIDGE_TEST=1，只用系统临时目录
 cd packages/fish-bridge && npm run build && npm test && cd ../..
 
-# 3. 隐私扫描器、运行守卫与 OneBot 录制器测试
+# 3. 隐私扫描器、运行守卫与 OneBot 录制器测试（tools/ 有自己的依赖，先装一次）
+npm ci --prefix tools
 node --test "tools/privacy-scan/test/*.test.mjs"
 node tools/test/run-all.mjs
 node recorder/test/test-recorder.mjs

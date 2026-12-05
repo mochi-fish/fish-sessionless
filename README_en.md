@@ -13,7 +13,7 @@
 <div>
 <a href="https://github.com/mochi-fish/fish-sessionless/actions/workflows/ci.yml"><img src="https://github.com/mochi-fish/fish-sessionless/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2A78D6?style=flat-square" alt="License: MIT"></a>
-<a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22%2B-1BAF7A?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+"></a>
+<a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.15%2B-1BAF7A?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22.15+"></a>
 <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/Host-DSH-3F4F59?style=flat-square" alt="Host: DSH"></a>
 <a href="https://baka.studio/p/sessionless-architecture/"><img src="https://img.shields.io/badge/Design_Spec-sessionless--architecture-EB6834?style=flat-square" alt="Design Spec"></a>
 </div>
@@ -105,7 +105,7 @@ Each layer ships, verifies, and rolls back independently:
 
 ## 🚀 Quick Start & Verification
 
-Requires **Node.js 22+**. To use a single package, install it from npm (release flow: [docs/zh/npm-release.md](docs/zh/npm-release.md)):
+Requires **Node.js 22.15 or newer** (`engines.node` of `tools/` is `>=22.15`; also run on 26). To use a single package, install it from npm (release flow: [docs/zh/npm-release.md](docs/zh/npm-release.md)):
 
 ```bash
 npm install @mochi-fish/reldate
@@ -129,6 +129,7 @@ node --test "packages/fish-ledger/test/*.test.mjs"
 # bridge: build the single file, then test; the runner sets FISH_BRIDGE_TEST=1 and uses system temp directories only
 cd packages/fish-bridge && npm run build && npm test && cd ../..
 
+npm ci --prefix tools   # tools/ has its own dependencies; install them once
 node --test "tools/privacy-scan/test/*.test.mjs"
 node tools/test/run-all.mjs
 node recorder/test/test-recorder.mjs

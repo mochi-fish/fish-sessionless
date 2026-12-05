@@ -30,7 +30,8 @@ The Chinese documentation is the canonical version; module pages are linked belo
 ## Requirements
 
 - Node.js 22 or newer.
-- DSH from 0.2.3-alpha.2 up to, but not including, 0.3 (`engines.dsh` in `package.json`; the web API authentication used by the panel needs it).
+- DSH from 0.2.3-alpha.2 up to, but not including, 0.3 (`engines.dsh` in `package.json`; DSH refuses the install outside it). The floor is there because the approval panel's web API authenticates through the host's `connection.admit`, which arrived in that release.
+  To try it on 0.2.2-rc.x anyway, at your own risk: `dsh plugin --profile <name> allow-version "@mochi-fish/fish-bridge@<version>" --dsh-version <your DSH version> --accept-risk`, then `add`. Someone did this on 0.2.2-rc.5: the bridge loads, every hook fires, the gate self-test passes and a full turn runs ([#1](https://github.com/mochi-fish/fish-sessionless/issues/1)). Known difference: the approval panel's API answers 503; nothing else has been checked on rc.x.
 - [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 or newer: the companion itself. The bridge recognizes its section names, wake lines and tool descriptions and reads a few of its internal modules.
 - [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 or later, plus a OneBot v11 implementation, if you want QQ. The bridge relies on the envelope it puts around every QQ message (`<user_message …>`) to tell the speaker's own words apart. Its plain prompt style (`promptStyle: 'plain'`) needs 0.11.1 or later; the bridge understands both formats.
 - The shared identity config (`@mochi-fish/config`, schema 2), which tells the bridge who the owner is. The bridge starts without it, but then there is no owner (see "Without configuration").
