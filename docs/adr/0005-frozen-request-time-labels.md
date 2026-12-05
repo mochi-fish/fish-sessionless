@@ -24,3 +24,7 @@
 - 一些早期的措辞即使不理想也只能留着；新旧两种写法要并存认。
 - 每次换桥多一步比对（请求对照工具第二批发）。
 - 有些改写本来就随状态变（比如开关打开时才走的那几条），要单独列出来，知道它们会动编号。
+
+## 补记
+
+- 「后果」里说第二批发的请求对照工具已经发了：`packages/fish-bridge/tools/golden-request/`。CI 的 bridge job 每次都在 `packages/fish-bridge` 里跑 `node tools/golden-request/dist-golden.mjs check`，和仓库里的 golden 逐字比。
