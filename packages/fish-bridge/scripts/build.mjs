@@ -3,7 +3,7 @@
 //
 // 只做字节拼接：不改换行、不加分隔、不做任何文本替换、不解析片段。
 // 片段本身不是能单独运行的模块（大多是同一个闭包里的一段），只有拼回去的整份才是。
-// manifest 的格式见同目录的 MANIFEST.md。没有依赖，Node 18 起都能跑。
+// manifest 的格式见同目录的 MANIFEST.md。没有依赖，Node 22 起（和包的 engines.node 一样）。
 //
 // 用法：
 //   node build.mjs <manifest.json> --out <输出文件> [--force] [--verify] [--node-check]

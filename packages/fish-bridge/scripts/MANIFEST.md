@@ -28,7 +28,7 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `id` | string | 是 | 全清单唯一 |
-| `region` | string | 否 | `head`（头注释）、`prelude`（import / export）、`shared`（顶层共用定义）、`apply`（插件入口函数里的各段） |
+| `region` | string | 否 | `head`（头注释）、`prelude`（import 和 `export const` 那几行）、`entry`（不碰状态的导出、插件入口，到模块工厂 `fishBridgeModule` 开头）、`shared`（工厂里 `apply` 之前的共用定义）、`apply`（`apply` 函数里的各段）、`trailer`（工厂的结尾） |
 | `section` | number \| null | 否 | 对应头注释里的第几条；共用件是 `null` |
 | `core` | boolean | 否 | 是不是共用件 / 核心（不属于某一条） |
 | `marker` | string | 否 | 切点那一行分段标记的标题 |
@@ -44,19 +44,22 @@
 | `lines` | [number, number] | 否 | 在源文件里的起止行号（从 1 数，含两头） |
 | `cut` | string | 否 | 这个片段是按什么切出来的，见下表 |
 | `marker` | string | 否 | 模块里第二个以后的片段：切点那一行分段标记的标题 |
-| `why` | string | 否 | 按表切（`anchor`）的理由 |
+| `why` | string | 否 | 切在这里的理由（没有分段标记的切点写） |
 
 `cut` 的取值（只是记录，`build.mjs` 不看）：
 
 | 值 | 切点 |
 |---|---|
-| `head-preamble` / `head-entry` / `head-trailer` | 头注释：开头几行、每一条「 * N. 」、结尾几行 |
+| `head` | 整段头注释，一个片段 |
 | `prelude` | import 和 `export const` 那几行 |
-| `blank-block` | 顶层共用定义区按源码自己的空行分块；只有注释的块并进下一块 |
-| `apply-prologue` | 入口函数开头到第一个分段标记之前 |
+| `entry` | 不碰状态的导出和插件入口，到模块工厂开头那一行 |
+| `blank-block` | 共用定义区按源码自己的空行分块；只有注释的块并进下一块 |
+| `apply-prologue` | `apply` 函数开头到第一个分段标记之前 |
 | `marker` | 带编号的分段标记（`// ---- N. … ----`），开一个新模块 |
 | `marker-sub` | 不带编号的分段标记，算所在模块的下一个片段 |
-| `anchor` | 没有标记的地方，按一张写明理由的切点表（整行原文）切：共用件、整份嵌进来的源码单独成片 |
+| `trailer` | 工厂的结尾（`return { apply }` 和右括号） |
+
+公开版重排过模块，`marker` 和 `marker-sub` 有几处对不上上表：有的带编号的标记记成了 `marker-sub`，有的不带编号的记成了 `marker`；两个不在标记处的切点也记成了这两个值（写了 `why`）。它们只是切片时的记录。
 
 ## 例子
 
@@ -105,4 +108,4 @@ node scripts/build.mjs <清单> --out <临时目录>/fish-bridge.mjs --verify --
 
 退出码 0，打印出来的 sha256 等于切之前那份的 sha256（清单 `source.sha256`）。公开版的清单里 `source` 和 `expect` 是同一份，`--verify` 不过就说明片段和清单对不上。
 
-没有依赖，Node 18 起都能跑。
+没有依赖，Node 22 起（和包的 `engines.node` 一样）。
