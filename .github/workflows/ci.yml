@@ -5,6 +5,8 @@
 #      *.test.mjs（node:test 写的）和 test-*.mjs（从头跑到尾、看退出码的脚本）；.js、.cjs 也认；
 #      跳过 node_modules 和 fixtures。测试要不带参数就能跑；要参数的脚本式测试不要用这两种名字。
 #      有 package-lock.json 的目录先 npm ci（不跑安装脚本）。packages/fish-bridge 跳过，交给下面的 bridge job。
+#      测试挂着两道出网挡板（tools/offline-guard.mjs 管 fetch，tools/netguard.mjs 管 undici、http、net、dns），只放行回环；
+#      挡下的记进日志，下一步看日志，有一条就红（netguard 记的子进程不算）。
 #   2. privacy-scan 的公开规则：扫整棵树，再扫这次的提交和它的全部历史。
 #      私有层（真值、原话指纹）和禁发关键词只在维护者本机跑，不进 CI。
 #   3. gitleaks：扫全部历史和整棵树，输出打码（--redact）。
@@ -83,10 +85,18 @@ jobs:
           done
 
       - name: node --test（packages/*、tools、evals、recorder）
+        id: tests
         shell: bash
+        env:
+          OFFLINE_GUARD_LOG: ${{ runner.temp }}/offline-guard.log
+          NETGUARD_LOG: ${{ runner.temp }}/netguard.log
         run: |
           set -uo pipefail
           shopt -s globstar nullglob
+          # 出网挡板只挂在这一步。写成绝对的 file:// 网址：测试起的子进程换了工作目录也找得到
+          export NODE_OPTIONS="--import=file://${GITHUB_WORKSPACE}/tools/offline-guard.mjs --import=file://${GITHUB_WORKSPACE}/tools/netguard.mjs"
+          : > "$OFFLINE_GUARD_LOG"
+          : > "$NETGUARD_LOG"
           fail=0
           total=0
           for dir in packages/*/ tools/ evals/ recorder/; do
@@ -112,6 +122,28 @@ jobs:
           done
           echo "一共 ${total} 个测试文件"
           exit "$fail"
+
+      # 测试不出网（CONTRIBUTING.md「测试」）。上一步失败了也照看，好知道是不是出网引起的
+      - name: 出网挡板的日志是空的
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        shell: bash
+        env:
+          OFFLINE_GUARD_LOG: ${{ runner.temp }}/offline-guard.log
+          NETGUARD_LOG: ${{ runner.temp }}/netguard.log
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs")
+            const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean) : null)
+            const og = read(process.env.OFFLINE_GUARD_LOG)
+            const ng = read(process.env.NETGUARD_LOG)
+            if (og === null || ng === null) { console.log("挡板日志不在：上一步没走到挂挡板那里"); process.exit(1) }
+            const net = ng.filter((l) => { try { return JSON.parse(l).kind !== "child" } catch { return true } })
+            console.log(`fetch 挡下 ${og.length} 次；net、dns 挡下 ${net.length} 次；起子进程 ${ng.length - net.length} 次（只记，不算）`)
+            for (const l of [...og, ...net].slice(0, 50)) console.log(l)
+            if (og.length + net.length > 0) console.log("有测试想连外网。改成用假的服务（只听 127.0.0.1），见 CONTRIBUTING.md「测试」")
+            process.exit(og.length + net.length === 0 ? 0 : 1)
+          '
 
   bridge:
     # 桥（packages/fish-bridge）：构建 → 扫 dist → T0 + T1 → 维护工具的测试 → anchor-check → golden-request。
