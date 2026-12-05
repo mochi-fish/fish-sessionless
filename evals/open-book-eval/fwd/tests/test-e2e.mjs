@@ -374,8 +374,13 @@ try {
     const ok = await post({ 'x-fwd-token': D.token })
     assert.equal(ok.status, 200, ok.text)
     assert.equal(fakeCount(fake), before + 1)
-    const rows = readJsonl(join(D.stateDir, 'calls.jsonl'))
-    assert.equal(rows.at(-1).ob.half, 'h-test')
+    // 转发器是子进程：先把回复写出去、再同步追加 calls.jsonl（带 fsync），这边收完回复时那一行可能还没落盘。等它，最多 5 秒。
+    let rows = []
+    for (const end = Date.now() + 5000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
+      rows = readJsonl(join(D.stateDir, 'calls.jsonl'))
+      if (rows.at(-1)?.ob) break
+    }
+    assert.equal(rows.at(-1)?.ob?.half, 'h-test')
   })
 
   // ======== CONNECT 口令、半截流、没用量、402 停账 ========
