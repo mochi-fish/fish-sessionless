@@ -51,7 +51,11 @@ jobs:
         run: node tools/privacy-scan/scan.mjs .
 
       - name: privacy-scan（公开规则，这次的提交和全部历史）
-        run: node tools/privacy-scan/scan.mjs --git . --rev HEAD
+        env:
+          # pull_request 时 HEAD 是 GitHub 现做的测试合并提交（作者是开 PR 的账号），不是要合进去的历史：扫 PR 自己的头。
+          # 它是测试合并提交的第二个父提交，fetch-depth: 0 已经取下来了。
+          SCAN_REV: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+        run: node tools/privacy-scan/scan.mjs --git . --rev "$SCAN_REV"
 
       - name: gitleaks（v8.30.1，核 sha256，输出打码）
         shell: bash
