@@ -100,7 +100,7 @@
 | [`packages/ledger-core`](packages/ledger-core/) | ✅ 已就绪 | npm `@mochi-fish/ledger-core` · `v0.2.0` 岸边证据账核心：带盐 HMAC 指纹、渠道假名、信封与读者推导（规范角色键 `'owner'`，读旧账兼容旧别名）、单写者租约追加日志、半行隔离与三方对账 |
 | [`packages/audience`](packages/audience/) | ✅ 已就绪 | npm `@mochi-fish/audience` · `v1.4.4` 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界（图名表只收结构化附件）、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
 | [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | npm `@mochi-fish/fish-ledger`（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`）· `v0.2.6` DSH 记账与受众把门插件（没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根）：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
-| [`packages/fish-bridge`](packages/fish-bridge/) | ✅ 已就绪 | npm `@mochi-fish/fish-bridge` · `v0.1.0` DSH 插件「桥」：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包；功能开关全部缺省关（她专属的那些连工具名一起藏）。源是片段，发的是拼好的单文件（[ADR 0014](docs/adr/0014-bridge-source-as-slices.md)） |
+| [`packages/fish-bridge`](packages/fish-bridge/) | ✅ 已就绪 | npm `@mochi-fish/fish-bridge` · `v0.2.0` DSH 插件「桥」：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包；功能开关全部缺省关（她专属的那些连工具名一起藏）。源是片段，发的是拼好的单文件（[ADR 0014](docs/adr/0014-bridge-source-as-slices.md)） |
 | [`packages/fish-minecraft-bot`](packages/fish-minecraft-bot/) | ✅ 已就绪（不发 npm） | `v0.1.0` 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它；mineflayer 钉在 GitHub 的一个提交上，等它发了带这个提交的正式版再发 npm |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ 已就绪 | npm `@mochi-fish/privacy-scan`（命令 `privacy-scan`）· `v0.3.0` 发布前隐私与指纹扫描器：支持工作树 / Git 历史多视图扫描、路径用户名与私网地址拦截、虚构号白名单校验与本机私有指纹库挂接 |
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |

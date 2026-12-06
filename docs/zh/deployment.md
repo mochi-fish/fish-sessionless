@@ -6,7 +6,7 @@
 
 | 项 | 要求 |
 |---|---|
-| DSH 版本 | 整套在 0.2.2-rc.3 到 0.2.2-rc.5（那时的桥）和 0.2.3-alpha.2 上跑过。npm 上的桥（`@mochi-fish/fish-bridge`）要 0.2.3-alpha.2 起、0.3 以前：这是它 `package.json` 的 `engines.dsh`，DSH 装插件时按它拒装。下限卡在 alpha.2，是因为审批面板的网页接口用这一版起的宿主鉴权（`connection.admit`），更早的宿主上这个接口一律回 503（失败即关）。0.2.2-rc.x 想试，见[桥的 README「要什么」](../../packages/fish-bridge/README.md#要什么)那条自担风险的路。更早、更新的都没验过 |
+| DSH 版本 | 整套在 0.2.2-rc.3 到 0.2.2-rc.5（那时的桥）和 0.2.3-alpha.2 上跑过。npm 上的桥（`@mochi-fish/fish-bridge`）0.2.0 起要 0.2.2-rc.5 起、0.3 以前（0.1.0 要 0.2.3-alpha.2 起）：这是它 `package.json` 的 `engines.dsh`，DSH 装插件时按它拒装。rc.5 是 DSH 稳定通道现在的版本；rc.5 上审批面板的接口由桥自己调宿主的 `connection.admit` 认（见[教学与面板](bridge/teach-panel.md)）。更早的 0.2.2-rc.x 想试，见[桥的 README「要什么」](../../packages/fish-bridge/README.md#要什么)那条自担风险的路。更早、更新的都没验过 |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
 | 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂。桥从 npm 装：`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert（包不自己加，见 [packages/fish-bridge/README.md](../../packages/fish-bridge/README.md)） |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |
@@ -61,7 +61,7 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 | `tools/` | 能。隐私扫描（npm `@mochi-fish/privacy-scan`）、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |
 | `recorder/` | 能（npm `@mochi-fish/onebot-recorder`）。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
-| `packages/fish-bridge`（`0.1.0`，npm `@mochi-fish/fish-bridge`） | 能装。认人、送消息、请求改写、发话都在它里面；配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套。她专属的功能全部缺省关、连工具名一起藏；没配身份配置时没有主人、门按 `enforce`（见[桥的模块文档](bridge/README.md)） |
+| `packages/fish-bridge`（`0.2.0`，npm `@mochi-fish/fish-bridge`） | 能装。认人、送消息、请求改写、发话都在它里面；配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套。她专属的功能全部缺省关、连工具名一起藏；没配身份配置时没有主人、门按 `enforce`（见[桥的模块文档](bridge/README.md)） |
 
 ## 在 Linux + Docker 上从零起一只
 

@@ -52,6 +52,8 @@
 3. 宿主没交 peer 时，桥自己用宿主的 `connection.admit(req)` 认一遍：交回 peer 的照第 2 步判；交回拒绝的，只认 401、403、503 这三个码原样回，别的码、别的形状、调用出错一律 503；
 4. 宿主上找不到 `connection.admit`，也没交 peer：503，不放行。
 
+DSH 0.2.2-rc.5 的网页服务不认路由上的 `auth`，派发时不交 peer，走的就是第 3 步（`connection.admit` rc.5 已经有），放行的规矩一样。
+
 之后还要本机同源。只收 JSON。旧版宿主的 `connection.requestRejection` 不再认。
 
 **停用**

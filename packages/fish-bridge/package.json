@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/fish-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DSH（DeepSeek Harness）插件：让 dsh-fish 养的那一只在 QQ、群、桌面之间只有一条会话，管谁的话怎么送进来、她说的话怎么发出去、哪一轮能用哪些工具。主人、QQ 号、功能开关都从身份配置（@mochi-fish/config schema 2）读；没配置时没有主人、功能开关全关、工具的门按 enforce。",
   "keywords": [
     "dsh",
@@ -37,7 +37,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.3-alpha.2 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.5 <0.3.0-0"
   },
   "scripts": {
     "build": "node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check",

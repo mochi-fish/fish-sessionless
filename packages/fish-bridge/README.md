@@ -28,8 +28,10 @@
 ## 要什么
 
 - Node.js 22 或更新。
-- DSH 0.2.3-alpha.2 起、0.3 以前（`package.json` 的 `engines.dsh`，DSH 装插件时按它拒装）。下限卡在这一版，是因为审批面板的网页接口用这一版起的宿主鉴权（`connection.admit`）。
-  0.2.2-rc.x 上想试：`dsh plugin --profile <名字> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 以后再 `add`，自担风险。有人在 0.2.2-rc.5 上这样试过：桥能加载、钩子都触发、门的自检过、能跑完一轮（[#1](https://github.com/mochi-fish/fish-sessionless/issues/1)）。已知的差别：审批面板的接口回 503；别的功能在 rc.x 上没验过。
+- DSH 0.2.2-rc.5 起、0.3 以前（`package.json` 的 `engines.dsh`，DSH 装插件时按它拒装；0.1.0 要 0.2.3-alpha.2 起）。0.2.2-rc.5 是 DSH 稳定通道（npm 的 `latest`）现在的版本，0.2.3-alpha.x 在测试通道，两边都装得上。
+  rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
+  rc.5 上验过：真的 rc.5 CLI 按 `engines.dsh` 放行安装；桥能加载、钩子都触发、门的自检过、能跑完一轮（[#1](https://github.com/mochi-fish/fish-sessionless/issues/1)）；面板的接口不带凭据回 401，带主人的浏览器凭据回 200，带着凭据但 Origin 是别处的回 403。
+  更早的 0.2.2-rc.x 没验过，想试：`dsh plugin --profile <名字> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 以后再 `add`，自担风险。
 - [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 或更新：她本体。桥认它的段名、叫醒行、工具说明，读它的几份内部模块。
 - [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 或更新：要接 QQ 就要它，还有一个 OneBot v11 的实现。桥要靠它给每条 QQ 消息套的信封（`<user_message …>`）分出说话的人自己的字。它的平常话格式（`promptStyle: 'plain'`）要 0.11.1 起，桥两种格式都认。
 - 共用身份配置（`@mochi-fish/config` 的 schema 2）：告诉桥主人是谁。没有也能起，只是没有主人（见下面「没配置时」）。
