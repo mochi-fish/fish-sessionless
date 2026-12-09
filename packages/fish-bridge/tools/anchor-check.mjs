@@ -280,10 +280,41 @@ const ANCHORS = [
     files: ['lib/recall.js'],
     within: 'sourceTagOf',
     since: '1.1.5',
+    before: '1.2.0',
     bridgeHas: 'const FISH_WAKE_NOW_OWN = ',
     extra: [
       { raw: '｜${body}${mark}${sourceTag}', within: 'renderRecall', what: '列表行（id）后面接来路' },
       { raw: '`｜${r.sourceTag}`', within: 'renderRecall', what: '来路前面是全角竖线' },
+    ],
+  },
+  // 1.2.0 起（id）后面是两栏「｜记法：…」「｜来路：…」（recall.js recordTagOf / sourceTagOf，各自可能没有），「我推的」「自记」不再出；
+  // 桥的 RECALL_HEARD_RE、行尾 id、RECALL_HEARD_EXCERPT_RE、第 53 条切行尾（RECALL_SRC_TAG_RE）都认它
+  {
+    id: 'RECALL_HEARD_RE[记法来路]',
+    pkg: 'fish',
+    bridge: { const: 'RECALL_HEARD_RE', frags: ['亲见', '转述', '未验'], inBridge: ['｜记法：', '｜来路：'] },
+    files: ['lib/recall.js'],
+    within: 'sourceTagOf',
+    since: '1.2.0',
+    bridgeHas: '｜记法：',
+    extra: [
+      { raw: '｜${body}${mark}${recordTag}${sourceTag}', within: 'renderRecall', what: '列表行（id）后面接记法、来路两栏' },
+      { raw: '`｜记法：${r.recordTag}`', within: 'renderRecall', what: '记法前面是「｜记法：」' },
+      { raw: '`｜来路：${r.sourceTag}`', within: 'renderRecall', what: '来路前面是「｜来路：」' },
+    ],
+  },
+  // 1.3.0 起带词翻找（有 query、不是 brief、不是时间线）的列表行在记法、来路后面多一栏「｜覆盖 N%」（renderRecall 的 covTag）；
+  // 第 53 条先切它（RECALL_COVER_RE），第 48 条 RECALL_HEARD_RE、行尾 id、RECALL_HEARD_EXCERPT_RE 也认它
+  {
+    id: 'RECALL_COVER_RE',
+    pkg: 'fish',
+    bridge: { const: 'RECALL_COVER_RE', frags: ['｜覆盖 '] },
+    files: ['lib/recall.js'],
+    within: 'renderRecall',
+    since: '1.3.0',
+    extra: [
+      { raw: '${recordTag}${sourceTag}${covTag}`', within: 'renderRecall', what: '覆盖率接在记法、来路后面，是列表行最后一栏' },
+      { raw: '`｜覆盖 ${r.coverage}%`', within: 'renderRecall', what: '写法是「｜覆盖 N%」' },
     ],
   },
   // 第 66 条：1.1.5 起 heard 截过时（id）前面多一句（recall.js HEARD_EXCERPT_MARK），桥随 heard 那一行换成主人的叫法

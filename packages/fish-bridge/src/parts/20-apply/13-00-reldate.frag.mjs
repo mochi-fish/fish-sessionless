@@ -63,12 +63,15 @@
     return { text: r.text, hits: r.hits.length, skips: r.skips }
   }
   // her_recall 的一行（dsh-fish 1.0.2 recall.js renderRecall）：「- 日期 钟点（N 天前）｜」+ 正文 +〔——当时你在说「…」〕〔｜聊天里说的〕〔（改口说明）〕〔（编号）〕
+  // +〔来路：1.1.5–1.1.7 一栏「｜亲见」这样；1.2.0 起「｜记法：…」「｜来路：…」两栏，来路后面可能带「（依据）」〕+〔1.3.0 起带词翻找时「｜覆盖 N%」〕。
+  // 行尾这几栏认不出就会连着（编号）当成正文交给注记：截过的那一句末尾不再是「…」，截断处的说法会照没截的标
   const RECALL_ROW_RE = /^- (\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?(?:（\d{1,6} 天前）)?｜/
   const RECALL_WHO_RE = lbDynRe(() => String.raw`^(?:(?:${OWNER_ALT()})说：|(?:${OWNER_ALT()})在群里说：|回复：)`, "") // 只拿掉第 48 条核过的「主人」和别人回她的；别的「X说：」开头的连着正文交进去（算转述，不标）
   const RECALL_ID_RE = /（[A-Za-z0-9_.:-]{1,64}）$/
   const RECALL_REVISE_RE = /（(?:推翻了|修正了|仍然成立|改口)[^（）\n]{0,400}那是更早说的）$/
   const RECALL_CHAT_SUFFIX = '｜聊天里说的'
-  const RECALL_SRC_TAG_RE = /｜(?:亲见|转述|我推的|自记|未验)$/ // 第 66 条：dsh-fish 1.1.5 起（编号）后面的来路
+  const RECALL_COVER_RE = /｜覆盖 \d{1,3}%$/ // dsh-fish 1.3.0 起带词翻找时行末的覆盖率（在记法、来路后面，是最后一栏）
+  const RECALL_SRC_TAG_RE = /(?:｜(?:亲见|转述|我推的|自记|未验)|｜记法：[^｜\n]*(?:｜来路：[^｜\n]*)?|｜来路：[^｜\n]*)$/ // 第 66 条：dsh-fish 1.1.5 起（编号）后面的来路；1.2.0 起是「｜记法：…｜来路：…」两栏
   const RECALL_EXCERPT_RE = lbDynRe(() => String.raw`（只记了(?:${OWNER_ALT()}|他|她|TA|\{T\})当时那句话的开头这一段）$`, '') // 第 66 条：heard 被截过的说明
   const RECALL_ANCHOR_OPEN = '——当时你在说「'
   /** her_recall 的整份结果：只认列表行，锚点是这一行自己的日期钟点。回 { text, hits }；一处都没标时 text 原样*/
@@ -96,6 +99,7 @@
       rest = rest.slice(who.length)
       let tail = ''
       const cut = (re) => { const t = re.exec(rest); if (t !== null) { tail = t[0] + tail; rest = rest.slice(0, t.index) } }
+      cut(RECALL_COVER_RE) // 1.3.0：覆盖率在最后，先切它
       cut(RECALL_SRC_TAG_RE)
       cut(RECALL_ID_RE)
       cut(RECALL_REVISE_RE)

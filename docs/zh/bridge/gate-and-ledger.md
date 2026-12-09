@@ -110,7 +110,7 @@
 
 **做什么**
 
-主人在 QQ 上的话（记号 `a`）真送进她主会话以后，用 dsh-fish 自己的模块洗好正文、写一条 heard，频率照 dsh-fish 配置的 `memory.hearEvery`。写的 heard 带 `who: { id: 'owner' }`（dsh-fish 1.1.4 起私聊的 heard 没有 `who` 就拒；更早的版本认这个字段或者丢掉它）。她工作区里 `her_recall` 结果的 heard 行，称呼换成主人的叫法；dsh-fish 1.1.5 起行尾的来路（「｜亲见」这类）、被截过的那句说明（「只记了…开头这一段」）、结果第二行的来源计数（「你说的 N 条、…说的 M 条」）里指主人的那个字也一起换，计数 `status.heardBridge.recallTally`。
+主人在 QQ 上的话（记号 `a`）真送进她主会话以后，用 dsh-fish 自己的模块洗好正文、写一条 heard，频率照 dsh-fish 配置的 `memory.hearEvery`。写的 heard 带 `who: { id: 'owner' }`（dsh-fish 1.1.4 起私聊的 heard 没有 `who` 就拒；更早的版本认这个字段或者丢掉它）。她工作区里 `her_recall` 结果的 heard 行，称呼换成主人的叫法；dsh-fish 1.1.5 起行尾的来路（「｜亲见」这类；1.2.0 起是「｜记法：…」「｜来路：…」两栏，1.3.0 起带词翻找时再接一栏「｜覆盖 N%」，几种都认）、被截过的那句说明（「只记了…开头这一段」）、结果第二行的来源计数（「你说的 N 条、…说的 M 条」）里指主人的那个字也一起换，计数 `status.heardBridge.recallTally`。
 
 **失败即关**（[ADR 0007](../../adr/0007-heard-writes-fail-closed.md)）：下面几样**都满足**才真写，否则只数（`status.heardBridge`）：
 
