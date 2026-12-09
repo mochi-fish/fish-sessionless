@@ -3,7 +3,8 @@
 // 没有栏的老写法照旧。认不出时第 53 条会把整条行尾当正文交给注记：截过的那一句末尾不再是「…」，截断处的说法会照没截的标。
 // 用法：FISH_DIR=<dsh-fish 包目录> node case-recall-cols.mjs <桥副本> <临时目录>（平常经 test-bridge-suite.mjs 跑，主人叫「兔」那份假身份）
 // 行都照 dsh-fish 1.3.0 recall.js renderRecall 的拼法合成，所以钉的 dsh-fish 是哪一版都能跑；heard 的编号用 dsh-fish 真的 appendEvent 写进假事件流。
-// dsh-fish 是 1.2.0 或更新时，另拿它真的 renderRecall 拼一份带词翻找的结果再核一组（老版本打 SKIP）。只用合成数据，不出网。
+// 另有 1.2.0 的两处写法：带 relay 记号的 heard 写「{T}说（转来的）：」，身份段放行那一行写「另外，{T}还给了这几样：…」。
+// dsh-fish 是 1.2.0 或更新时，另拿它真的 renderRecall、toolBrief 再核一组（老版本打 SKIP）。只用合成数据，不出网。
 import { need } from './_lib/upstream.mjs'
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -52,6 +53,8 @@ for (const fn of l['agent/created'] ?? []) fn({ agent: main })
 await sleep(50)
 const runChain = (hooks, args, last) => { const go = (i) => (i < hooks.length ? hooks[i](...args, () => go(i + 1)) : Promise.resolve(last)); return go(0) }
 const assemble = (sections) => runChain((l['system-prompt/assemble'] ?? []).slice(), [null, { agent: main }], { sections, contexts: [], tools: [], variables: {} })
+const fishIdentity = async (text) => { const a = { sections: [{ name: 'fish:identity', order: 100, text }], contexts: [], tools: [], variables: {} }; await runChain((l['system-prompt/assemble'] ?? []).slice(), [null, { agent: main }], a); return String(a.sections.find((s) => s.name === 'fish:identity')?.text ?? '') }
+const ALLOW_TRUE = `另外，${'兔'}还放行了这几样：web_fetch、bili_humanism_read。它们也在你手边。` // 桥换上去的：列着的 + 她看得见的 bili_humanism_*
 const status = async () => { await assemble([{ name: 'fish:identity', order: 100, text: '# 身份' }]); return JSON.parse(readFileSync(join(PDIR, 'local-bridge.status.json'), 'utf8')) } // 组装一次，桥把攒着的计数落盘
 const postExec = (exec, result) => { const hs = (l['tools/post-execute'] ?? []).slice(); const go = (i) => (i < hs.length ? hs[i](exec, result, () => go(i + 1)) : Promise.resolve({ kind: 'accept' })); return go(0) }
 const recall = async (text) => {
@@ -155,7 +158,35 @@ ok(hid.length === 2 && typeof uid === 'string', `b0) 事件流里两条 heard、
 // ---- c. 第 53 条切行尾的顺序：覆盖率 → 记法 / 来路 → 编号 → 改口说明 → 截断说明（只查源码）----
 ok(readFileSync(pluginPath, 'utf8').includes('      cut(RECALL_COVER_RE) // 1.3.0：覆盖率在最后，先切它\n      cut(RECALL_SRC_TAG_RE)\n      cut(RECALL_ID_RE)\n      cut(RECALL_REVISE_RE)\n      cut(RECALL_EXCERPT_RE)\n'), 'c1) 第 53 条切行尾：先切覆盖率，再切记法 / 来路、编号、改口说明、截断说明')
 
-// ---- d. dsh-fish 1.2.0 或更新：拿它真的 renderRecall 拼一份带词翻找的结果 ----
+// ---- e. 第 48 条：1.2.0 起带 relay 记号的 heard 写「{T}说（转来的）：」，换成「主人说（转来的）：」 ----
+{
+  const R = (body, id, tail) => `- 2026-12-01 11:00（1 天前）｜${body}（${id}）${tail}`
+  const text = [
+    '你翻到的：',
+    R('她说（转来的）：明天见', hid[0], '｜记法：听到｜来路：转述'),
+    R('她在群里说（转来的）：下周三去公园', hid[1], '｜记法：群里听到｜来路：转述｜覆盖 20%'),
+    R('她说（转来的）：不在事件流里的一条', 'ev_01KZZZZZZZZZZZZZZZZZZZZZZZ', '｜记法：听到｜来路：转述'),
+  ].join('\n')
+  const got = (await recall(text)).split('\n')
+  ok(got[1] === R(`${OWNER}说（转来的）：明天见`, hid[0], '｜记法：听到｜来路：转述'), `e1) 私聊转来的那句：「她说（转来的）：」换成「${OWNER}说（转来的）：」（${got[1]}）`)
+  ok(got[2] === R(`${OWNER}在群里说（转来的）：下周三去公园`, hid[1], '｜记法：群里听到｜来路：转述｜覆盖 20%'), `e2) 群里转来的那句 + 覆盖率（${got[2]}）`)
+  ok(got[3] === text.split('\n')[3], 'e3) 编号不是 heard 的：不换')
+  const only = `你翻到的：\n${R('她在群里说（转来的）：下周三去公园', hid[1], '｜记法：群里听到｜来路：转述')}`
+  ok(await recall(only) === only.replace('｜她在群里说（转来的）：', `｜${OWNER}在群里说（转来的）：`), 'e4) 整份只有一行「在群里说（转来的）：」、没有来源计数那一行：也先认得出要换（RECALL_HEARD_HINT）')
+}
+// ---- f. 身份段放行那一行：1.2.0 起写「还给了这几样」，两种说法都换成主人放行的、她看得见的那一行，不留两行 ----
+{
+  const body = (line) => ['## 我手上有什么', '你手上有 her_recall。', line, '有人问你某个工具叫什么名字，先看你手上有没有。'].join('\n')
+  const count = (s) => s.split('它们也在你手边。').length - 1
+  const gotNew = await fishIdentity(body('另外，她还给了这几样：web_fetch。它们也在你手边。'))
+  ok(gotNew.includes(ALLOW_TRUE) && !gotNew.includes('还给了') && count(gotNew) === 1, `f1) 1.2.0 的「另外，她还给了这几样：…」：换成「${ALLOW_TRUE}」，只剩一行`)
+  const gotOld = await fishIdentity(body('另外，她还放行了这几样：web_fetch。它们也在你手边。'))
+  ok(gotOld === gotNew, 'f2) 1.1.x 的「还放行了这几样」：换出来逐字一样')
+  const gotNone = await fishIdentity(body(''))
+  ok(gotNone.includes(`另外，${OWNER}还放行了这几样：bili_humanism_read。它们也在你手边。`) && count(gotNone) === 1, 'f3) 上游没有这一行（allow 是空的）：桥补自己那一行（只有她看得见的 bili_humanism_*）')
+}
+
+// ---- d. dsh-fish 1.2.0 或更新：拿它真的 renderRecall 拼一份带词翻找的结果、真的 toolBrief 拼放行那一行 ----
 if (cmpVer(FISH_VER, '1.2.0') < 0) skip(`d) 这一版 dsh-fish（${FISH_VER}）的 her_recall 行尾还没有记法、来路两栏`)
 else {
   const recallLib = await import(FL('recall.js'))
@@ -176,6 +207,14 @@ else {
   ok(got.length === 3 && got.every((x, i) => tailOf(x) === tailOf(rows[i])), 'd2) 过完桥：每一行的编号和后面几栏原样留在行末')
   ok(got[0].includes(`｜${OWNER}说：${D1}一起去吃火锅（${hid[0]}）`), `d3) heard 那一行换成主人的叫法、「明天」照标（${got[0]}）`)
   ok(got[1].includes(`｜那件事${D3}见分晓（`) && got[2] === rows[2], 'd4) 她的话：没截过的照标，截过的那一句不标')
+  const relayed = pron.fillOwner(recallLib.renderRecall([{ id: hid[1], date: '2026-12-01', clock: '11:00', ago: 1, type: 'heard', text: '下周三去公园', scene: 'group', relay: true, recordTag: '群里听到', sourceTag: '转述', coverage: 20 }], { query: '公园' }), '她')
+  const relRow = rowsOf(relayed)[0] ?? ''
+  const relGot = rowsOf(await recall(relayed))[0] ?? ''
+  ok(/（转来的）：下周三去公园/.test(relRow) && relGot.includes(`｜${OWNER}在群里说（转来的）：下周三去公园（${hid[1]}）`), `d5) 真的 renderRecall 拼的「（转来的）」那一行：换成主人的叫法（${relGot}）`)
+  const persona = await import(FL('persona.js'))
+  const brief = pron.fillOwner(persona.toolBrief(['web_fetch']), '她')
+  const gotBrief = await fishIdentity(brief)
+  ok(brief.includes('另外，她还给了这几样：web_fetch。') && gotBrief.includes(ALLOW_TRUE) && !gotBrief.includes('还给了这几样') && gotBrief.split('它们也在你手边。').length === 2, `d6) 真的 toolBrief：放行那一行换成「${ALLOW_TRUE}」，只剩一行`)
 }
 
 for (const dispose of effects) if (typeof dispose === 'function') dispose()

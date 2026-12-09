@@ -254,8 +254,8 @@ for (const p of ['她', 'TA', '他']) {
   // 第 51 条：0.9.9 用 pronounize 整份换；1.0 起模板写 {T}、叫醒段出口用 fillOwner 填（pronounize 删了）：哪个有用哪个
   const pron = await fish('pronoun.js')
   const wkRaw = (typeof pron.pronounize === 'function' ? pron.pronounize : pron.fillOwner)('现在是 21:30，这一次是你自己醒的。\n\n' + appointPrompt({ due: '2026-11-12', what: '一起看电影' }, Date.parse('2026-11-12T12:00:00+09:00')), p)
-  const hasUpstream = idRaw.includes(`可以留一句话给${p}——${p}不在的时候也留着，${p}回来会看到。`) && idRaw.includes(`另外，${p}还放行了这几样：qq_history、im_send。`) && wkRaw.includes(`你跟${p}约好的日子就是今天`)
-  ok(hasUpstream, `p5) 代称「${p}」：0.9.9 写出的身份文档、拼出的约定里那几处是「${p}」（上游原文换了代称）`)
+  const hasUpstream = idRaw.includes(`可以留一句话给${p}——${p}不在的时候也留着，${p}回来会看到。`) && (idRaw.includes(`另外，${p}还放行了这几样：qq_history、im_send。`) || idRaw.includes(`另外，${p}还给了这几样：qq_history、im_send。`)) && wkRaw.includes(`你跟${p}约好的日子就是今天`)
+  ok(hasUpstream, `p5) 代称「${p}」：0.9.9 写出的身份文档、拼出的约定里那几处是「${p}」（上游原文换了代称；放行那一行 1.2.0 起写「还给了这几样」）`)
   const asm = await assemble([{ name: 'fish:identity', text: idRaw }, { name: 'fish:wake', text: wkRaw }])
   const idt = asm.sections.find((s) => s.name === 'fish:identity')?.text ?? ''
   const wk = asm.sections.find((s) => s.name === 'fish:wake')?.text ?? ''

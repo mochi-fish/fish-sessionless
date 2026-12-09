@@ -204,7 +204,9 @@ const ANCHORS = [
   // bili_watch 那行换成 FISH_VISUAL_LINE 或去掉
   { id: 'FISH_WATCH_LINE', pkg: 'fish', bridge: { const: 'FISH_WATCH_LINE', frags: ['另有一个 bili_watch'] }, files: ['lib/persona.js'] },
   // 放行名单那句换成主人放行的、她真看得见的（正则从「另外，」开头认）
-  { id: 'FISH_ALLOW_LINE', pkg: 'fish', bridge: { const: 'FISH_ALLOW_LINE', frags: ['另外，他还放行了这几样：', '。它们也在你手边。'], inBridge: ['另外，', '还放行了这几样：', '。它们也在你手边。'] }, files: ['lib/persona.js'] },
+  { id: 'FISH_ALLOW_LINE', pkg: 'fish', bridge: { const: 'FISH_ALLOW_LINE', frags: ['另外，他还放行了这几样：', '。它们也在你手边。'], inBridge: ['另外，', '还放行了这几样：', '。它们也在你手边。'] }, files: ['lib/persona.js'], before: '1.2.0' },
+  // 1.2.0 起 toolBrief 写「另外，{T}还给了这几样：…。它们也在你手边。」（带处境句的那几样另起「- 名字：一句话」）
+  { id: 'FISH_ALLOW_LINE[1.2.0]', pkg: 'fish', bridge: { const: 'FISH_ALLOW_LINE', frags: ['另外，他还给了这几样：', '。它们也在你手边。'], inBridge: ['另外，', '还给了这几样：', '。它们也在你手边。'] }, files: ['lib/persona.js'], within: 'toolBrief', since: '1.2.0', bridgeHas: '还给了这几样：' },
   // bili_look 的说明（browse.js LOOK_BRIEF）换成 lookBrief(visible)
   { id: 'FISH_LOOK_BRIEF', pkg: 'fish', bridge: { const: 'FISH_LOOK_BRIEF', frags: ['你还有一个工具 bili_look，', '你不用它也可以。'] }, files: ['lib/browse.js'] },
   // bili_speak 看不到时去掉 WATCH_RULE 末尾两句（browse.js）
@@ -265,8 +267,24 @@ const ANCHORS = [
     bridge: { const: 'RECALL_HEARD_RE', frags: ['他说：', '他在群里说：'], inBridge: ['说：', '在群里说：', '这句改的是', '后来你改过这句，改说'] },
     files: ['lib/recall.js'],
     within: 'labelled',
+    before: '1.2.0',
     extra: [
       { raw: '｜${body}${mark}', within: 'renderRecall', what: '列表行「- 日期｜」后面直接接 body，行尾接（id）' },
+      { str: '这句改的是', within: 'relationLines', what: '改口关系行的词' },
+      { str: '，改说：', within: 'relationLines', what: '改口关系行「后来你改过这句，改说：」' },
+    ],
+  },
+  // 1.2.0 起 labelled 先拼 who（'{T}说' / '{T}在群里说'），带 relay 记号的那句再接「（转来的）」，最后接「：」
+  {
+    id: 'RECALL_HEARD_RE[1.2.0]',
+    pkg: 'fish',
+    bridge: { const: 'RECALL_HEARD_RE', frags: ['他说', '他在群里说', '（转来的）'], inBridge: ['说：', '在群里说：', '说（转来的）：', '在群里说（转来的）：'] },
+    files: ['lib/recall.js'],
+    within: 'labelled',
+    since: '1.2.0',
+    bridgeHas: '说（转来的）：',
+    extra: [
+      { raw: "`${who}${relay ? '（转来的）' : ''}：${text}`", within: 'labelled', what: 'who + 可选「（转来的）」+「：」+ 正文' },
       { str: '这句改的是', within: 'relationLines', what: '改口关系行的词' },
       { str: '，改说：', within: 'relationLines', what: '改口关系行「后来你改过这句，改说：」' },
     ],

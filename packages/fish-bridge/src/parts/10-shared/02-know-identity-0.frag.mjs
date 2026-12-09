@@ -253,7 +253,8 @@ const fishBeliefsFix = (text, visible) => {
 const FISH_CATALOG_SECTION = 'fish:catalog'
 const FISH_CATALOG_TAIL = '想不起哪件事，用 her_recall 翻；翻不到就说想不起来，别猜。'
 const FISH_CATALOG_TAIL_TRUE = '想不起哪件事，用 her_recall 翻；QQ 上谁说过什么不在这个本子上，用 qq_history 回 QQ 那头翻；都翻不到就说想不起来，别猜。'
-const FISH_ALLOW_LINE = lbDynRe(() => String.raw`另外，(?:他|她|TA|(?:${OWNER_ALT()}))还放行了这几样：([^\n]*?)。它们也在你手边。`, "") // 第 46 条：三种代称都认；第 51 条：多认「主人」
+// dsh-fish 1.2.0 起这一行写「另外，{T}还给了这几样：…」（带处境句的那几样另起「- 名字：一句话」，不在这一行里），两种说法都认；换上去的照旧是「还放行了这几样」
+const FISH_ALLOW_LINE = lbDynRe(() => String.raw`另外，(?:他|她|TA|(?:${OWNER_ALT()}))(?:还放行了这几样：|还给了这几样：)([^\n]*?)。它们也在你手边。`, "") // 第 46 条：三种代称都认；第 51 条：多认「主人」
 const FISH_VISUAL_LINE = '想看视频的画面，用 bili_humanism_frames 抽几帧，或者 bili_humanism_visual。'
 // dsh-fish 打开「上网」后身份里多出的 bili_look 说明（browse.js 的 LOOK_BRIEF；bili_look 已被第 1 条隐藏）
 const FISH_LOOK_BRIEF = /你还有一个工具 bili_look，[\s\S]*?你不用它也可以。\n?/
