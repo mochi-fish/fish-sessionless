@@ -8,7 +8,9 @@ const KNOW_SAY_RE = lbDynRe(() => String.raw`^- 你对(?:他|她|TA|\{T\}|(?:${O
 const KNOW_GUESS_RE = /^- 你猜过：「/
 const KNOW_SHARED_PTR_RE = lbDynRe(() => String.raw`^- (?:\u4ed6|她|TA|\{T\}|(?:${OWNER_ALT()}))私下说过的话，只有你们俩的时候用 her_recall 翻得到。?$`, '')
 const KNOW_GROWTH_HEAD = '你有一个工具 growth_commit：'
+// growth_commit 那句：dsh-fish 1.0.9–1.2.x 写「——对某人的一句准话、你看着{T}老那样的地方、」，1.3.0 起改写成「——对某人的准话、看着{T}老那样、」，两种都认
 const KNOW_GROWTH_RE = lbDynRe(() => String.raw`^(你有一个工具 growth_commit：[^\n]*?——对某人的一句准话、你看着)(?:他|她|TA|\{T\}|(?:${OWNER_ALT()}))(老那样的地方、)`, '')
+const KNOW_GROWTH_RE_130 = lbDynRe(() => String.raw`^(你有一个工具 growth_commit：[^\n]*?——对某人的准话、看着)(?:他|她|TA|\{T\}|(?:${OWNER_ALT()}))(老那样、)`, '')
 /**
  * 纯函数，不抛。text 是 fish:identity（或 fish:beliefs）那一段。
  * 回 { text, seen（认出几节标题）, sections（换过几节）, firstDropped（开关 knowFirstDrop 开着时去掉的「第一次说话」行数）, growthFixed, missed（认不出、原样留着的节数 + growth 句数） }
@@ -54,8 +56,8 @@ const knowIdentityFix = (text) => {
       i = j - 1
       continue
     }
-    if (line.startsWith(KNOW_GROWTH_HEAD) && line.includes('老那样的地方')) {
-      const m = KNOW_GROWTH_RE.exec(line)
+    if (line.startsWith(KNOW_GROWTH_HEAD) && line.includes('老那样')) {
+      const m = KNOW_GROWTH_RE.exec(line) ?? KNOW_GROWTH_RE_130.exec(line)
       if (m === null) { missed += 1; out.push(line); continue }
       const t = `${m[1]}${OWNER()}${m[2]}${line.slice(m[0].length)}`
       if (t !== line) growthFixed += 1

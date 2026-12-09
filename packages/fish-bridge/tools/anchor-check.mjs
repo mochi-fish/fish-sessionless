@@ -465,7 +465,9 @@ const ANCHORS = [
   { id: 'KNOW_GUESS_RE', pkg: 'fish', bridge: { const: 'KNOW_GUESS_RE', frags: ['你猜过'], inBridge: ['- 你猜过：「'] }, files: ['lib/persona.js'], within: 'buildSections', since: '1.0.9', before: '1.1.0' },
   { id: 'KNOW_GUESS_RE@1.1.0', pkg: 'fish', bridge: { const: 'KNOW_GUESS_RE', frags: ['你猜过'], inBridge: ['- 你猜过：「'] }, files: ['lib/people.js'], within: 'ownerLines', since: '1.1.0' },
   { id: 'KNOW_GROWTH_HEAD', pkg: 'fish', bridge: { const: 'KNOW_GROWTH_HEAD' }, files: ['lib/persona.js'], within: 'toolBrief' },
-  { id: 'KNOW_GROWTH_RE', pkg: 'fish', bridge: { const: 'KNOW_GROWTH_RE', frags: ['——对某人的一句准话、你看着他老那样的地方、'], inBridge: ['——对某人的一句准话、你看着', '老那样的地方、'] }, files: ['lib/persona.js'], within: 'toolBrief', since: '1.0.9' },
+  { id: 'KNOW_GROWTH_RE', pkg: 'fish', bridge: { const: 'KNOW_GROWTH_RE', frags: ['——对某人的一句准话、你看着他老那样的地方、'], inBridge: ['——对某人的一句准话、你看着', '老那样的地方、'] }, files: ['lib/persona.js'], within: 'toolBrief', since: '1.0.9', before: '1.3.0' },
+  // 1.3.0 起 toolBrief 把那句改写成「——对某人的准话、看着{T}老那样、没把握的猜，」，指主人的还是 {T}
+  { id: 'KNOW_GROWTH_RE[1.3.0]', pkg: 'fish', bridge: { const: 'KNOW_GROWTH_RE_130', frags: ['——对某人的准话、看着他老那样、'], inBridge: ['——对某人的准话、看着', '老那样、'] }, files: ['lib/persona.js'], within: 'toolBrief', since: '1.3.0' },
   {
     id: 'HEARD_ANCHOR_SAID_RE',
     pkg: 'fish',
