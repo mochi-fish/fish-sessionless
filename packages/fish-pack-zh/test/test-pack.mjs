@@ -26,9 +26,10 @@ try {
   let r = build(['--out', a])
   check('1', r.status === 0, '缺省称呼能拼出来', r.stderr.slice(0, 200))
   const A = load(a)
-  check('2', JSON.stringify(Object.keys(A.pack)) === JSON.stringify(['name', 'version', 'description', 'prompts', 'promptSections', 'nudgeSections', 'toolPrompts']) && A.pack.name === 'fish' && A.pack.version === '0.4.0', '包的键和顺序、名字、版本 0.4.0')
+  check('2', JSON.stringify(Object.keys(A.pack)) === JSON.stringify(['name', 'version', 'description', 'prompts', 'promptSections', 'nudgeSections', 'toolPrompts']) && A.pack.name === 'fish' && A.pack.version === '0.4.1', '包的键和顺序、名字、版本 0.4.1')
   check('2b', A.pack.toolPrompts.search_context.description.includes('UTC+9') && A.pack.toolPrompts.search_context.description.includes('在场读者') && typeof A.pack.toolPrompts.search_context.paramDescriptions?.around === 'string', '0.4.0 search_context 说明（UTC+9 日期抬头、在场读者过滤、around 参数）齐全')
   check('2c', A.pack.toolPrompts.decompress.description.includes('offset / limit') && A.pack.toolPrompts.decompress.description.includes('直接子块目录') && typeof A.pack.toolPrompts.decompress.paramDescriptions?.offset === 'string' && typeof A.pack.toolPrompts.decompress.paramDescriptions?.limit === 'string', '0.4.0 decompress 子块目录与 offset/limit 内联翻页说明齐全')
+  check('2d', A.pack.prompts.howToCompressRules.includes('提醒、定时任务和托你办的事') && A.pack.prompts.tier2DistillRules.includes('办了（几点）') && A.pack.prompts.tier3CondenseRules.includes('写明办了没有') && A.pack.toolPrompts.compress.description.includes('先看它是什么时候的'), '0.4.1：提醒和定时任务写明办没办，摘要之间的原消息先看时间')
   check('3', JSON.stringify(Object.keys(A.pack.nudgeSections)) === JSON.stringify(['t2Guidance', 't3Guidance', 'efficiencyNote', 'emergencyHeader']), 'nudgeSections 的四格')
   check('4', A.block.acknowledgePromptsRisk === true && A.block.promptPack === 'fish' && JSON.stringify(Object.keys(A.block.prompts)) === JSON.stringify(['compressPhilosophy', 'howToCompressRules', 'tier2DistillRules', 'tier3CondenseRules']) && JSON.stringify(A.pack.prompts) === JSON.stringify(A.block.prompts), 'compress 块与包内 prompts 四段完全一致')
   const phil = A.block.prompts.compressPhilosophy
