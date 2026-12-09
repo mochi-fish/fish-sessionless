@@ -1689,7 +1689,8 @@ function main (argv = process.argv.slice(2)) {
       exitCode: code,
     }, null, 2) + '\n', { flag: 'wx' })
   }
-  process.exit(code)
+  // 不用 process.exit：Linux 上子进程的 stdout 是非阻塞的套接字，一百多次 console.log 之后直接退出，没送完的行会丢（表长到一百八十行左右时，摘要那几行就没了）
+  process.exitCode = code
 }
 
 // ---------------------------------------------------------------- import 时只给表和词法扫描，不跑检查
