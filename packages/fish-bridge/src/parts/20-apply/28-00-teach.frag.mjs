@@ -633,6 +633,7 @@
         const sentIds = await (i === 0 && replyTo !== undefined ? channel.send(m[2], part, { replyTo }) : channel.send(m[2], part))
         sentParts += 1
         try { ledgerDelivered({ address, text: part, i, of: parts.length, ids: sentIds, sessionId, callId, teachId, replierUsed: replied.text !== undefined }) } catch { /* 第 49 条：记不上只计数*/ }
+        try { factRealtimeOutbound({ address, text: part, ids: sentIds }) } catch { /* ignore*/ }
         if (group !== null) groupSpoke(group[1], part)
       }
     } catch (err) {

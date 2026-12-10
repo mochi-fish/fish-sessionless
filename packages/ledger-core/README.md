@@ -1,6 +1,6 @@
 # @mochi-fish/ledger-core
 
-岸边证据账的纯 JavaScript 核心（`SCHEMA = 1`，版本 `0.2.0`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`），供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
+岸边证据账与本地原话事实底座的纯 JavaScript 核心（`SCHEMA = 1`，`FACT_SCHEMA_VERSION = 5`，版本 `0.2.1`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`、`node:sqlite`、`node:child_process`、`node:worker_threads`），零外部依赖，供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
 
 ## 安装
 
@@ -10,6 +10,8 @@ npm install @mochi-fish/ledger-core
 
 ```js
 import { ledgerRoot, openWriter, utteranceHash } from '@mochi-fish/ledger-core'
+import { openFactStore, searchFacts, queryContext, FACT_SCHEMA_VERSION } from '@mochi-fish/ledger-core/fact-store'
+import { scanStateDrift, findRedundantStateClusters, buildResidentMap } from '@mochi-fish/ledger-core/drift-scanner'
 ```
 
 ## 设计边界
@@ -29,10 +31,12 @@ import { ledgerRoot, openWriter, utteranceHash } from '@mochi-fish/ledger-core'
 | 信封与读者 | `envelopeOf`、`gateOf`、`readersOfChat`、`classifyRoute`、`classifyUserMessage`、`unionReaders`、`intersectReaders`、`normReaders`、`normReaderRole`、`normalizeRow`、`derivedOfTool` |
 | 读写与对账 | `openWriter`、`listLedgerFiles`、`tailSeq`、`readRows`、`readJson`、`writeJsonAtomic`、`manifestDelta`、`chainOf`、`rollupUsage`、`reconcile` |
 | 杂项 | `isoOf`、`localDay`、`localMonth`、`providerOf`、`randomInstance`、`procStartIso` |
+| `./fact-store`（`FACT_SCHEMA_VERSION = 5`） | `openFactStore`、`ingestFacts`、`ingestNotes`、`ingestBeliefs`、`appendTurnFacts`、`appendTurnFactsAsync`、`reconcileFactStore`、`markTombstoned`、`searchFacts`、`aggregateFacts`、`queryFactsSql`、`queryContext`、`projectAudienceSnapshot`、`closeFactSqlWorkers`、`sanitizeVisibleFactFields`、`mergeFactReaders`、`stripMediaAndRoutingMarkers`、`loadOrCreateFactHmacKey`、`toKeyedPrivateChannel` |
+| `./drift-scanner` | `scanStateDrift`、`findRedundantStateClusters`、`renderNightlyEvidence`、`buildResidentMap`、`buildCrossAudienceFactOverview` |
 
 ## 版本核对
 
-用它的模块按 `SCHEMA === 1` 且 `VERSION` 的大版本核（`fish-ledger` 0.2.5 起认 `0.1.` 和 `0.2.`）。0.2.0 只加了导出、没有删改，按 0.1 写的调用照旧能用。
+用它的模块按 `SCHEMA === 1` 且 `VERSION` 的大版本核（`fish-ledger` 0.2.5 起认 `0.1.` 和 `0.2.`）。`0.2.1` 在主入口保持完全兼容的同时新增 `./fact-store` 与 `./drift-scanner` 子路径导出。
 
 ## 测试
 

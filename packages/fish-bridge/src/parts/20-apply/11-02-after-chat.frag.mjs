@@ -151,6 +151,7 @@
       memRecallTurnEnd(id) // 第 40 条：这一轮记着的 Mem 回忆清掉
       if (id === mainSessionId()) {
         stsAfterTurn()
+        factSyncTrigger()
         try { // 第 58 条：当场落盘，部署脚本拿它认这一轮是不是 completed（安静时段没有别的事件替它落盘）
           const k = event.data?.reason?.kind
           status.mainTurnEnd = { at: new Date().toISOString(), kind: typeof k === 'string' ? k.slice(0, 40) : 'unknown' }

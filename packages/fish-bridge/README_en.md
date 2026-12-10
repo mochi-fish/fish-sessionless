@@ -6,7 +6,7 @@ A DSH plugin for the companion agent "Dafeiyu" (大肥鱼, "the big fat fish"). 
 
 The other packages in [fish-sessionless](https://github.com/mochi-fish/fish-sessionless) (identity config, evidence ledger, audience rules, the gate plugin) do not add up to a working chat system on their own. This is the missing piece.
 
-> **Status: early (0.1.x).** Interfaces, configuration and state file formats will change. No compatibility promises yet.
+> **Status: early (0.2.x).** Interfaces, configuration and state file formats will change. No compatibility promises yet. See [CHANGELOG.md](./CHANGELOG.md).
 
 The Chinese documentation is the canonical version; module pages are linked below.
 

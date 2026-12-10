@@ -15,6 +15,13 @@ export function createMiniContext({ toolsView = new Map() } = {}) {
   const tools = {
     get: (name) => toolsView.get(name),
     view: () => ({ visible: toolsView, restrictableNames: new Set() }),
+    register(def) {
+      if (def && typeof def.name === 'string') {
+        toolsView.set(def.name, def)
+        return () => { toolsView.delete(def.name) }
+      }
+      return () => {}
+    },
   }
 
   const ctx = {

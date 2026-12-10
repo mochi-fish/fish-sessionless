@@ -1,6 +1,6 @@
 # @mochi-fish/fish-ledger
 
-挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.6`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/)、[`@mochi-fish/audience`](../audience/) 与 [`@mochi-fish/config`](../config/)（`dependencies` 里钉了精确版本），启动时动态加载它们（`config` 只在和桥一起装、给了身份配置时才载）。
+挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.7`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/)、[`@mochi-fish/audience`](../audience/) 与 [`@mochi-fish/config`](../config/)（`dependencies` 里钉了精确版本），启动时动态加载它们（`config` 只在和桥一起装、给了身份配置时才载）。
 
 ## 安装
 
@@ -13,7 +13,7 @@ dsh plugin --profile <名字> add @mochi-fish/fish-ledger
 也可以在 DSH 的「插件 → 添加插件」里填包名。包里带 `dsh.bundle.patch`（`cordis.patch.yml`），装上以后 profile 里多一行 `id: fish-ledger` 的条目，不写任何配置。
 
 - 要求：Node 22 起；`engines.dsh` 写的是 `>=0.2.2-rc.3 <0.3.0-0`，DSH 不在这个范围里时会跳过这个插件。
-- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.6`）。
+- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.7`）。
 - 没有安装脚本。
 
 ## 什么都不配时它做什么
@@ -39,6 +39,7 @@ npm 装上、没设下面任何一个环境变量、插件配置里也没写 `id
 | `DSH_FISH_HOME` | 陪伴体的家目录（缺省 `~/.dsh-fish`），用来认她自己的会话。 |
 | `FISH_IDENTITY_FILE` | 身份配置（[`@mochi-fish/config`](../config/) 的那份）。给了就进「和桥一起装」的模式，见下一节。 |
 | `FISH_LEDGER_CONFIG` | 指定 `@mochi-fish/config` 的 `index.mjs` 的绝对路径（只给测试用；不给就按裸名、再按仓库布局找）。 |
+| `FISH_FACT_DB` | 可选：只读本地原话事实库 `fact.db` 的路径（或插件配置 `factDb`，支持绝对路径或 `~/…`）。配了之后额外注册受众隔离的 `context_search` 与 `context_query`（若显式设 `factLegacyAggregate: true` 则兼容注册 `context_aggregate`）；不配时绝不注册也不写任何文件。 |
 
 ## 和桥一起装（0.2.5）
 
@@ -82,7 +83,8 @@ DSH 按条目的 `id` 合并 profile 层和 bundle 层，同一个 `id` 以 prof
 2. **`P1` 受众工具门**：在 `tools/pre-execute`（最外层 `prepend`）与 `tools/post-execute` 执行受众与参数检查；对加入 `allowTools` 的 `web_fetch` 先经 `node:dns`（或与桥共享的解析器）执行 `resolveUrlPublic` 再放行；支持 `off` / `audit` / `enforce` 三档与 `ownerMisblock` 自动退回。
 3. **`0.2.3` 单调撤回墓碑与内生受众过滤**：不看 `gate.json` 的档位（`0.2.4` 起要门配过才做：根是部署那份、根下有 `gate.json`，或者 `0.2.5` 起的身份配置模式），在 `tools/post-execute` 中对 `her_recall`、`her_diary`、`her_people`、`her_note` 执行两道后置过滤：
    - **单调墓碑遮罩**：所有轮次（含主人私聊与自醒轮）一律剥除命中 `tombstones/*.jsonl`（拒绝读取任何 `backups/` 子路径）的已撤回条目；
-   - **内生 `readers <= currentAudience`**：非私密轮逐条核对 `readers/readers.jsonl`，仅保留覆盖当前单一外人聊天受众或显式公开的记录，无可见记录时回退诚实说明而非谎称「没翻到」。
+   - **内生 `readers <= currentAudience`**：非私密轮逐条核对 `readers/readers.jsonl`，仅保留覆盖当前单一外人聊天受众或显式公开的记录，无可见记录时回退诚实说明而非谎称「没翻到」；`0.2.7` 起在配对结构化 `value.items[].id` 时先核验编号出现在对应行内并兼容 `｜覆盖 N%` 尾栏。
+4. **`0.2.7` 可选只读原话检索与快照 SQL（`factDb` / `FISH_FACT_DB`）**：仅当显式配置 `factDb` 或 `FISH_FACT_DB` 时挂接 `context_search`（FTS5 全文/短语检索、`aroundRef` 前后文展开及受众允许的关联便条与判断演进链）与 `context_query`（独立无窗口子进程池上的流式物理受众裁剪只读 `SELECT / WITH` SQL 快照，未知或混合受众严格 Fail-Closed 返回 0 行、零裸号码暴露；显式设 `factLegacyAggregate: true` 时兼容附带 `context_aggregate`）。`fish-ledger` 仍严守「无原文证据账」边界，绝不采集或落盘任何聊天原文。
 
 改动记录见 [CHANGELOG.md](CHANGELOG.md)。
 

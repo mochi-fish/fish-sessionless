@@ -32,6 +32,74 @@
     return [...count].sort((a, b) => b[1] - a[1]).map(([chatId, n]) => `${qqChatLabel(chatId)}（${n} 次）`)
   }
   let nightTicking = false
+  const NIGHT_PROMPT_TIMEOUT_MS = 60_000
+  const NIGHT_SIGNALS_IMPERATIVE = /(?:请修改|建议你|你应该|务必|写日记|复盘一下)/
+  const nightSafeHex12 = (seed) => createHash('sha256').update(String(seed ?? ''), 'utf8').digest('hex').slice(0, 12)
+    .replace(/(\d{4})(\d)/g, (_, pre, d) => pre + 'abcdef'[Number(d) % 6])
+  const nightSanitizeId = (rawId) => {
+    const s = typeof rawId === 'string' ? rawId.trim() : ''
+    if (s === '') return ''
+    if (/(?:rt:)?qq:(?:group|private):\d{5,}/i.test(s) || /\d{6,}/.test(s)) return `ref_${nightSafeHex12(s)}`
+    return s
+  }
+  const nightSignalsPath = () => {
+    const envP = process.env.FISH_NIGHTLY_SIGNALS_FILE
+    return typeof envP === 'string' && isAbsolute(envP) ? resolve(envP) : stateFile('local-bridge.nightly-signals.json')
+  }
+  const prevNightCalendarDay = (dayStr) => {
+    const ms = Date.parse(`${dayStr}T12:00:00Z`)
+    if (!Number.isFinite(ms)) return ''
+    return new Date(ms - 86_400_000).toISOString().slice(0, 10)
+  }
+  const nightEvidenceFor = (day, st = {}) => {
+    try {
+      const fp = nightSignalsPath()
+      const lst = lstatSync(fp)
+      if (!lst.isFile() || lst.isSymbolicLink() || lst.nlink > 1 || lst.size > 16_384) return { text: '', tag: '' }
+      const j = JSON.parse(readFileSync(fp, 'utf8'))
+      if (!j || typeof j !== 'object' || Array.isArray(j)) return { text: '', tag: '' }
+      const jDay = typeof j.day === 'string' ? j.day : ''
+      // S4：兼容 00:00–03:00 对账写下的前一夜日界，靠 consumedSignalsTag 保证每份信号最多消费一次且过期（>1天）不用
+      if (jDay !== day && jDay !== prevNightCalendarDay(day)) return { text: '', tag: '' }
+      const sigTag = `${jDay}:${typeof j.generatedAt === 'string' ? j.generatedAt : lst.mtimeMs}`
+      if (st.consumedSignalsTag && st.consumedSignalsTag === sigTag) return { text: '', tag: '' }
+      let body = ''
+      let count = 0
+      if (typeof j.text === 'string' && j.text.trim() !== '') {
+        body = j.text.trim()
+        count = Number.isInteger(j.count) && j.count > 0 ? j.count : 1
+      } else if (Array.isArray(j.signals) && j.signals.length > 0) {
+        const items = []
+        for (const s of j.signals.slice(0, 3)) {
+          if (!s || typeof s !== 'object') continue
+          const topic = String(s.topic ?? '').replace(/\s+/g, ' ').trim().slice(0, 24)
+          const oSnip = String(s.olderSnippet ?? s.olderText ?? '').replace(/\s+/g, ' ').trim().slice(0, 90)
+          const nSnip = String(s.newerSnippet ?? s.newerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 90)
+          if (oSnip === '' || nSnip === '') continue
+          const oMeta = [s.olderDate, nightSanitizeId(s.olderId)].filter((x) => typeof x === 'string' && x !== '').join(' ')
+          const nMeta = [s.newerDate, nightSanitizeId(s.newerId)].filter((x) => typeof x === 'string' && x !== '').join(' ')
+          items.push(`- ${topic ? `[${topic}] ` : ''}旧记录${oMeta ? `（${oMeta}）` : ''}：「${oSnip}」 ↔ 近期${nMeta ? `（${nMeta}）` : ''}：「${nSnip}」`)
+        }
+        if (items.length === 0) return { text: '', tag: '' }
+        count = items.length
+        body = ['（本地扫描器按字面对出的几组前后记录，不替你下结论，查不查、改不改都由你：', ...items, '）'].join('\n')
+      }
+      if (body === '' || NIGHT_SIGNALS_IMPERATIVE.test(body)) return { text: '', tag: '' }
+      const cleaned = body
+        .replace(WAKE_WORDS_SEPS, '')
+        .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+        .split(REACH_TRIGGER).join('')
+        .trim()
+      if (cleaned === '') return { text: '', tag: '' }
+      const out = [...cleaned].length <= 800 ? cleaned : [...cleaned].slice(0, 799).join('') + '…'
+      status.night.evidenceDay = jDay
+      status.night.evidenceCount = count
+      statusDirty = true
+      return { text: out, tag: sigTag }
+    } catch {
+      return { text: '', tag: '' }
+    }
+  }
   const nightTick = async () => {
     if (nightTicking || !routerOn || !channels.has('qq')) return
     nightTicking = true
@@ -57,12 +125,18 @@
       if (Number.isFinite(afterAt) && now - afterAt < NIGHT_AFTER_REACH_MS) return
       const sc = ctx.get?.('sessionController')
       if (typeof sc?.prompt !== 'function') return
-      const nightNudge = directoryWakeCompressLine()
-      reaching.set(sessionId, { kind: 'night', section: nightSection(now, spokeSince(sessionId, nightDayStart(day))) + (nightNudge !== '' ? '\n' + nightNudge : ''), state: 'queued', chars: 0, sent: 0, tools: [], routed: true, at: now })
+      const nightEv = nightEvidenceFor(day, st)
+      // 夜间 60s 整理与压缩提醒互斥：有对照证据且主会话未逼近上限 (< 190k) 时压掉压缩提醒
+      const nightNudge = nightEv.text !== '' && lastMainInputTokens < 190_000 ? '' : directoryWakeCompressLine()
+      // S4（规则 4）：系统提示段绝不放私密原句，只放无原句压缩提醒；私密对照证据只附在当轮入站消息末尾
+      const sysExtra = nightNudge
+      const nightPromptText = nightEv.text !== '' ? `${REACH_TRIGGER}\n\n${nightEv.text}` : REACH_TRIGGER
+      status.night.timeoutMs = NIGHT_PROMPT_TIMEOUT_MS
+      reaching.set(sessionId, { kind: 'night', section: nightSection(now, spokeSince(sessionId, nightDayStart(day))) + (sysExtra !== '' ? '\n' + sysExtra : ''), state: 'queued', chars: 0, sent: 0, tools: [], routed: true, at: now })
       try {
         await sc.prompt(
-          { requestId: `sys-night-${now}`, sessionId, mode: 'queue', content: [{ type: 'text', text: REACH_TRIGGER }] },
-          AbortSignal.timeout(60_000),
+          { requestId: `sys-night-${now}`, sessionId, mode: 'queue', content: [{ type: 'text', text: nightPromptText }] },
+          AbortSignal.timeout(NIGHT_PROMPT_TIMEOUT_MS),
         )
       } catch (err) {
         reaching.delete(sessionId)
@@ -73,6 +147,7 @@
       }
       st.firedAt = now
       st.lastSkip = ''
+      if (nightEv.tag !== '') st.consumedSignalsTag = nightEv.tag
       note({ session: sessionId, night: day })
       saveNight(st)
     } catch (err) {

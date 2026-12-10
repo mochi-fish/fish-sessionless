@@ -77,7 +77,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.6' // 0.2.6：配 audience 1.4.4（认 vrc）；0.2.5：身份配置模式（identityFile / FISH_IDENTITY_FILE → 和桥同一个根、按线上）；0.2.4：npm 裸名解析、内生过滤只在门配过时做；0.2.3：D-02 内生 readers <= currentAudience + 墓碑过滤；0.2.2：url-public 先解析再判（judge 多带 urlCheck，preExecute 解析一次再判；桥第 59 条在时借它那一份解析）；0.2.1：判定的 ctx 多给 memeDirs（audience 1.3.0 的 memeHit 正向认图库根）
+const PLUGIN_VERSION = '0.2.7' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -270,6 +270,10 @@ export function apply(ctx, config) {
   try { ctx.on('tools/execute', P.execute); P.hooked('tools/execute') } catch { /* tool-result 的 executed 记 null */ }
   try { ctx.on('tools/result', P.result); P.hooked('tools/result') } catch { /* 只看的，少了不影响判定 */ }
   try { P.peek() } catch { /* 测试钩子 */ }
+  const closeFactSqlWorkers = () => {
+    try { P.closeWorkers() } catch { /* 卸载清理不抛错 */ }
+  }
+  try { ctx.on?.('dispose', () => closeFactSqlWorkers()) } catch { /* 宿主无 dispose 事件时由 effect 清理兜底 */ }
   try {
     if (typeof ctx.effect === 'function') ctx.effect(P.start, 'fish-ledger.main')
     else ctx.on('dispose', P.start())
@@ -282,7 +286,21 @@ function createLedgerPlugin(ctx, config) {
   const SELF = fileURLToPath(import.meta.url)
   const HOME = homedir()
   // 定根要的几个环境变量在 apply 那一刻取下来（和 HOME、FISH_HOME 同一刻），核心载完以后不再看 process.env
-  const ENV = Object.freeze({ FISH_LEDGER_DIR: process.env.FISH_LEDGER_DIR, DSH_HOME: process.env.DSH_HOME, DSH_FISH_HOME: process.env.DSH_FISH_HOME, DSH_MEME_HOME: process.env.DSH_MEME_HOME })
+  const ENV = Object.freeze({
+    FISH_LEDGER_DIR: process.env.FISH_LEDGER_DIR,
+    DSH_HOME: process.env.DSH_HOME,
+    DSH_FISH_HOME: process.env.DSH_FISH_HOME,
+    DSH_MEME_HOME: process.env.DSH_MEME_HOME,
+    FISH_FACT_DB: process.env.FISH_FACT_DB,
+  })
+  const FACT_DB_FILE = (() => {
+    const raw = isObj(config) && isStrNE(config.factDb) ? config.factDb : (isStrNE(ENV.FISH_FACT_DB) ? ENV.FISH_FACT_DB : null)
+    if (!raw) return null
+    const expanded = tildeOf(raw, HOME)
+    return isAbsolute(expanded) ? resolve(expanded) : null
+  })()
+  const FACT_LEGACY_AGGREGATE = isObj(config) && config.factLegacyAggregate === true
+  let FS_MOD = null
   // 0.2.5：身份配置模式（null = 0.2.4 的老路）。也在 apply 那一刻定
   const ID_SRC = identitySourceOf(config, process.env)
   let idState = ID_SRC === null ? null : 'starting' // ok | 'no-config' | loadIdentity 的 why | 'bad-config' | 'error'
@@ -523,7 +541,8 @@ function createLedgerPlugin(ctx, config) {
         if (r !== null && col.ids.length < UTTERANCE_IDS_MAX) col.ids.push(r.id)
         // P1：读者表只收触发。宿主自己的上下文（time-context 一类，P0 记成 origin host、
         // audience 认成 ignore）不进，免得 readersStrict 几乎总是只有她、mixed 几乎总是 true；Mem 的派生物、认不出的插件来源照 P0 的规矩照收
-        if (!(cls.origin === 'host' && hostContext(d, kindRaw))) col.readers.push(Array.isArray(cls.readers) ? cls.readers : ['fish'])
+        const isHostCtx = cls.origin === 'host' && hostContext(d, kindRaw)
+        if (!isHostCtx) col.readers.push(Array.isArray(cls.readers) ? cls.readers : ['fish'])
         return
       }
       case 'tool/call': {
@@ -564,9 +583,9 @@ function createLedgerPlugin(ctx, config) {
         return
       }
       case 'assistant/message': {
-        if (!on) return
-        const u = isObj(d.usage) ? d.usage : {}
+        if (!on || !isObj(d.usage)) return
         const msg = isObj(d.message) ? d.message : {}
+        const u = d.usage
         const src = isObj(msg.source) ? msg.source : {}
         const cx = ctxBy.get(sid) ?? { provider: modelOr(src.provider), model: modelOr(src.model) }
         const r = w.append('usage', {
@@ -584,16 +603,17 @@ function createLedgerPlugin(ctx, config) {
       case 'turn/end': {
         const col = collectors.get(sid)
         collectors.delete(sid)
-        if (!on) return
         const lists = col?.readers ?? []
         const ids = col?.ids ?? []
         const mixed = new Set(lists.map((l) => [...l].sort().join('\u0000'))).size > 1
+        const readersStrict = lists.length > 0 ? C.intersectReaders(lists) : null
+        if (!on) return
         const reason = isObj(d.reason) && typeof d.reason.kind === 'string' && REASON_RE.test(d.reason.kind) ? d.reason.kind : null
         const r = w.append('op', {
           ref: { layer: 'dsh', action: 'turn', sessionId: C.sessionRef(key, sid), turn: intOr(d.turn) ?? col?.turn ?? null },
           data: {
             main: sid === mainSid(), startSeq: col?.startSeq ?? null, endSeq: seq, reason, utterances: ids,
-            readersUnion: C.unionReaders(lists) ?? [], readersStrict: lists.length > 0 ? C.intersectReaders(lists) : null, mixed,
+            readersUnion: C.unionReaders(lists) ?? [], readersStrict, mixed,
             gate: isObj(it.gate) ? it.gate : null, // P1：这一轮结束前最后一次 turnGate(mergeTurns(自己的, 桥的))，不写地址
           },
           author: 'host', occurredAt, status: 'closed', derivedFrom: ids,
@@ -884,6 +904,11 @@ function createLedgerPlugin(ctx, config) {
     if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_CONFIG must be absolute'))
     return import(pathToFileURL(p).href)
   }
+  function loadFactStoreMod() {
+    const p = resolveDep('FISH_LEDGER_FACT_STORE', 'fact-store.mjs', '@mochi-fish/ledger-core/fact-store', 'ledger-core', 'fact-store.mjs')
+    if (!isAbsolute(p)) return Promise.reject(new Error('FISH_LEDGER_FACT_STORE must be absolute'))
+    return import(pathToFileURL(p).href)
+  }
   /** 0.2.5：读身份配置、定根（门和账同一个）。出什么错都按线上、没有根（门 enforce、不写账） */
   function onIdentity(m) {
     if (disposed) return
@@ -929,9 +954,27 @@ function createLedgerPlugin(ctx, config) {
         () => { if (!disposed) { phase = 'no-core'; clearQueue() } },
       )
     })
+    let factToolCleanups = []
+    if (FACT_DB_FILE !== null) {
+      loadFactStoreMod().then((FS) => {
+        if (disposed || !FS || typeof FS.openFactStore !== 'function') {
+          try { FS?.closeFactSqlWorkers?.() } catch { /* */ }
+          return
+        }
+        FS_MOD = FS
+        if (typeof ctx?.tools?.register === 'function') {
+          factToolCleanups = registerContextTools(FS, FACT_DB_FILE)
+        }
+      }, () => { /* 选装模块载不上则不注册工具 */ })
+    }
     timer = setInterval(() => { try { beat() } catch { counts.internalErrors++ } }, HEARTBEAT_MS)
     try { timer?.unref?.() } catch { /* */ }
     return () => {
+      while (factToolCleanups.length > 0) {
+        const fn = factToolCleanups.pop()
+        try { if (typeof fn === 'function') fn() } catch { /* */ }
+      }
+      try { FS_MOD?.closeFactSqlWorkers?.() } catch { /* */ }
       try { clearInterval(timer) } catch { /* */ }
       timer = null
       try { drainSync(DRAIN_ON_DISPOSE_MS) } catch { counts.internalErrors++ }
@@ -1705,13 +1748,33 @@ function createLedgerPlugin(ctx, config) {
     if (Array.isArray(d.additionalContexts) && d.additionalContexts.length > 0) out.additionalContexts = d.additionalContexts
     return out
   }
-  function parseBulletBlocks(text) {
+  function extractStructuredItems(result) {
+    const items = result?.value?.items ?? result?.items
+    if (!Array.isArray(items)) return null
+    return items.filter((it) => isObj(it))
+  }
+  function parseBulletBlocks(text, structuredItems = null) {
     const lines = String(text ?? '').split('\n')
     const head = []
     const blocks = []
     const tail = []
     let cur = null
     let inOps = false
+    const rowItems = Array.isArray(structuredItems) ? structuredItems.filter((it) => it.section !== 'ops') : null
+    const opsItems = Array.isArray(structuredItems) ? structuredItems.filter((it) => it.section === 'ops') : null
+    const matchStructuredId = (pool, textLine) => {
+      if (!pool || pool.length === 0) return null
+      for (const it of pool) {
+        const fullId = typeof it?.id === 'string' ? it.id.trim() : ''
+        if (!fullId) continue
+        if (textLine.includes(fullId)) return fullId
+        const ref = typeof it?.ref === 'string' ? it.ref.trim() : ''
+        if (ref && ref.length >= 3 && textLine.includes(ref)) return fullId
+        const shortTail = fullId.replace(/^note-/, '').slice(-4)
+        if (shortTail.length === 4 && textLine.includes(`#${shortTail}`)) return fullId
+      }
+      return null
+    }
     for (const line of lines) {
       if (/^(?:另外|不过)，你自己的本子上记着（便条与约定）：/.test(line)) {
         if (cur !== null) { blocks.push(cur); cur = null }
@@ -1721,12 +1784,17 @@ function createLedgerPlugin(ctx, config) {
       }
       if (line.startsWith('- ')) {
         if (cur !== null) blocks.push(cur)
-        const idMatch = /（([^（）\s]{2,80})）\s*$/.exec(line)
-        const noteMatch = /^- (#[0-9a-zA-Z_-]{2,32})\b/.exec(line)
+        const stripped = line.replace(/｜覆盖 \d{1,3}%\s*$/, '')
+        const idMatch = /（([^（）\s]{2,80})）\s*$/.exec(stripped)
+        const arMatch = /｜(ar_[0-9a-zA-Z_-]{4,80})】/.exec(stripped)
+        const noteMatch = /^- (#?[0-9a-zA-Z_-]{2,48})(?:[\s：:]|$)/.exec(stripped)
+        const structuredId = matchStructuredId(inOps ? opsItems : rowItems, stripped)
+        const regexId = idMatch ? idMatch[1] : arMatch ? arMatch[1] : noteMatch ? noteMatch[1].replace(/^#/, '') : null
         cur = {
           kind: inOps ? 'ops' : 'row',
           lines: [line],
-          id: idMatch ? idMatch[1] : noteMatch ? noteMatch[1] : null,
+          id: structuredId ?? regexId,
+          rawId: idMatch ? idMatch[1] : arMatch ? arMatch[1] : noteMatch ? noteMatch[1] : null,
         }
         continue
       }
@@ -1746,7 +1814,8 @@ function createLedgerPlugin(ctx, config) {
   }
   function blockTombstoned(blk, tomb) {
     if (tomb.ids.size === 0 && tomb.markers.length === 0) return false
-    if (blk.id !== null && tomb.ids.has(blk.id)) return true
+    if (blk.id !== null && (tomb.ids.has(blk.id) || tomb.ids.has('#' + blk.id))) return true
+    if (blk.rawId !== null && tomb.ids.has(blk.rawId)) return true
     const joined = blk.lines.join('\n')
     for (const id of tomb.ids) {
       if (id.length >= 4 && (joined.includes(`（${id}）`) || joined.includes(id))) return true
@@ -1812,11 +1881,12 @@ function createLedgerPlugin(ctx, config) {
     const singleAud = rawGate.single
 
     // 1. 单调墓碑过滤（主人轮与非主人轮一视同仁）
+    const structItems = extractStructuredItems(result)
     const tomb = loadTombstoneIndex()
     let workingText = rawText
     let tombRemoved = 0
     if (tomb.ids.size > 0 || tomb.markers.length > 0) {
-      const parsed = parseBulletBlocks(workingText)
+      const parsed = parseBulletBlocks(workingText, structItems)
       const rowBlocks = parsed.blocks.filter((b) => b.kind === 'row' || b.kind === 'ops')
       if (rowBlocks.length > 0) {
         const keptBlocks = []
@@ -1865,7 +1935,7 @@ function createLedgerPlugin(ctx, config) {
         return tombRemoved > 0 ? replaceAcceptText(d, workingText) : d
       }
       const rIndex = loadReadersIndex()
-      const parsed = parseBulletBlocks(workingText)
+      const parsed = parseBulletBlocks(workingText, tombRemoved > 0 ? null : structItems)
       const noteRows = parsed.blocks.filter((b) => b.kind === 'row')
       if (noteRows.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
@@ -1874,7 +1944,7 @@ function createLedgerPlugin(ctx, config) {
       const kept = []
       let dropped = 0
       for (const blk of noteRows) {
-        const rds = blk.id !== null ? rIndex.get(blk.id) : undefined
+        const rds = blk.id !== null ? (rIndex.get(blk.id) ?? (blk.rawId ? rIndex.get(blk.rawId) : undefined)) : undefined
         if (readersCoverTurn(rds, singleAud)) kept.push(blk)
         else dropped++
       }
@@ -1888,13 +1958,13 @@ function createLedgerPlugin(ctx, config) {
     }
     if (tool === 'her_people') {
       const rIndex = loadReadersIndex()
-      const parsed = parseBulletBlocks(workingText)
+      const parsed = parseBulletBlocks(workingText, tombRemoved > 0 ? null : structItems)
       const pRows = parsed.blocks.filter((b) => b.kind === 'row')
       if (pRows.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
         return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
       }
-      const kept = pRows.filter((b) => b.id !== null && readersCoverTurn(rIndex.get(b.id), singleAud))
+      const kept = pRows.filter((b) => b.id !== null && readersCoverTurn(rIndex.get(b.id) ?? (b.rawId ? rIndex.get(b.rawId) : undefined), singleAud))
       const dropped = pRows.length - kept.length
       if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
       if (kept.length === 0) {
@@ -1910,7 +1980,7 @@ function createLedgerPlugin(ctx, config) {
         return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
       }
       const rIndex = loadReadersIndex()
-      const parsed = parseBulletBlocks(workingText)
+      const parsed = parseBulletBlocks(workingText, tombRemoved > 0 ? null : structItems)
       const rowBlocks = parsed.blocks.filter((b) => b.kind === 'row')
       const opsBlocks = parsed.blocks.filter((b) => b.kind === 'ops')
       if (rowBlocks.length === 0 && opsBlocks.length === 0) {
@@ -1920,7 +1990,7 @@ function createLedgerPlugin(ctx, config) {
       const kept = []
       let dropped = opsBlocks.length
       for (const blk of rowBlocks) {
-        const rds = blk.id !== null ? rIndex.get(blk.id) : undefined
+        const rds = blk.id !== null ? (rIndex.get(blk.id) ?? (blk.rawId ? rIndex.get(blk.rawId) : undefined)) : undefined
         if (readersCoverTurn(rds, singleAud)) kept.push(blk)
         else dropped++
       }
@@ -1933,6 +2003,186 @@ function createLedgerPlugin(ctx, config) {
       return replaceAcceptText(d, rebuilt)
     }
     return d
+  }
+
+  // ---------------------------------------------------------------- 0.2.7：只读 SQLite FTS5 原话检索与跨段聚合原语
+  function resolveTurnFactAudience(exec) {
+    if (gatePhase !== 'on' || A === null) return { mode: 'closed' }
+    const { sid, hers } = execSession(exec)
+    if (!hers) return { mode: 'closed' }
+    const bg = bridgeGate()
+    const merged = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
+    const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
+    if (rawGate.uncertain === true || rawGate.lost === true) return { mode: 'closed' }
+    if (rawGate.cls === 'open') return { mode: 'owner' }
+    if (typeof rawGate.single === 'string' && rawGate.single !== '') {
+      return { mode: 'single', chat: rawGate.single, hmacKey: writer?.key ?? null }
+    }
+    return { mode: 'closed' }
+  }
+
+  function registerContextTools(FS, dbFile) {
+    const cleanups = []
+    const execWithDb = async (exec, fn) => {
+      const aud = resolveTurnFactAudience(exec)
+      if (aud.mode === 'closed') {
+        return { ok: false, items: [], text: ENDOGENOUS_FALLBACK }
+      }
+      if (!nodeFs.existsSync(dbFile)) {
+        return { ok: false, items: [], text: '原话索引库尚未生成。' }
+      }
+      const tomb = loadTombstoneIndex()
+      let db = null
+      try {
+        db = FS.openFactStore(dbFile, { readOnly: true })
+        return await fn(db, aud, tomb)
+      } catch {
+        G.internalErrors++
+        return { ok: false, items: [], text: ENDOGENOUS_FALLBACK }
+      } finally {
+        try { db?.close() } catch { /* */ }
+      }
+    }
+
+    const searchDef = {
+      name: 'context_search',
+      description:
+        '在当前轮可见的本地原话与事件索引库中检索原话摘录（含已折叠旧话、刚说完的未折尾巴、事件；并附带当前轮可见的关联便条与判断演进链）。' +
+        '跨受众内容与撤回记录（含跨源无 mid 镜像与带图片/表情/引用剥除匹配）已物理排除。' +
+        '支持关键词/短句、负项排除（`-词`）、日期（since/until）、说话人（speaker）、场合（channel）、话题（topic），或传 aroundRef（如 ref_... / m00120）按时间先后顺序（ts, rowid）展开同通道前后连续原话。',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: '要找的关键词或短句；用 `-词` 排除干扰项。传 aroundRef 时可省略。' },
+          aroundRef: { type: 'string', description: '按消息或事件编号（如 m00120）展开前后连续原话脉络。' },
+          aroundWindow: { type: 'number', description: 'aroundRef 前后各展开多少条（1–20，缺省 5）。' },
+          since: { type: 'string', description: '起始日期（YYYY-MM-DD）。' },
+          until: { type: 'string', description: '截止日期（YYYY-MM-DD）。' },
+          speaker: { type: 'string', description: '按说话人筛选（如 owner / self）。' },
+          channel: { type: 'string', description: '按场合筛选。' },
+          kind: { type: 'string', description: '按记录类别筛选。' },
+          topic: { type: 'string', description: '按话题标签筛选。' },
+          limit: { type: 'number', description: '最多返回条数（1–30，缺省 8）。' },
+          offset: { type: 'number', description: '分页偏移量（缺省 0）。' },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            text: { type: 'string' },
+          },
+          required: ['ok', 'text'],
+        },
+        render: (_args, out) => [{ type: 'text', text: String(out?.text ?? '') }],
+      },
+      async execute(args, exec) {
+        return execWithDb(exec, (db, audience, tombstones) =>
+          FS.searchFacts(db, { ...(isObj(args) ? args : {}), audience, tombstones }),
+        )
+      },
+    }
+
+    const aggDef = {
+      name: 'context_aggregate',
+      description:
+        '跨多天、多段会话做全局精确统计、分组计数或完整时间线重排（无需逐条手翻）。' +
+        'mode 可选：count（总次数与起止天数）、by_day（按天计数）、by_speaker（按说话人计数）、' +
+        'by_channel（按场合计数）、by_topic（按话题计数）、timeline（按发生时间顺序排出演变脉络）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          mode: {
+            type: 'string',
+            enum: ['count', 'by_day', 'by_speaker', 'by_channel', 'by_topic', 'timeline'],
+            description: '统计模式：count / by_day / by_speaker / by_channel / by_topic / timeline。',
+          },
+          query: { type: 'string', description: '可选：限定包含这些关键词的记录。' },
+          since: { type: 'string', description: '可选：起始日期（YYYY-MM-DD）。' },
+          until: { type: 'string', description: '可选：截止日期（YYYY-MM-DD）。' },
+          speaker: { type: 'string', description: '可选：限定说话人。' },
+          channel: { type: 'string', description: '可选：限定场合。' },
+          kind: { type: 'string', description: '可选：限定记录类别。' },
+          topic: { type: 'string', description: '可选：限定话题标签。' },
+          order: { type: 'string', enum: ['asc', 'desc'], description: '时间排序方向（缺省 asc 从早到晚）。' },
+          limit: { type: 'number', description: '最多返回组数或时间线条数（1–100，缺省 30）。' },
+        },
+        required: ['mode'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            text: { type: 'string' },
+          },
+          required: ['ok', 'text'],
+        },
+        render: (_args, out) => [{ type: 'text', text: String(out?.text ?? '') }],
+      },
+      async execute(args, exec) {
+        return execWithDb(exec, (db, audience, tombstones) =>
+          FS.aggregateFacts(db, { ...(isObj(args) ? args : {}), audience, tombstones }),
+        )
+      },
+    }
+
+    const queryDef = {
+      name: 'context_query',
+      description:
+        '在当前轮可见的只读 SQLite 快照上执行单条 SELECT / WITH (CTE) 查询（外人或群轮快照物理不含任何私聊与私密便条）。' +
+        '可用表及精确列类型：' +
+        'facts(fact_id TEXT, seq INTEGER, ref_id TEXT, ts INTEGER, day_key TEXT, channel TEXT, speaker TEXT, role TEXT, kind TEXT, topic TEXT, verdict TEXT, unfolded INTEGER, body TEXT)；' +
+        "facts_fts(grams, topic) 用法 `JOIN facts_fts ON facts_fts.rowid = facts.rowid WHERE facts_fts MATCH cjk_query('词')`；" +
+        'notes(note_id TEXT, status TEXT, title TEXT, summary TEXT, due_day TEXT, superseded_by TEXT, updated_ts INTEGER, dormant INTEGER)；' +
+        'beliefs(belief_id TEXT, kind TEXT, subject TEXT, topic TEXT, verdict TEXT, confidence TEXT, superseded_by TEXT, ts INTEGER, day_key TEXT, body TEXT)。' +
+        'day_key 遵循 UTC+9 凌晨 03:00 切日（00:00–02:59 归入前一天）；辅助函数 days_between(d1, d2) 返回间隔天数。',
+      parameters: {
+        type: 'object',
+        properties: {
+          sql: { type: 'string', description: '单条只读 SELECT 或 WITH (CTE) SQL 查询语句。' },
+          params: { type: 'array', items: { type: ['string', 'number', 'boolean', 'null'] }, description: '可选：SQL 参数绑定数组。' },
+          maxRows: { type: 'number', description: '最多返回行数（1–500，缺省 100）。' },
+          timeoutMs: { type: 'number', description: '查询超时毫秒数（100–5000，缺省 1500）。' },
+        },
+        required: ['sql'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            text: { type: 'string' },
+          },
+          required: ['ok', 'text'],
+        },
+        render: (_args, out) => [{ type: 'text', text: String(out?.text ?? '') }],
+      },
+      async execute(args, exec) {
+        return execWithDb(exec, (db, audience, tombstones) =>
+          FS.queryContext(db, {
+            ...(isObj(args) ? args : {}),
+            audience,
+            tombstones,
+          }),
+        )
+      },
+    }
+
+    const defs = FACT_LEGACY_AGGREGATE ? [searchDef, aggDef, queryDef] : [searchDef, queryDef]
+    for (const def of defs) {
+      try {
+        const dispose = ctx.tools.register(def)
+        if (typeof dispose === 'function') cleanups.push(dispose)
+      } catch {
+        G.internalErrors++
+      }
+    }
+    return cleanups
   }
 
   function postCheck(exec, result, d) {
@@ -2071,6 +2321,9 @@ function createLedgerPlugin(ctx, config) {
     execute: executeHook,
     result: resultHook,
     start,
+    closeWorkers() {
+      try { FS_MOD?.closeFactSqlWorkers?.() } catch { /* */ }
+    },
     peek,
     hooked(which) {
       if (which === 'gate-event') gateEventHooked = true

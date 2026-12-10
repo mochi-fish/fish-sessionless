@@ -385,6 +385,7 @@
       throw err
     }
     try { ledgerRouteOut(ledgerIn, 'routed') } catch { /* 第 49 条：记不上只计数*/ }
+    try { factRealtimeInbound({ channel, chat, label, text, role, him, others, quotes, debounced }) } catch { /* ignore*/ }
     if (wakeWait) waitWakeQueued(sessionId) // 第 69 条：她要是正在 wait_agent 里等插话，叫醒她
     routerState.lastInbound[`${channel}:${chat}`] = Date.now()
     if (him) markSeen(`${channel}:${chat}`)

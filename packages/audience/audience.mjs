@@ -10,7 +10,10 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.4'
+export const AUDIENCE_VERSION = '1.4.5'
+// 1.4.5：补三行可选工具明行（缺省均未开，开了不再落 table-miss）：dsh-fish 1.3.0 的 her_archive（原文档案，群与来客轮挡）；
+//        fish-ledger 0.2.7 的 context_search、context_aggregate（工具内部已在只读 SQLite 层强制执行 readers ⊆ currentAudience
+//        与撤回墓碑遮罩、未知受众 Fail-Closed 返回 0 行，门放行让群轮也能安全查该群自身历史）。其余判定与 1.4.4 逐字相同。
 // 1.4.4：认 VRChat（桥第 33 条，可选模块）：信封 vrc:chatbox 的消息归新种类 'vrc'（受门管，缺省 gate）；工具表多一行 vrc（按参数判：
 //        free / stop / leave 一律放，交还身体、停下动作不拦；join / do / look 只在这一轮受门管的种类全是 vrc、而且没有认不清的时候放）。
 //        turnGate 的结果多一个 onlyVrc。不涉及 vrc 的判定、导出的别的常量、给她看的字和 1.4.3 逐字相同（测试和差分核）。
@@ -147,7 +150,12 @@ export const GATE_TABLE = Object.freeze([
   // 名单上每个人带她私下写的一句话，第一行是主人。都是她私下的，外人借她改名单还会让以后的判断挂错人：群和来客那几轮都挡（以前表里没有，按 table-miss 挡）
   exactRow('her_people', 'dsh-fish', 'deny'),
   exactRow('her_person', 'dsh-fish', 'deny'),
+  exactRow('her_archive', 'dsh-fish', 'deny'), // 1.4.5：dsh-fish 1.3.0 原文档案（可选，群和来客轮挡）
   exactRow('bili_sub', 'dsh-fish', 'allow', { hidden: 'bridge-hidden' }),
+  // fish-ledger 原话事实检索与受众裁剪只读快照 SQL 查询（1.4.5，可选：工具内部先按当轮受众与撤回墓碑做物理行裁剪，未知受众回空）
+  exactRow('context_search', 'fish-ledger', 'allow'),
+  exactRow('context_aggregate', 'fish-ledger', 'allow'),
+  exactRow('context_query', 'fish-ledger', 'allow'),
   // local-bridge（12）
   exactRow('im_send', 'local-bridge', 'allow'),
   exactRow('qqbot_send_file', 'local-bridge', 'args', { check: 'media-send' }),

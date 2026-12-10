@@ -1790,7 +1790,7 @@ describe('readRows 的增量游标停在完整行末尾', () => {
 describe('旧账里主人的旧别名（0.2.0）', () => {
   const LEGACY = 'c' + 'at' // 旧账里的写法；新写的行不该再有它
   test('版本和常量', () => {
-    assert.equal(C.VERSION, '0.2.0')
+    assert.equal(C.VERSION, '0.2.1')
     assert.equal(C.SCHEMA, 1)
     assert.equal(C.OWNER_ROLE, 'owner')
     assert.deepEqual([...C.LEGACY_OWNER_ROLES], [LEGACY])

@@ -6,7 +6,7 @@
 
 [fish-sessionless](https://github.com/mochi-fish/fish-sessionless) 的其它包（身份配置、证据账、受众判定、门的插件）单独装都拼不成能聊天的系统，缺的就是这一块。
 
-> **状态：早期（0.1.x）。** 接口、配置和状态文件的格式都还会变，没有版本承诺。
+> **状态：早期（0.2.x）。** 接口、配置和状态文件的格式都还会变，没有版本承诺。改动记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 它做什么
 

@@ -1,5 +1,16 @@
 # 改动记录
 
+## 0.2.1
+
+新增两个基于 Node 22 内置 `node:sqlite`（`DatabaseSync` + `FTS5`）的子模块导出，保持主入口「无原文证据账」零改动、零外部依赖与 `0.2.x` 完全兼容：
+
+- `./fact-store`（`fact-store.mjs`，`FACT_SCHEMA_VERSION = 5`）：只读派生原话事实、跨段聚合、受众快照只读 SQL 子进程池执行与小批次/后台子进程 WAL 增量入库引擎。
+  - `facts_fts`（`USING fts5(grams, topic, tokenize = 'unicode61')`）按整数 `rowid = facts.rowid` 直接关联，`O(log N)` 单行增删并在旧版 schema 打开时分块（每批 1000 行）自动迁移补齐 `stripped_hash` 与索引；`ingestFacts` 与 `reconcileFactStore` 按 250 行小批次提交事务避免长持写锁，同步连接上限收敛为 `busy_timeout = 1000ms` 与最多 2 次短重试，并提供无窗口子进程异步串行写入 `appendTurnFactsAsync`（宿主事件循环零阻塞）；
+  - R1–R5 受众隔离与跨源去重/撤回闭环：owner 模式物理排除仅含 `['fish']` 的非主人私聊，保留 `qq:(group|private):h<16hex>` 假名通道；导出 `mergeFactReaders` 在对账时修复误缩的群读者表并严格保持单调墓碑；新增 `stripMediaAndRoutingMarkers` 与 `stripped_hash` 支持 1–5 字及剥除媒体/引用/@ 后的 24h 滞后 `heard` 1 对 1 镜像匹配与撤回联动，严禁折叠带不同显式 `mid` 的重复短句；`aroundRef` 按 `(ts, rowid)` 顺序排列并隔离 legacy `qq:private`；导出 `loadOrCreateFactHmacKey` 与 `toKeyedPrivateChannel`；`searchFacts` 关键词检索附带受众允许的 4 跳便条与判断演进链尾栏（`relatedState`）；
+  - 导出并在 `searchFacts`、`aggregateFacts` 与 `projectAudienceSnapshot` 全链路应用 `sanitizeVisibleFactFields`（剥除模型可见字段中的 `qq:(group|private):<数字>`、`rt:qq:(group|private):<数字>` 与 6 位以上裸号码，保留 `h<16hex>` 假名与内部 `fact_refs` 的 `aroundRef`/撤回关联）；
+  - `projectAudienceSnapshot` 改用 `stmt.iterate()` 全流式投影（`<= 25,000` 行走内存快照，`> 25,000` 行自动切换盘背匿名临时库并后建索引支撑 250k+ 行低内存查询；静态与 SQLite 标量覆盖双层封禁 `FORMAT` / `PRINTF` / `RANDOMBLOB` / `ZEROBLOB`，彻底移除脚本沙盒模式），采用有界单查询独占子进程池（上限 4 并发带 FIFO 等待队列、最多 2 个空闲子进程、最多缓存 1 份 `<= 20,000` 行快照、`15s` 空闲自退，超时只杀当次查询子进程）、导出 `closeFactSqlWorkers()`，并在 `resolveHeadlessNodeRuntime()` 实测校验 `Node >= 22` 且剥除错误输出中的全部本机路径。
+- `./drift-scanner`（`drift-scanner.mjs`）：零模型调用的确定性状态失步查证、冗余簇识别与常驻最小地图生成器。缺省受众严格 Fail-Closed（`{ mode: 'closed' }`），仅在非群聊的主人/自身私密原话上校验同分句或相邻分句关键词与明确完结/改口信号共现（要求明确完结标记并拦截将来/祈使/请求句式如「明天…顺便把…买好」「记得把…买好」、否定/未定前缀与疑问分句，以及单关键词跨分句误配）；按 `note:<id>` / `topic:<topic>` 聚簇按优先级排序且默认 `singleCluster !== false` 仅返回最高优先级单一同质簇；导出 `findRedundantStateClusters`（基于确定性 CJK 2-gram Jaccard 相似度标记近重复在办便条与活跃信念簇）、`renderNightlyEvidence`、`buildResidentMap` 与 `buildCrossAudienceFactOverview`。
+
 ## 0.2.0
 
 中性版：主人的角色键一律是 `'owner'`。

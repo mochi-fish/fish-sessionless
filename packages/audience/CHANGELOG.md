@@ -1,5 +1,12 @@
 # 变更记录
 
+## 1.4.5
+
+- 工具表补四行可选工具明行（缺省均未开启，开启后不再落入 `table-miss`）：
+  - `her_archive`（`dsh-fish` 1.3.0 原文档案）：外人轮（群、来客等）一律 `deny`，主人轮照旧不查表。
+  - `context_search`、`context_aggregate`、`context_query`（`fish-ledger` 0.2.7 原话事实检索、跨段聚合及物理受众裁剪快照只读 `SELECT` SQL 查询原语）：工具内部先按当轮受众（同时兼容真群号与证据账 HMAC 假名）与单调撤回墓碑裁剪出仅含可见行的只读快照（未知或混合受众一律 Fail-Closed 返回 0 行，群轮快照物理不含任何私聊行、私密便条或私密判断），在独立只读 SQL 子进程中带硬超时流式执行；门表放行以支持群轮在零私聊暴露前提下安全查询本群自身未撤回记录。
+- 其余判定、常量与给她看的文字与 1.4.4 逐字相同。
+
 ## 1.4.4
 
 - 认 VRChat（桥的可选模块，功能开关 `vrc`）：信封是 `vrc:chatbox` 的消息归新种类 `vrc`。这几轮是桥从游戏日志里读出来送的，里面有别人起的名字，所以 `vrc` 受门管：进了 `AUDIENCE_KINDS`、`KNOWN_GATED`，`POLICY_DEFAULT` 是 `gate`，`gate.json` 的 `classes` 可以改。以前这几轮落成 `unknown`（认不清，按拿不准挡）。

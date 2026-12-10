@@ -396,9 +396,24 @@ describe('T1-d 工具表', () => {
     assert.equal(A.rowOf('bili_sub').row.v, 'allow')
     assert.equal(A.rowOf('bili_sub').row.hidden, 'bridge-hidden')
     const exact = A.GATE_TABLE.filter((r) => r.match === 'exact')
-    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || r.name === 'vrc', `${r.name} 既不在 104 个里也没标藏着`) // 1.4.4：vrc 是可选模块（缺省关），不在这份清单里
-    assert.equal(exact.length, 104 + 8 + 1 + 3 + 1, '104 个可见（1.4.4 多 her_people、her_person）+ 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + vrc 一行（1.4.4）')
+    const OPTIONAL_EXACT = new Set(['vrc', 'her_archive', 'context_search', 'context_aggregate', 'context_query'])
+    for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || OPTIONAL_EXACT.has(r.name), `${r.name} 既不在 104 个里也没标藏着`)
+    assert.equal(exact.length, 104 + 8 + 1 + 3 + 5, '104 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + 5 个可选模块（vrc / her_archive / context_search / context_aggregate / context_query）')
     assert.equal(new Set(A.GATE_TABLE.map((r) => r.id)).size, A.GATE_TABLE.length, '行 id 不重复')
+  })
+  test('1.4.5：her_archive 在外人轮挡（不算 tableMiss）；context_search / context_aggregate / context_query 放行由其物理受众裁剪快照自过滤', () => {
+    const ha = A.rowOf('her_archive')
+    assert.equal(ha.row.v, 'deny')
+    assert.equal(ha.prefix, false)
+    assert.equal(verdict(groupTurn(), 'her_archive', { query: '测试' }).verdict, 'deny')
+    assert.equal(verdict(groupTurn(), 'her_archive', { query: '测试' }).miss, false)
+    for (const name of ['context_search', 'context_aggregate', 'context_query']) {
+      const r = A.rowOf(name)
+      assert.equal(r.row.v, 'allow')
+      assert.equal(r.row.origin, 'fish-ledger')
+      assert.equal(r.prefix, false)
+      assert.equal(verdict(groupTurn(), name, { query: '测试' }).verdict, 'allow')
+    }
   })
   test('1.4.4：her_people、her_person 是 dsh-fish 的明行：群、来客、Claude 桌都挡（不算 tableMiss），主人的轮照旧不查表', () => {
     for (const name of ['her_people', 'her_person']) {

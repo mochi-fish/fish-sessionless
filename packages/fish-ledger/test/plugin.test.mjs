@@ -10,6 +10,7 @@ import { createMiniContext } from './helpers/mini-cordis.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG_DIR = path.resolve(HERE, '..')
 const CORE_PATH = path.resolve(PKG_DIR, '..', 'ledger-core', 'ledger-core.mjs')
+const FACT_PATH = path.resolve(PKG_DIR, '..', 'ledger-core', 'fact-store.mjs')
 const AUD_PATH = path.resolve(PKG_DIR, '..', 'audience', 'audience.mjs')
 const PLUGIN_URL = pathToFileURL(path.join(PKG_DIR, 'index.mjs')).href
 
@@ -24,6 +25,7 @@ for (const bad of [path.join(REAL_HOME, '.dsh-fish-ledger'), path.join(REAL_HOME
 }
 
 const C = await import(pathToFileURL(CORE_PATH).href)
+const FS = await import(pathToFileURL(FACT_PATH).href)
 const A = await import(pathToFileURL(AUD_PATH).href)
 
 const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i + 3) & 0xff))
@@ -66,7 +68,7 @@ async function waitUntil(pred, timeoutMs = 5000, label = 'condition') {
 }
 
 let envIdx = 0
-async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup } = {}) {
+async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup, pluginConfig } = {}) {
   const base = path.join(TMP, `case-${++envIdx}`)
   const dshHome = path.join(base, 'dsh')
   const fishRoot = path.join(base, 'fish')
@@ -124,7 +126,7 @@ async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup }
   )
   const ctx = createMiniContext({ toolsView })
   const mod = await import(`${PLUGIN_URL}?case=${envIdx}`)
-  mod.apply(ctx)
+  mod.apply(ctx, pluginConfig)
   cleanups.push(() => ctx.dispose())
 
   await waitUntil(() => peekApi !== null && peekApi.status().state !== 'starting' && fs.existsSync(path.join(ledgerRoot, 'plugin', 'heartbeat.json')), 5000, 'plugin ready')
@@ -275,7 +277,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.4')
+    assert.equal(st.audience.version, '1.4.5')
     assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
@@ -344,7 +346,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     for (const a of ['free', 'join', 'do', 'look']) assert.equal(await kind(a), 'allow', '只有 vrc 的轮：' + a)
     assert.equal(await kind('jump'), 'deny', '别的 action 拒')
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.4')
+    assert.equal(st.audience.version, '1.4.5')
     assert.ok(Object.hasOwn(st.byKind, 'vrc'), 'byKind 里有 vrc')
     assert.ok(st.byKind.vrc >= 1)
     h.ctx.dispose()
@@ -479,5 +481,160 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.ok(endo.filteredRows >= 3)
     assert.ok(endo.fallbackReplaced >= 4)
     h.ctx.dispose()
+  })
+
+  test('0.2.7：dsh-fish 1.3.0 覆盖率尾栏与结构化 value.items 内生过滤 + context_search / context_aggregate 受众隔离', async () => {
+    const dbFile = path.join(TMP, 'fact-027', 'fact.db')
+    const db = FS.openFactStore(dbFile)
+    FS.ingestFacts(db, [
+      {
+        factId: 'f-priv-1', seq: 1, refId: 'm00201', ts: Date.parse('2026-11-20T09:00:00Z'),
+        channel: `qq:private:${OWNER_QQ}`, speaker: 'owner', role: 'user', kind: 'utterance',
+        body: '主人私下交代：神秘代号天狼星计划不对外讲。',
+        readers: ['owner', 'fish'],
+      },
+      {
+        factId: 'f-priv-2', seq: 2, refId: 'm00202', ts: Date.parse('2026-11-22T09:00:00Z'),
+        channel: `qq:private:${OWNER_QQ}`, speaker: 'owner', role: 'user', kind: 'utterance',
+        body: '第二次提到天狼星计划进度过半。',
+        readers: ['owner', 'fish'],
+      },
+      {
+        factId: 'f-grp-1', seq: 3, refId: 'm00203', ts: Date.parse('2026-11-23T10:00:00Z'),
+        channel: `qq:group:${GROUP_G1}`, speaker: `member:${GUEST_QQ}`, role: 'user', kind: 'utterance',
+        body: '一群众筹像素画大赛报名开始。',
+        readers: [`qq:group:${GROUP_G1}`, 'fish'],
+      },
+    ])
+    db.close()
+
+    const h = await bootHarness({
+      gateJson: { schema: 1, mode: 'audit' },
+      pluginConfig: { factDb: dbFile },
+    })
+    await waitUntil(() => Boolean(h.ctx.tools.get('context_search') && h.ctx.tools.get('context_query')), 5000, 'context tools registered')
+    assert.equal(h.ctx.tools.get('context_aggregate'), undefined, '默认精简工具面不重复暴露窄枚举工具 context_aggregate')
+
+    // 准备 readers 索引与墓碑
+    fs.writeFileSync(
+      path.join(h.ledgerRoot, 'readers', 'readers.jsonl'),
+      [
+        JSON.stringify({ id: 'ev_pub_130', readers: [`qq:group:${GROUP_G1}`, 'fish'] }),
+        JSON.stringify({ id: 'ev_priv_130', readers: ['owner', 'fish'] }),
+      ].join('\n') + '\n',
+    )
+    fs.writeFileSync(
+      path.join(h.ledgerRoot, 'tombstones', 'tombstones.jsonl'),
+      JSON.stringify({ id: 'm00202' }) + '\n',
+    )
+
+    // 1. 群 G1 轮：S12 回归 —— 即使结果中多出一行无编号的 `- ` 行，且 value.items 顺序是 [私密, 公开]，也绝不会把公开读者表错位挂到私密行上
+    h.emit('turn/start', { turn: 10 })
+    h.emit('user/message', {
+      id: 'msg-g1-10',
+      content: [{ type: 'text', text: `（群 · qq:group:${GROUP_G1}）\n翻一下` }],
+      source: { kind: 'user', rpcId: `sys-im-qq-1700000000999-1-m` },
+    })
+
+    const exRecall130 = h.makeExec('her_recall', { query: '测试' })
+    await h.ctx.runPreExecute(exRecall130)
+    const post130 = await h.ctx.runPostExecute(exRecall130, {
+      isError: false,
+      value: { items: [{ id: 'ev_priv_130' }, { id: 'ev_pub_130' }] },
+      content: [{
+        type: 'text',
+        text: [
+          '翻到 2 条：',
+          '- 提示说明行（无编号）',
+          '- 2026-11-20｜私密天狼星记录（ev_priv_130）｜覆盖 92%',
+          '- 2026-11-23｜公开像素画记录（ev_pub_130）｜覆盖 88%',
+        ].join('\n'),
+      }],
+    })
+    assert.ok(post130.content[0].text.includes('公开像素画记录'))
+    assert.ok(!post130.content[0].text.includes('私密天狼星记录'), '私密行绝不可因前面多一行 - 而错位继承公开读者表')
+    assert.ok(!post130.content[0].text.includes('提示说明行'), '无编号行在群轮按 Fail-Closed 剥除')
+
+    // S2 回归：即使某条群历史以 HMAC 假名写入 readers，本群轮次也能通过账本密钥匹配查出，异群仍不可见
+    const C = await import('../../ledger-core/ledger-core.mjs')
+    const ledgerKey = C.loadKey(h.ledgerRoot)
+    const g1Pseudo = C.readersOfChat(ledgerKey, { channel: 'qq', chat: `group:${GROUP_G1}` }).principal
+    FS.appendTurnFacts(dbFile, {
+      facts: [{
+        factId: 'f-grp-pseudo', seq: 4, refId: 'm00204', ts: Date.parse('2026-11-24T10:00:00Z'),
+        channel: g1Pseudo, speaker: 'fish', role: 'assistant', kind: 'utterance',
+        body: '假名读者存储的像素画截稿提醒。',
+        readers: ['fish', g1Pseudo],
+      }],
+    })
+
+    // 群 G1 轮调 context_search / context_query：私聊「天狼星」0 条，本群「像素画」（含真号与假名读者）2 条
+    const csTool = h.ctx.tools.get('context_search')
+    const cqTool = h.ctx.tools.get('context_query')
+    const grpSecret = await csTool.execute({ query: '天狼星' }, h.makeExec('context_search', { query: '天狼星' }))
+    assert.equal(grpSecret.totalMatched, 0)
+    const grpOwn = await csTool.execute({ query: '像素画' }, h.makeExec('context_search', { query: '像素画' }))
+    assert.equal(grpOwn.totalMatched, 2, '群轮同时可见真群号与同群 HMAC 假名读者记录')
+    const grpAggSecret = await cqTool.execute({ sql: "SELECT COUNT(*) AS n FROM facts WHERE body LIKE '%天狼星%'" }, h.makeExec('context_query', {}))
+    assert.equal(Number(grpAggSecret.rows[0].n), 0)
+    const grpSqlAll = await cqTool.execute({ sql: 'SELECT body FROM facts' }, h.makeExec('context_query', { sql: 'SELECT body FROM facts' }))
+    assert.equal(grpSqlAll.ok, true)
+    assert.equal(grpSqlAll.rows.some((r) => String(r.body).includes('天狼星')), false)
+    assert.equal(grpSqlAll.rows.some((r) => String(r.body).includes('像素画')), true)
+    h.emit('assistant/message', {
+      message: { id: 'asst-grp-unspoken', content: [{ type: 'text', text: 'UNSPOKEN-GROUP-THOUGHT-SENTINEL' }] },
+      usage: { inputTokens: 8, outputTokens: 4, totalTokens: 12 },
+    })
+    h.emit('turn/end', { turn: 10, reason: { kind: 'completed' } })
+
+    // 2. 主人桌面轮：可见「天狼星」，实时墓碑 m00202 被遮罩；B1 脚本模式已移除；B4 fish-ledger 绝不存原文或未发出的群草稿
+    h.emit('turn/start', { turn: 11 })
+    h.emit('user/message', {
+      id: 'msg-desk-11',
+      content: [{ type: 'text', text: 'RAW-UTTERANCE-NEVER-STORED-BY-LEDGER' }],
+      source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' },
+    })
+    const ownSearch = await csTool.execute({ query: '天狼星' }, h.makeExec('context_search', { query: '天狼星' }))
+    assert.equal(ownSearch.totalMatched, 1)
+    assert.equal(ownSearch.items[0].refId, 'm00201')
+    assert.equal(ownSearch.items[0].channel, 'qq:private', '模型可见 channel 剥除主人真号')
+    const ownVisCols = await cqTool.execute({ sql: 'SELECT fact_id, ref_id, channel, speaker FROM facts' }, h.makeExec('context_query', {}))
+    assert.equal(ownVisCols.ok, true)
+    assert.equal(/\d{6,}/.test(JSON.stringify(ownVisCols.rows)), false, 'context_query 输出列零 6+ 位裸号码')
+    const ownAgg = await cqTool.execute({ sql: "SELECT COUNT(*) AS n FROM facts WHERE body LIKE '%天狼星%'" }, h.makeExec('context_query', {}))
+    assert.equal(Number(ownAgg.rows[0].n), 1)
+    const codeRejected = await cqTool.execute({ code: 'return 1' }, h.makeExec('context_query', {}))
+    assert.equal(codeRejected.ok, false)
+    assert.equal(codeRejected.error, 'CODE_MODE_REMOVED')
+    h.emit('turn/end', { turn: 11, reason: { kind: 'completed' } })
+
+    const dbVerify = FS.openFactStore(dbFile, { readOnly: true })
+    try {
+      const leak1 = FS.searchFacts(dbVerify, { query: 'UNSPOKEN-GROUP-THOUGHT-SENTINEL', audience: { mode: 'owner' } })
+      const leak2 = FS.searchFacts(dbVerify, { query: 'RAW-UTTERANCE-NEVER-STORED-BY-LEDGER', audience: { mode: 'owner' } })
+      assert.equal(leak1.totalMatched, 0, 'B4: 群轮未发出的 assistant 正文绝不入库')
+      assert.equal(leak2.totalMatched, 0, 'B4: fish-ledger 保持纯无原文证据账，不把路由消息写进 fact.db')
+    } finally {
+      dbVerify.close()
+    }
+
+    h.ctx.dispose()
+
+    // 4. 显式开启 factLegacyAggregate: true 时仍兼容注册并隔离 context_aggregate
+    const hLegacy = await bootHarness({
+      gateJson: { schema: 1, mode: 'audit' },
+      pluginConfig: { factDb: dbFile, factLegacyAggregate: true },
+    })
+    await waitUntil(() => Boolean(hLegacy.ctx.tools.get('context_aggregate')), 5000, 'legacy aggregate registered')
+    hLegacy.emit('turn/start', { turn: 1 })
+    hLegacy.emit('user/message', {
+      id: 'msg-g1-leg',
+      content: [{ type: 'text', text: `（群 · qq:group:${GROUP_G1}）\n翻一下` }],
+      source: { kind: 'user', rpcId: `sys-im-qq-1700000001001-1-m` },
+    })
+    const legAgg = await hLegacy.ctx.tools.get('context_aggregate').execute({ mode: 'count', query: '天狼星' }, hLegacy.makeExec('context_aggregate', { mode: 'count', query: '天狼星' }))
+    assert.equal(legAgg.summary.total, 0)
+    hLegacy.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    hLegacy.ctx.dispose()
   })
 })

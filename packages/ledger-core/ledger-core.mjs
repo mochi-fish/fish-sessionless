@@ -34,7 +34,7 @@ import { performance } from 'node:perf_hooks'
 // ---------------------------------------------------------------- 3.1 常量
 
 export const SCHEMA = 1
-export const VERSION = '0.2.0' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
+export const VERSION = '0.2.1' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
 /** 主人的角色键（读者、作者）。 */
 export const OWNER_ROLE = 'owner'
 /** 旧账里主人的别名：读的时候认成 OWNER_ROLE，写的时候改掉。 */

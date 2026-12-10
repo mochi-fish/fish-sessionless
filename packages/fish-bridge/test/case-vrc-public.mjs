@@ -20,7 +20,7 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
 const note = (msg) => console.log('NOTE ' + msg)
 const VALID = { mode: 'attach', procList: [node, '-e', 'process.stdout.write("[]")'], body: [node, '-e', '0'], motionServer: { start: null } }
 const AUD = await import('@mochi-fish/audience') // 和桥 import 的是同一份
-const V144 = AUD.AUDIENCE_VERSION === '1.4.4'
+const V144 = Array.isArray(AUD.AUDIENCE_KINDS) && AUD.AUDIENCE_KINDS.includes('vrc')
 const PLUGIN = process.env.FISH_LEDGER_PLUGIN ?? ''
 const VERDICTS = Symbol.for('fish-ledger/gate-verdicts')
 const PLUGIN_TEST = Symbol.for('fish-ledger/test')

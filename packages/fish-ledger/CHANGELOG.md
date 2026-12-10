@@ -1,5 +1,12 @@
 # 改动记录
 
+## 0.2.7
+
+- 严守「无原文证据账」职责边界（`fish-ledger` 绝不采集或落盘任何聊天原文与未送达思维），可选挂接只读 SQLite FTS5（`FACT_SCHEMA_VERSION = 5`）原话检索、跨段聚合与受众快照只读 SQL 工具（`context_search`、`context_aggregate`、`context_query`）：
+  - 当插件配置给了 `factDb`（绝对路径或 `~/…`）或设了环境变量 `FISH_FACT_DB` 时注册只读检索与只读 SQL 工具（默认精简为 `context_search` 与 `context_query`，显式设 `factLegacyAggregate: true` 时兼容附带 `context_aggregate`）；`context_search` 支持关键词/负项排除、日期/说话人/场合/话题过滤、`aroundRef` 按 `(ts, rowid)` 展开邻接原话，并附带受众允许的 4 跳关联便条与判断演进链尾栏；每次执行按当轮 `turnGate` 受众（在 `single` 群轮同时传入 `hmacKey` 对齐真群号与证据账 HMAC 假名）与单调撤回墓碑强制过滤（未知或混合受众 Fail-Closed 返回带作用范围的诚实说明），且模型可见字段经统一脱敏不暴露任何裸 QQ 号或裸群号；其中 `context_query` 仅接受单条只读 `SELECT / WITH (CTE)` SQL（无脚本沙盒模式，静态与标量双层封禁 `FORMAT` / `PRINTF` / `RANDOMBLOB` / `ZEROBLOB`），在独立无窗口 Node 子进程池中流式投影裁剪后的内存或盘背只读快照、带单查询隔离硬超时与行数/字节上限流式执行，并在插件 `dispose` 时调用 `closeFactSqlWorkers()` 干净回收子进程。未配置 `factDb` 时不注册任何新工具、不写任何新文件。
+- 内生后置过滤（`her_recall`、`her_people`、`her_note`）在配对结构化 `value.items[].id` 时先核验完整 ID 或短编号 `#xxxx` 确实出现在对应 `- ` 行文本中，防止增删行导致位置错位，并兼容 `dsh-fish` 1.3.0 起行尾新增的 `｜覆盖 N%` 栏。
+- `dependencies` 钉 `@mochi-fish/ledger-core@0.2.1`、`@mochi-fish/audience@1.4.5`、`@mochi-fish/config@0.2.0`。
+
 ## 0.2.6
 
 - 配 `audience` 1.4.4：认 VRChat（种类 `vrc`、工具表的 `vrc` 一行）。插件这边的门、计数直接用 `audience` 的种类和表，没有另写；`byKind` 多一个 `vrc`。

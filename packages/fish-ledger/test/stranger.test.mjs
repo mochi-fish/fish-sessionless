@@ -45,7 +45,7 @@ function makeWorld(layout, { withConfig = false } = {}) {
   const plugin = path.join(nm, 'fish-ledger')
   copyPkg(PKG_DIR, plugin, ['index.mjs'])
   const depBase = layout === 'nested' ? path.join(plugin, 'node_modules', '@mochi-fish') : nm
-  copyPkg(path.join(PKGS, 'ledger-core'), path.join(depBase, 'ledger-core'), ['ledger-core.mjs'])
+  copyPkg(path.join(PKGS, 'ledger-core'), path.join(depBase, 'ledger-core'), ['ledger-core.mjs', 'fact-store.mjs', 'drift-scanner.mjs'])
   copyPkg(path.join(PKGS, 'audience'), path.join(depBase, 'audience'), ['audience.mjs'])
   if (withConfig) copyPkg(path.join(PKGS, 'config'), path.join(depBase, 'config'), ['index.mjs'])
   return { world, home, herCwd, pluginPath: path.join(plugin, 'index.mjs') }
