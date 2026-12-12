@@ -84,6 +84,14 @@ const fishRealish = (absIn, alsoRoots) => {
   }
   return abs
 }
+// realpathSync 只对已存在的目录有效：media 下第一张图还没出来时这个目录可能不存在，isInside 会一律返回 false。
+// 这里按 realish 过的字面前缀比，让这扇门不随「目录建没建」时开时关；只认严格在目录下面（目录本身不算）
+const fishInsideLoose = (file, root) => {
+  const r = fishRealish(resolve(root))
+  const win = process.platform === 'win32'
+  const prefix = win ? (r + sep).toLowerCase() : r + sep
+  return (win ? String(file).toLowerCase() : String(file)).startsWith(prefix)
+}
 // 第 43 条：路径参数超过这么长一律不开（Windows 上用得着的路径远短于这个；再长核起来费时，guard 是同步的）
 const FISH_PATH_MAX = 4096
 const FISH_PATH_TOO_LONG = '这个路径太长（超过 4096 个字符），桥核不了，这次没开。'
@@ -109,6 +117,9 @@ const fishOffLimits = (p, cwd, tool) => {
   if (LB_STATE_DIR !== LB_BRIDGE_DIR && (samePath(abs, fishRealish(LB_STATE_DIR)) || isInside(abs, LB_STATE_DIR))) return FISH_FILE_REASON // 状态目录（开关、状态文件）一律不开
   // 第 54 条：grep / glob 从桥目录的上层起搜会一路搜进桥目录，起点是它的上层也不开
   if (((LB_BLOCK_BRIDGE_DIR && isInside(fishRealish(LB_BRIDGE_DIR), abs)) || (LB_STATE_DIR !== LB_BRIDGE_DIR && isInside(fishRealish(LB_STATE_DIR), abs))) && (tool === 'grep' || tool === 'glob')) return '从这里搜会搜进不对你开放的目录，换个小一点的目录。'
+  // 她要看的图和视频拼图在 <状态根>/media（dsh-fish 的 watch 让她调 read_image 去看那张拼图）：
+  // 只开 read_image 这一件，读文件、列目录、看别的目录照旧不开
+  if (tool === 'read_image' && fishInsideLoose(abs, FISH_MEDIA_DIR)) return undefined
   return inState && !inHome ? FISH_FILE_REASON : undefined
 }
 // 第 41 条：DSH 的 apply_patch（dsh-tool-fs；rc.1、rc.2 的 dsh-base 里 applyPatch 默认关，防着以后开）参数只有 input（补丁正文），
