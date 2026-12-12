@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "e9014296813daeb7b3cf4732eb20a5424bef3a70085eff544a5fc9989266f0dc",
-    "bytes": 997982
+    "sha256": "55b4629fc7fa85faf614301fbd4d4b995c4407c935007491e24dee3dd41188af",
+    "bytes": 999652
   },
   "modules": [
     {
@@ -122,8 +122,8 @@
       "files": [
         {
           "path": "parts/10-shared/02-know-identity-0.frag.mjs",
-          "sha256": "d3096697311c4a1d8de22777e6e09c601ddfba9420bb1f8d0f2ec6b1866d968b",
-          "bytes": 40450,
+          "sha256": "cdf75b4e76f903b63852e5e233fa0c5fb5cf1a8a66d18df3161a5887bced8470",
+          "bytes": 40786,
           "lines": [
             745,
             1174
@@ -142,8 +142,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-2.frag.mjs",
-          "sha256": "f5da8590fee68873e9935a377f09f457548dfbb5775f9d5ecd2123a280418f77",
-          "bytes": 31213,
+          "sha256": "245ee60e77eb15797ccc71c47d4ba3cadbe609b8b163019e006759725b45ff43",
+          "bytes": 32071,
           "lines": [
             1735,
             2191
@@ -812,8 +812,8 @@
       "files": [
         {
           "path": "parts/20-apply/23-00-dike.frag.mjs",
-          "sha256": "a606ad278938381de8192a55130d0e631ea57ed1c14556b4d6b5f8d4190afd88",
-          "bytes": 93211,
+          "sha256": "b5c2f980f0d859e7c5ac23f38b94700464fc339153d5ff2212a9d854a4902758",
+          "bytes": 93687,
           "lines": [
             9321,
             11360

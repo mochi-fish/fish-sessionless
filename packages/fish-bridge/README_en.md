@@ -246,7 +246,7 @@ In one line: **if we cannot tell whose words these are, treat them as someone el
 - **Recognizing the owner on QQ**: being listed in dsh-onebot-qq's `adminUsers` is not enough. The owner's QQ private chat counts as the owner's; anywhere else (groups, other private chats) every envelope and every plain-format header in the message must carry the owner number from the identity config. If one segment carries another number (for example when queued group messages are merged and someone else's line is folded in), or no segment can be recognized at all, the message counts as someone else's. Each such downgrade is counted in `status.groups.adminNotOwner`.
 - **Gate**: in group and guest turns, tools that can dig up old conversations or reach this computer are blocked. An unreadable switch means `enforce`; the allow list contains only `acp_status` by default. fish-ledger is the main judge; the bridge is the fallback.
 - **Evidence ledger**: pointers, ids and salted hashes only, never text, stored where her tools cannot reach.
-- **Path gate**: her file tools cannot touch the ledger, the bridge state directory, her identity copy or `privateDirs`.
+- **Path gate**: her file tools cannot touch the ledger, the bridge state directory, her identity copy or `privateDirs`. One exception: `read_image` may open images under dsh-fish's `<state root>/media` (video contact sheets and pictures sent to her over QQ); other tools still cannot read that directory.
 - **Resolve, then judge URLs**: fetching pages and saving stickers only go to public hosts.
 - **Recall tombstones**: recalled messages disappear from every view she gets; tombstones only accumulate.
 - **Companion-specific features off by default, tool names hidden.**

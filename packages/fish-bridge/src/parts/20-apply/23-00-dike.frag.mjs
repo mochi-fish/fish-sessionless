@@ -558,6 +558,13 @@
               return '这一轮有别人的话，别的聊天里的图不开。'
             }
           }
+          // <状态根>/media 是她自己这局产出的图（视频拼图）与主人发图的落盘处；有别人在场时不认
+          // 「这一轮的图」，一律不开——与 onebot 那一格同一个口径
+          if (tool === 'read_image' && fishInsideLoose(abs, FISH_MEDIA_DIR)) {
+            status.dike.nonOwnerMediaRefused += 1
+            statusDirty = true
+            return '这一轮有别人的话，不是这一轮的图不开。'
+          }
         }
       }
     }

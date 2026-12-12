@@ -276,6 +276,9 @@ const FISH_DROP_CONTEXTS = new Set(['harness:source', 'app:web-surface', 'tool:s
 // 以及 ~/.dsh-fish 里 home 以外的账本（事件流、配置、日志、报告……）。她的日记走 growth_commit / her_diary，不经过这些工具。
 const FISH_SELF_DOC = join(FISH_HOME, '她的身份.md')
 const FISH_STATE_ROOT = dirname(FISH_HOME)
+// 她要看、也看得到的图：dsh-fish 把视频拼图和主人发来的图写在 <状态根>/media，watch 让她 read_image 去看。
+// 这个目录不是账本；只把 read_image 这一件开给她，别的工具和别的目录照旧（路径门见 02-know-identity-2）
+const FISH_MEDIA_DIR = join(FISH_STATE_ROOT, 'media')
 const FISH_FILE_REASON = '这个文件不对你开放。'
 const FISH_IDENTITY_WRITE_REASON = '这个文件你能读，不能写：它是 dsh-fish 写的。'
 // 第 51 条：dsh-fish 1.0.2 起每次写身份文档时在她 home 里另写一份 RULES.md（她立的规矩的只读镜像，真源是事件流；改它不生效，下次写身份文档时被盖掉）：
