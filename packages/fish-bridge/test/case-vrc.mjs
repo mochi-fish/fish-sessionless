@@ -205,12 +205,13 @@ const sendOps = () => ops().filter((o) => o.op === 'chatbox')
 const long = '今天天气真好。'.repeat(30)
 const b1 = sendOps().length
 await chat(long)
-await sleep(100)
+// chat 返回时，假身体可能还没读完管道里的两条消息。
+await until(() => sendOps().length >= b1 + 2)
 const parts = sendOps().slice(b1)
 ok(parts.length === 2 && parts.every((p) => p.text.length <= 144 && p.text.endsWith('。')) && parts.map((p) => p.text).join('') === long, `A) 长的在句末拆成两条（${parts.map((p) => p.text.length).join('+')}）`)
 const b2 = sendOps().length
 await chat(Array.from({ length: 12 }, (_, i) => `第${i + 1}行`).join('\n'))
-await sleep(100)
+await until(() => sendOps().length >= b2 + 2)
 ok(sendOps().slice(b2).every((p) => p.text.split('\n').length <= 9) && sendOps().length - b2 === 2, 'B) 超过 9 行也拆')
 for (const [name, text] of [['路径', '文件在 C:\\Users\\someone\\notes.txt'], ['WSL 路径', '在 /mnt/c/Users/x/ 下面'], ['用户名', '我是 ' + basename(homedir()) + ' 家的'], ['QQ 号（夹了空格）', '加我 111 111 111'], ['群号（全角）', '群号９８７６５４３２１'], ['ㅤ 夹在数字里', '加我 111' + String.fromCharCode(0x3164) + '111' + String.fromCharCode(0x3164) + '111'], ['组合字符夹在路径里', 'C:\\Us' + String.fromCharCode(0x034F) + 'ers\\x\\notes'], ['逗号隔开的号码', '加我 111,111,111'], ['顿号隔开的群号', '群 987、654、321'], ['零宽字符', 'C:\\Us\u200Bers\\someone']]) {
   const r = await chat(text)
