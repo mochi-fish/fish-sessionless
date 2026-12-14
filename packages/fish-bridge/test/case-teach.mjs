@@ -346,7 +346,7 @@ if (PART === '1') {
   await api('POST', '/act', { id, action: 'suggest', text: '[戳一戳]' })
   const gBefore = toGroup().length
   r = await review({ id, pick: 'cat' })
-  ok(r.ok === false && toGroup().length === gBefore && (await item(id)).state === 'asked' && /没人戳你/.test(r.message), 'u5) 选兔的「[戳一戳]」：是戳回去，不当一句话发；没人可戳就还等她选')
+  ok(r.ok === false && toGroup().length === gBefore && (await item(id)).state === 'asked' && /没回戳，也没发文字/.test(r.message), 'u5) 选兔的「[戳一戳]」：是戳回去，不当一句话发；没人可戳就还等她选')
   await review({ id, pick: 'none' })
   // im_review 对不在等她选的，按状态说清楚
   r = await review({ id: ids[1], pick: 'cat' })

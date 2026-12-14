@@ -41,7 +41,7 @@
     const m = address.match(/^qq:(group|private):(\d+)$/)
     if (m === null) return { ok: false, message: '只有 QQ 聊天里能戳' }
     const who = lastPoker.get(address)
-    if (who === undefined) return { ok: false, message: '这里最近没人戳你，不知道该戳谁' }
+    if (who === undefined) return { ok: false, message: '这个聊天没有可用的 QQ 戳一戳通知。没回戳，也没发文字' }
     if (typeof groupBridge?.guardedConnectionCall !== 'function') return { ok: false, message: 'QQ 还没连上' }
     const params = m[1] === 'group' ? { group_id: Number(m[2]), user_id: Number(who) } : { user_id: Number(who) }
     try {

@@ -83,6 +83,9 @@ ok(prompts.length === n1, 'b) 2 分钟内再戳不重复叫')
 poke(10987654, 222222)
 await say(10987654, '百叶', '@123456789 刚才那个')
 ok((prompts.at(-1)?.content[0].text ?? '').includes('百叶：（戳了戳222222）'), 'c) 别人之间互戳只记成一句，她下次看群时能看到')
+const early = await send('qq:private:111111111', '[戳一戳]')
+ok(!early.ok && early.message.includes('QQ 戳一戳通知') && early.message.includes('没发文字') &&
+  !b.calls.some((x) => x.action.endsWith('_poke')) && !b.sent.length, 'c2) 群里的戳不能拿到私聊用，失败时说清没戳也没发文字')
 const n2 = prompts.length
 poke(111111111, 123456789, null)
 await sleep(30)

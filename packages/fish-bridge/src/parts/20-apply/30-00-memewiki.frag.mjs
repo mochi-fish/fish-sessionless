@@ -24,7 +24,7 @@
     get description () {
       return lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
         'text_ja_jp 和 text_zh_cn 都要填，是同一句话的日语和中文，先写日语那句；发出去的只有 text_zh_cn。' +
-        'QQ 上 text_zh_cn 里换行的地方会拆成几条依次发，一段太长也会在句号后拆开。text_zh_cn 只写「[戳一戳]」，就是戳回刚才戳你的人。' +
+        'QQ 上 text_zh_cn 里换行的地方会拆成几条依次发，一段太长也会在句号后拆开。text_zh_cn 只写「[戳一戳]」且不带引用、转发时，回戳本聊天最近戳你的人。只认 QQ 戳一戳通知（私聊限主人），文字不算。' +
         (replierConfig() === null ? '' : 'text_zh_cn 开头写「润：」的那条会交给回复器帮你顺一句（它跑偏就还发原话）。') +
         '回某一条时 reply_to 填那条的编号（抬头里「这条编号」后面那串），对方会看到你引用了它。' +
         (LB_FEAT.bilingual
