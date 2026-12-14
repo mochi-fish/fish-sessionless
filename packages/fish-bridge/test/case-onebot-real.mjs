@@ -126,13 +126,19 @@ console.log(`  onebot ${version}（${LIB}），poke.js ${hasPoke ? '有' : '没�
 // 真的 onFrame（桥已经换过原型），连接对象照 onebot index.js 接线；0.10.0 的戳一戳伪消息照默认开着（模拟配置里漏写 pokeEnabled）
 const conn = Object.create(OneBotConnection.prototype)
 conn.pending = new Map(); conn.log = () => {}; conn.selfId = '123456789'
-conn.onMessage = (ev) => { void b.handleInbound(ev) }
+let inbound
+conn.onMessage = (ev) => { inbound = b.handleInbound(ev) }
 conn.onMeta = () => {}
 if (hasPoke) {
   const { createPokeHandler } = await import(`${realLib}/poke.js`)
   conn.onNotice = createPokeHandler({ pokeEnabled: true, selfId: () => conn.selfId, dispatch: (ev) => { void b.handleInbound(ev) }, log: () => {} })
 }
-const frame = (o) => conn.onFrame(Buffer.from(JSON.stringify(o)))
+// onFrame 同步交出消息，不返回处理它的 Promise。等这一帧处理完再取结果、重置下载计数。
+const frame = (o) => {
+  inbound = undefined
+  conn.onFrame(Buffer.from(JSON.stringify(o)))
+  return inbound
+}
 let mid = 7000
 const T0 = Math.floor(Date.now() / 1000) - 120
 const text = (t) => ({ type: 'text', data: { text: t } })
@@ -142,18 +148,18 @@ const CAT = 111111111, MEMBER = 22222
 
 // ---- F1：兔私聊「看一眼」 ----
 let n = prompts.length
-frame(pm(CAT, [text('看一眼')])); await sleep(200)
+await frame(pm(CAT, [text('看一眼')]))
 const l1 = prompts.slice(n)
 ok(l1.length === 1, `l1) 兔私聊「看一眼」送到她那里（${l1.length} 条）${version.startsWith('0.10') ? '：' + JSON.stringify(l1[0]?.content?.[0]?.text?.split('\n')[1] ?? '').slice(0, 40) : ''}`)
 deliver()
 ok(guardFn({ name: 'screen_look', arguments: {}, agent: main }) === undefined, 'l2) 这一轮 screen_look 放行（0.10.0 私聊前面的「[HH:MM] 」先去掉了）')
 emit('turn/end')
 n = prompts.length
-frame(pm(CAT, [text('别看一眼')])); await sleep(200)
+await frame(pm(CAT, [text('别看一眼')]))
 deliver()
 ok(/这次没看/.test(guardFn({ name: 'screen_look', arguments: {}, agent: main }) ?? ''), 'l3) 「别看一眼」照旧不算')
 emit('turn/end')
-frame(pm(CAT, [text('看一眼\n这个窗口')])); await sleep(200)
+await frame(pm(CAT, [text('看一眼\n这个窗口')]))
 deliver()
 ok(/这次没看/.test(guardFn({ name: 'screen_look', arguments: {}, agent: main }) ?? ''), 'l4) 多行的照旧不算')
 emit('turn/end')
@@ -165,7 +171,12 @@ const quote = (sender, nick, message) => { const id = ++qid; quoted.set(id, { me
 const reply = (id) => ({ type: 'reply', data: { id: String(id) } })
 const at = { type: 'at', data: { qq: '123456789' } }
 const lastText = () => prompts.at(-1)?.content?.[0]?.text ?? ''
-const sayQuoted = async (q, words) => { fetched.length = 0; n = prompts.length; frame(gm(CAT, '白兔', [reply(q), at, text(words)])); await sleep(400); return prompts.slice(n) }
+const sayQuoted = async (q, words) => {
+  fetched.length = 0
+  const start = prompts.length
+  await frame(gm(CAT, '白兔', [reply(q), at, text(words)]))
+  return prompts.slice(start)
+}
 
 let got = await sayQuoted(quote(MEMBER, '群友甲', [text('看这个'), img('https://gchat.qpic.cn/gchatpic_new/1/a.png')]), ' 这是啥')
 let t = got.at(-1)?.content?.[0]?.text ?? ''
