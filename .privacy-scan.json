@@ -3,6 +3,7 @@
     "docs/assets/banner.jpg"
   ],
   "allow": [
+    { "path": "<commit 7707c3378a author>", "rule": "email", "reason": "GitHub 合并 #11 时沿用了维护者公开资料中的作者邮箱。仅此历史提交的作者字段，后续提交和合并使用 noreply。" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "private-ip", "reason": "桥第 59 条本机地址判的自检：拿内网地址（十进制、十六进制、IPv4 映射的 IPv6 写法）当必须挡的反例" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "lan-host", "reason": "同一段自检：编的单段主机名和 .internal 主机名当必须挡的反例" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "email", "reason": "同一段自检：网址里带 user@ 的写法（user@host 不是邮箱），编的域名" },
