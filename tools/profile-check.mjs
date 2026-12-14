@@ -84,15 +84,8 @@ function check (profile, version) {
       continue
     }
     const manifest = json(file, name + ' 的 package.json')
-    installed.set(kind, semver.valid(manifest.version))
+    installed.set(name, manifest)
     if (name === fish) note('检测到旧包名 dsh-fish。换到 @ssamurias/dsh-fish 前，先保存原安装包并核对本地改动，避免两个入口同时启用。')
-    const range = manifest.engines?.dsh
-    if (version && range !== undefined && !(range.trim() && semver.satisfies(version, range, { includePrerelease: true }))) {
-      const allowed = exemptions?.[manifest.name + '@' + manifest.version]
-      if (exact(manifest.version) && Array.isArray(allowed) && allowed.every(exact) && allowed.includes(version)) {
-        note(name + ' 超出 engines.dsh，但这对版本已有精确豁免。升级任一方后需要重新核对。')
-      } else conflict(name + ' 的 engines.dsh 不包含本次宿主，可能被跳过。请更新对应插件并检查实际安装副本。')
-    }
     if (!bundles.includes(name)) continue
     const layers = manifest.dsh?.bundle?.patch
     for (const layer of [layers ?? []].flat()) {
@@ -104,6 +97,17 @@ function check (profile, version) {
   for (const [root, label] of [[dir, 'profile'], [dsh, '全局']]) {
     const file = join(root, 'cordis.patch.yml')
     if (existsSync(file)) patch(file, label + ' cordis.patch.yml')
+  }
+  // 宿主先检查 bundle。手写入口等全局补丁生效后再按包名确认。
+  for (const [name, manifest] of installed) {
+    if (!bundles.includes(name) && !rows.some(r => r.name === name && r.disabled !== true)) continue
+    const range = manifest.engines?.dsh
+    if (version && range !== undefined && !(range.trim() && semver.satisfies(version, range, { includePrerelease: true }))) {
+      const allowed = exemptions?.[manifest.name + '@' + manifest.version]
+      if (exact(manifest.version) && Array.isArray(allowed) && allowed.every(exact) && allowed.includes(version)) {
+        note(name + ' 超出 engines.dsh，但这对版本已有精确豁免。升级任一方后需要重新核对。')
+      } else conflict(name + ' 的 engines.dsh 不包含本次宿主，可能被跳过。请更新对应插件并检查实际安装副本。')
+    }
   }
   const active = new Map()
   for (const k of [fish, bridge, ledger, tc, bc, gate, oldGate]) {
@@ -117,8 +121,10 @@ function check (profile, version) {
     if (live.length > 1) conflict(k + ' 重复启用。保留一个入口，核对旧路径和新包，别删数据。')
     if (live.length) active.set(k, live[0].config ?? {})
     if (k === gate || k === oldGate || (k === bc && !matches.length && !installed.has(k))) continue
-    const state = live.length ? '声明启用' : matches.length ? '已停用' : installed.has(k) ? '仅安装' : '未选'
-    const release = installed.get(k)
+    const entries = live.length ? live : matches
+    const names = entries.length ? entries.map(r => r.name) : [...installed.keys()].filter(name => plugins.get(name) === k)
+    const state = live.length ? '声明启用' : matches.length ? '已停用' : names.length ? '仅安装' : '未选'
+    const release = names.length === 1 && semver.valid(installed.get(names[0])?.version)
     console.log(k.padEnd(18) + state + (release ? '  ' + release : ''))
     if (state === '仅安装') note(k + (k === bridge
       ? ' 需要手动 insert，想接桥时按安装页添加一次。'

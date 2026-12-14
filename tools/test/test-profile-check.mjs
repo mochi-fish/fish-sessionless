@@ -106,6 +106,24 @@ test('手动启用桥、旧名字和路径重复、跨文件身份、迁移丢�
   assert.match(run(active + '- id: fish-ledger\n  config: { identityFile: !!js "SECRET_FIXTURE" }\n', 1), /identityFile/)
 })
 
+test('换包时按实际声明显示版本，不让留在依赖里的旧包造成冲突', t => {
+  const { profile, write, run } = fixture(t, [fish, 'dsh-fish'])
+  const legacy = join(profile, 'node_modules', 'dsh-fish', 'package.json')
+  write(legacy, { ...JSON.parse(readFileSync(legacy)), version: '0.9.0', engines: { dsh: '<0.3.0-0' } })
+  const pkg = join(profile, 'package.json')
+  const config = JSON.parse(readFileSync(pkg))
+  config.dsh.profile.bundles = [fish]
+  write(pkg, config)
+  assert.match(run(), /dsh-fish\s+声明启用\s+1\.0\.0/)
+  config.dsh.profile.bundles = []
+  write(pkg, config)
+  const old = run(insert('dsh-fish'), 1)
+  assert.match(old, /dsh-fish\s+声明启用\s+0\.9\.0/)
+  assert.match(old, /engines.dsh/)
+  assert.match(run(insert('dsh-fish') + '      disabled: true\n'), /已停用\s+0\.9\.0/)
+  assert.doesNotMatch(run(insert('file:///offline/fish.mjs', 'dsh-fish')), /声明启用\s+\d/)
+})
+
 test('跳过不支持的宿主、裸包名与新包同装、YAML 错误不回显内容', t => {
   assert.match(fixture(t, [ledger], '0.3.1-alpha.1').run('', 1), /engines.dsh/)
   assert.match(fixture(t, [fish, 'dsh-fish']).run('', 1), /dsh-fish.*重复/)
