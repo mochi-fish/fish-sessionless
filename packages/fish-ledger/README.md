@@ -1,6 +1,6 @@
 # @mochi-fish/fish-ledger
 
-挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.7`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/)、[`@mochi-fish/audience`](../audience/) 与 [`@mochi-fish/config`](../config/)（`dependencies` 里钉了精确版本），启动时动态加载它们（`config` 只在和桥一起装、给了身份配置时才载）。
+挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.8`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/)、[`@mochi-fish/audience`](../audience/) 与 [`@mochi-fish/config`](../config/)（`dependencies` 里钉了精确版本），启动时动态加载它们（`config` 只在和桥一起装、给了身份配置时才载）。
 
 ## 安装
 
@@ -12,8 +12,8 @@ dsh plugin --profile <名字> add @mochi-fish/fish-ledger
 
 也可以在 DSH 的「插件 → 添加插件」里填包名。包里带 `dsh.bundle.patch`（`cordis.patch.yml`），装上以后 profile 里多一行 `id: fish-ledger` 的条目，不写任何配置。
 
-- 要求：Node 22 起；`engines.dsh` 写的是 `>=0.2.2-rc.3 <0.3.0-0`，DSH 不在这个范围里时会跳过这个插件。
-- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.7`）。
+- 需要 Node 22 起。这份源码的 `engines.dsh` 为 `0.2.1-rc.4` 或 `>=0.2.2-rc.3 <0.3.1-0`。已安装的旧包可能仍有较窄的上界，见[插件组合与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
+- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.8`）。
 - 没有安装脚本。
 
 ## 什么都不配时它做什么
@@ -28,6 +28,8 @@ npm 装上、没设下面任何一个环境变量、插件配置里也没写 `id
 所以陌生人装上以后，它只是挂着、数数；想让它真的记账、把门，要按下面「配置」自己准备账本根，或者按「和桥一起装」给身份配置。
 
 ## 配置
+
+只有第一次安装且没有旧账本时，可以按[第一次建账](../../docs/zh/plugin-migration.md#第一次建账)在仓库根运行建账工具。已有账本必须连同原盐和元数据一起迁移。
 
 都是环境变量，在起 DSH 之前设好：
 

@@ -2,7 +2,13 @@
 
 这些工具是给「大肥鱼」这类长期在线的陪伴体做部署时用的。它们不依赖某一台机器：路径、端口、名单都从参数或环境变量来，没给就用下面写的缺省值。
 
-除了 `model-switch-check.mjs` 要 `js-yaml`（版本钉在 `package-lock.json` 里），别的都只用 Node 自带的模块。要求 Node 22.15 或更新（`zlib.zstdCompressSync` 从这一版起才有）。
+要求 Node 22.15 或更新。在仓库根目录用 `npm ci --prefix tools --ignore-scripts` 安装检查器依赖，版本已锁定。
+
+## 选插件与迁移检查
+
+`node tools/init-ledger.mjs "/absolute/path/to/identity.json"` 仅用于[首次建账](../docs/zh/plugin-migration.md#第一次建账)。要求提供单个主人 QQ 和明确的 `ledgerRoot`。只会新建目录，已有目录直接退出。旧账本迁移只运行下方的检查。
+
+运行 `node tools/profile-check.mjs --profile desktop --dsh-version 0.3.0-rc.1`，版本按实际 Harness 替换。只读检查安装副本、启用入口、身份、工具名单和账本。不会加载插件或修改配置。用法和返回值见[迁移指南](../docs/zh/plugin-migration.md)。
 
 跑全部测试：
 

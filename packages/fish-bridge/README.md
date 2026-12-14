@@ -28,8 +28,8 @@
 ## 要什么
 
 - Node.js 22 或更新。
-- DSH 0.2.2-rc.5 起、0.3 以前（`package.json` 的 `engines.dsh`，DSH 装插件时按它拒装；0.1.0 要 0.2.3-alpha.2 起）。0.2.2-rc.5 是 DSH 稳定通道（npm 的 `latest`）现在的版本，0.2.3-alpha.x 在测试通道，两边都装得上。
-  rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
+- 这份源码的 DSH 范围是 `0.2.1-rc.4` 或 `>=0.2.2-rc.5 <0.3.1-0`，覆盖 0.3.0 的 alpha、rc 和正式版。已安装的旧包可能仍有较窄的上界。用实际的 Harness 版本做[安装与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
+  0.2.2-rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
   rc.5 上验过：真的 rc.5 CLI 按 `engines.dsh` 放行安装；桥能加载、钩子都触发、门的自检过、能跑完一轮（[#1](https://github.com/mochi-fish/fish-sessionless/issues/1)）；面板的接口不带凭据回 401，带主人的浏览器凭据回 200，带着凭据但 Origin 是别处的回 403。
   更早的 0.2.2-rc.x 没验过，想试：`dsh plugin --profile <名字> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 以后再 `add`，自担风险。
 - [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 或更新：她本体。桥认它的段名、叫醒行、工具说明，读它的几份内部模块。

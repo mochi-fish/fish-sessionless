@@ -304,7 +304,7 @@
     const wakeNowAt = Array.isArray(assembled.contexts) ? assembled.contexts.findIndex((c) => c?.name === FISH_WAKE_NOW_CONTEXT) : -1
     // 第 44 条：叫醒里「又翻到了」那一行的最后一句要按她这一轮真实可见的工具说，所以先取 visible；取不到也先把 fish:wake 改完再走
     let visible
-    try { visible = new Set(ctx.tools.view(agent).visible.keys()) } catch { visible = undefined }
+    try { visible = new Set(toolView(ctx.tools, agent).visible.keys()) } catch { visible = undefined }
     /** 第 25、44、46、51、65 条对处境的改写。第 66 条起 fish:wake 段、fish:wake-now 两条路共用；keepLead：B 站那一行的开头不换（1.1.4 起上游照实写） */
     const wakeRewrite = (raw, keepLead) => {
       // 第 51 条：「你刚醒。」先按桥自己记的她最后一轮判（fishWakeFresh），再走第 25、44 条

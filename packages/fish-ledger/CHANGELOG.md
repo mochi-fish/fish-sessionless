@@ -1,5 +1,9 @@
 # 改动记录
 
+## 0.2.8
+
+- 更新 `engines.dsh`，覆盖 0.3.0 预发布和正式版本，补列在旧桌面渠道用过的 0.2.1-rc.4。既有账本格式、受众检查和工具注册方式不变。
+
 ## 0.2.7
 
 - 严守「无原文证据账」职责边界（`fish-ledger` 绝不采集或落盘任何聊天原文与未送达思维），可选挂接只读 SQLite FTS5（`FACT_SCHEMA_VERSION = 5`）原话检索、跨段聚合与受众快照只读 SQL 工具（`context_search`、`context_aggregate`、`context_query`）：

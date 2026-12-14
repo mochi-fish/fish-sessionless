@@ -108,6 +108,21 @@
       warn(`盖不住 subagent:identity：${err?.message ?? err}`)
     }
   }
+  // 新建或接管会话时 agent/created 比 home.json 的新编号早。只记住候选，
+  // 轮到它时仍须核对主会话编号，同屋的其他会话不能拿到这些工具。
+  const awaitingHome = new Map()
+  const addMainTools = (agent) => {
+    addMemeAdapter(agent)
+    addImSend(agent)
+    if (LB_FEAT.mc) addMcTool(agent) // 第 54 条：可选功能开关
+    if (LB_FEAT.sts) addStsTool(agent)
+    if (LB_FEAT.vrc) addVrcTool(agent) // 第 33 条：配置文件也在才有（addVrcTool 自己看）
+    if (LB_FEAT.helper) addHelperTool(agent)
+    addQqHistoryTool(agent)
+    addQzoneTool(agent)
+    addGroupSwitchTool(agent)
+    addFactMap(agent)
+  }
   ctx.on('agent/created', ({ agent } = {}) => {
     ensureRecallFilter()
     coverSubagentIdentity(agent)
@@ -115,18 +130,17 @@
     if (!agent?.ctx?.tools?.restrict) return
     pending.set(agent, new Set())
     status.agentsSeen += 1
-    try { agent.ctx.on?.('dispose', () => pending.delete(agent)) } catch { /* 拿不到就靠 sweep 跳过*/ }
+    const sid = agent.session?.id
+    try {
+      agent.ctx.on?.('dispose', () => {
+        pending.delete(agent)
+        if (awaitingHome.get(sid) === agent) awaitingHome.delete(sid)
+      })
+    } catch { /* 拿不到就靠 sweep 跳过*/ }
     if (isOnebotAgent(agent)) addMemeAdapter(agent)
-    else if (routerOn && isMainAgent(agent)) {
-      addMemeAdapter(agent)
-      addImSend(agent)
-      if (LB_FEAT.mc) addMcTool(agent) // 第 54 条：可选功能开关
-      if (LB_FEAT.sts) addStsTool(agent)
-      if (LB_FEAT.vrc) addVrcTool(agent) // 第 33 条：配置文件也在才有（addVrcTool 自己看）
-      if (LB_FEAT.helper) addHelperTool(agent)
-      addQqHistoryTool(agent)
-      addQzoneTool(agent)
-      addGroupSwitchTool(agent)
+    else if (routerOn) {
+      if (isMainAgent(agent)) addMainTools(agent)
+      else if (sid && isFishAgent(agent)) awaitingHome.set(sid, agent)
     }
     sweep()
     writeStatus()

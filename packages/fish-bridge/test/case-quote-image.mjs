@@ -45,7 +45,6 @@ writeFileSync(join(FISHROOT, 'home.json'), JSON.stringify({ sessionId: 'session-
 writeFileSync(join(MEDIA, 'chat-sessions.json'), '{}')
 process.env.DSH_HOME = DSH; process.env.DSH_FISH_HOME = FISHROOT; process.env.DSH_MEME_HOME = tmp
 const realTimeout = globalThis.setTimeout
-globalThis.setTimeout = (fn, ms = 0, ...a) => realTimeout(fn, ms >= 1000 ? Math.max(1, ms / 100) : ms, ...a)
 globalThis.setInterval = () => 0
 const sleep = (ms) => new Promise((r) => realTimeout(r, ms))
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) process.exitCode = 1 }
@@ -211,7 +210,13 @@ ok(lastText().includes('[图片]') && fetched.length === f0, 'q11b) get_image �
 // ---- q12. 一直不回：8 秒（测试里缩短）后照常送她 ----
 q = quote(MEMBER, '群友甲', [img('https://slow.qpic.cn/s.png')])
 const t0 = Date.now()
-await say(CAT, '白兔', [reply(q), at, text(' 慢')])
+// 只加速故意不回的这一次。正常取图还要写盘，不能把它的期限也缩成几十毫秒。
+globalThis.setTimeout = (fn, ms = 0, ...a) => realTimeout(fn, ms >= 1000 ? ms / 100 : ms, ...a)
+try {
+  await say(CAT, '白兔', [reply(q), at, text(' 慢')])
+} finally {
+  globalThis.setTimeout = realTimeout
+}
 ok(lastText().includes('[图片]') && lastText().includes('慢') && Date.now() - t0 < 3000, 'q12) 下载一直不回：超时以后照常送她')
 
 // ---- q13. 被引用人昵称里写着「[图片]」：只换正文里的 ----

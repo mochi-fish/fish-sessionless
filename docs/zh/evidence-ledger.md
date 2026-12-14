@@ -26,6 +26,11 @@
 
 ## 目录
 
+手动安装可按[第一次建账](plugin-migration.md#第一次建账)在宿主停机时生成这两个文件。旧账本迁移时原样带走整个目录。
+
+- `salt` 是 32 个随机字节的小写十六进制编码，可带一个结尾换行。它决定假名，不能用示例盐或重新生成。
+- `meta.json` 使用 `schema: 1`，初始 `epoch: 1`。`tzOffsetMin` 是固定的本地 UTC 偏移分钟。`owner.qqPrivate` 由核心用这份盐、`qq:private` 和主人 QQ 算出。这里不要直接写 QQ 号。
+
 缺省在家目录下的 `.dsh-fish-ledger/`，可以用配置或环境变量 `FISH_LEDGER_DIR`（必须是绝对路径）换。
 
 ```

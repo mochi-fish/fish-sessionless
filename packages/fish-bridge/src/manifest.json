@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "e9014296813daeb7b3cf4732eb20a5424bef3a70085eff544a5fc9989266f0dc",
-    "bytes": 997982
+    "sha256": "2610d0a2c3c172976c652e51b02f185333e2085a3f92d6e7f756e898547dbfeb",
+    "bytes": 999678
   },
   "modules": [
     {
@@ -142,8 +142,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-2.frag.mjs",
-          "sha256": "f5da8590fee68873e9935a377f09f457548dfbb5775f9d5ecd2123a280418f77",
-          "bytes": 31213,
+          "sha256": "a2fdfe8b754fd764f2cd9b561ea52700e1919f6803e7331816f1d736cfb2f8d3",
+          "bytes": 31622,
           "lines": [
             1735,
             2191
@@ -410,8 +410,8 @@
       "files": [
         {
           "path": "parts/20-apply/03-00-hide-bili-tools.frag.mjs",
-          "sha256": "38bbb67b312abf3cfe5572a609d5258b10f93ff496c5add829622841646817d0",
-          "bytes": 3661,
+          "sha256": "7c92ac7edad98b5043858b2af7303ec8bd05d738259af5ee13f0687f1225b976",
+          "bytes": 4021,
           "lines": [
             4480,
             4562
@@ -467,8 +467,8 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "d16e058b5f3216b7cee6ea1e5fd03bc9cc6e1be1bc791b52f26488f9058c59b6",
-          "bytes": 7829,
+          "sha256": "c19597fdc11e4b6f7a690dd99a6f13a9ac9c7db6f5c473b764274b3a1bb73b42",
+          "bytes": 8328,
           "lines": [
             4828,
             4962
@@ -583,8 +583,8 @@
         },
         {
           "path": "parts/20-apply/11-02-after-chat.frag.mjs",
-          "sha256": "5a912d5007cdc81965e034f85f6e49d59b85369cdbb6b0d34e7558739b2a9752",
-          "bytes": 10297,
+          "sha256": "fc082cab2e90dd1164d6a217b2ddadd7aeee951f4ecc42b94f7f9d0749fe2c7f",
+          "bytes": 10447,
           "lines": [
             5524,
             5711
@@ -622,8 +622,8 @@
       "files": [
         {
           "path": "parts/20-apply/13-00-reldate.frag.mjs",
-          "sha256": "80eeb85cf905f0155daba8eb9332be6b3255f110c56a5f03d781e11f1d3999e3",
-          "bytes": 19773,
+          "sha256": "63de6ba866fe7ea2086419ea6da6249e5eaec8819d83be9824b8df0be70b7511",
+          "bytes": 19778,
           "lines": [
             6020,
             6325
@@ -812,8 +812,8 @@
       "files": [
         {
           "path": "parts/20-apply/23-00-dike.frag.mjs",
-          "sha256": "a606ad278938381de8192a55130d0e631ea57ed1c14556b4d6b5f8d4190afd88",
-          "bytes": 93211,
+          "sha256": "8010bd623766d620164c149438216bb046a6db1ea05c9b2dcb93a5e2feb36f00",
+          "bytes": 93479,
           "lines": [
             9321,
             11360
@@ -1120,8 +1120,8 @@
       "files": [
         {
           "path": "parts/20-apply/34-00-helper.frag.mjs",
-          "sha256": "b9f979f8c03568ed86c1caac24b21f9c10c3ec78b9807c39c4b6ad03525a190c",
-          "bytes": 35631,
+          "sha256": "5820feac03ca462978b2318c7380c6d8b4c78619607d138fb9398e410d1142ac",
+          "bytes": 35636,
           "lines": [
             15678,
             16215

@@ -283,9 +283,9 @@ ok(
 // 3d) 100,000 行大表递旧话性能基准（索引 FTS5 查询 < 20ms，兼容无 fact_id 列的 rowid FTS5 schema，零全表扫描、零真号泄漏）
 const bigDbPath = join(m.tmp, 'big-100k-fact.db')
 {
-  const bdb = new DatabaseSync(bigDbPath)
+  // Windows 上逐页写十万行 WAL 比查询慢得多。先在内存造数据，再从磁盘冷读。
+  const bdb = new DatabaseSync(':memory:')
   try {
-    bdb.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;')
     bdb.exec(`
       CREATE TABLE facts (
         fact_id TEXT PRIMARY KEY,
@@ -328,6 +328,7 @@ const bigDbPath = join(m.tmp, 'big-100k-fact.db')
       }
     }
     bdb.exec('COMMIT')
+    bdb.prepare('VACUUM INTO ?').run(bigDbPath)
   } finally {
     bdb.close()
   }
@@ -353,7 +354,7 @@ ok(
     && (stAfter100k.offer?.lastMs ?? 999) < 20
     && wall100kMs < 50
     && (stAfter100k.offer?.skippedBudget ?? 0) === 0,
-  `p8b 100,000 行 fact.db 索引 FTS5 递旧话冷热耗时 ${stCold100k.offer?.lastMs}ms / ${stAfter100k.offer?.lastMs}ms（均 < 20ms）且零超预算回退`,
+  `p8b 100,000 行 fact.db 索引 FTS5 递旧话冷热耗时 ${stCold100k.offer?.lastMs}ms / ${stAfter100k.offer?.lastMs}ms（均 < 20ms），整轮 ${wall100kMs.toFixed(1)}ms（< 50ms），超预算 ${stAfter100k.offer?.skippedBudget} 次（应为 0）`,
 )
 ok(
   !bigOfferSlice.includes('10000012')
@@ -711,6 +712,8 @@ ok(
   'p14 local-bridge:fact-map 在主会话按 order=9480 interpolate=false 注册，缺省返回空串且只渲染日期/整数总条数（零私密引述）',
 )
 
+// 只用上面的状态锚点，免得其他用例留下的 fact.db 查询预算影响 ID 断言。
+writeFileSync(join(m.stateDir, 'local-bridge.offer.json'), JSON.stringify({ mode: 'on', stateAnchors: true }))
 const pBeforeHmacId = m.prompts.length
 await ob.dispatchFollowup(`private:${OWNER}`, `<user_message qq="${OWNER}" nickname="${LABEL}" mid="m15">\n后来呢\n</user_message>`, 'admin', LABEL)
 await until(() => m.prompts.length >= pBeforeHmacId + 1)

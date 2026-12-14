@@ -1,6 +1,6 @@
 // local-bridge：鱼的工作区收窄工具面、去掉 Intelligent UI / MCP 资源 / Agent Teams 段、不给她装 Agent Teams
 // 用法：node case-fish-surface.mjs <local-bridge 副本> <临时目录>
-import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
@@ -61,6 +61,11 @@ ok(status().teams === undefined, 'c) 只有 tryMembership 的 rc.1 形状：什�
 for (const agent of [fish, her, other]) l['agent/created'][0]({ agent })
 const d = (a) => [...(denied.get(a) ?? [])].sort()
 const fishDenied = d(fish)
+const current = mk('session-current', FISH)
+delete current.ctx.tools.view
+current.ctx.tools.getAll = () => REGISTERED.map(name => ({ name }))
+l['agent/created'][0]({ agent: current })
+ok(fishDenied.length > 0 && JSON.stringify(d(current)) === JSON.stringify(fishDenied), 'DSH getAll 和 view 两代工具接口在同一工作区收窄同样的工具')
 ok(['ui_compose', 'ui_render', 'subagent', 'todo_write', 'working_directory', 'bili_reply', 'bili_subtitle', 'bili_humanism_probe', 'meme_update', 'bili_look'].every((n) => fishDenied.includes(n)), 'd) 她看不到界面卡片、子代理、待办、换目录、bili-scroll 值班工具、humanism 维护工具')
 ok(fishDenied.includes('pwsh'), 'e0) 命令行交给帮手（第 12 条）：她这里藏起 pwsh')
 ok(['read', 'read_image', 'web_search', 'schedule_create', 'compress', 'bili_search', 'bili_humanism_read', 'send_meme', 'mcp__wincu__windows_computer_use_click', 'mcp__nowledge_mem__memory_search', 'growth_commit'].every((n) => !fishDenied.includes(n)), 'e) 她别的用过的工具一个不动（读文件、看图、网页、schedule、compress、bili_search、humanism 读视频、表情、wincu、Mem）')
@@ -115,6 +120,21 @@ const blocked = (name, args, agent = fish) => ['这个文件不对你开放。',
 ok(!blocked('read', { file_path: join(FISH, '她的身份.md') }) && !blocked('read', { file_path: '她的身份.md' }) && !blocked('grep', { pattern: '骂', path: join(FISH, '她的身份.md') }) && !blocked('glob', { pattern: '她的身份.md' }) && blocked('edit', { file_path: join(FISH, '她的身份.md'), old_string: 'a', new_string: 'b' }) && blocked('write', { file_path: join(FISH, '她的身份.md'), content: 'x' }) && blocked('edit', { file_path: '她的身份.md', old_string: 'a', new_string: 'b' }) && blocked('notebook_edit', { notebook_path: join(FISH, '她的身份.md') }) && blocked('some_new_tool', { path: join(FISH, '她的身份.md') }), 't) 身份副本：读、grep、glob 放开，改、写和没见过的工具都拦')
 ok(blocked('read', { file_path: join(FISHROOT_, 'events.jsonl') }) && blocked('edit', { file_path: '../config.json', old_string: 'a', new_string: 'b' }) && blocked('grep', { pattern: 'x', path: '..' }) && blocked('glob', { pattern: '../*.json' }) && blocked('glob', { pattern: FISHROOT_.replace(/\\/g, '/') + '/**' }) && blocked('read_image', { file_path: join(FISHROOT_, 'avatar.png') }), 'u) 账本：事件流、配置、../、glob、grep、看图都拦')
 ok(!blocked('read', { file_path: join(FISH, '从前的日子.md') }) && !blocked('write', { file_path: join(FISH, '我自己做的事.md'), content: 'x' }) && !blocked('edit', { file_path: '我自己做的事.md', old_string: 'a', new_string: 'b' }) && !blocked('glob', { pattern: '*.md' }) && !blocked('grep', { pattern: 'x' }) && !blocked('read', { file_path: 'C:/Users/someone/Documents/a.txt' }) && !blocked('read', { file_path: join(FISH, 'her', 'note.md') }) && !blocked('read_image', { file_path: 'C:/Users/someone/.dsh/media/onebot/media_1.gif' }), 'v) 她自己的文件、子目录、QQ 图片、电脑上别的文件照常')
+const mediaDir = join(FISHROOT, 'media')
+const privateDir = join(FISHROOT, 'private')
+mkdirSync(privateDir)
+symlinkSync(privateDir, mediaDir, 'junction')
+ok(blocked('read_image', { file_path: join(mediaDir, 'old.png') }), 'media 指向其他私密目录时不放开')
+unlinkSync(mediaDir)
+mkdirSync(mediaDir)
+writeFileSync(join(mediaDir, 'sheet-1.png'), '')
+const group = mk('onebot-group-20002', FISH)
+const imageReason = (agent, file_path) => guardFn({ name: 'read_image', arguments: { file_path }, agent })
+ok(imageReason(fish, join(mediaDir, 'sheet-1.png')) === undefined, '单独私聊能看 dsh-fish 生成的视频拼图')
+ok(typeof imageReason(group, join(mediaDir, 'sheet-1.png')) === 'string', '有外人在场时不能开私下生成的拼图')
+ok(imageReason(group, join(DSH, 'media', 'onebot', 'old.gif'))?.includes('私聊'), '拒绝旧图时说明如何在私聊里再看')
+// <状态根>/media 放的是 dsh-fish 的视频拼图与她发来的图，只把 read_image 这一件开给她
+ok(!blocked('read_image', { file_path: join(FISHROOT_, 'media', 'sheet-1.png') }) && blocked('read', { file_path: join(FISHROOT_, 'media', 'sheet-1.png') }) && blocked('read_image', { file_path: join(FISHROOT_, 'media') }) && blocked('read_image', { file_path: join(FISHROOT_, 'events.jsonl') }), 'v2) media 只对 read_image 开：拼图能看，读同目录文件、看目录本身、看账本都拦')
 // pwsh 整个藏了（第 12 条）；万一以后放回来，路径拦截还得在：直接测 fishFileBlock 那一层用不了，这里只确认 pwsh 被拒
 ok(guardFn({ name: 'pwsh', arguments: { command: 'Get-Content $env:USERPROFILE\\.dsh-fish\\events.jsonl' }, agent: fish }) !== undefined, 'w0) 她调 pwsh 直接被拒')
 if (false) ok(blocked('pwsh', { command: 'Get-Content $env:USERPROFILE\\.dsh-fish\\events.jsonl' }) && blocked('pwsh', { command: 'type ..\\config.json' }) && blocked('pwsh', { command: 'Get-Content .\\她的身份.md' }) && blocked('pwsh', { command: 'ls ~/.dsh-fish' }) && blocked('pwsh', { command: 'cat "C:/Users/someone/.dsh-fish/logs/dsh-fish.log"' }), 'w) pwsh 命令里提到这些路径就拦')

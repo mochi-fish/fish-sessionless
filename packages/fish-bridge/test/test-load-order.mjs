@@ -53,4 +53,21 @@ ok(routes.length === 1 && routes[0].path === '/api/fish-bridge/teach', 'o7 webSe
 const st1 = await m.readStatus()
 ok(st1.identity?.file === 'ok' && st1.router?.qq !== 'failed', 'o8 dsh-fish、dsh-meme 没装：照样起')
 
+// 新建或接管主会话时 agent/created 先到，dsh-fish 稍后才把新 id 写进 home.json。
+const installed = []
+const fresh = {
+  session: { id: 'session-fresh', header: { cwd: m.fishHome } },
+  ctx: {
+    tools: { ...m.mainAgent.ctx.tools, register: t => installed.push(t.name) },
+    systemPrompt: { context: c => installed.push(c.name) },
+  },
+}
+for (const fn of m.listeners['agent/created']) await fn({ agent: fresh })
+m.emit('turn/start', { turn: 1 }, fresh)
+ok(!installed.includes('im_send') && !installed.includes('local-bridge:fact-map'), 'o9 同屋另一条会话不能凭目录取得主会话的工具和目录')
+writeFileSync(join(m.fishRoot, 'home.json'), JSON.stringify({ sessionId: fresh.session.id }))
+m.emit('turn/start', { turn: 2 }, fresh)
+m.emit('turn/start', { turn: 3 }, fresh)
+ok(['im_send', 'im_review', 'local-bridge:fact-map'].every(name => installed.filter(t => t === name).length === 1), 'o10 首次唤醒就补齐工具与事实目录，后续轮不重复注册')
+
 done(tmp)
