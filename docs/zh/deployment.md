@@ -6,14 +6,14 @@
 
 | 项 | 要求 |
 |---|---|
-| DSH 版本 | 整套在 0.2.2-rc.3 到 0.2.2-rc.5（那时的桥）和 0.2.3-alpha.2 上跑过。npm 上的桥（`@mochi-fish/fish-bridge`）0.2.0 起要 0.2.2-rc.5 起、0.3 以前（0.1.0 要 0.2.3-alpha.2 起）：这是它 `package.json` 的 `engines.dsh`，DSH 装插件时按它拒装。rc.5 是 DSH 稳定通道现在的版本；rc.5 上审批面板的接口由桥自己调宿主的 `connection.admit` 认（见[教学与面板](bridge/teach-panel.md)）。更早的 0.2.2-rc.x 想试，见[桥的 README「要什么」](../../packages/fish-bridge/README.md#要什么)那条自担风险的路。更早、更新的都没验过 |
+| DSH 版本 | 本仓库的桥声明 `>=0.2.2-rc.5 <0.3.1-0`，账本声明 `>=0.2.2-rc.3 <0.3.1-0`。旧包可能在 0.3.0 上被跳过，先做[组合与迁移检查](plugin-migration.md)。rc.5 上审批面板由桥调用宿主的 `connection.admit` 验证访问者，见[教学与面板](bridge/teach-panel.md) |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
 | 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂。桥从 npm 装：`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert（包不自己加，见 [packages/fish-bridge/README.md](../../packages/fish-bridge/README.md)） |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |
 
 宿主升级时要注意的几件事：
 
-- **兼容检查会悄悄跳过插件。** DSH 会看插件声明的宿主版本范围；当前版本不在范围里，整个插件包被跳过，桌面版不报错。升了宿主以后，看一眼插件提供的工具还在不在。需要的话，在宿主停着时用新版自带的命令行给那一对精确版本开豁免。
+- **升级后先核对实际安装副本。** DSH 可能跳过宿主版本超出声明范围的插件。先按[选装与迁移指南](plugin-migration.md)核对内置宿主、profile 和已经启用的插件，再检查工具及账本状态。优先使用兼容当前宿主的版本。
 - **宿主的接口会变。** 每次升宿主前，对照新旧两个版本标签的源码，看插件用到的接口有没有改。DSH 是开源的，按标签比代码，不要从安装包里读。
 - **模型请求流口子是文档里说「只读」的。** 桥在那里改写请求（见[会话与路由](bridge/routing.md#请求期改写)），靠的是宿主现在的实现。宿主改了这一点，桥的请求改写就失效。见[已知局限](known-limitations.md)。
 
@@ -39,7 +39,7 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 | 项 | 要求 |
 |---|---|
 | 版本 | 我们用 **[`trillion-context`](https://github.com/mochi-fish/trillion-context)**（billion-context 的陪伴向 fork；npm 包名 `@mochi-fish/trillion-context`，`1.0.0` 起：这是 fork 自己的版本线，底是上游 billion-context `0.1.213`，记在包的 `package.json` 的 `trillion.upstreamBase`；更早的 `v0.1.213-fish.1129` 在 GitHub Release 上，包名还是 billion-context）。要认出跑着的是哪家的代理，看 `/__bili/health` 回的 `package`（`@mochi-fish/trillion-context`，另有 `upstreamBase`），不看版本串；1.0.0 以前的构建和上游都不带 `package`。水位、不代写、出口哈希、中文检索、内联分页与受众/墓碑过滤只有它有；原版 billion-context 0.1.213 起也接得上，只是没有这些 |
-| 中文规则包 0.4.0 | 先在 `packages/fish-pack-zh` 下运行 `node build.mjs` 生成 `dist/fish.json`（构建产物不随 Git 跟踪），拷入代理的 `packs/` 目录；完整分层催压与子块分页说明配合 `trillion-context` 生效 |
+| 中文规则包 | 先在 `packages/fish-pack-zh` 下运行 `node build.mjs` 生成 `dist/fish.json`（构建产物不随 Git 跟踪），拷入代理的 `packs/` 目录；完整分层催压与子块分页说明配合 `trillion-context` 生效 |
 
 注意：
 
@@ -54,14 +54,14 @@ Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关�
 
 | 东西 | 单独能用吗 |
 |---|---|
-| `packages/ledger-core`（`0.2.0`）、`packages/audience`（`1.4.4`）、`packages/reldate`（`0.3.0` / `v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
-| `packages/config`（`0.2.0`） | 能。只读一份 JSON，缺省或校验失败一律按「没有主人」处理；schema 2 的 `bridge` 段只有桥用 |
-| `packages/fish-ledger`（`0.2.6`，npm `@mochi-fish/fish-ledger`） | 能装。什么都不配时不写任何文件、门按 `off` 不挡、不改工具结果；和桥一起装、设了 `FISH_IDENTITY_FILE` 时按同一份身份配置定根、门按线上算；设了账本根（`FISH_LEDGER_DIR`，根下事先放好 `meta.json`、`salt`）才记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），根下有 `gate.json` 才执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥而门开着时，未识别轮次一律按最严拦截 |
-| `packages/fish-pack-zh`（`0.4.0`，npm `@mochi-fish/fish-pack-zh`） | 能。npm 包里带缺省称呼构建好的 `dist/`；从仓库用时运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/`，放进压缩代理的规则包目录 |
+| [`packages/ledger-core`](../../packages/ledger-core/package.json)、[`packages/audience`](../../packages/audience/package.json)、[`packages/reldate`](../../packages/reldate/package.json)（`v3`） | 能。纯 JS，只用 Node 自带模块，可以单独拿去做别的项目 |
+| [`packages/config`](../../packages/config/package.json) | 能。只读一份 JSON，缺省或校验失败一律按「没有主人」处理；schema 2 的 `bridge` 段只有桥用 |
+| [`packages/fish-ledger`](../../packages/fish-ledger/package.json)（npm `@mochi-fish/fish-ledger`） | 能装。什么都不配时不写任何文件、门按 `off` 不挡、不改工具结果；和桥一起装、设了 `FISH_IDENTITY_FILE` 时按同一份身份配置定根、门按线上算；设了账本根（`FISH_LEDGER_DIR`，根下事先放好 `meta.json`、`salt`）才记账（落盘以后的事件、工具结果、用量、`readers/readers.jsonl`），根下有 `gate.json` 才执行 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤。群和来客的认人要靠桥打的信封；没有桥而门开着时，未识别轮次一律按最严拦截 |
+| [`packages/fish-pack-zh`](../../packages/fish-pack-zh/package.json)（npm `@mochi-fish/fish-pack-zh`） | 能。npm 包里带缺省称呼构建好的 `dist/`；从仓库用时运行 `node packages/fish-pack-zh/build.mjs` 生成 `dist/`，放进压缩代理的规则包目录 |
 | `tools/` | 能。隐私扫描（npm `@mochi-fish/privacy-scan`）、离线守卫、多模型切换检查、测试排队这些和宿主无关 |
 | `evals/` | 能。只用合成的世界 |
 | `recorder/` | 能（npm `@mochi-fish/onebot-recorder`）。接任何 OneBot v11 实现。有的实现拿不到嵌套转发的内层，要整包展开得自己写外挂模块（见 `recorder/README.md`；本仓库不带解包实现和任何协议定义文件） |
-| `packages/fish-bridge`（`0.2.0`，npm `@mochi-fish/fish-bridge`） | 能装。认人、送消息、请求改写、发话都在它里面；配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套。她专属的功能全部缺省关、连工具名一起藏；没配身份配置时没有主人、门按 `enforce`（见[桥的模块文档](bridge/README.md)） |
+| [`packages/fish-bridge`](../../packages/fish-bridge/package.json)（npm `@mochi-fish/fish-bridge`） | 能装。认人、送消息、请求改写、发话都在它里面；配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套。她专属的功能全部缺省关、连工具名一起藏；没配身份配置时没有主人、门按 `enforce`（见[桥的模块文档](bridge/README.md)） |
 
 ## 在 Linux + Docker 上从零起一只
 
