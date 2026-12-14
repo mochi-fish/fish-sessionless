@@ -135,6 +135,11 @@
   ctx.on('session/event', (session, event) => {
     const id = String(session?.id ?? '')
     if (event?.type === 'turn/start') {
+      const agent = awaitingHome.get(id)
+      if (agent && isMainAgent(agent)) {
+        awaitingHome.delete(id)
+        addMainTools(agent)
+      }
       busySessions.add(id)
       const r = reaching.get(id)
       if (r?.state === 'queued') r.state = 'running'

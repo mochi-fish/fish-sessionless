@@ -69,7 +69,11 @@ ok(wakewin.inWake() === true, 'b) 和 dsh-fish 是同一份 wakewin：她写话�
 
 const { ChatBridge } = await import(pathToFileURL(join(lib, 'bridge.js')).href)
 const b = new ChatBridge(); b.onSessionEvent()
-const settle = async () => { await sleep(80) }
+// seen: 是异步追加。等真实写入完成，不能拿已经冻结的 Date.now 算超时。
+const settle = async (count = 0) => {
+  const end = realNow() + 3000
+  do { await sleep(80) } while (count && status().marked < count && realNow() < end)
+}
 
 fake += 60_000
 await b.dispatchFollowup('group:987654321', '[@我] 锤你', 'member', 'Usagi')
@@ -78,7 +82,7 @@ ok((await seens()).length === 0, 'c) 群友 @ 她：不算他来过')
 
 fake += 60_000
 await b.dispatchFollowup('private:111111111', 'hi', 'admin', '白兔')
-await settle()
+await settle(1)
 let s = await seens()
 ok(s.length === 1 && s[0].source === 'system', 'd) 他私聊她：记一条 seen:（system 写的）')
 ok(Date.parse(String(s[0].text).slice(5)) === fake, 'e) seen: 的时刻就是消息送到的那一刻')
@@ -92,7 +96,7 @@ ok((await seens()).length === 1, 'h) 30 分钟内再说话：不重复记')
 
 fake += 31 * 60_000
 await b.dispatchFollowup('group:987654321', '<user_message qq="111111111" nickname="白兔">\n[@我] 在吗\n</user_message>', 'admin', '白兔')
-await settle()
+await settle(2)
 ok((await seens()).length === 2, 'i) 隔了 30 分钟，他在群里 @ 她：再记一条')
 
 const ev = (data) => { for (const fn of l['session/event']) fn({ id: 'session-main' }, { type: 'user/message', data }) }
@@ -102,7 +106,7 @@ ev({ content: [{ type: 'text', text: '## 这次' }], source: { kind: 'user', rpc
 await settle()
 ok((await seens()).length === 2, 'j) 叫醒、设置页这类插件送进来的消息（不带 clientTimeZone）：这里不记')
 ev({ content: [{ type: 'text', text: '我点了' }], source: { kind: 'user', rpcId: 'ab12cd34-0000-4000-8000-000000000000', clientTimeZone: 'Asia/Tokyo' } })
-await settle()
+await settle(3)
 ok((await seens()).length === 3 && status().lastWhy === 'desk', 'k) 他在桌面上直接打字：记一条')
 
 // claude:desk、尖塔、我的世界都要各自的定时器或服务，这里看源码里送进来时 him 怎么定

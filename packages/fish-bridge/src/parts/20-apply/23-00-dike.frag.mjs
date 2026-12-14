@@ -548,6 +548,11 @@
               return '这一轮有别人的话，不是这一轮发进来的桌面附件不开。'
             }
           }
+          if (fishMediaImage(tool, abs)) {
+            status.dike.nonOwnerMediaRefused += 1
+            statusDirty = true
+            return '这张图在私人媒体目录里。这一轮还有其他人在场，等只有私聊消息时再看。'
+          }
           if (tool === 'read_image' && (dikePathIn(abs, ONEBOT_MEDIA_DIR) || dikePathIn(abs, DOUBAO_OUT))) {
             const bn = basename(abs).toLowerCase()
             const chatSet = singleChat !== null ? gateTable.media.get(singleChat) : undefined
@@ -555,15 +560,8 @@
             if (!inChat) {
               status.dike.nonOwnerMediaRefused += 1
               statusDirty = true
-              return '这一轮有别人的话，别的聊天里的图不开。'
+              return '这一轮还有其他人在场，别的聊天或来路不明的图不能打开。私聊的旧图等只有私聊消息时再看。'
             }
-          }
-          // <状态根>/media 是她自己这局产出的图（视频拼图）与主人发图的落盘处；有别人在场时不认
-          // 「这一轮的图」，一律不开——与 onebot 那一格同一个口径
-          if (tool === 'read_image' && fishInsideLoose(abs, FISH_MEDIA_DIR)) {
-            status.dike.nonOwnerMediaRefused += 1
-            statusDirty = true
-            return '这一轮有别人的话，不是这一轮的图不开。'
           }
         }
       }
@@ -1594,14 +1592,13 @@
     residentOverviewCache = { sig, text }
     return text
   }
-  ctx.on('agent/created', ({ agent } = {}) => {
-    if (!routerOn || !isMainAgent(agent)) return
+  const addFactMap = (agent) => {
     const sp = agent?.ctx?.systemPrompt
     if (typeof sp?.context !== 'function') return
     try {
       sp.context({ name: 'local-bridge:fact-map', order: 9480, interpolate: false, text: () => readResidentOverviewSafe() })
     } catch { /* 假宿主或老宿主没有 context() 时不影响主链 */ }
-  })
+  }
 
   // 8) 干净原话准实时 WAL 增量入库 + turn/end 同步钩子（local-bridge.fact-sync.json，默认关；零信封/零旧话卡片/零真号/逐条 OneBot mid）
   const FACT_SYNC_SWITCH_FILE = stateFile('local-bridge.fact-sync.json')

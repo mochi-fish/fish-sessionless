@@ -38,6 +38,12 @@
     warn(`guard 注册失败：${err?.message ?? err}`)
   }
 
+  // DSH 0.2.3-alpha.4 起 getAll 只列此刻可见的工具。旧版还区分可收窄的名字。
+  const toolView = (tools, agent) => {
+    if (typeof tools.view === 'function') return tools.view(agent)
+    const visible = new Map(tools.getAll(agent).map(def => [def.name, def]))
+    return { visible, restrictableNames: new Set(visible.keys()) }
+  }
   // 还没把该隐藏的名字全部 deny 掉的 agent → 已 deny 的名字。
   // Mem 工具在 MCP 连上后才注册（界面上关了再开也会重新注册），没注册的先挂着等 tools/change。
   const pending = new Map()
@@ -51,7 +57,7 @@
     if (!done) return
     const tools = agent.ctx.tools
     let known
-    try { known = tools.view(agent).restrictableNames } catch { return }
+    try { known = toolView(tools, agent).restrictableNames } catch { return }
     const target = hiddenFor(agent)
     const todo = target.filter((n) => !done.has(n) && known.has(n))
     if (todo.length === 0) return

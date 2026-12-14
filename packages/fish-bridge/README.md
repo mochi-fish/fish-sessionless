@@ -28,8 +28,8 @@
 ## 要什么
 
 - Node.js 22 或更新。
-- DSH 0.2.2-rc.5 起、0.3 以前（`package.json` 的 `engines.dsh`，DSH 装插件时按它拒装；0.1.0 要 0.2.3-alpha.2 起）。0.2.2-rc.5 是 DSH 稳定通道（npm 的 `latest`）现在的版本，0.2.3-alpha.x 在测试通道，两边都装得上。
-  rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
+- 这份源码的 DSH 范围是 `0.2.1-rc.4` 或 `>=0.2.2-rc.5 <0.3.1-0`，覆盖 0.3.0 的 alpha、rc 和正式版。已安装的旧包可能仍有较窄的上界。用实际的 Harness 版本做[安装与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
+  0.2.2-rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
   rc.5 上验过：真的 rc.5 CLI 按 `engines.dsh` 放行安装；桥能加载、钩子都触发、门的自检过、能跑完一轮（[#1](https://github.com/mochi-fish/fish-sessionless/issues/1)）；面板的接口不带凭据回 401，带主人的浏览器凭据回 200，带着凭据但 Origin 是别处的回 403。
   更早的 0.2.2-rc.x 没验过，想试：`dsh plugin --profile <名字> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 以后再 `add`，自担风险。
 - [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 或更新：她本体。桥认它的段名、叫醒行、工具说明，读它的几份内部模块。
@@ -244,7 +244,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 - **QQ 上怎么认主人**：dsh-onebot-qq 把发话人列在 `adminUsers` 里还不够。主人的 QQ 私聊算主人的；别处（群里、别的私聊），这条消息里每一段信封、每一段平常话抬头上的 QQ 号都得是身份配置里的主人号，有一段不是（比如按群合并投递时混进了群友的话）、或者一段都认不出，就按别人的话算。被这样改判的次数在 `status.groups.adminNotOwner`。
 - **门**：群和来客那几轮挡能翻旧事、碰本机的工具。开关读不到按 `enforce`；放行表缺省只有 `acp_status`。主判在 fish-ledger，桥兜底。
 - **证据账**：只记指针、编号和带盐的哈希，不记原文，放在她的工具碰不到的地方。
-- **路径门**：她的文件工具碰不到证据账、桥的状态目录、身份副本和 `privateDirs`。只有一处例外：`read_image` 读 dsh-fish 写在 `<状态根>/media` 下的图（视频拼图、主人从 QQ 发来的图）放行；同一目录用别的工具读照旧拒。
+- **路径门**：她的文件工具碰不到证据账、桥的状态目录、身份副本和 `privateDirs`。
 - **网址先解析再判**：取网页、收表情包只放公网主机。
 - **撤回墓碑**：撤回的话之后谁都看不到，墓碑只增不减。
 - **专属功能缺省关、工具名一起藏**。

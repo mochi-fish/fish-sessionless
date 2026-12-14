@@ -190,7 +190,7 @@
   /** 她这一轮 search_context 的说明是不是新找法那份：是就回 { around }（参数里有没有 around），不是、看不见、取不到回 null*/
   const foldV2Of = (agent) => {
     try {
-      const def = ctx.tools.view(agent).visible.get('search_context')
+      const def = toolView(ctx.tools, agent).visible.get('search_context')
       if (typeof def?.description !== 'string' || !def.description.includes(FOLD_V2_SIGN)) return null
       const props = def.parameters?.properties
       return { around: props !== null && typeof props === 'object' && Object.hasOwn(props, 'around') }
