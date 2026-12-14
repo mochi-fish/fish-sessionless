@@ -757,6 +757,7 @@ const NOT_CHECKED = {
   ONEBOT_SID: '第 52 条嵌进去的 audience.mjs（1.3.0）：onebot 会话 id 的认法（带不带 36 进制后缀；门自己的认法，core T1、test-p1 核）',
   INBOX_FILE_MAX_LINES: '数字，不是字（第 62 条，群信箱文件最大行数）',
   INBOX_MAX_WORDS: '数字，不是字（第 62 条，每群最多词数）',
+  OFFER_FTS_NOISE_WORDS: '桥给全文检索去掉的常见问词，不依赖上游文案',
   LB_LABEL_DEFAULT: '桥自己的缺省叫法（身份配置没给主人的叫法时用），不是上游的字',
   LB_ID: '桥读进来的身份配置（对象），不是字',
   LB_OWNER_KNOWN: '布尔（身份配置读没读成），不是字',
