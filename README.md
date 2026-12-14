@@ -121,6 +121,8 @@
 
 先看[按用途选插件、迁移旧配置和只读自检](docs/zh/plugin-migration.md)。可以只用本体或只装压缩器。换过数据目录的人先核对主会话和账本。
 
+只想检查现有安装，可以[下载只读检查器](https://github.com/mochi-fish/fish-sessionless/releases/tag/profile-check-v0.1.0)。解压后按包内《使用说明》运行，无需克隆仓库或安装 npm 依赖。
+
 要求 **Node.js 22.15 或更新**（`tools/` 的 `engines.node` 是 `>=22.15`；26 上也跑过）。只想用某个包的话，直接从 npm 装（发包流程见 [npm 发包](docs/zh/npm-release.md)）：
 
 ```bash

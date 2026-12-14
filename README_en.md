@@ -105,7 +105,13 @@ Each layer ships, verifies, and rolls back independently:
 
 ## 🚀 Quick Start & Verification
 
-See the [plugin selection and migration guide](docs/zh/plugin-migration.md) (Chinese). From the repository root, run `npm ci --prefix tools --ignore-scripts` and then `node tools/profile-check.mjs --profile desktop --dsh-version 0.3.0-rc.1`, substituting your Harness version. This reads the selected profile without loading plugins or changing settings.
+See the [plugin selection and migration guide](docs/zh/plugin-migration.md) (Chinese). To check an existing installation, [download the standalone profile checker](https://github.com/mochi-fish/fish-sessionless/releases/tag/profile-check-v0.1.0), extract the ZIP and run the following command with your profile name and Harness version.
+
+```sh
+node ./profile-check.mjs --profile desktop --dsh-version 0.3.0-rc.1
+```
+
+The checker reads the selected profile without loading plugins or changing settings. To run from a source checkout instead, use `npm ci --prefix tools --ignore-scripts` at the repository root, then replace `./profile-check.mjs` with `tools/profile-check.mjs` in the command above.
 
 Requires **Node.js 22.15 or newer** (`engines.node` of `tools/` is `>=22.15`; also run on 26). To use a single package, install it from npm (release flow: [docs/zh/npm-release.md](docs/zh/npm-release.md)):
 

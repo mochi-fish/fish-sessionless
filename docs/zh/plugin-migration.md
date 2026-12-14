@@ -94,7 +94,15 @@ node tools/init-ledger.mjs "/absolute/path/to/identity.json"
 
 ## 先只读检查，再试一轮
 
-在本仓库根目录运行。首次用检查器需要安装 `tools` 自己的依赖。宿主版本替换为实际的 Harness 版本。省略 `--dsh-version` 会跳过版本比较。
+下面两种方式任选一种。把 `desktop` 和 `0.3.0-rc.1` 换成你实际用的 profile 和 Harness 版本。省略 `--dsh-version` 会跳过版本比较。
+
+**已有桌面版或 Node.js 22.15 及以上**　[下载只读检查器](https://github.com/mochi-fish/fish-sessionless/releases/tag/profile-check-v0.1.0)，解压后在该目录运行。桌面版自带的 Node 怎么找，见包内《使用说明》。不用把检查器装进插件目录。
+
+```sh
+node ./profile-check.mjs --profile desktop --dsh-version 0.3.0-rc.1
+```
+
+**已有仓库源码**　在仓库根目录运行。首次需要安装 `tools` 自己的依赖。
 
 ```sh
 npm ci --prefix tools --ignore-scripts
