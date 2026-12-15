@@ -181,7 +181,7 @@ const ANCHORS = [
   { id: "FISH_TOOL_OWNER「分得清「{T}要求的」和」", pkg: 'fish', bridge: { text: "'分得清「{T}要求的」和'", frags: ["分得清「他要求的」和"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
   { id: "FISH_TOOL_OWNER「reunion={T}不在之后」", pkg: 'fish', bridge: { text: "'reunion={T}不在之后'", frags: ["reunion=他不在之后"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
   { id: "FISH_TOOL_OWNER「不是交给{T}看的」", pkg: 'fish', bridge: { text: "'不是交给{T}看的'", frags: ["不是交给他看的"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
-  { id: "FISH_TOOL_OWNER「{T}提过的一件事」", pkg: 'fish', bridge: { text: "'{T}提过的一件事'", frags: ["他提过的一件事"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
+  { id: "FISH_TOOL_OWNER「{T}提过的一件事」", pkg: 'fish', bridge: { text: "'{T}提过的一件事'", frags: ["他提过的一件事"] }, files: ["lib/capture.js"], before: '1.3.3', bridgeHas: 'const FISH_TOOL_OWNER = ' },
   { id: "FISH_TOOL_OWNER「如果是回{T}的某句话，」", pkg: 'fish', bridge: { text: "'如果是回{T}的某句话，'", frags: ["如果是回他的某句话，"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
   { id: "FISH_TOOL_OWNER「分得清是{T}要求的还是」", pkg: 'fish', bridge: { text: "'分得清是{T}要求的还是'", frags: ["分得清是他要求的还是"] }, files: ["lib/capture.js"], bridgeHas: 'const FISH_TOOL_OWNER = ' },
   { id: "FISH_TOOL_OWNER「你亲耳听到{T}说的」", pkg: 'fish', bridge: { text: "'你亲耳听到{T}说的'", frags: ["你亲耳听到他说的"] }, files: ["lib/capture.js"], since: '1.1.4', bridgeHas: 'const FISH_TOOL_OWNER = ' },
