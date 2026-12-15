@@ -324,7 +324,7 @@
     rawLines.forEach((rawLine, idx) => {
       const ln = idx + 1
       const line = inboxCleanLine(rawLine)
-      if (line === '' || line.startsWith('（') || line.startsWith('# ')) return
+      if (line === '' || line.startsWith('(') || line.startsWith('# ')) return
       if (line.startsWith('## ')) {
         if (line === '## 送信') { section = 'send'; return }
         const gm = /^##\s+群\s+(\d{5,12})$/.exec(line)
@@ -619,13 +619,13 @@
     const sha = createHash('sha256').update(buf).digest('hex')
     const prevSha = inboxRulesCache.parsed?.sha ?? inboxState.prevSha
     const parsed = inboxParseFile(rawText, sha, sw, now)
-    inboxRulesCache = { sig, swKey, parsed }
     inboxSyncRulesStatus(parsed)
     if (sha !== prevSha || forceSeenWrite || inboxRulesCache.swKey !== swKey) {
       inboxArchiveOld(rawText, sha, now)
       inboxWriteSeenAtomic(inboxSummaryText(parsed, sw, now, true))
       inboxSave()
     }
+    inboxRulesCache = { sig, swKey, parsed }
     return { sw, parsed }
   }
 

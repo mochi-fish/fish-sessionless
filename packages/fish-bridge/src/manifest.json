@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "b32d5d61e0d15471b29f591536dc670cd3774abc311f8030ffdf9b3536e87d69",
-    "bytes": 999803
+    "sha256": "d5e3674db7e14b773363b55d19a0bc2b458ba8b3036cf5b94a4163c7b5d24dc1",
+    "bytes": 999801
   },
   "modules": [
     {
@@ -793,8 +793,8 @@
       "files": [
         {
           "path": "parts/20-apply/22-00-group-inbox.frag.mjs",
-          "sha256": "6029d6405e83f02aa7c4823186193d38b74eacce1e464d9e17a0fc938367ffb1",
-          "bytes": 46900,
+          "sha256": "0c54f2ac263d2636f9af9dea14220ec7453b395fd8a4cae0534e6590910c3786",
+          "bytes": 46898,
           "lines": [
             8220,
             9320
