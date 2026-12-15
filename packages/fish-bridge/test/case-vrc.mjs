@@ -21,7 +21,8 @@ const config = {
   procList: [node, join(HERE, '_lib', 'vrc', 'fake-procs.mjs'), procState],
   body: [node, join(HERE, '_lib', 'vrc', 'fake-body.mjs'), bodyRec],
   motionServer: { url: `ws://127.0.0.1:${PORT}`, port: PORT, start: [node, join(HERE, '_lib', 'vrc', 'fake-server.mjs'), String(PORT), serverRec, '1500'], stop: [node, '-e', "require('fs').appendFileSync(process.argv[1], JSON.stringify({ serverStop: 1 }) + '\\n')", serverRec] },
-  riggedAvatarNames: ['mottest'], tickMs: 211, logPollMs: 97, enterSettleMs: 300, enterWaitMs: 3000, leftRoomMinutes: 0.02, maxMinutes: 600, logRouteGapMs: 1000,
+  // 进门分三批写日志，给 Windows 上的日志轮询和在场检查留出调度时间。
+  riggedAvatarNames: ['mottest'], tickMs: 211, logPollMs: 97, enterSettleMs: 1200, enterWaitMs: 3000, leftRoomMinutes: 0.02, maxMinutes: 600, logRouteGapMs: 1000,
 }
 writeFileSync(join(VRC, 'config.json'), JSON.stringify(config))
 process.env.DSH_HOME = DSH; process.env.DSH_FISH_HOME = FISHROOT
@@ -459,7 +460,7 @@ appendFileSync(logFile, L('[Behaviour] Finished entering world.') + L('[Behaviou
 await sleep(1500)
 ok(!prompts.some((p) => p.includes('到了 VRChat')), 'R5) 已经载入完了，再来的「载入完成」不算')
 for (let i = 0; i < 3; i += 1) appendFileSync(logFile, L('[Behaviour] Entering Room: Fake ' + i) + L('[Behaviour] Finished entering world.'))
-await sleep(900)
+await sleep(config.enterSettleMs + 600)
 ok(prompts.filter((p) => p.includes('到了 VRChat')).length <= 1, `R6) 连着几个假的进门：一个间隔里最多说一次（${prompts.filter((p) => p.includes('到了 VRChat')).length}）`)
 // 别人被投票踢：不是她
 await sleep(1100)
