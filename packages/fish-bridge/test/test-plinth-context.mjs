@@ -157,6 +157,12 @@ ob.onSessionEvent()
 const obConn = new OneBotConnection()
 writeFileSync(join(m.stateDir, 'local-bridge.debounce.json'), '{"ms":0}')
 writeFileSync(join(m.stateDir, 'local-bridge.offer.json'), JSON.stringify({ mode: 'on', minScore: 1.5, factDb: factDbPath, stateAnchors: true }))
+writeFileSync(join(m.stateDir, 'local-bridge.resident-map.json'), JSON.stringify({
+  stateAnchors: [
+    { kind: '在办便条', id: 'note-stomach-1', summary: '胃不舒服那阵子', readers: ['fish', 'owner'] },
+    { kind: '在办便条', id: 'note-other', summary: '下周整理书架', readers: ['fish', 'owner'] },
+  ],
+}))
 
 // 3a) 群友轮：即使带实词与隐性指代，也绝不注入任何私密事实或状态锚点
 await ob.dispatchFollowup(`group:${GROUP}`, `<user_message qq="${GUEST}" nickname="阿明" mid="m10">\n今天还是老样子，桂花乌龙茶怎么泡\n</user_message>`, 'member', '阿明')
@@ -187,6 +193,13 @@ ok(
     && shortHitText.includes('冰美式')
     && !grpShortText.includes('冰美式'),
   'p6a 拓展隐性指代（「后来呢」）与单命中短追问（「胃呢」）唤醒主人锚点，且群轮零泄漏',
+)
+
+ok(
+  anaExtraText.split('（note-stomach-1）').length === 2
+    && !anaExtraText.includes('下周整理书架')
+    && shortHitText.split('（note-stomach-1）').length === 2,
+  'p6c 事实库和地图里的同编号便条只递一次，较低排名的线索不补位',
 )
 
 // R1: readers=['fish'] 的非主人私聊在主人轮绝对不得进入递旧话

@@ -1407,7 +1407,10 @@
       return { a, overlap, idx }
     }).filter((x) => x.overlap >= minOverlap)
     ranked.sort((x, y) => y.overlap - x.overlap || x.idx - y.idx)
-    return ranked.slice(0, max).map(({ a }) => {
+    // 只合并已选中的同一条线索，不用排名更低的线索补位。
+    const top = ranked.slice(0, max)
+    const unique = top.filter(({ a }, i) => a.id === '' || top.findIndex((x) => x.a.id === a.id) === i)
+    return unique.map(({ a }) => {
       const head = [a.date, a.kind, a.topic].filter((x) => x !== '').join(' · ')
       const aid = offerScrubVisibleId(a.id)
       return `- ${head ? `${head}｜` : ''}${a.summary}${aid ? `（${aid}）` : ''}`
