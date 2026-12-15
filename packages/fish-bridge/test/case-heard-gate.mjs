@@ -562,8 +562,11 @@ let rc = await recall({ query: '火锅' })
 const whoNow = new RegExp(`｜(${WHO})说：晚上想吃火锅`).exec(rc.before)?.[1] ?? '?'
 console.log(`  her_recall 给 heard 填的代称：${whoNow}`)
 ok(has(rc.before, `｜${WHO}说：晚上想吃火锅`) && rc.after.includes('｜兔说：晚上想吃火锅') && !has(rc.after, `｜${WHO}说：晚上想吃火锅`), `n1) her_recall：私聊的 heard（「${whoNow}说：」）换成「兔说：」（宿主按 dsh-fish 的 render 重画）`)
-ok(rc.after.includes('｜他说：火锅就是要吃毛肚'), 'n2) 她自己写下的、正好以「他说：」开头的话不动（行尾 id 不是 heard）')
-ok(!reviseOk || (has(rc.before, `这句改的是：${WHO}说：晚上想吃火锅`) && rc.after.includes('这句改的是：兔说：晚上想吃火锅')), `n3) 改口关系那一行引的 heard 也换（revise 写${reviseOk ? '成了' : '不进去，跳过'}）`)
+// 1.3.4 起，自己的话带「你：」，不会再进入按编号排除同名开头的分支。
+const ownPrefix = rc.before.includes('｜你：他说：火锅') ? '｜你：' : '｜'
+ok(rc.after.includes(`${ownPrefix}他说：火锅就是要吃毛肚`), 'n2) 她自己写下的、正好以「他说：」开头的话不动（行尾 id 不是 heard）')
+const revision = rc.before.split('\n').find((s) => s.startsWith('  这句改的是') && s.endsWith(`（${potId}）`))
+ok(!reviseOk || (revision?.includes(`：${whoNow}说：晚上想吃火锅`) && rc.after.includes(revision.replace(`：${whoNow}说：`, '：兔说：'))), `n3) 改口关系那一行引的 heard 也换（revise 写${reviseOk ? '成了' : '不进去，跳过'}）`)
 rc = await recall({ query: '游戏' })
 ok(has(rc.before, `｜${WHO}在群里说：晚上一起打会儿游戏吧`) && rc.after.includes('｜兔在群里说：晚上一起打会儿游戏吧'), 'n4) 群里的 heard 换成「兔在群里说：」')
 rc = await recall({ query: '火锅', brief: true })
@@ -576,7 +579,7 @@ ok(has(rc.before, `${WHO}说：今天的晚饭`) && !has(rc.after, `${WHO}说：
 await store.appendEvent({ type: 'utterance', text: '她说：火锅也可以只吃素的，这是我自己写下的' }, { day: 1, stage: 1, source: 'tool' })
 await store.appendEvent({ type: 'utterance', text: 'TA说：火锅里的番茄锅底最好，这也是我自己写下的' }, { day: 1, stage: 1, source: 'tool' })
 rc = await recall({ query: '火锅' })
-ok(rc.after.includes('｜她说：火锅也可以只吃素的') && rc.after.includes('｜TA说：火锅里的番茄锅底最好') && rc.after.includes('｜兔说：晚上想吃火锅'), 'n2b) 她自己写的「她说：」「TA说：」开头的话不动，兔的照样换')
+ok(rc.after.includes(`${ownPrefix}她说：火锅也可以只吃素的`) && rc.after.includes(`${ownPrefix}TA说：火锅里的番茄锅底最好`) && rc.after.includes('｜兔说：晚上想吃火锅'), 'n2b) 她自己写的「她说：」「TA说：」开头的话不动，兔的照样换')
 // 1.0.2 起 heard 的短状态句带 re（hear.js latestHeardId），her_recall 在 heard 那一行下面多两种接续行（recall.js renderRecall）
 const recallSrc = readFileSync(join(fishPkg, 'lib', 'recall.js'), 'utf8')
 if (recallSrc.includes('后来接着说：')) {
@@ -666,7 +669,7 @@ if (GEN_FC) {
   const rd = heardRows().slice(r0)
   ok(rd.length === 1 && rd[0].status === 'dry' && rd[0].data?.dry === true && rd[0].ref?.fishEventId === null && rd[0].ref?.channel === 'qq' && rd[0].ref?.chat === `private:${pseudo('qq:private', CAT)}` && /-a$/.test(rd[0].ref?.rpcId ?? '') && noNumbers(),
     's1b) dry 挑中的那一条也进了账：op/heard-write dry，没有 fishEventId，渠道 qq、聊天编号是假名')
-  ok(hb().recallCalls === recallInWs && hb().recallRelabeled >= 4 && hb().recallKept >= 1 && hb().identityFixed >= 1 && hb().identityMissed === 0,
+  ok(hb().recallCalls === recallInWs && hb().recallRelabeled >= 4 && (ownPrefix === '｜' ? hb().recallKept >= 1 : hb().recallKept === 0) && hb().identityFixed >= 1 && hb().identityMissed === 0,
     `s1c) status 里 her_recall 换称呼、身份段换字的计数（calls ${hb().recallCalls}/${recallInWs}、relabeled ${hb().recallRelabeled}、kept ${hb().recallKept}、identityFixed ${hb().identityFixed}）`)
   writeFileSync(SWITCH, '{"off": true}')
   const c1 = hb().count, s1 = hb().skippedSwitchOff
@@ -754,7 +757,7 @@ if (GEN_FC) {
   const m0 = hb().mark, d0 = hb().dryPicked ?? 0, w0 = hb().written
   await pm('开关试一下第一句很长很长的话'); await pm('开关试一下第二句很长很长的话'); await pm('开关试一下第三句很长很长的话')
   ok(hb().mode === 'dry' && hb().dryPicked === d0 + 1 && hb().mark > m0 && hb().written === w0 && (await heards()).length === h0 && hj().dry === true, `m1) dry：照常数、照常挑、往前数，事件流里不多一条，文件里的 dry 留着（dryPicked ${hb().dryPicked}、mark ${m0}→${hb().mark}）`)
-  ok(hb().recallCalls === recallInWs && hb().recallRelabeled >= 4 && hb().recallKept >= 1, `m1b) status 里 her_recall 换称呼的计数（她工作区外那一次不算）（calls ${hb().recallCalls}/${recallInWs}、relabeled ${hb().recallRelabeled}、kept ${hb().recallKept}）`)
+  ok(hb().recallCalls === recallInWs && hb().recallRelabeled >= 4 && (ownPrefix === '｜' ? hb().recallKept >= 1 : hb().recallKept === 0), `m1b) status 里 her_recall 换称呼的计数（她工作区外那一次不算）（calls ${hb().recallCalls}/${recallInWs}、relabeled ${hb().recallRelabeled}、kept ${hb().recallKept}）`)
   setSwitch({ off: true })
   const c1 = hb().count, s1 = hb().skippedSwitchOff
   await pm('关着的时候说的一句很长很长的话')

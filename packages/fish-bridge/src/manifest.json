@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "d5e3674db7e14b773363b55d19a0bc2b458ba8b3036cf5b94a4163c7b5d24dc1",
-    "bytes": 999801
+    "sha256": "17e18201d33defe8df05e8f99fdecf8092eb07c22ff92bab12e5a957cff64265",
+    "bytes": 999833
   },
   "modules": [
     {
@@ -103,8 +103,8 @@
         },
         {
           "path": "parts/10-shared/01-identity-1.frag.mjs",
-          "sha256": "7eb84c00787238310904b5968ff67d3a64c606cd6cc826125993efe9c4b53c22",
-          "bytes": 17385,
+          "sha256": "3ab07742ea62fcd1c233ebef88c59f4a83e60d63b8d91417839163c2536795b3",
+          "bytes": 17417,
           "lines": [
             538,
             744

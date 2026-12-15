@@ -147,12 +147,14 @@ ok(hid.length === 2 && typeof uid === 'string', `b0) 事件流里两条 heard、
     [R('她在群里说：下周三去公园', hid[1], ''), R(`${OWNER}在群里说：下周三去公园`, hid[1], ''), '1.1.5 以前（行尾就是编号）'],
     [R('她说：我也想去', uid, '｜记法：她写下的｜覆盖 10%'), R('她说：我也想去', uid, '｜记法：她写下的｜覆盖 10%'), '她自己的话正好以「她说：」开头（不是 heard）：不换'],
     ['  接的是她说过的「我也想去」（2026-12-01）', '  接的是她说过的「我也想去」（2026-12-01）', '挂在不是 heard 的那一行下面的接续行：不换'],
+    [`  这句改的是（2026-12-01）：她说：早上好（${hid[0]}）`, `  这句改的是（2026-12-01）：${OWNER}说：早上好（${hid[0]}）`, '有日期的改口引用按行尾 heard 编号换称呼'],
+    [`  这句改的是（2026-12-01）：她说：我也想去（${uid}）`, `  这句改的是（2026-12-01）：她说：我也想去（${uid}）`, '带日期的自记引用保留原字'],
   ]
   const s0 = (await status()).heardBridge
   const got = (await recall(['你翻到的：', ...rows.map((r) => r[0])].join('\n'))).split('\n').slice(1)
   rows.forEach(([, want, name], i) => ok(got[i] === want, `b${i + 1}) ${name}（${got[i]}）`))
   const s1 = (await status()).heardBridge
-  ok(s1.recallRelabeled - s0.recallRelabeled === 7 && s1.recallKept - s0.recallKept === 2, `b10) 计数：relabeled +7、kept +2（${s1.recallRelabeled - s0.recallRelabeled}/${s1.recallKept - s0.recallKept}）`)
+  ok(s1.recallRelabeled - s0.recallRelabeled === 8 && s1.recallKept - s0.recallKept === 3, `b12) 计数：relabeled +8、kept +3（${s1.recallRelabeled - s0.recallRelabeled}/${s1.recallKept - s0.recallKept}）`)
 }
 
 // ---- c. 第 53 条切行尾的顺序：覆盖率 → 记法 / 来路 → 编号 → 改口说明 → 截断说明（只查源码）----
@@ -206,7 +208,7 @@ else {
   relDates(false)
   ok(got.length === 3 && got.every((x, i) => tailOf(x) === tailOf(rows[i])), 'd2) 过完桥：每一行的编号和后面几栏原样留在行末')
   ok(got[0].includes(`｜${OWNER}说：${D1}一起去吃火锅（${hid[0]}）`), `d3) heard 那一行换成主人的叫法、「明天」照标（${got[0]}）`)
-  ok(got[1].includes(`｜那件事${D3}见分晓（`) && got[2] === rows[2], 'd4) 她的话：没截过的照标，截过的那一句不标')
+  ok(got[1] === rows[1].replace('三天后', D3) && got[2] === rows[2], 'd4) 她的话：没截过的照标，截过的那一句不标')
   const relayed = pron.fillOwner(recallLib.renderRecall([{ id: hid[1], date: '2026-12-01', clock: '11:00', ago: 1, type: 'heard', text: '下周三去公园', scene: 'group', relay: true, recordTag: '群里听到', sourceTag: '转述', coverage: 20 }], { query: '公园' }), '她')
   const relRow = rowsOf(relayed)[0] ?? ''
   const relGot = rowsOf(await recall(relayed))[0] ?? ''
