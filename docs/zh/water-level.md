@@ -68,7 +68,9 @@
 
 ## 中文规则包
 
-规则包（`packages/fish-pack-zh`）运行 `node build.mjs` 构建出两份文件（`dist/` 构建产物不入 Git）：`dist/fish.json` 为完整规则包（含四段压缩规则、上下文读摘要说明、催压抬头与三工具说明），压缩代理每次请求现读；`dist/compress-block.json` 可选放入代理配置的 `"compress"` 键。`0.4.0` 消融精简版包括：
+在 `packages/fish-pack-zh` 运行 `node build.mjs`。要启用完整中文规则，请按[规则包用法](../../packages/fish-pack-zh/README.md#用法)安装 `dist/fish.json`，并把同次构建的 `dist/compress-block.json` 合入代理配置的 `compress`。只选 `fish` 包时，工具说明可以是中文，写摘要的正文仍可能沿用默认规则。
+
+`0.4.0` 消融精简版包括以下改动。
 
 - 保留「看不出日子不要猜」「原话不改写」与第一人称亲笔记忆底线，移除诱发压缩拒收的死板字数条数配额、压前串调便条工具指令与真号码抄写要求；
 - 催压提示的两档指引、平常和紧急两种中文抬头；
