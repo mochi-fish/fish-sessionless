@@ -66,11 +66,12 @@ delete process.env.FISH_LEDGER_DIR; delete process.env.FISH_LEDGER_CORE; delete 
 // ---- 假宿主 ----
 const l = {}
 const prompts = []
+const agents = new Map()
 const tools = { guard: () => () => {}, restrict: () => () => {}, view: () => ({ visible: new Map(['im_send', 'qq_history', 'her_recall', 'wait_agent'].map((n) => [n, {}])), restrictableNames: new Set() }), get: () => undefined, register: () => () => {} }
 const inner = { webServer: { register: () => () => {} }, effect: (fn) => fn(), get: () => undefined }
 const ctx = {
   tools,
-  get: (n) => (n === 'sessionController' ? { prompt: async (req) => { prompts.push(req) } } : undefined),
+  get: (n) => n === 'agents' ? agents : (n === 'sessionController' ? { prompt: async (req) => { prompts.push(req) } } : undefined),
   on: (ev, fn, opts) => { const arr = (l[ev] ??= []); if (opts?.prepend) arr.unshift(fn); else arr.push(fn) },
   effect: (fn) => fn(), logger: { warn: () => {}, info: () => {} },
   inject: (deps, fn) => { if (deps.length === 1 && deps[0] === 'webServer') fn(inner) },
@@ -253,6 +254,20 @@ ev('turn/end', { reason: { kind: 'completed' } })
   ok(prompts[b3]?.mode === 'queue', `w11c) 别人的私聊在主人的那一轮里排队（mode ${prompts[b3]?.mode}）`)
   const r = await done
   ok(r?.isError === true && textOf(r).startsWith(WAKE), 'w11d) 主人的那一轮里在等：也被叫醒')
+
+  // 同一位客人的两条私聊先后排队。第一条开了新一轮，第二条仍在等时，第三条不能插队。
+  await dispatch(`private:${OTHER}`, '第二句', 'member')
+  const message = (req) => ({ role: 'user', content: req.content, source: { kind: 'user', rpcId: req.requestId } })
+  main.inbox = { nextTurn: [message(prompts.at(-1))] }
+  agents.set(main.session.id, main)
+  ev('turn/end', { reason: { kind: 'completed' } })
+  ev('turn/start')
+  ev('user/message', { id: 'm2', ...message(prompts[b3]) })
+  await dispatch(`private:${OTHER}`, '第三句', 'member')
+  ok(prompts.at(-1).mode === 'queue', 'w11e) 同一个私聊还有一句在等，后来的接着排队')
+  main.inbox.nextTurn = [message(p)]
+  await dispatch(`private:${OTHER}`, '第四句', 'member')
+  ok(prompts.at(-1).mode === 'steer', 'w11f) 只剩另一位的消息排队时，当前私聊照常插话')
 }
 
 await sleep(30)

@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "8da77369a339c8891a99081db336a40b9c089e79efe97e5921da91af409b0a1a",
-    "bytes": 1000043
+    "sha256": "be9005ff46207e1adefa31284162c415d550ee131a2898f8fa2a546af97df567",
+    "bytes": 1000390
   },
   "modules": [
     {
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "2c5f11c385c9cf678c7087d0f68fda499e787fc9e097ea1620d4a50ab86f4271",
-          "bytes": 26990,
+          "sha256": "748e2dc0f6e7e7470b065ee035d4e2aecdcaae8f8ee5fbd932ab253399dd81af",
+          "bytes": 27337,
           "lines": [
             6357,
             6765
