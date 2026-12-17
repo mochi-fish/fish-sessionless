@@ -359,13 +359,18 @@
     const sessionId = mainSessionId()
     if (typeof sc?.prompt !== 'function' || sessionId === null) return false
     const canSteer = dikeCanSteer(sessionId, { channel, chat, role, others, inbox })
-    const mode = !inbox && channel !== 'sts' && busySessions.has(sessionId) && canSteer ? 'steer' : 'queue'
+    const chatScope = `${channel}:${chat}`
+    let mode = !inbox && channel !== 'sts' && busySessions.has(sessionId) && canSteer ? 'steer' : 'queue'
+    // 同一聊天有旧消息在等下一轮时，steer 会让后来的一句先被读到。
+    if (mode === 'steer' && channel === 'qq') {
+      const queued = ctx.get?.('agents')?.get(sessionId)?.inbox?.nextTurn
+      if (queued?.some((m) => AUD.audienceOfMessage(m, { ownerChat: GATE_OWNER_CHAT }).address === chatScope)) mode = 'queue'
+    }
     const wakeWait = mode === 'queue' && !inbox && channel !== 'sts' && busySessions.has(sessionId) // 第 69 条：她忙着、这条排到了下一轮
     const requestId = `sys-im-${channel}-${Date.now()}-${++routeSeq}-${role !== 'admin' ? 'm' : others ? 'x' : 'a'}`
     triggerRoles.set(requestId, role === 'admin' ? 'admin' : 'member')
     if (look) watchHook.ask(requestId)
     if (triggerRoles.size > 200) triggerRoles.delete(triggerRoles.keys().next().value)
-    const chatScope = `${channel}:${chat}`
     const teachNotes = inbox ? [] : teachHook.take(chatScope, { role, others })
     const p4Card = cardsP4NoteFor({ channel, chat, text, role, others, inbox })
     const offerBlock = offerMaybePick({ channel, chat, text, role, others, inbox })
