@@ -452,6 +452,20 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     const outAdd = await h.ctx.runPostExecute(exNoteAdd, { isError: false, content: [{ type: 'text', text: '已记下 #note_new' }] })
     assert.equal(outAdd.content[0].text, '已记下 #note_new')
 
+    // 只记账时可能已经写入。不能从被遮住的回执猜出便条存在与否。
+    const update = { action: 'update', id: '#test', newText: '换一天' }
+    for (const [args, text] of [
+      [update, '[改好了]'],
+      [update, '[没改：便条里没有这一张。]'],
+      [update, '[没改：已撤回敏感短语99]'],
+      [{ id: '#test' }, '[划掉了]'], // 旧调用只给 id 也是划掉
+    ]) {
+      const edit = h.makeExec('her_note', args)
+      assert.equal((await h.ctx.runPreExecute(edit)).kind, 'allow')
+      const out = await h.ctx.runPostExecute(edit, { isError: false, content: [{ type: 'text', text }] })
+      assert.equal(out.content[0].text, '这轮看不到便条的修改结果。改动可能已经生效。')
+    }
+
     h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
     // 2. 切回主人轮（桌面打字）：私聊与旧条目可见，但单调墓碑条目（ID 与 marker）照样被剥除
@@ -461,6 +475,11 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
       content: [{ type: 'text', text: '桌面问一句' }],
       source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' },
     })
+    const edit = h.makeExec('her_note', { action: 'update', id: '#test', newText: '换一天' })
+    await h.ctx.runPreExecute(edit)
+    const changed = await h.ctx.runPostExecute(edit, { isError: false, content: [{ type: 'text', text: '[改好了]' }] })
+    assert.equal(changed.content[0].text, '[改好了]')
+
     const exOwnerRecall = h.makeExec('her_recall', { query: '全部' })
     await h.ctx.runPreExecute(exOwnerRecall)
     const postOwner = await h.ctx.runPostExecute(exOwnerRecall, { isError: false, content: [{ type: 'text', text: recallRaw }] })
