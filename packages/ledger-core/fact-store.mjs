@@ -997,10 +997,12 @@ function parseMetaSafe(metaJson) {
   }
 }
 
-function isCrossSourceMirrorPair(factIdA, kindA, factIdB, kindB) {
-  const kA = String(kindA ?? '')
-  const kB = String(kindB ?? '')
+function isCrossSourceMirrorPair(speaker, a, b) {
+  const kA = String(a.kind ?? '')
+  const kB = String(b.kind ?? '')
   if (kA === 'heard' || kB === 'heard') return true
+  // 没有共同消息号时，她在不同场合说的同一句话各自保留出处和读者。
+  if (speaker === 'fish' && kA === 'utterance' && kB === 'utterance' && a.channel !== b.channel) return false
   const tagOf = (fid, kind) => {
     const f = String(fid ?? '')
     if (f.startsWith('ev_') || kind === 'heard') return 'ev'
@@ -1008,7 +1010,7 @@ function isCrossSourceMirrorPair(factIdA, kindA, factIdB, kindB) {
     if (f.startsWith('rt')) return 'rt'
     return kind || 'other'
   }
-  return tagOf(factIdA, kA) !== tagOf(factIdB, kB)
+  return tagOf(a.fact_id, kA) !== tagOf(b.fact_id, kB)
 }
 
 function ingestFactsCore(db, records, opts = {}) {
@@ -1187,8 +1189,7 @@ function ingestFactsCore(db, records, opts = {}) {
           if (hasDistinctExplicitMids(mids, cMids)) return false
           if (mids.length > 0 && cMids.length > 0 && cMids.some((m) => mids.includes(m))) return true
           if (mids.length > 0 && cMids.length > 0) return false
-          // 没有共同消息号时，她在不同场合说的同一句话各自保留出处和读者。
-          if (speaker === 'fish' && kind === 'utterance' && c.kind === 'utterance' && channel !== c.channel) return false
+          if (!isCrossSourceMirrorPair(speaker, { fact_id: factId, kind, channel }, c)) return false
           const cMeta = parseMetaSafe(c.meta_json)
           if (kind === 'heard') {
             if (cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
@@ -1196,12 +1197,10 @@ function ingestFactsCore(db, records, opts = {}) {
             return true
           }
           if (mids.length > 0) {
-            if (String(c.kind) !== 'heard' && !isCrossSourceMirrorPair(factId, kind, c.fact_id, c.kind)) return false
             if (cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
             if (String(c.kind) !== 'heard' && Math.abs(Number(c.ts) - ts) > DEDUP_WINDOW_MS) return false
             return true
           }
-          if (!isCrossSourceMirrorPair(factId, kind, c.fact_id, c.kind)) return false
           if (String(c.kind) === 'heard' && cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
           if (String(c.kind) !== 'heard' && Math.abs(Number(c.ts) - ts) > DEDUP_WINDOW_MS) return false
           return true
@@ -1988,7 +1987,6 @@ function createMirrorDeduper() {
     const ts = Number(r.ts) || 0
     const mids = getRowMids(r)
     const kind = String(r.kind ?? '')
-    const factId = String(r.fact_id ?? '')
     const prevList = bySig.get(sig)
     if (prevList) {
       for (const p of prevList) {
@@ -1996,7 +1994,7 @@ function createMirrorDeduper() {
           if (!hasDistinctExplicitMids(mids, p.mids)) return false
           continue
         }
-        if (!isCrossSourceMirrorPair(factId, kind, p.factId, p.kind)) continue
+        if (!isCrossSourceMirrorPair(spk, r, p)) continue
         if (p.paired) continue
         let inWindow = false
         if (kind === 'heard' && p.kind !== 'heard') {
@@ -2011,10 +2009,10 @@ function createMirrorDeduper() {
           return false
         }
       }
-      prevList.push({ ts, mids, kind, factId, paired: false })
+      prevList.push({ ts, mids, kind, fact_id: r.fact_id, channel: r.channel, paired: false })
     } else {
       if (bySig.size > 4096) bySig.delete(bySig.keys().next().value)
-      bySig.set(sig, [{ ts, mids, kind, factId, paired: false }])
+      bySig.set(sig, [{ ts, mids, kind, fact_id: r.fact_id, channel: r.channel, paired: false }])
     }
     return true
   }
@@ -3363,7 +3361,7 @@ export function projectAudienceSnapshot(db, opts = {}) {
                 }
                 continue
               }
-              if (!isCrossSourceMirrorPair(rawFid, kindStr, p.factId, p.kind)) continue
+              if (!isCrossSourceMirrorPair(spk, r, p)) continue
               if (p.paired) continue
               let inWin = false
               if (kindStr === 'heard' && p.kind !== 'heard') {
@@ -3382,13 +3380,13 @@ export function projectAudienceSnapshot(db, opts = {}) {
           }
           if (suppressed) continue
           if (prevList) {
-            prevList.push({ ts, mids, kind: kindStr, factId: rawFid, paired: false })
+            prevList.push({ ts, mids, kind: kindStr, fact_id: rawFid, channel: r.channel, paired: false })
           } else {
             if (slidingMirrors.size >= 2048) {
               const firstKey = slidingMirrors.keys().next().value
               slidingMirrors.delete(firstKey)
             }
-            slidingMirrors.set(sig, [{ ts, mids, kind: kindStr, factId: rawFid, paired: false }])
+            slidingMirrors.set(sig, [{ ts, mids, kind: kindStr, fact_id: rawFid, channel: r.channel, paired: false }])
           }
         }
 
