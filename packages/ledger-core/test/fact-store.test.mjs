@@ -178,6 +178,46 @@ describe('fact-store：SQLite FTS5 检索、未折近期尾巴与 around 展开'
 })
 
 describe('fact-store：受众隔离（readers <= currentAudience）与单调撤回墓碑', () => {
+  test('不同私聊里相同的发言不能只凭正文和时间合并', () => {
+    const line = { speaker: 'fish', role: 'assistant', kind: 'utterance', body: '紫苏长出新叶了。' }
+    const sent = { ...line, ts: T0, factId: 'rt_leaf', msgIds: ['leaf-post'], channel: 'qq:private', readers: ['fish', 'owner'] }
+    const event = { ...line, ts: T0 + 50, factId: 'ev_leaf', channel: 'qq:private:habcdefabcdefabcd', readers: ['fish'] }
+    const audience = { mode: 'owner' }
+    for (const rows of [[sent, event], [event, sent]]) {
+      const db = openFactStore()
+      try {
+        for (const row of rows) ingestFacts(db, [row])
+        assert.deepEqual(searchFacts(db, { query: '紫苏', audience }).items.map(x => x.refId), ['rt_leaf'])
+        assert.equal(searchFacts(db, { aroundRef: 'ev_leaf', audience }).totalMatched, 0)
+        assert.equal(db.prepare('SELECT count(*) AS n FROM facts').get().n, 2)
+      } finally {
+        db.close()
+      }
+    }
+  })
+
+  test('主人能读到的同文私聊和群发言在搜索、计数和 SQL 里各有出处', () => {
+    const db = openFactStore()
+    try {
+      const line = { speaker: 'fish', role: 'assistant', kind: 'utterance', body: '今晚看见了月亮。' }
+      const room = 'qq:group:habcdefabcdefabcd'
+      ingestFacts(db, [
+        { ...line, ts: T0, factId: 'rt_moon', msgIds: ['moon-post'], channel: 'qq:private', readers: ['fish', 'owner'] },
+        { ...line, ts: T0 + 10, factId: 'ev_moon', channel: room, readers: ['fish', 'owner', room] },
+      ])
+      const audience = { mode: 'owner' }
+      const opts = { query: '月亮', audience }
+      assert.deepEqual(searchFacts(db, opts).items.map(x => x.refId).sort(), ['ev_moon', 'rt_moon'])
+      assert.equal(aggregateFacts(db, { ...opts, mode: 'count' }).summary.total, 2)
+      const sql = queryFactsSql(db, { sql: 'SELECT ref_id FROM facts ORDER BY ref_id', audience })
+      assert.deepEqual(sql.rows.map(x => x.ref_id), ['ev_moon', 'rt_moon'])
+      const group = searchFacts(db, { query: '月亮', audience: { mode: 'single', chat: room } })
+      assert.deepEqual(group.items.map(x => x.refId), ['ev_moon'])
+    } finally {
+      db.close()
+    }
+  })
+
   test('群轮、异群轮与未知受众严格零私聊泄漏（Fail-Closed）', () => {
     const db = buildSampleStore()
     try {
