@@ -1187,6 +1187,8 @@ function ingestFactsCore(db, records, opts = {}) {
           if (hasDistinctExplicitMids(mids, cMids)) return false
           if (mids.length > 0 && cMids.length > 0 && cMids.some((m) => mids.includes(m))) return true
           if (mids.length > 0 && cMids.length > 0) return false
+          // 没有共同消息号时，她在不同场合说的同一句话各自保留出处和读者。
+          if (speaker === 'fish' && kind === 'utterance' && c.kind === 'utterance' && channel !== c.channel) return false
           const cMeta = parseMetaSafe(c.meta_json)
           if (kind === 'heard') {
             if (cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false

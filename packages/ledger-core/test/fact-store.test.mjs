@@ -178,6 +178,24 @@ describe('fact-store：SQLite FTS5 检索、未折近期尾巴与 around 展开'
 })
 
 describe('fact-store：受众隔离（readers <= currentAudience）与单调撤回墓碑', () => {
+  test('不同私聊里相同的发言不能只凭正文和时间合并', () => {
+    const line = { speaker: 'fish', role: 'assistant', kind: 'utterance', body: '紫苏长出新叶了。' }
+    const sent = { ...line, ts: T0, factId: 'rt_leaf', msgIds: ['leaf-post'], channel: 'qq:private', readers: ['fish', 'owner'] }
+    const event = { ...line, ts: T0 + 50, factId: 'ev_leaf', channel: 'qq:private:habcdefabcdefabcd', readers: ['fish'] }
+    const audience = { mode: 'owner' }
+    for (const rows of [[sent, event], [event, sent]]) {
+      const db = openFactStore()
+      try {
+        for (const row of rows) ingestFacts(db, [row])
+        assert.deepEqual(searchFacts(db, { query: '紫苏', audience }).items.map(x => x.refId), ['rt_leaf'])
+        assert.equal(searchFacts(db, { aroundRef: 'ev_leaf', audience }).totalMatched, 0)
+        assert.equal(db.prepare('SELECT count(*) AS n FROM facts').get().n, 2)
+      } finally {
+        db.close()
+      }
+    }
+  })
+
   test('群轮、异群轮与未知受众严格零私聊泄漏（Fail-Closed）', () => {
     const db = buildSampleStore()
     try {
