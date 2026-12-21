@@ -2054,12 +2054,12 @@ function createLedgerPlugin(ctx, config) {
       description:
         '在当前轮可见的本地原话与事件索引库中检索原话摘录（含已折叠旧话、刚说完的未折尾巴、事件；并附带当前轮可见的关联便条与判断演进链）。' +
         '跨受众内容与撤回记录（含跨源无 mid 镜像与带图片/表情/引用剥除匹配）已物理排除。' +
-        '支持关键词/短句、负项排除（`-词`）、日期（since/until）、说话人（speaker）、场合（channel）、话题（topic），或传 aroundRef（如 ref_... / m00120）按时间先后顺序（ts, rowid）展开同通道前后连续原话。',
+        '支持关键词/短句、负项排除（`-词`）、日期（since/until）、说话人（speaker）、场合（channel）、话题（topic），可用 aroundRef 按时间展开本工具命中位置的同通道前后原话。',
       parameters: {
         type: 'object',
         properties: {
           query: { type: 'string', description: '要找的关键词或短句；用 `-词` 排除干扰项。传 aroundRef 时可省略。' },
-          aroundRef: { type: 'string', description: '按消息或事件编号（如 m00120）展开前后连续原话脉络。' },
+          aroundRef: { type: 'string', description: '从 context_search 的关键词结果中复制原话末尾括号里的编号（refId），其他工具的编号可能指向不同记录。' },
           aroundWindow: { type: 'number', description: 'aroundRef 前后各展开多少条（1–20，缺省 5）。' },
           since: { type: 'string', description: '起始日期（YYYY-MM-DD）。' },
           until: { type: 'string', description: '截止日期（YYYY-MM-DD）。' },

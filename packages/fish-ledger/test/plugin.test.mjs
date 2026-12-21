@@ -620,6 +620,9 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     const ownSearch = await csTool.execute({ query: '天狼星' }, h.makeExec('context_search', { query: '天狼星' }))
     assert.equal(ownSearch.totalMatched, 1)
     assert.equal(ownSearch.items[0].refId, 'm00201')
+    const aroundRef = ownSearch.text.match(/（([^（）]+)）$/mu)[1]
+    const nearby = await csTool.execute({ aroundRef }, h.makeExec('context_search', { aroundRef }))
+    assert.equal(nearby.items.find((item) => item.isAnchor)?.refId, ownSearch.items[0].refId)
     assert.equal(ownSearch.items[0].channel, 'qq:private', '模型可见 channel 剥除主人真号')
     const ownVisCols = await cqTool.execute({ sql: 'SELECT fact_id, ref_id, channel, speaker FROM facts' }, h.makeExec('context_query', {}))
     assert.equal(ownVisCols.ok, true)
