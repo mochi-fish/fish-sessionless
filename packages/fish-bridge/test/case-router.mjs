@@ -35,7 +35,8 @@ const sc = { prompt: async (req, signal) => { signal.throwIfAborted(); if (failP
 const l = {}; const effects = []
 const registered = new Map()
 const tools = { guard: () => () => {}, restrict: () => () => {}, view: () => ({ visible: new Map(), restrictableNames: new Set() }), get: () => undefined, register: () => () => {} }
-const ctx = { tools, get: (n) => n === 'sessionController' ? sc : undefined, on: (ev, fn) => { (l[ev] ??= []).push(fn) }, effect: (fn) => effects.push(fn()), logger: { warn: (m) => console.log('  WARN', m) } }
+const sources = []
+const ctx = { tools, emit: (name, row) => { if (name === 'dsh-fish/source') sources.push(row) }, get: (n) => n === 'sessionController' ? sc : undefined, on: (ev, fn) => { (l[ev] ??= []).push(fn) }, effect: (fn) => effects.push(fn()), logger: { warn: (m) => console.log('  WARN', m) } }
 const mod = await import(pathToFileURL(pluginPath).href + '?t=' + Date.now())
 mod.apply(ctx)
 await new Promise((r) => setTimeout(r, 50)) // attachQQ 是异步的
@@ -73,7 +74,7 @@ await new Promise((r) => setTimeout(r, 20))
 ok(b.steered === 1, 'v) 送不进去时退回原来的 steerMessage')
 failPrompt = false
 
-const mk =(id, cwd) => { const a = { session: { id, header: { cwd } } }; a.ctx = { tools: { ...tools, register: (t) => registered.set(id + '/' + t.name, t), restrict: () => () => {} }, on: () => {} }; return a }
+const mk =(id, cwd) => { const a = { session: { id, header: { cwd } } }; a.ctx = { tools: { ...tools, register: (t) => { registered.set(id + '/' + t.name, t); return () => registered.delete(id + '/' + t.name) }, restrict: () => () => {} }, on: () => {} }; return a }
 const mainAgent = mk('session-main', FISH)
 l['agent/created'][0]({ agent: mainAgent })
 const send = registered.get('session-main/im_send')
@@ -122,6 +123,51 @@ se({ id: 'session-main' }, { type: 'turn/end' })
 ok(status().reach.lastOutcome === 'silent', 'p) 只写字不发，算没打扰')
 const rs = JSON.parse(readFileSync(join(pluginPath, '..', 'local-bridge.router.json'), 'utf8'))
 ok(rs.turnsSinceMerge === 0 && rs.lastInbound['qq:private:111111111'] > 0, 'q) 合并后的轮数不再数（第 47 条，留着原来的 0），他最后来的时间照记')
+
+// 可选 Telegram 接入晚于主会话。引用、发图和消息回执都要保留原渠道与话题。
+ok(sources.length === 0, 'QQ 来信没有重复登记')
+const tgSent = []
+const tgAttach = l['mochi-fish/telegram'][0]
+const tgDemo = {
+  send: async (...args) => { tgSent.push(args); return ['42'] },
+  sticker: async (...args) => { tgSent.push(args) },
+  tool: { name: 'telegram', execute: async (_, scope) => ({ ok: true, trusted: scope.trusted, ownerPostId: scope.ownerPostId }) },
+}
+ok(!registered.has('session-main/telegram') && !send.description.includes('Telegram'), '未接入时没有 Telegram 工具或提示')
+const tg = tgAttach(tgDemo)
+ok(tg.ready() && !tgAttach(tgDemo) && registered.has('session-main/telegram'), '后接入的机器人只有一份')
+const tgOps = registered.get('session-main/telegram')
+await tg.receive('这次的来信', null, null, { id: 42, quote: '被引用的原话' })
+let p = prompts.at(-1)
+ok(sources.length === 1 && sources[0].owner && sources[0].rpcId === p.requestId, '配对私聊标记本人')
+ok(p.requestId.endsWith('-a') && p.content[0].text.includes('telegram:owner）\n被引用的原话\n〔这次来信〕\n这次的来信'), '配对私聊的来信和引用分开')
+await tg.receive('群来信', null, { chat: '-10002:9', speakerId: 'telegram:10001' }, { id: 43 })
+p = prompts.at(-1)
+ok(sources.length === 2 && sources[1].scene === 'group' && sources[1].guest && !sources[1].owner && sources[1].rpcId === p.requestId, '群来信的发言者单独标记')
+ok(p.requestId.endsWith('-m') && p.content[0].text.includes('telegram:-10002:9）'), '群话题不带主人权限')
+emitAll(mainAgent.session, { type: 'turn/start', data: { turn: 99 } })
+emitAll(mainAgent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: p.requestId }, content: p.content } })
+ok(!(await tgOps.execute({ method: 'getMe' }, exec)).trusted, '群来信不能提权为管理操作')
+r = await send.execute({ chat: 'telegram:-10002:9', text_ja_jp: 'テスト', text_zh_cn: '回话', reply_to: '43' }, exec)
+ok(r.ok && r.scene === 'group' && r.said === '回话' && tgSent.at(-1)[0] === '-10002:9' && tgSent.at(-1)[2].replyTo === '43', '同话题引用，记录自己的发言')
+r = await registered.get('session-main/qqbot_send_file').execute({ chat: 'telegram:owner', file_path: 'tg-sticker-abcdeabcdeabcdea' }, exec)
+ok(r.ok && tgSent.at(-1)[0] === 'owner', '表情按她选的地址发')
+emitAll(mainAgent.session, { type: 'turn/end' })
+await tg.receive('删我这条', null, { chat: '-10002:9', speakerId: 'telegram:10001' }, { id: 44, pairedSender: true })
+const own = prompts.at(-1)
+emitAll(mainAgent.session, { type: 'turn/start', data: { turn: 100 } })
+emitAll(mainAgent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: own.requestId }, content: own.content } })
+const scoped = await tgOps.execute({}, exec)
+ok(!scoped.trusted && scoped.ownerPostId === 44, '群里本人只带入当前原信编号，不给完整权限')
+emitAll(mainAgent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: p.requestId }, content: p.content } })
+ok(!(await tgOps.execute({}, exec)).ownerPostId, '有别人的话混进来，清除本条删除权限')
+emitAll(mainAgent.session, { type: 'turn/end' })
+emitAll(mainAgent.session, { type: 'turn/start', data: { turn: 101 } })
+emitAll(mainAgent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: own.requestId }, content: own.content } })
+ok(!(await tgOps.execute({}, exec)).ownerPostId, '重放上轮正文和请求号没有权限')
+emitAll(mainAgent.session, { type: 'turn/end' })
+tg.close()
+ok(!registered.has('session-main/telegram') && !(await tgOps.execute({}, exec)).ok, '断开后不再能调用旧账号')
 
 for (const dispose of effects) if (typeof dispose === 'function') dispose()
 const b2 = new ChatBridge(); await b2.dispatchFollowup('private:111111111', 'y', 'admin', '白兔')

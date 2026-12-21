@@ -239,6 +239,8 @@
   // 送进她对话的每条消息是谁引起的：requestId → 'admin'（主人）| 'member'（群友、游戏里的人、群里的近况）。
   // 她对话里一条 user/message 的 source.rpcId 就是这个 requestId；不在表里的（主人在桌面上打的字、dsh-fish 叫醒她）算主人的。
   const triggerRoles = new Map()
+  const telegramOwnerPosts = new Map()
+  let telegramTurnPost
   // 这一轮里进来的话都是谁说的（turn/start 清空）：有一句是群友的，这一轮就不算主人的
   const mainTurnRoles = new Set()
   let mainOtherLines = false // 主人在群里叫她时带着群里别人的话（turn/start 清掉）：第 30 条不发说说
@@ -351,10 +353,11 @@
   // 第 35 条：放行、不发了的结果附在下一条送进她会话的消息后面；夜里数说过话时减掉没发出去的（教学模式那段里换成真的）
   let teachHook = { take: () => [], back: () => {}, adjust: () => new Map() }
   /** 把一条 IM 消息交给她：成功返回 true；false 时调用方走原来的路，消息不丢*/
-  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false }) => {
-    // 第 54 条：身份配置读不出（没有主人）时，谁的话都按别人的算
-    const role = LB_OWNER_KNOWN ? roleAsked : 'member'
-    const him = LB_OWNER_KNOWN ? (himAsked === undefined ? roleAsked === 'admin' : himAsked) : false
+  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false, picture, group, telegram }) => {
+    // Telegram 私聊由独立配对确认身份，不依赖 QQ 号。
+    const known = LB_OWNER_KNOWN || (channel === 'telegram' && chat === 'owner')
+    const role = known ? roleAsked : 'member'
+    const him = known ? (himAsked === undefined ? roleAsked === 'admin' : himAsked) : false
     const sc = ctx.get?.('sessionController')
     const sessionId = mainSessionId()
     if (typeof sc?.prompt !== 'function' || sessionId === null) return false
@@ -370,18 +373,53 @@
     const requestId = `sys-im-${channel}-${Date.now()}-${++routeSeq}-${role !== 'admin' ? 'm' : others ? 'x' : 'a'}`
     triggerRoles.set(requestId, role === 'admin' ? 'admin' : 'member')
     if (look) watchHook.ask(requestId)
-    if (triggerRoles.size > 200) triggerRoles.delete(triggerRoles.keys().next().value)
+    if (channel === 'telegram' && group && telegram?.pairedSender) {
+      telegramOwnerPosts.set(requestId, { address: 'telegram:' + chat, id: telegram.id })
+    }
+    if (triggerRoles.size > 200) {
+      const oldest = triggerRoles.keys().next().value
+      triggerRoles.delete(oldest)
+      telegramOwnerPosts.delete(oldest)
+    }
     const teachNotes = inbox ? [] : teachHook.take(chatScope, { role, others })
     const p4Card = cardsP4NoteFor({ channel, chat, text, role, others, inbox })
     const offerBlock = offerMaybePick({ channel, chat, text, role, others, inbox })
     const extraBlocks = [...teachNotes, ...(p4Card !== '' ? [p4Card] : []), ...(offerBlock !== '' ? [offerBlock] : [])]
     let ledgerIn = null
     try {
-      const routedText = `（${label} · ${channel}:${chat}）\n${shortMedia(text)}${extraBlocks.length === 0 ? '' : `\n\n${extraBlocks.join('\n')}`}`
-      routeMediaNote(requestId, channel, routedText)
-      try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: routedText, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
+      const quote = telegram?.quote ? telegram.quote + '\n〔这次来信〕\n' : ''
+      const routedText = `（${label} · ${channel}:${chat}）\n${quote}${shortMedia(text)}${extraBlocks.length === 0 ? '' : `\n\n${extraBlocks.join('\n')}`}`
+      const content = [{ type: 'text', text: routedText }]
+      if (channel === 'telegram' && (picture || telegram?.picture)) {
+        const images = [picture, telegram?.picture].filter(Boolean)
+        try {
+          const store = ctx.get('attachments')
+          const current = ctx.get('agents')?.get(sessionId)?.model?.current?.()
+          const model = current && await ctx.get('llm').resolveModelInfo(current.provider, current.model)
+          if (store && (!model?.inputModalities || model.inputModalities.includes('image'))) {
+            let left = store.imageLimits.maxMessageImageBytes
+            for (const { data, mediaType, name } of images.slice(0, store.imageLimits.maxImagesPerMessage)) {
+              if (data.length > left) break
+              const attachment = await store.saveImage({ data, mediaType, name })
+              content.push({ type: 'image', attachment, encodedBytes: data.length })
+              left -= data.length
+            }
+          }
+        } catch { warn('Telegram 图片未能保存为宿主附件') }
+        const count = content.length - 1
+        if (count !== images.length) content[0].text += count ? '（仅附这次发送的画面）' : '（宿主未能附上画面）'
+        else if (count > 1) content[0].text += '（图一是这次发送的，图二是引用的）'
+        else if (telegram?.picture) content[0].text += '（画面来自引用）'
+      }
+
+      routeMediaNote(requestId, channel, content[0].text)
+      try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
+      if (channel === 'telegram') ctx.emit?.('dsh-fish/source', group
+        ? { rpcId: requestId, scene: 'group', guest: true, speakerId: group.speakerId, speakerName: group.speakerName }
+        : { rpcId: requestId, scene: 'private', owner: true })
+
       await sc.prompt(
-        { requestId, sessionId, mode, content: [{ type: 'text', text: routedText }] },
+        { requestId, sessionId, mode, content },
         AbortSignal.timeout(60_000),
       )
     } catch (err) {
@@ -411,4 +449,46 @@
     if (!debounceHooks.pendingFor(key)) return routeNow(a)
     return debounceHooks.flushFirst(key).then(() => routeNow(a), () => routeNow(a))
   }
+
+
+  let telegramAgent, detachTelegramTool
+  const addTelegramTool = () => {
+    const tool = channels.get('telegram')?.tool
+    const agent = telegramAgent
+    if (!tool || !agent || detachTelegramTool) return
+    detachTelegramTool = agent.ctx.tools.register({
+      ...tool,
+      execute(args, exec) {
+        if (agent !== telegramAgent || exec?.agent !== agent || !isMainAgent(agent) || channels.get('telegram')?.tool !== tool) {
+          return { ok: false, message: '这个会话没有连接 Telegram。' }
+        }
+        const gate = AUD.turnGate(AUD.turnOf(gateTable, agent.session.id), AUD.POLICY_DEFAULT)
+        const ownerPostId = mainTurnOpen && !gate.uncertain && telegramTurnPost?.address === gate.single
+          ? telegramTurnPost.id : undefined
+        return tool.execute(args, { trusted: gate.cls === 'open' && !dikeIsNonOwner(agent), single: gate.single, ownerPostId })
+      },
+    })
+  }
+  const attachTelegram = (adapter) => {
+    if (!routerOn || channels.has('telegram')) return false
+    channels.set('telegram', adapter)
+    addTelegramTool()
+    return {
+      ready: () => mainSessionId() !== null && typeof ctx.get?.('sessionController')?.prompt === 'function',
+      receive: (text, picture, group, context = {}) => route({
+        channel: 'telegram', chat: group?.chat ?? 'owner', role: group ? 'member' : 'admin',
+        label: (group ? 'Telegram 群聊' : 'Telegram 私聊 · ' + OWNER()) + (context.id ? ' · 这条编号 ' + context.id : ''),
+        text, picture, group, telegram: context, others: !!context.foreign,
+      }),
+      close() {
+        channels.delete('telegram')
+        telegramOwnerPosts.clear()
+        telegramTurnPost = undefined
+        detachTelegramTool?.()
+        detachTelegramTool = undefined
+      },
+    }
+  }
+  ctx.on('mochi-fish/telegram', attachTelegram)
+  ctx.emit?.('mochi-fish/telegram-ready')
 

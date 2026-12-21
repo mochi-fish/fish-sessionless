@@ -22,7 +22,7 @@
     name: IM_SEND,
     // 回复器没配地址时不提「润：」，所以说明是读的时候现算的
     get description () {
-      return lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
+      return (channels.has('telegram') ? 'Telegram 可用 telegram:owner、telegram:聊天ID 或 telegram:群ID:话题ID。' : '') + lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
         'text_ja_jp 和 text_zh_cn 都要填，是同一句话的日语和中文，先写日语那句；发出去的只有 text_zh_cn。' +
         'QQ 上 text_zh_cn 里换行的地方会拆成几条依次发，一段太长也会在句号后拆开。text_zh_cn 只写「[戳一戳]」且不带引用、转发时，回戳本聊天最近戳你的人。只认 QQ 戳一戳通知（私聊限主人），文字不算。' +
         (replierConfig() === null ? '' : 'text_zh_cn 开头写「润：」的那条会交给回复器帮你顺一句（它跑偏就还发原话）。') +
@@ -40,7 +40,7 @@
           text_ja_jp: { type: 'string', description: '这句话的日语，纯文本，先写这个。不会发出去' },
           text_zh_cn: { type: 'string', description: '同一句话的中文，纯文本。发出去的是这一句' },
         } : { text: { type: 'string', description: '要发的那句话，纯文本。发出去的就是这一句' } }), // 第 54 条
-        reply_to: { type: 'string', description: '要引用的那条消息的编号（抬头里「这条编号」后面那串数字）。只在 QQ 上有' },
+        reply_to: { type: 'string', get description () { return '要引用的那条消息的编号（抬头里「这条编号」后面那串数字）。' + (channels.has('telegram') ? 'QQ 和 Telegram 可用' : '只在 QQ 上有') } },
         forward: {
           type: 'array',
           description: '合并转发，最多 100 项。每项要么只填 id（转一条已有的消息），要么填 name 和 text（自己写一条，name 是显示的名字）。只在 QQ 上有',
@@ -86,10 +86,11 @@
       if (m === null) { try { ledgerImSendEarly({ exec, status: 'rejected', reason: 'address' }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, message: `chat 要写成「渠道:聊天」，比如 ${OWNER_ADDRESS}` } }
       const channel = channels.get(m[1])
       if (channel === undefined) { try { ledgerImSendEarly({ exec, address, status: 'rejected', reason: 'channel' }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, message: `现在没有接上 ${m[1]}，发不出去` } }
-      // 第 63 条：引用、合并转发只在 QQ 上有；教学模式开着时不用（审批面板只认一句话）
+      // QQ 支持引用和合并转发，Telegram 支持引用。教学审批只认一句话。
       let fwdNodes = null
       if (replyTo !== '' || fwd !== null) {
-        const bad = m[1] !== 'qq' ? '引用和合并转发只在 QQ 上能用'
+        const bad = m[1] === 'telegram' && fwd !== null ? 'Telegram 不支持 QQ 合并转发'
+          : m[1] !== 'qq' && m[1] !== 'telegram' ? '引用和合并转发只在 QQ 上能用'
           : teach.on ? '教学模式开着时不能引用、合并转发，只能发一句话'
             : replyTo !== '' && !/^-?\d{1,20}$/.test(replyTo) ? 'reply_to 要填那条消息的编号（抬头里「这条编号」后面那串数字）'
               : null
@@ -101,7 +102,7 @@
         }
       }
       // 第 16 条：text 只写「[戳一戳]」就是戳回去（带了引用、转发的不算）
-      if (/^\[戳一戳\]$/.test(text) && fwdNodes === null && replyTo === '') { const pr = await pokeBack(address); try { ledgerImSendEarly({ exec, address, status: 'poke', ok: pr?.ok === true }) } catch { /* 第 49 条：记不上只计数*/ } return pr }
+      if (m[1] === 'qq' && /^\[戳一戳\]$/.test(text) && fwdNodes === null && replyTo === '') { const pr = await pokeBack(address); try { ledgerImSendEarly({ exec, address, status: 'poke', ok: pr?.ok === true }) } catch { /* 第 49 条：记不上只计数*/ } return pr }
       const sessionId = String(exec?.agent?.session?.id ?? '')
       // 第 35 条：教学模式开着时先给主人看，这里只进队列。杀戮尖塔那个地址一律发不出去，不排队
       if (teach.on && m[1] !== 'sts') { const q = teachQueue({ address, raw, ja, text, sessionId }); try { ledgerImSendEarly({ exec, address, status: q?.ok === true ? 'queued' : 'rejected', reason: 'teach', teachId: ledgerTeachIdOf(q) }) } catch { /* 第 49 条：记不上只计数*/ } return q }
@@ -208,6 +209,18 @@
   const addImSend = (agent) => {
     try {
       agent.ctx.tools.register(imSend)
+      if (telegramAgent !== agent) {
+        detachTelegramTool?.()
+        detachTelegramTool = undefined
+        telegramAgent = agent
+      }
+      addTelegramTool()
+      agent.ctx.on?.('dispose', () => {
+        if (telegramAgent === agent) {
+          telegramAgent = undefined
+          detachTelegramTool = undefined
+        }
+      })
       if (LB_FEAT.teach) try { agent.ctx.tools.register(imReview) } catch (err) { warn(`im_review 注册失败：${err?.message ?? err}`) }
       try { agent.ctx.tools.register(qqOpsTool) } catch (err) { warn(`${QQ_OPS_TOOL} 注册失败：${err?.message ?? err}`) }
       note({ session: String(agent?.session?.id ?? ''), imSend: true })

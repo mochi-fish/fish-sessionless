@@ -1,5 +1,6 @@
 // local-bridge 第 33 条（VRChat：借兔开着的桌面模式那台）。全是假的：日志（2026.4 真日志的格式）、进程列表、身体、动作服务器端口。
 // 不碰真的 VRChat；桥自己交还身体时发的 OSC 在这里改到 40428，由测试接住。用法：node case-vrc.mjs <桥副本> <临时目录>（要身份配置里 features.vrc 开着；套件按用例表给）
+import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { createSocket } from 'node:dgram'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,11 +17,12 @@ const PORT = 40532, OSC = 40428
 const procState = join(tmp, 'procs.json'), bodyRec = join(tmp, 'body.jsonl'), serverRec = join(tmp, 'server.jsonl')
 writeFileSync(procState, '[]')
 const node = process.execPath
+const motionServer = (port) => ({ url: `ws://127.0.0.1:${port}`, port, start: [node, join(HERE, '_lib', 'vrc', 'fake-server.mjs'), String(port), serverRec, '1500'], stop: [node, '-e', "require('fs').appendFileSync(process.argv[1], JSON.stringify({ serverStop: 1 }) + '\\n')", serverRec] })
 const config = {
   mode: 'attach', logDir: LOGS, oscIn: OSC,
   procList: [node, join(HERE, '_lib', 'vrc', 'fake-procs.mjs'), procState],
   body: [node, join(HERE, '_lib', 'vrc', 'fake-body.mjs'), bodyRec],
-  motionServer: { url: `ws://127.0.0.1:${PORT}`, port: PORT, start: [node, join(HERE, '_lib', 'vrc', 'fake-server.mjs'), String(PORT), serverRec, '1500'], stop: [node, '-e', "require('fs').appendFileSync(process.argv[1], JSON.stringify({ serverStop: 1 }) + '\\n')", serverRec] },
+  motionServer: motionServer(PORT),
   // 进门分三批写日志，给 Windows 上的日志轮询和在场检查留出调度时间。
   riggedAvatarNames: ['mottest'], tickMs: 211, logPollMs: 97, enterSettleMs: 1200, enterWaitMs: 3000, leftRoomMinutes: 0.02, maxMinutes: 600, logRouteGapMs: 1000,
 }
@@ -411,8 +413,11 @@ await vrc.execute({ action: 'leave' })
 writeFileSync(logFile, head + enterLines('Luxury Condo', []))
 
 // ---- 动作模型本来就开着：leave 不去关它，也不说关了 ----
-const external = (await import('node:net')).createServer((c) => c.end()).listen(PORT, '127.0.0.1')
-await sleep(100)
+// 另一个进程已经在用的服务，和上一项刚发出退出信号的假服务分开。
+const external = (await import('node:net')).createServer((c) => c.end()).listen(0, '127.0.0.1')
+await once(external, 'listening')
+const running = motionServer(external.address().port)
+writeFileSync(join(VRC, 'config.json'), JSON.stringify({ ...config, motionServer: running }))
 writeFileSync(serverRec, '')
 turn()
 const ext = await join_()
@@ -420,10 +425,10 @@ ok(ext.ok && ext.message.includes('动作模型连着'), `N20) 动作模型本�
 const extLeave = await vrc.execute({ action: 'leave' })
 ok(!extLeave.message.includes('关了') && !serverLog().some((x) => x.serverStop === 1), `N21) leave 不关别人开的动作模型，也不说关了（${extLeave.message}）`)
 external.close()
-await sleep(100)
+await once(external, 'close')
 
 // ---- 没写怎么开动作模型 ----
-writeFileSync(join(VRC, 'config.json'), JSON.stringify({ ...config, motionServer: { ...config.motionServer, start: null } }))
+writeFileSync(join(VRC, 'config.json'), JSON.stringify({ ...config, motionServer: { ...running, start: null } }))
 turn()
 const noStart = await join_()
 ok(noStart.ok && noStart.message.includes('也没写怎么开'), `N22) 没写怎么开动作模型：直说 do 用不了（${noStart.message.slice(-40)}）`)

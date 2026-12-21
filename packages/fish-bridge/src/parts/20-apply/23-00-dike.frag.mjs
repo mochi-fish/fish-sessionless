@@ -47,7 +47,7 @@
   }
   const dikeCanSteer = (sessionId, routeInfo) => {
     if (!busySessions.has(sessionId)) return true
-    if (routeInfo.inbox || routeInfo.channel === 'sts') return false
+    if (routeInfo.inbox || routeInfo.channel === 'sts' || routeInfo.channel === 'telegram') return false
     const ownTurn = reaching.get(sessionId)?.state === 'running'
     if (ownTurn) return false
     const inc = dikeAudOfRoute(routeInfo)
@@ -101,7 +101,8 @@
       if (rec.kind === 'ignore' || rec.kind === 'instructions') return
       dikeAddMedia(d, mainTurnOpen ? dikeState.turnAttachments : dikeState.pendingAttachments)
       let msgAud = 'mixed'
-      if (rec.kind === 'owner' || rec.kind === 'desk-cmd' || rec.kind === 'claude' || (d.content === undefined && rec.kind === 'unknown' && rec.why === 'envelope' && rec.gate === 'a')) msgAud = 'owner'
+      if (rec.kind === 'owner' && rec.address === 'telegram:owner') msgAud = rec.address
+      else if (rec.kind === 'owner' || rec.kind === 'desk-cmd' || rec.kind === 'claude' || (d.content === undefined && rec.kind === 'unknown' && rec.why === 'envelope' && rec.gate === 'a')) msgAud = 'owner'
       else if (rec.kind === 'self' || rec.kind === 'note-own' || rec.kind === 'sts') msgAud = 'self'
       else if ((rec.kind === 'group' || rec.kind === 'guest') && typeof rec.address === 'string') {
         msgAud = rec.address

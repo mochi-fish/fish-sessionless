@@ -199,6 +199,7 @@
       // 第 46 条：还没被带着答过一次的便条（两轮之间落进来的、上一轮请求失败或没起步的、重启前留下的），这一轮照样算
       mainNoteOthers = false
       mainTurnOpen = true
+      telegramTurnPost = undefined
       mainTurnStartAt = Date.now() // 第 51 条
       if (mainNotePending.fresh || mainNotePending.sent) {
         if (mainNotePending.session === '' || mainNotePending.session === id) noteOthersApply()
@@ -263,6 +264,9 @@
       const role = fishNote ? null : triggerRoles.get(rpcId) ?? (source.kind === 'user' ? (imMark === null ? 'admin' : imMark === 'm' ? 'member' : 'admin') : null)
       if (fishNote) fishNoteSeen(event.data, id)
       if (imMark === 'x') mainOtherLines = true
+      // 只认桥实际投递的本人来信。合并其他发言、重放旧轮或伪造正文都不能授权删除。
+      if (role !== null) telegramTurnPost = telegramTurnPost === undefined ? telegramOwnerPosts.get(rpcId) ?? null : null
+      telegramOwnerPosts.delete(rpcId)
       triggerRoles.delete(rpcId)
       if (role !== null) mainTurnRoles.add(role)
       if (role === 'member') { mainRetryBlind = false; mainRetryOwner = false } // 第 41 条：真有别人的话进来了，照「有别人的话」说

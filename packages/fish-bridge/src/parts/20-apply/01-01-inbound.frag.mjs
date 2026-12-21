@@ -15,7 +15,7 @@
           data: { mode: x.mode === 'steer' ? 'steer' : 'queue', gate: cls.gate, look: x.look, teachLines: x.teachLines, envelopeReaders: cls.envelopeReaders, preCore: learnedAt !== null, ...(x.carries === null ? {} : { carries: x.carries.length }) },
           author: cls.author, relayer: cls.relayer, readers: cls.readers, readersBy: cls.readersBy, occurredAt: null,
           ...(learnedAt !== null ? { learnedAt } : {}),
-          status: 'received', hash: ledgerCore.utteranceHash(key, [{ type: 'text', text: x.text }]), size: { chars: x.text.length },
+          status: 'received', hash: ledgerCore.utteranceHash(key, x.content ?? [{ type: 'text', text: x.text }]), size: { chars: x.text.length },
           ...(x.carries === null ? {} : { derivedFrom: x.carries.map((d) => d?.ledger).filter((v) => typeof v === 'string') }), // 第 55 条
         })
         if (r !== null) {

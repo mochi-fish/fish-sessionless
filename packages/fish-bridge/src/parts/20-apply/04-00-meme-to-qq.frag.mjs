@@ -1,7 +1,9 @@
   // ---- 3. dsh-meme → QQ 原生图片 ----
   const memeAdapter = {
     name: 'qqbot_send_file',
-    description: ('把一张图发到 QQ 聊天：表情包先用 send_meme 拿候选，file_path 填挑中那张的 absPath；doubao_paint 画的图，file_path 填回执里的路径。chat 填聊天地址（如 qq:group:' + EXAMPLE_GROUP() + '）。可以跟一句话一起发，也可以只发图。只接受表情包图库里的图片和 doubao_paint 画的图。'),
+    get description () {
+      return (channels.has('telegram') ? 'Telegram 用 telegram:owner、telegram:聊天ID 或 telegram:群ID:话题ID。表情包和 tg-sticker- 编号可发到 QQ 或 Telegram。' : '') + ('把一张图发到 QQ 聊天：表情包先用 send_meme 拿候选，file_path 填挑中那张的 absPath；doubao_paint 画的图，file_path 填回执里的路径。chat 填聊天地址（如 qq:group:' + EXAMPLE_GROUP() + '）。可以跟一句话一起发，也可以只发图。只接受表情包图库里的图片和 doubao_paint 画的图。')
+    },
     parameters: {
       type: 'object',
       properties: {
@@ -17,6 +19,41 @@
     async execute(args, exec) {
       const raw = typeof args?.file_path === 'string' ? args.file_path.trim() : ''
       if (raw === '') return { ok: false, message: 'file_path 不能为空：传 send_meme / meme_list 给的 path' }
+      const targetChat = typeof args?.chat === 'string' ? args.chat.trim() : ''
+      const nativeSticker = /^tg-sticker-[0-9a-f]{16}$/.test(raw)
+      if (targetChat.startsWith('telegram:') || nativeSticker) {
+        const tg = channels.get('telegram')
+        if (!tg) return { ok: false, message: 'Telegram 还没接上，这次没发。' }
+        try {
+          if (targetChat.startsWith('telegram:')) {
+            const destination = targetChat.slice('telegram:'.length)
+            if (nativeSticker) {
+              await tg.sticker(destination, raw)
+            } else {
+              const file = realpathSync(resolveMemePath(raw))
+              const ext = extname(file).toLowerCase()
+              const stat = statSync(file)
+              if (!memeLocations().roots.some(root => isInside(file, root)) || !MEME_IMAGE_EXT.has(ext) ||
+                  !stat.isFile() || stat.size > MEME_MAX_BYTES || sniffImageExt(file) === null) {
+                return { ok: false, message: '请用 send_meme 给的图库图片或 Telegram 贴纸编号。' }
+              }
+              await tg.sticker(destination, null, readFileSync(file), ext)
+            }
+            return { ok: true, message: '已发出 Telegram 贴纸。' }
+          }
+          const chat = targetChat.replace(/^qq:/, '')
+          if (!/^(?:private|group):\d+$/.test(chat)) return { ok: false, message: '请填写目标 QQ 或 Telegram 地址。' }
+          if (typeof groupBridge?.sendSegments !== 'function') return { ok: false, message: 'QQ 还没接上，这次没发。' }
+          const data = await tg.forQQ(raw)
+          await groupBridge.sendSegments(chat, [{ type: 'image', data: { file: 'base64://' + data.toString('base64') } }])
+          if (chat.startsWith('group:')) groupSpoke(chat.slice(6), '[表情包]')
+          return { ok: true, message: '已作为 QQ 表情图片发出。' }
+        } catch (err) {
+          if (err?.code >= 400 && err?.code < 500) return { ok: false, message: '发送被拒绝，请检查聊天地址、发言权限和贴纸格式。' }
+          return { ok: false, message: '无法确认表情是否发出，请勿重复发送。' }
+        }
+      }
+
       let file
       // 第 34 条：doubao_paint 画的图（只写文件名也认）
       const own = doubaoOwnImage(raw)

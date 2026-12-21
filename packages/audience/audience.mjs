@@ -10,7 +10,7 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.5'
+export const AUDIENCE_VERSION = '1.4.7'
 // 1.4.5：补三行可选工具明行（缺省均未开，开了不再落 table-miss）：dsh-fish 1.3.0 的 her_archive（原文档案，群与来客轮挡）；
 //        fish-ledger 0.2.7 的 context_search、context_aggregate（工具内部已在只读 SQLite 层强制执行 readers ⊆ currentAudience
 //        与撤回墓碑遮罩、未知受众 Fail-Closed 返回 0 行，门放行让群轮也能安全查该群自身历史）。其余判定与 1.4.4 逐字相同。
@@ -168,6 +168,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('mc', 'local-bridge', 'args', { check: 'mc-only' }),
   exactRow('vrc', 'local-bridge', 'args', { check: 'vrc-args' }), // 1.4.4：第 33 条（借主人开着的 VRChat）
   exactRow('sts', 'local-bridge', 'allow'),
+  exactRow('telegram', 'local-bridge', 'allow'), // 代理工具按当前回合区分群内表态和完整操作。
   exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
   // trillion-context（billion-context 的 fork；6，名字来自代理的 manifest，随 fork 版本变）
   exactRow('compress', 'trillion-context', 'allow'),
@@ -374,7 +375,7 @@ const ownerPresentIn = (o) => Boolean(isObj(o) && (o.ownerPresent === true || o.
 // ---------------------------------------------------------------- 一条消息 → 受众记录（见 docs/zh/audience-gate.md「这一轮谁在听」）
 
 const IGNORE_KINDS = new Set([
-  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode',
+  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode', 'ptc-mode',
   'bili-humanism-post-viewing-question', 'bili-humanism-personality-review', 'bili-humanism-shadow-review',
 ])
 const IM_RE = /^(?:sys-)?im-([a-z][a-z0-9]*)-\d+(?:-\d+)?(?:-([amx]))?$/
@@ -432,6 +433,12 @@ export function audienceOfMessage(data, ctx) {
         if (owner === null) return R('owner', { address, gate, teach, media, ownerUnverified: true })
         if (address === owner) return R('owner', { address, gate, teach, media })
         return R('guest', { address, gate, teach, media, ownerMismatch: true })
+      }
+      if (env.channel === 'telegram' && env.chat === 'owner' && sk === 'user' && /^sys-im-telegram-\d+-\d+-a$/.test(rpc)) {
+        return R('owner', { address: 'telegram:owner', gate, teach, media, why: 'telegram' })
+      }
+      if (env.channel === 'telegram' && /^-[1-9]\d*(?::[1-9]\d*)?$/.test(env.chat) && sk === 'user' && /^sys-im-telegram-\d+-\d+-m$/.test(rpc)) {
+        return R('group', { address: 'telegram:' + env.chat, gate, teach, media })
       }
       if (env.channel === 'claude' && env.chat === 'desk') return R('claude', { gate, teach, media })
       if (env.channel === 'mc' && env.chat === 'chat') return R('mc', { gate, teach, media })
@@ -1292,6 +1299,7 @@ const CHECKS = Object.freeze({
     return ok('media:this-chat')
   },
   'media-send': (a, given, g, c) => {
+    if (/^tg-sticker-[a-f0-9]{16}$/.test(a.file_path) && /^(?:telegram:|(?:qq:)?(?:private|group):)/.test(a.chat)) return ok('media:sticker')
     // 正好是这一轮 send_meme 给出的某个 absPath、又不在两个媒体目录里（那两个目录照「本聊天的图」认）：放，不看 single
     if (memeHit(a.file_path, g, c)) return ok('media:meme-this-turn')
     const why = mediaWhy(a.file_path, g, c, ['mediaDir', 'doubaoDir'])

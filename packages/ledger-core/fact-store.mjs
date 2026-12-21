@@ -139,6 +139,12 @@ function sanitizeVisibleChannel(rawChannel) {
   return out || 'self'
 }
 
+// 话题与说话人、编号同在一行，沿用频道里的账号脱敏，空话题不补标签。
+function sanitizeVisibleTopic(topic) {
+  const label = String(topic ?? '').replace(/[\[\]\r\n\u2028\u2029]+/gu, ' ').trim()
+  return label ? sanitizeVisibleChannel(label) : ''
+}
+
 function sanitizeVisibleSpeaker(rawSpeaker, role = 'user') {
   const norm = normalizeSpeaker(rawSpeaker, role)
   if (norm === 'owner' || norm === 'fish' || norm === 'unknown') return norm
@@ -997,10 +1003,12 @@ function parseMetaSafe(metaJson) {
   }
 }
 
-function isCrossSourceMirrorPair(factIdA, kindA, factIdB, kindB) {
-  const kA = String(kindA ?? '')
-  const kB = String(kindB ?? '')
+function isCrossSourceMirrorPair(speaker, a, b) {
+  const kA = String(a.kind ?? '')
+  const kB = String(b.kind ?? '')
   if (kA === 'heard' || kB === 'heard') return true
+  // 没有共同消息号时，她在不同场合说的同一句话各自保留出处和读者。
+  if (speaker === 'fish' && kA === 'utterance' && kB === 'utterance' && a.channel !== b.channel) return false
   const tagOf = (fid, kind) => {
     const f = String(fid ?? '')
     if (f.startsWith('ev_') || kind === 'heard') return 'ev'
@@ -1008,8 +1016,18 @@ function isCrossSourceMirrorPair(factIdA, kindA, factIdB, kindB) {
     if (f.startsWith('rt')) return 'rt'
     return kind || 'other'
   }
-  return tagOf(factIdA, kA) !== tagOf(factIdB, kB)
+  return tagOf(a.fact_id, kA) !== tagOf(b.fact_id, kB)
 }
+
+// 撤回可以沿投递关系影响原段。按消息号定位、合并时只认气泡本身。
+// 子查询里的 f 独立于外层查询，让 aroundRef 走 ref_id 索引。
+const CANONICAL_REF_FROM = `
+  FROM fact_refs r JOIN facts f ON f.fact_id = r.fact_id
+  WHERE r.ref_id = ? AND NOT EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(f.meta_json) THEN f.meta_json END, '$._deliveryMids')
+    WHERE value = r.ref_id
+  )
+`
 
 function ingestFactsCore(db, records, opts = {}) {
   if (!Array.isArray(records) || records.length === 0) return { inserted: 0, preTombstoned: 0 }
@@ -1019,9 +1037,7 @@ function ingestFactsCore(db, records, opts = {}) {
   const selectOld = db.prepare('SELECT rowid, fact_id, seq, ref_id, ts, day_key, channel, speaker, role, kind, topic, body, norm_hash, stripped_hash, readers_json, tombstoned, unfolded, meta_json FROM facts WHERE fact_id = ?')
   const selectCanonicalViaRef = db.prepare(`
     SELECT f.rowid, f.fact_id, f.ts, f.channel, f.kind, f.topic, f.body, f.norm_hash, f.stripped_hash, f.readers_json, f.tombstoned, f.unfolded, f.meta_json
-    FROM fact_refs r
-    JOIN facts f ON f.fact_id = r.fact_id
-    WHERE r.ref_id = ?
+    ${CANONICAL_REF_FROM}
     LIMIT 1
   `)
   const selectByHashInWindow = db.prepare(`
@@ -1117,7 +1133,10 @@ function ingestFactsCore(db, records, opts = {}) {
     ]
     const mids = extractEmbeddedMsgIds(body, extraMids)
     const vis = sanitizeVisibleFactFields({ factId, refId, channel, speaker, role })
-    const allRefs = [...new Set([factId, refId, vis.factId, vis.refId, ...mids].filter((x) => x && x !== '?'))]
+    const deliveryMids = Array.isArray(r.deliveryMids)
+      ? [...new Set(r.deliveryMids.map(v => String(v ?? '').trim()).filter(v => v && v !== '?'))]
+      : []
+    const allRefs = [...new Set([factId, refId, vis.factId, vis.refId, ...mids, ...deliveryMids].filter((x) => x && x !== '?'))]
 
     let incomingTomb = r.tombstoned ? 1 : 0
     let hitPreTomb = false
@@ -1172,7 +1191,7 @@ function ingestFactsCore(db, records, opts = {}) {
         }
       }
 
-      if (!mergedTarget && ts > 0 && (normHash || strippedHash)) {
+      if (!mergedTarget && !deliveryMids.length && ts > 0 && (normHash || strippedHash)) {
         const winStart = kind === 'heard' ? ts - HEARD_MIRROR_AFTER_MS : ts - HEARD_MIRROR_BEFORE_MS
         const winEnd = kind === 'heard' ? ts + HEARD_MIRROR_BEFORE_MS : ts + HEARD_MIRROR_AFTER_MS
         const hashCands = selectByHashInWindow.all(
@@ -1183,23 +1202,23 @@ function ingestFactsCore(db, records, opts = {}) {
           strippedHash || '__none__',
         )
         const matchHashCand = (c) => {
+          const cMeta = parseMetaSafe(c.meta_json)
+          if (cMeta._deliveryMids?.length) return false
           const cMids = getRowMids(c)
           if (hasDistinctExplicitMids(mids, cMids)) return false
           if (mids.length > 0 && cMids.length > 0 && cMids.some((m) => mids.includes(m))) return true
           if (mids.length > 0 && cMids.length > 0) return false
-          const cMeta = parseMetaSafe(c.meta_json)
+          if (!isCrossSourceMirrorPair(speaker, { fact_id: factId, kind, channel }, c)) return false
           if (kind === 'heard') {
             if (cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
             if (String(c.kind) === 'heard' && Math.abs(Number(c.ts) - ts) > DEDUP_WINDOW_MS) return false
             return true
           }
           if (mids.length > 0) {
-            if (String(c.kind) !== 'heard' && !isCrossSourceMirrorPair(factId, kind, c.fact_id, c.kind)) return false
             if (cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
             if (String(c.kind) !== 'heard' && Math.abs(Number(c.ts) - ts) > DEDUP_WINDOW_MS) return false
             return true
           }
-          if (!isCrossSourceMirrorPair(factId, kind, c.fact_id, c.kind)) return false
           if (String(c.kind) === 'heard' && cMeta._pairedHeard && cMeta._pairedHeard !== factId) return false
           if (String(c.kind) !== 'heard' && Math.abs(Number(c.ts) - ts) > DEDUP_WINDOW_MS) return false
           return true
@@ -1241,6 +1260,7 @@ function ingestFactsCore(db, records, opts = {}) {
         const mergedRefs = [...new Set([...(Array.isArray(oldMeta._refs) ? oldMeta._refs : []), ...allRefs])]
         if (mergedMids.length > 0) newMeta._mids = mergedMids
         if (mergedRefs.length > 0) newMeta._refs = mergedRefs
+        if (deliveryMids.length) newMeta._deliveryMids = deliveryMids
         if (kind === 'heard' || String(mergedTarget.kind) === 'heard') {
           newMeta._pairedHeard = kind === 'heard' ? factId : mergedTarget.fact_id
         }
@@ -1315,6 +1335,7 @@ function ingestFactsCore(db, records, opts = {}) {
     const mergedRefs = [...new Set([...(Array.isArray(prevMeta._refs) ? prevMeta._refs : []), ...allRefs])]
     if (mergedMids.length > 0) baseMeta._mids = mergedMids
     if (mergedRefs.length > 0) baseMeta._refs = mergedRefs
+    if (deliveryMids.length) baseMeta._deliveryMids = deliveryMids
     const metaJson = JSON.stringify(baseMeta)
 
     if (
@@ -1970,9 +1991,16 @@ function scoreRunIntegrity(body, positiveRuns, negativeTerms, { strict = false }
   }
 }
 
+function getDeliveryMids(row) {
+  if (!row.meta_json?.includes('"_deliveryMids"')) return null
+  const links = parseMetaSafe(row.meta_json)._deliveryMids
+  return Array.isArray(links) && links.length ? links : null
+}
+
 function createMirrorDeduper() {
   const bySig = new Map()
   return (r) => {
+    if (getDeliveryMids(r)) return true
     const sh = isStr(r.stripped_hash) && r.stripped_hash
       ? r.stripped_hash
       : computeUtteranceStrippedHash(r.speaker, r.body, r.role)
@@ -1986,7 +2014,6 @@ function createMirrorDeduper() {
     const ts = Number(r.ts) || 0
     const mids = getRowMids(r)
     const kind = String(r.kind ?? '')
-    const factId = String(r.fact_id ?? '')
     const prevList = bySig.get(sig)
     if (prevList) {
       for (const p of prevList) {
@@ -1994,7 +2021,7 @@ function createMirrorDeduper() {
           if (!hasDistinctExplicitMids(mids, p.mids)) return false
           continue
         }
-        if (!isCrossSourceMirrorPair(factId, kind, p.factId, p.kind)) continue
+        if (!isCrossSourceMirrorPair(spk, r, p)) continue
         if (p.paired) continue
         let inWindow = false
         if (kind === 'heard' && p.kind !== 'heard') {
@@ -2009,19 +2036,52 @@ function createMirrorDeduper() {
           return false
         }
       }
-      prevList.push({ ts, mids, kind, factId, paired: false })
+      prevList.push({ ts, mids, kind, fact_id: r.fact_id, channel: r.channel, paired: false })
     } else {
       if (bySig.size > 4096) bySig.delete(bySig.keys().next().value)
-      bySig.set(sig, [{ ts, mids, kind, factId, paired: false }])
+      bySig.set(sig, [{ ts, mids, kind, fact_id: r.fact_id, channel: r.channel, paired: false }])
     }
     return true
   }
 }
 
-function dedupeCrossSourceMirrors(rows) {
+// 只读 SQL 展开整段历史。只有同一受众看得到对应的全部气泡时才省去原段。
+function coveredByVisibleDelivery(db, row, audience, liveTomb, excluded) {
+  const links = getDeliveryMids(row)
+  if (!links) return false
+  const lookup = db.prepare('SELECT f.* ' + CANONICAL_REF_FROM)
+  let text = ''
+  for (const mid of links) {
+    const part = lookup.get(mid)
+    if (!part || part.channel !== row.channel || part.speaker !== row.speaker || excluded?.has(part.fact_id)) return false
+    if (!isFactAllowedForAudience(part.readers_json, part.tombstoned, audience, liveTomb, part.fact_id, part.ref_id, part.body, part.meta_json)) return false
+    text += part.body
+  }
+  return text.replace(/\s+/g, '').includes(row.body.replace(/\s+/g, ''))
+}
+
+function dedupeCrossSourceMirrors(rows, anchor) {
   if (rows.length <= 1) return rows
   const accept = createMirrorDeduper()
-  return rows.filter(accept)
+  const kept = rows.filter(accept)
+  const linked = kept.filter(getDeliveryMids)
+  if (!linked.length) return kept
+  const bubbles = new Map()
+  for (const r of kept) {
+    for (const id of getRowMids(r)) bubbles.set(id, r)
+  }
+  const covered = new Set()
+  for (const para of linked) {
+    const text = para.body.replace(/\s+/g, '')
+    for (const id of getDeliveryMids(para)) {
+      const part = bubbles.get(id)
+      if (!part || part === para || part.channel !== para.channel || part.speaker !== para.speaker) continue
+      const fragment = part.body.replace(/\s+/g, '')
+      if (text.includes(fragment)) covered.add(part)
+      else if (fragment.includes(text)) covered.add(para)
+    }
+  }
+  return kept.filter(r => r === anchor || !covered.has(r))
 }
 
 function buildFilterClauses(opts, tzOffsetMin, rolloverHour) {
@@ -2224,7 +2284,7 @@ export function searchFacts(db, opts = {}) {
       const span = Math.max(1, Math.min(20, Number(opts?.aroundWindow) || 5))
       const hasFactRefs = hasTable(db, 'fact_refs')
       const anchorWhereRef = hasFactRefs
-        ? '(f.ref_id = ? OR f.fact_id = ? OR f.fact_id IN (SELECT fact_id FROM fact_refs WHERE ref_id = ?))'
+        ? `(f.ref_id = ? OR f.fact_id = ? OR f.fact_id IN (SELECT f.fact_id ${CANONICAL_REF_FROM}))`
         : '(f.ref_id = ? OR f.fact_id = ?)'
       const anchorParams = hasFactRefs ? [targetRef, targetRef, targetRef] : [targetRef, targetRef]
       const anchor = db.prepare(`
@@ -2280,7 +2340,7 @@ export function searchFacts(db, opts = {}) {
         LIMIT ?
       `).all(...afterParams)
 
-      const combined = dedupeCrossSourceMirrors([...beforeRows, anchor, ...afterRows])
+      const combined = dedupeCrossSourceMirrors([...beforeRows, anchor, ...afterRows], anchor)
       const anchorVis = sanitizeVisibleFactFields({
         factId: anchor.fact_id,
         refId: anchor.ref_id,
@@ -2307,7 +2367,7 @@ export function searchFacts(db, opts = {}) {
           channel: vis.channel,
           speaker: vis.speaker,
           kind: String(row.kind),
-          topic: String(row.topic || ''),
+          topic: sanitizeVisibleTopic(row.topic),
           unfolded: Number(row.unfolded) === 1,
           isAnchor: row.fact_id === anchor.fact_id,
           excerpt: shown.slice(0, excerptChars * 2),
@@ -2315,7 +2375,7 @@ export function searchFacts(db, opts = {}) {
       })
       const lines = [
         `围绕 ${anchorVis.refId}（${anchor.day_key} · ${anchorVis.channel}）的前后 ${items.length} 条原话：`,
-        ...items.map((it) => `${it.isAnchor ? '▶ ' : '  '}[${it.dayKey} · ${it.speaker} · ${it.refId}] ${it.excerpt}`),
+        ...items.map((it) => `${it.isAnchor ? '▶ ' : '  '}[${it.dayKey} · ${it.speaker}${it.topic ? ` · #${it.topic}` : ''} · ${it.refId}] ${it.excerpt}`),
       ]
       return {
         ok: true,
@@ -2399,7 +2459,7 @@ export function searchFacts(db, opts = {}) {
         channel: vis.channel,
         speaker: vis.speaker,
         kind: String(row.kind),
-        topic: String(row.topic || ''),
+        topic: sanitizeVisibleTopic(row.topic),
         unfolded: Number(row.unfolded) === 1,
         verdict: isStr(meta.verdict) ? meta.verdict : null,
         score,
@@ -2931,7 +2991,7 @@ export function projectAudienceData(db, opts = {}) {
     if (!isFactAllowedForAudience(r.readers_json, r.tombstoned, audience, liveTomb, String(r.fact_id), String(r.ref_id), String(r.body), String(r.meta_json || ''))) {
       continue
     }
-    if (!acceptMirror(r)) continue
+    if (!acceptMirror(r) || coveredByVisibleDelivery(db, r, audience, liveTomb, extraExcluded)) continue
     const meta = parseMetaSafe(r.meta_json)
     const vis = sanitizeVisibleFactFields({
       factId: r.fact_id,
@@ -3338,6 +3398,7 @@ export function projectAudienceSnapshot(db, opts = {}) {
           continue
         }
 
+        if (coveredByVisibleDelivery(db, r, audience, liveTomb, extraExcluded)) continue
         const roleStr = String(r.role)
         const visChannel = fastSanitizeChannel(r.channel)
         const visSpeaker = fastSanitizeSpeaker(r.speaker, roleStr)
@@ -3346,7 +3407,7 @@ export function projectAudienceSnapshot(db, opts = {}) {
         const keyHash = sh || nh
         const ts = Number(r.ts) || 0
         const kindStr = String(r.kind)
-        if (keyHash) {
+        if (keyHash && !getDeliveryMids(r)) {
           const spk = visSpeaker === 'owner' || visSpeaker === 'fish' ? visSpeaker : normalizeSpeaker(r.speaker, roleStr)
           const sig = `${spk}\u0000${keyHash}`
           const mids = getRowMids({ body, meta_json: metaRaw })
@@ -3361,7 +3422,7 @@ export function projectAudienceSnapshot(db, opts = {}) {
                 }
                 continue
               }
-              if (!isCrossSourceMirrorPair(rawFid, kindStr, p.factId, p.kind)) continue
+              if (!isCrossSourceMirrorPair(spk, r, p)) continue
               if (p.paired) continue
               let inWin = false
               if (kindStr === 'heard' && p.kind !== 'heard') {
@@ -3380,13 +3441,13 @@ export function projectAudienceSnapshot(db, opts = {}) {
           }
           if (suppressed) continue
           if (prevList) {
-            prevList.push({ ts, mids, kind: kindStr, factId: rawFid, paired: false })
+            prevList.push({ ts, mids, kind: kindStr, fact_id: rawFid, channel: r.channel, paired: false })
           } else {
             if (slidingMirrors.size >= 2048) {
               const firstKey = slidingMirrors.keys().next().value
               slidingMirrors.delete(firstKey)
             }
-            slidingMirrors.set(sig, [{ ts, mids, kind: kindStr, factId: rawFid, paired: false }])
+            slidingMirrors.set(sig, [{ ts, mids, kind: kindStr, fact_id: rawFid, channel: r.channel, paired: false }])
           }
         }
 

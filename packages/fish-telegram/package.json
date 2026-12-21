@@ -1,0 +1,72 @@
+{
+  "name": "@mochi-fish/fish-telegram",
+  "version": "0.1.0",
+  "description": "把 Telegram 私聊和白名单群接到 dsh-fish 的同一条会话。支持引用、话题、照片、动态贴纸、Bot API 和本机配对面板。",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-fish",
+    "telegram",
+    "telegram-bot-api",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-telegram"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./ui/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "cordis.patch.yml",
+    "account.mjs",
+    "bot.mjs",
+    "operations.mjs",
+    "media.mjs",
+    "groups.mjs",
+    "group.mjs",
+    "pair.mjs",
+    "setup.mjs",
+    "settings.mjs",
+    "ui/",
+    "README.md",
+    "README_en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": "0.2.1-rc.4 || >=0.2.2-rc.5 <0.3.1-0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "canvaskit-wasm": "0.42.0"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": []
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "fish-telegram-pair": "setup.mjs",
+    "fish-telegram-group": "group.mjs"
+  }
+}
