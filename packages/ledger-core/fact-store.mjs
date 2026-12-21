@@ -139,6 +139,12 @@ function sanitizeVisibleChannel(rawChannel) {
   return out || 'self'
 }
 
+// 话题与说话人、编号同在一行，沿用频道里的账号脱敏，空话题不补标签。
+function sanitizeVisibleTopic(topic) {
+  const label = String(topic ?? '').replace(/[\[\]\r\n\u2028\u2029]+/gu, ' ').trim()
+  return label ? sanitizeVisibleChannel(label) : ''
+}
+
 function sanitizeVisibleSpeaker(rawSpeaker, role = 'user') {
   const norm = normalizeSpeaker(rawSpeaker, role)
   if (norm === 'owner' || norm === 'fish' || norm === 'unknown') return norm
@@ -2307,7 +2313,7 @@ export function searchFacts(db, opts = {}) {
           channel: vis.channel,
           speaker: vis.speaker,
           kind: String(row.kind),
-          topic: String(row.topic || ''),
+          topic: sanitizeVisibleTopic(row.topic),
           unfolded: Number(row.unfolded) === 1,
           isAnchor: row.fact_id === anchor.fact_id,
           excerpt: shown.slice(0, excerptChars * 2),
@@ -2315,7 +2321,7 @@ export function searchFacts(db, opts = {}) {
       })
       const lines = [
         `围绕 ${anchorVis.refId}（${anchor.day_key} · ${anchorVis.channel}）的前后 ${items.length} 条原话：`,
-        ...items.map((it) => `${it.isAnchor ? '▶ ' : '  '}[${it.dayKey} · ${it.speaker} · ${it.refId}] ${it.excerpt}`),
+        ...items.map((it) => `${it.isAnchor ? '▶ ' : '  '}[${it.dayKey} · ${it.speaker}${it.topic ? ` · #${it.topic}` : ''} · ${it.refId}] ${it.excerpt}`),
       ]
       return {
         ok: true,
@@ -2399,7 +2405,7 @@ export function searchFacts(db, opts = {}) {
         channel: vis.channel,
         speaker: vis.speaker,
         kind: String(row.kind),
-        topic: String(row.topic || ''),
+        topic: sanitizeVisibleTopic(row.topic),
         unfolded: Number(row.unfolded) === 1,
         verdict: isStr(meta.verdict) ? meta.verdict : null,
         score,

@@ -1109,14 +1109,21 @@ describe('drift-scanner：零代写离线状态失步查证与常驻地图', () 
     const r5Db = openFactStore(':memory:')
     try {
       ingestFacts(r5Db, [
-        { factId: 'd1-1', seq: 100, refId: 'r-d1-1', ts: T0 + 1000, channel: 'qq:private', speaker: 'owner', role: 'user', kind: 'utterance', body: '第一天第一句', readers: ['fish', 'owner'] },
-        { factId: 'd1-2', seq: 101, refId: 'r-d1-2', ts: T0 + 2000, channel: 'qq:private', speaker: 'fish', role: 'assistant', kind: 'utterance', body: '第一天第二句', readers: ['fish', 'owner'] },
+        { factId: 'd1-1', seq: 100, refId: 'r-d1-1', ts: T0 + 1000, channel: 'qq:private', speaker: 'owner', role: 'user', kind: 'utterance', body: '第一天第一句', topic: '周末 [qq:private:10000]\n[周一]', readers: ['fish', 'owner'] },
+        { factId: 'd1-2', seq: 101, refId: 'r-d1-2', ts: T0 + 2000, channel: 'qq:private', speaker: 'fish', role: 'assistant', kind: 'utterance', body: '第一天第二句', topic: '采用主人的措辞', readers: ['fish', 'owner'] },
         { factId: 'd2-1', seq: 1, refId: 'r-d2-1', ts: T0 + DAY + 1000, channel: 'qq:private', speaker: 'owner', role: 'user', kind: 'utterance', body: '第二天重启后第一句', readers: ['fish', 'owner'] },
-        { factId: 'd2-other', seq: 2, refId: 'r-d2-other', ts: T0 + DAY + 500, channel: 'qq:private', speaker: 'guest:30000002', role: 'user', kind: 'utterance', body: '非主人私聊绝不能混入主人上下文', readers: ['fish'] },
+        { factId: 'd2-other', seq: 2, refId: 'r-d2-other', ts: T0 + DAY + 500, channel: 'qq:private', speaker: 'guest:30000002', role: 'user', kind: 'utterance', body: '非主人私聊绝不能混入主人上下文', topic: '另一个场合', readers: ['fish'] },
       ])
       const ar = searchFacts(r5Db, { aroundRef: 'r-d2-1', aroundWindow: 2, audience: { mode: 'owner' } })
       assert.deepEqual(ar.items.map((x) => x.refId), ['r-d1-1', 'r-d1-2', 'r-d2-1'])
       assert.equal(ar.items.some((x) => x.excerpt.includes('非主人私聊')), false)
+      assert.match(ar.text, /fish · #采用主人的措辞 · r-d1-2\] 第一天第二句/u)
+      assert.doesNotMatch(ar.text, /另一个场合/u)
+      const hit = searchFacts(r5Db, { query: '第一天第一句', audience: { mode: 'owner' } })
+      for (const result of [hit, ar]) {
+        assert.match(result.text, /#周末\s+qq:private\s+周一/u)
+        assert.doesNotMatch(result.text, /qq:private:10000|\n\[周一/u)
+      }
     } finally {
       r5Db.close()
     }
