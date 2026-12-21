@@ -38,12 +38,22 @@ node build.mjs --owner 兔 --maintainer 维护助手   # 换成中性单字称�
 node build.mjs --owner 阿明 --maintainer 小助手   # 换成你自己的称呼
 ```
 
-写出来的两份文件在 `dist/` 里：
+### 启用中文压缩规则
 
-1. `dist/fish.json`：拷进代理的包目录（通常是 `~/.config/trillion-context/packs/fish.json`；fork 以前的老装法是 `~/.config/billion-context/packs/fish.json`），其中已自带 `prompts`、`promptSections`、`nudgeSections` 与 `toolPrompts`。
-2. `dist/compress-block.json`：可选放进代理配置（`trillion-context.json`，老装法是 `billion-context.json`）的 `"compress"` 键。里面的 `acknowledgePromptsRisk: true` 不能少：没有它，内核不让覆盖自带的规则。
+在 trillion-context 1.1.1 和 1.1.9 上，**即使工具说明已变成中文，写摘要时也可能还在用默认规则**。要让写摘要、二层合并、三层压缩都用这份规则，按下面两步配置。
 
-改完配置以后，按代理说明重读配置。包的内容每次请求都会重读；工具说明要等宿主重启才换。
+1. 把 `dist/fish.json` 拷到代理的用户包目录，通常是 `~/.config/trillion-context/packs/fish.json`。沿用旧目录的安装用 `~/.config/billion-context/packs/fish.json`。单独指定 `TRILLION_CONFIG_FILE` 只改配置文件路径，不会移动包目录。项目里的同名包优先。
+2. 打开代理实际读取的配置文件（通常叫 `trillion-context.json` 或 `billion-context.json`）。检查同一次构建的 `dist/compress-block.json`，把里面的三个字段合入顶层 `compress` 对象，保留原有的搜索、窗口等设置。已有自定义规则时先对照差异。
+
+| `compress` 下的字段 | 作用 |
+| --- | --- |
+| `promptPack` 设为 `"fish"` | 选用包里的读摘要说明、催压提示和工具说明 |
+| `prompts` | 提供四段压缩正文。只选包名时，代理不会把 `fish.json` 里的 `prompts` 自动填到这里 |
+| `acknowledgePromptsRisk` 设为 `true` | 确认接受覆盖默认规则的风险。未确认时，代理忽略自定义正文 |
+
+如果只想换提示和工具说明，完成第 1 步并设置 `compress.promptPack` 即可。更新规则或改称呼时，两份文件要一起核对。
+
+让代理重读配置，重启宿主以刷新已注册的工具说明。若仍不生效，检查代理日志里的 `promptPack "fish" not found`（找不到包）和 `prompts override IGNORED`（未确认覆盖风险）。也检查当前供应商或模型是否单独覆盖了配置。宿主注册工具时只看顶层设置。
 
 ## 称呼
 
