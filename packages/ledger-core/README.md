@@ -1,6 +1,6 @@
 # @mochi-fish/ledger-core
 
-岸边证据账与本地原话事实底座的纯 JavaScript 核心（`SCHEMA = 1`，`FACT_SCHEMA_VERSION = 5`，版本 `0.2.1`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`、`node:sqlite`、`node:child_process`、`node:worker_threads`），零外部依赖，供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
+岸边证据账与本地原话事实底座的纯 JavaScript 核心（`SCHEMA = 1`，`FACT_SCHEMA_VERSION = 5`）。只用 Node.js 内置模块（`fs`、`path`、`crypto`、`os`、`perf_hooks`、`node:sqlite`、`node:child_process`、`node:worker_threads`），零外部依赖，供路由桥、宿主插件 [`fish-ledger`](../fish-ledger/) 与离线对账工具共用。
 
 ## 安装
 
@@ -33,6 +33,12 @@ import { scanStateDrift, findRedundantStateClusters, buildResidentMap } from '@m
 | 杂项 | `isoOf`、`localDay`、`localMonth`、`providerOf`、`randomInstance`、`procStartIso` |
 | `./fact-store`（`FACT_SCHEMA_VERSION = 5`） | `openFactStore`、`ingestFacts`、`ingestNotes`、`ingestBeliefs`、`appendTurnFacts`、`appendTurnFactsAsync`、`reconcileFactStore`、`markTombstoned`、`searchFacts`、`aggregateFacts`、`queryFactsSql`、`queryContext`、`projectAudienceSnapshot`、`closeFactSqlWorkers`、`sanitizeVisibleFactFields`、`mergeFactReaders`、`stripMediaAndRoutingMarkers`、`loadOrCreateFactHmacKey`、`toKeyedPrivateChannel` |
 | `./drift-scanner` | `scanStateDrift`、`findRedundantStateClusters`、`renderNightlyEvidence`、`buildResidentMap`、`buildCrossAudienceFactOverview` |
+
+## 原段与实际发出的消息
+
+同一次发送可能拆成几条消息，一条消息也可能跨过两个原段。导入方核实了作者、读者、投递回执和完整文字后，可在每条原段记录的 `deliveryMids` 中按发送顺序列出与它重叠的消息号。只凭相近的时间或相似的文句无法确定这层关系。没有依据就留空。
+
+`msgIds` 仍用于定位实际的消息。按消息号撤回时，覆盖它的原段会一起隐藏，其他气泡保留原有编号和读者。检索和计数会省去被完整覆盖的重复文字。只读 SQL 优先展示看得见的实际投递。已建的库需要导入方补齐关联，单独升级核心不会推测旧记录的来源。
 
 ## 版本核对
 
