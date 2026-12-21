@@ -132,10 +132,10 @@ ok(
 m.endTurn(1)
 
 // 2) 常驻时间目录：真实 dsh-fish notes.json + events.jsonl nshow: 活跃/静置便条分流计数 + fact.db 统计与指路（零私密原句）
-const twentyDaysAgo = new Date(Date.now() - 20 * 86_400_000).toISOString()
+const [twentyDaysAgo, firstShow, secondShow] = [20, 18, 16].map((days) => new Date(Date.now() - days * 86_400_000).toISOString())
 writeFileSync(join(m.fishRoot, 'events.jsonl'), [
-  JSON.stringify({ id: 'ev_01NSHOW0000000000000000001', type: 'meta', ts: twentyDaysAgo, text: 'nshow:n2 2026-11-22' }),
-  JSON.stringify({ id: 'ev_01NSHOW0000000000000000002', type: 'meta', ts: twentyDaysAgo, text: 'nshow:n2 2026-11-29' }),
+  JSON.stringify({ id: 'ev_01NSHOW0000000000000000001', type: 'meta', ts: firstShow, text: `nshow:n2 ${firstShow.slice(0, 10)}` }),
+  JSON.stringify({ id: 'ev_01NSHOW0000000000000000002', type: 'meta', ts: secondShow, text: `nshow:n2 ${secondShow.slice(0, 10)}` }),
 ].join('\n') + '\n')
 writeFileSync(join(m.fishRoot, 'notes.json'), JSON.stringify([
   { id: 'n1', text: '周末提醒买茶叶', status: 'open', due: '', waiting: '', created: new Date().toISOString(), revisedAt: null, progress: [] },
