@@ -1879,6 +1879,11 @@ function createLedgerPlugin(ctx, config) {
     const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
     const isPrivateTurn = rawGate.cls === 'open' && rawGate.uncertain !== true && rawGate.lost !== true
     const singleAud = rawGate.single
+    const noteAdd = tool === 'her_note' && A.noteAddOnly(exec.arguments)
+    // 这里只遮回执，不能撤销已经执行的动作。无论成败都用同一句，避免透露便条是否存在。
+    const hidden = !isPrivateTurn && tool === 'her_note' && !noteAdd && isObj(exec.arguments) && exec.arguments.action !== 'list'
+      ? '这轮看不到便条的修改结果。改动可能已经生效。'
+      : ENDOGENOUS_FALLBACK
 
     // 1. 单调墓碑过滤（主人轮与非主人轮一视同仁）
     const structItems = extractStructuredItems(result)
@@ -1903,7 +1908,7 @@ function createLedgerPlugin(ctx, config) {
           const cleanedBlocks = keptBlocks.filter((b) => b.kind !== 'ops-head' || stillHasOps)
           const stillHasAny = cleanedBlocks.some((b) => b.kind === 'row' || b.kind === 'ops')
           if (!stillHasAny) {
-            workingText = isPrivateTurn && tool === 'her_recall' ? '你翻了，没翻到。' : ENDOGENOUS_FALLBACK
+            workingText = isPrivateTurn && tool === 'her_recall' ? '你翻了，没翻到。' : hidden
             if (!isPrivateTurn || tool !== 'her_recall') bumpEndogenous(tool, 'fallbackReplaced', 1)
             return replaceAcceptText(d, workingText)
           }
@@ -1914,7 +1919,7 @@ function createLedgerPlugin(ctx, config) {
           if (workingText.includes(m)) {
             bumpEndogenous(tool, 'tombstoned', 1)
             bumpEndogenous(tool, 'fallbackReplaced', 1)
-            return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+            return replaceAcceptText(d, hidden)
           }
         }
       }
@@ -1931,7 +1936,7 @@ function createLedgerPlugin(ctx, config) {
       return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
     }
     if (tool === 'her_note') {
-      if (A.noteAddOnly(exec?.arguments)) {
+      if (noteAdd) {
         return tombRemoved > 0 ? replaceAcceptText(d, workingText) : d
       }
       const rIndex = loadReadersIndex()
@@ -1939,7 +1944,7 @@ function createLedgerPlugin(ctx, config) {
       const noteRows = parsed.blocks.filter((b) => b.kind === 'row')
       if (noteRows.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
-        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+        return replaceAcceptText(d, hidden)
       }
       const kept = []
       let dropped = 0
@@ -1951,7 +1956,7 @@ function createLedgerPlugin(ctx, config) {
       if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
       if (kept.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
-        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+        return replaceAcceptText(d, hidden)
       }
       const rebuilt = [...parsed.head, ...kept.flatMap((b) => b.lines), ...parsed.tail].join('\n')
       return replaceAcceptText(d, rebuilt)
