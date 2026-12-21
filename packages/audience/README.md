@@ -1,6 +1,6 @@
 # @mochi-fish/audience
 
-按受众判定工具调用权限的纯函数核心（`AUDIENCE_VERSION = '1.4.5'`）。模块本身零 `import`，不读文件系统、环境变量、系统时钟或随机数，可直接作为 ES Module 导入（供 [`fish-ledger`](../fish-ledger/) 使用），也可剥除行首 `export ` 后内嵌进单文件桥作同表兜底。
+按受众判定工具调用权限的纯函数核心（`AUDIENCE_VERSION = '1.4.6'`）。模块本身零 `import`，不读文件系统、环境变量、系统时钟或随机数，可直接作为 ES Module 导入（供 [`fish-ledger`](../fish-ledger/) 使用），也可剥除行首 `export ` 后内嵌进单文件桥作同表兜底。
 
 ## 安装
 
