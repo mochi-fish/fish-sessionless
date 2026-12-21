@@ -77,7 +77,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.7' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
+const PLUGIN_VERSION = '0.2.9' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096

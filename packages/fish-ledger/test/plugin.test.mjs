@@ -175,6 +175,10 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
 
   test('P0 证据账与 readers 索引：主人轮记 owner、群轮记群假名，磁盘零原文与零真号码', async () => {
     const h = await bootHarness()
+    const hb = JSON.parse(fs.readFileSync(path.join(h.ledgerRoot, 'plugin', 'heartbeat.json'), 'utf8'))
+    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    assert.equal(hb.version, pkg.version)
+    assert.equal(hb.coreVersion, pkg.dependencies['@mochi-fish/ledger-core'])
     h.emit('request/context', { provider: 'deepseek', model: 'deepseek-chat' })
     h.emit('turn/start', { turn: 1 })
     h.emit('user/message', {
