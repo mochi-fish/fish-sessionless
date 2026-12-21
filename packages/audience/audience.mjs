@@ -374,7 +374,7 @@ const ownerPresentIn = (o) => Boolean(isObj(o) && (o.ownerPresent === true || o.
 // ---------------------------------------------------------------- 一条消息 → 受众记录（见 docs/zh/audience-gate.md「这一轮谁在听」）
 
 const IGNORE_KINDS = new Set([
-  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode',
+  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode', 'ptc-mode',
   'bili-humanism-post-viewing-question', 'bili-humanism-personality-review', 'bili-humanism-shadow-review',
 ])
 const IM_RE = /^(?:sys-)?im-([a-z][a-z0-9]*)-\d+(?:-\d+)?(?:-([amx]))?$/

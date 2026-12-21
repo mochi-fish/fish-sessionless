@@ -195,6 +195,15 @@ describe('T1-a audienceOfMessage', () => {
 // ---------------------------------------------------------------- T1-b 归约的序列
 
 describe('T1-b turnReduce / turnGate', () => {
+  test('宿主重置 PTC 环境时保留原受众，后续群消息照常收窄权限', () => {
+    const reset = userMsg('PTC reset', undefined, { kind: 'ptc-mode' })
+    const turn = ownerTurn().user(reset)
+    assert.equal(turn.gate().cls, 'open')
+    turn.user(qqGroup(10001)).user(reset)
+    assert.equal(turn.gate().cls, 'gate')
+    assert.equal(turn.gate().single, G1)
+    assert.deepEqual(turn.gate().gatedBy, ['group'])
+  })
   test('开头主人、中途 steer 进群：之前 open，之后 gate', () => {
     const s = ownerTurn()
     assert.equal(s.gate().cls, 'open')
