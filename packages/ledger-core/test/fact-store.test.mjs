@@ -178,6 +178,52 @@ describe('fact-store：SQLite FTS5 检索、未折近期尾巴与 around 展开'
 })
 
 describe('fact-store：受众隔离（readers <= currentAudience）与单调撤回墓碑', () => {
+  test('原段横跨两条投递时，撤回只影响覆盖它的段落，不改另一条和另发的同文', () => {
+    const db = openFactStore()
+    try {
+      const line = { ts: T0, speaker: 'fish', role: 'assistant', kind: 'utterance', readers: ['fish', 'owner'], channel: 'qq:private' }
+      const start = { ...line, factId: 'rt_tree', msgIds: ['tree'], body: '今天种了一棵桂花树' }
+      const end = { ...line, factId: 'rt_bloom', msgIds: ['bloom'], body: '开花了就去摘' }
+      const para = { ...line, ts: T0 + 20, factId: 'corpus_tree', body: start.body + ' ' + end.body, deliveryMids: ['tree', 'bloom'] }
+      ingestFacts(db, [para, start, end, { ...start, factId: 'rt_again', msgIds: ['again'] }])
+      const audience = { mode: 'owner' }
+      const at = (aroundRef, ids = []) => searchFacts(db, {
+        audience, aroundRef, tombstones: { ids },
+      }).items.find(x => x.isAnchor)?.excerpt
+      assert.equal(at('tree'), start.body)
+      assert.equal(at('corpus_tree'), para.body)
+      assert.equal(at('corpus_tree', ['tree']), undefined)
+      assert.equal(at('corpus_tree', ['bloom']), undefined)
+      assert.equal(at('bloom', ['tree']), end.body)
+      const query = '桂花树'
+      assert.equal(searchFacts(db, { audience, query }).items.length, 2)
+      assert.equal(aggregateFacts(db, { mode: 'count', audience, query }).summary.total, 2)
+      const sql = 'SELECT ref_id FROM facts ORDER BY ref_id'
+      assert.deepEqual(queryFactsSql(db, { sql, audience }).rows.map(x => x.ref_id), ['rt_again', 'rt_bloom', 'rt_tree'])
+      markTombstoned(db, { ids: ['tree'] })
+      assert.equal(at('corpus_tree'), undefined)
+      assert.equal(at('again'), start.body)
+      assert.equal(at('bloom'), end.body)
+    } finally { db.close() }
+  })
+
+  test('投递关联不能借用原段的读者，已撤回的气泡也不能从后来导入的原段读到', () => {
+    const db = openFactStore()
+    try {
+      const line = { ts: T0, speaker: 'fish', role: 'assistant', kind: 'utterance', body: '纸条夹在书里' }
+      const part = { ...line, factId: 'rt_paper', msgIds: ['paper'], readers: ['fish'], channel: 'qq:private:habcdefabcdefabcd' }
+      const para = { ...line, factId: 'corpus_paper', deliveryMids: ['paper'], readers: ['fish', 'owner'], channel: 'qq:private' }
+      const audience = { mode: 'owner' }
+      const sql = 'SELECT ref_id FROM facts'
+      ingestFacts(db, [part, para])
+      assert.deepEqual(queryFactsSql(db, { sql, audience }).rows.map(x => x.ref_id), ['corpus_paper'])
+      assert.equal(searchFacts(db, { audience, aroundRef: 'paper' }).items.length, 0)
+      markTombstoned(db, { ids: ['paper'] })
+      ingestFacts(db, [{ ...para, factId: 'corpus_import' }])
+      assert.equal(searchFacts(db, { audience, query: '纸条' }).items.length, 0)
+    } finally { db.close() }
+  })
+
   test('不同私聊里相同的发言不能只凭正文和时间合并', () => {
     const line = { speaker: 'fish', role: 'assistant', kind: 'utterance', body: '紫苏长出新叶了。' }
     const sent = { ...line, ts: T0, factId: 'rt_leaf', msgIds: ['leaf-post'], channel: 'qq:private', readers: ['fish', 'owner'] }
