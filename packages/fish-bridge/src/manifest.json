@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "8da77369a339c8891a99081db336a40b9c089e79efe97e5921da91af409b0a1a",
-    "bytes": 1000043
+    "sha256": "c587d41297be6f76f1acf1b8a72f4f66988fa12e567787acedb35c387175b9fd",
+    "bytes": 1008013
   },
   "modules": [
     {
@@ -228,8 +228,8 @@
         },
         {
           "path": "parts/20-apply/01-01-inbound.frag.mjs",
-          "sha256": "0270e69d27c4a7eb53eafd15f54f0284ce07431645884354e58b58c79ede1356",
-          "bytes": 3432,
+          "sha256": "bf6057470fd77d0dfafe98de59471e03b9587e992181f22f3d2c01395d464780",
+          "bytes": 3445,
           "lines": [
             3195,
             3253
@@ -429,8 +429,8 @@
       "files": [
         {
           "path": "parts/20-apply/04-00-meme-to-qq.frag.mjs",
-          "sha256": "e9eb65144ae42f6afc88b73a99678c5723831c65b330afa7bdc761626b3c7522",
-          "bytes": 5308,
+          "sha256": "3fc5d05d1599ef95d703b38304f5dd6ab6536c4235892a188a9172c8b4abbea0",
+          "bytes": 7695,
           "lines": [
             4563,
             4641
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "2c5f11c385c9cf678c7087d0f68fda499e787fc9e097ea1620d4a50ab86f4271",
-          "bytes": 26990,
+          "sha256": "c72f1f9186e247e6bbe6e67e2a10668c4779e00cad09c3b410a967d0da8b1ffb",
+          "bytes": 30993,
           "lines": [
             6357,
             6765
@@ -812,8 +812,8 @@
       "files": [
         {
           "path": "parts/20-apply/23-00-dike.frag.mjs",
-          "sha256": "d6e6bb49a7870b3e287f574b599c0ff8ff8bf68ac8b3c6e29673e6623d7ae117",
-          "bytes": 93689,
+          "sha256": "8e6e527844179ad7629aa0000d6b6a859b43940b47131b705dce6b34aa70e259",
+          "bytes": 93819,
           "lines": [
             9321,
             11360
@@ -907,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "2e7b91c6c2b53f1216e4378eed1ff89034e677b91fea12ede5a401dc74e14b17",
-          "bytes": 45823,
+          "sha256": "9618e2692122e7908379a75228b4fe6171ea3500666589ce3218883fbd324ce0",
+          "bytes": 46300,
           "lines": [
             12458,
             13135
@@ -967,8 +967,8 @@
       "files": [
         {
           "path": "parts/20-apply/30-00-memewiki.frag.mjs",
-          "sha256": "4981ec85e996a98edac00aae45b440dfad576164b19367e3535872a932dbacba",
-          "bytes": 15594,
+          "sha256": "7c42f5680c1cfef0eccb7a98bb6a26094dd2e2c91068e8250ce42abd6c7675df",
+          "bytes": 16237,
           "lines": [
             13912,
             14129
@@ -1120,8 +1120,8 @@
       "files": [
         {
           "path": "parts/20-apply/34-00-helper.frag.mjs",
-          "sha256": "5820feac03ca462978b2318c7380c6d8b4c78619607d138fb9398e410d1142ac",
-          "bytes": 35636,
+          "sha256": "c957b59785412bfd1c5e19f43bd1a55c3d8286e6544b06d136b8690c5975d0a2",
+          "bytes": 35953,
           "lines": [
             15678,
             16215

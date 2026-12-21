@@ -281,7 +281,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.6')
+    assert.equal(st.audience.version, '1.4.7')
     assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
@@ -350,7 +350,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     for (const a of ['free', 'join', 'do', 'look']) assert.equal(await kind(a), 'allow', '只有 vrc 的轮：' + a)
     assert.equal(await kind('jump'), 'deny', '别的 action 拒')
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.6')
+    assert.equal(st.audience.version, '1.4.7')
     assert.ok(Object.hasOwn(st.byKind, 'vrc'), 'byKind 里有 vrc')
     assert.ok(st.byKind.vrc >= 1)
     h.ctx.dispose()

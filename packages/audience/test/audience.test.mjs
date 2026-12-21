@@ -88,6 +88,15 @@ const ownerTurn = () => new Sim().start().user(qqPrivate(20002, 'a'))
 describe('T1-a audienceOfMessage', () => {
   const kindOf = (m, ctx = { ownerChat: OWNER }) => A.audienceOfMessage(m, ctx).kind
 
+  test('Telegram 配对私聊、带第三方引用的私聊和群话题分开识别', () => {
+    assert.equal(kindOf(imMsg('telegram', 'owner', 'a')), 'owner')
+    assert.equal(kindOf(imMsg('telegram', 'owner', 'x')), 'unknown')
+    assert.equal(kindOf(imMsg('telegram', 'owner', 'm')), 'unknown')
+    assert.equal(kindOf(imMsg('telegram', '-10002:9', 'm')), 'group')
+    assert.equal(kindOf(imMsg('telegram', '-10002:9', 'a')), 'unknown')
+    assert.equal(kindOf(userMsg('（私聊 · telegram:owner）', 'sys-im-qq-1-2-a')), 'unknown')
+    assert.equal(A.rowOf('telegram').row.v, 'allow')
+  })
   test('第 1 行：宿主和插件的上下文、续问一律不算触发', () => {
     for (const k of ['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode',
       'bili-humanism-post-viewing-question', 'bili-humanism-personality-review', 'bili-humanism-shadow-review',
@@ -396,7 +405,7 @@ describe('T1-d 工具表', () => {
     assert.equal(fixture.filter((x) => x.startsWith('mcp__wincu__')).length, 26)
     assert.deepEqual(by.args.sort(), ['acp_status', 'doubao_paint', 'glob', 'grep', 'her_note', 'learn_meme', 'mc', 'qq_group_switch', 'qq_history', 'qqbot_send_file', 'read', 'read_image'])
   })
-  test('桥藏的 8 个 Mem 工具、bili_sub 都有行（藏着就不管，放出来照行判）；表里的精确行都在这 101 个或藏着的名单里', () => {
+  test('桥藏的 8 个 Mem 工具、bili_sub 都有行（藏着就不管，放出来照行判）；表里的精确行都在可见、可选或隐藏名单里', () => {
     for (const name of MEM_HIDDEN_8) {
       const { row } = A.rowOf(name)
       assert.equal(row.v, 'deny')
@@ -405,9 +414,9 @@ describe('T1-d 工具表', () => {
     assert.equal(A.rowOf('bili_sub').row.v, 'allow')
     assert.equal(A.rowOf('bili_sub').row.hidden, 'bridge-hidden')
     const exact = A.GATE_TABLE.filter((r) => r.match === 'exact')
-    const OPTIONAL_EXACT = new Set(['vrc', 'her_archive', 'context_search', 'context_aggregate', 'context_query'])
+    const OPTIONAL_EXACT = new Set(['telegram', 'vrc', 'her_archive', 'context_search', 'context_aggregate', 'context_query'])
     for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || OPTIONAL_EXACT.has(r.name), `${r.name} 既不在 104 个里也没标藏着`)
-    assert.equal(exact.length, 104 + 8 + 1 + 3 + 5, '104 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + 5 个可选模块（vrc / her_archive / context_search / context_aggregate / context_query）')
+    assert.equal(exact.length, 104 + 8 + 1 + 3 + 6, '104 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + 6 个可选模块（telegram / vrc / her_archive / context_search / context_aggregate / context_query）')
     assert.equal(new Set(A.GATE_TABLE.map((r) => r.id)).size, A.GATE_TABLE.length, '行 id 不重复')
   })
   test('1.4.5：her_archive 在外人轮挡（不算 tableMiss）；context_search / context_aggregate / context_query 放行由其物理受众裁剪快照自过滤', () => {

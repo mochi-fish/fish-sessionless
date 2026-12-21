@@ -1,0 +1,234 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { telegramTool } from './operations.mjs'
+import { groupsFor, addressed } from './groups.mjs'
+import { digest, previewOf, uploadSticker, forQQ } from './media.mjs'
+import { BotError, fromPrivate } from './bot.mjs'
+import { save } from './account.mjs'
+import { createControl, settingsHandler } from './settings.mjs'
+
+export const name = 'fish-telegram'
+
+function stickerLabel(sticker) {
+  const kind = sticker.is_video ? 'WebM' : sticker.is_animated ? 'TGS' : 'WebP'
+  const key = 'tg-sticker-' + digest(sticker.file_unique_id).slice(0, 16)
+  return { key, text: '〔Telegram ' + kind + ' 贴纸 ' + (sticker.emoji || '') + ' · ' + key + '〕' }
+}
+
+function photo(m) {
+  return m?.photo || /^image\/(jpeg|png|webp)$/.test(m?.document?.mime_type)
+}
+
+function person(user) {
+  return [user?.first_name, user?.last_name].filter(Boolean).join(' ').replace(/[\r\n]/g, ' ')
+}
+
+export function replyContext(message, owner, bot) {
+  const result = { id: message.message_id }
+  const r = message.reply_to_message ?? message.external_reply
+  const selection = message.quote?.text
+  if (!r && !selection) return result
+  const origin = r?.forward_origin ?? r?.origin
+  const author = r?.sender_chat?.title || (origin
+    ? person(origin.sender_user) || origin.sender_user_name || origin.chat?.title || '来源未公开'
+    : r?.from?.id === bot ? '你' : r?.from?.id === owner ? '主人' : person(r?.from) || '未知作者')
+  const ref = r?.message_id ? ' · 编号 ' + r.message_id : ''
+  const label = message.external_reply ? '外部引用' : origin ? '引用转发' : '引用'
+  const body = selection || r?.text || r?.caption
+  const attachment = r?.sticker ? stickerLabel(r.sticker).text : photo(r) ? '〔照片〕' : r?.animation ? '〔动画〕' : r?.voice ? '〔语音〕' : r?.document ? '〔文件〕' : ''
+  const quoted = [attachment, body].filter(Boolean).join(' ') || '（Telegram 未提供原文）'
+  result.quote = '〔' + label + (selection ? '片段' : '') + ' · ' + author + ref + '〕\n> ' + quoted.replace(/\r?\n/g, '\n> ')
+  result.foreign = !!(message.external_reply || origin || r?.sender_chat || (r?.from?.id !== owner && r?.from?.id !== bot))
+  return result
+}
+
+export function incoming(message, owner, groups = [], me) {
+  if (!message || message.sender_business_bot || message.business_connection_id) return
+  if (message.chat?.type === 'group' || message.chat?.type === 'supergroup') {
+    if (!groups.includes(message.chat.id) || message.from?.is_bot || message.sender_chat ||
+        !message.from?.id || !addressed(message, me)) return
+    const who = person(message.from)
+    const topic = message.is_topic_message && message.message_thread_id ? ':' + message.message_thread_id : ''
+    const group = { chat: String(message.chat.id) + topic, speakerId: 'telegram:' + message.from.id, speakerName: who }
+    const body = message.text || message.caption || ''
+    const label = message.sticker ? stickerLabel(message.sticker).text : photo(message) ? '〔照片〕' : ''
+    if (!body && !label) return
+    return { group, text: who + '（' + group.speakerId + '） ' + label + body }
+  }
+  if (!fromPrivate(message) || message.from.id !== owner) return
+  if (message.sticker) return stickerLabel(message.sticker)
+  if (message.forward_origin || message.via_bot) return
+  if (photo(message)) return { text: ['〔Telegram 照片〕', message.caption].filter(Boolean).join('\n') }
+  if (message.text && !/^\/start(?:@\w+)?(?:\s|$)/i.test(message.text)) return { text: message.text }
+}
+
+export async function listen(account, call, bind, signal, dir, report) {
+  let { owner, offset, bot } = account
+  const state = { received: 0, sent: 0, ignored: 0 }
+  const status = (phase, code) => {
+    if (signal.aborted) return
+    const data = { ...state, phase, code, at: Date.now() }
+    save(join(dir, 'status.json'), data)
+    report?.(data)
+  }
+  const cursor = join(dir, 'cursor.json')
+  const stickers = join(dir, 'stickers.json')
+  status('connecting')
+  let me
+  while (!signal.aborted) {
+    try {
+      me = await call('getMe', {}, signal)
+      break
+    } catch (err) {
+      if (err.code && err.code !== 429 && err.code < 500) throw err
+      status('reconnecting', err.code)
+      await delay((err.wait || 5) * 1000, undefined, { signal })
+    }
+  }
+  if (signal.aborted) return
+  if (!me.is_bot || me.id !== bot) return status('wrong-bot')
+  account.username = me.username
+  if (existsSync(cursor)) {
+    const last = JSON.parse(readFileSync(cursor, 'utf8'))
+    if (last.bot === bot) offset = Math.max(offset, last.offset)
+  }
+  const saved = existsSync(stickers) ? JSON.parse(readFileSync(stickers, 'utf8')) : {}
+  const refs = saved.bot === bot && saved.owner === owner ? saved.refs : {}
+  if (signal.aborted) return
+  async function send(chat, method, params) {
+    const match = /^(owner|-?[1-9]\d*|@[a-zA-Z0-9_]+)(?::([1-9]\d*))?$/.exec(chat)
+    if (!match) throw new BotError(400)
+    const target = match[1] === 'owner' ? owner : match[1].startsWith('@') ? match[1] : Number(match[1])
+    const named = typeof target === 'string'
+    if (!named && !Number.isSafeInteger(target)) throw new BotError(400)
+    let body = { chat_id: target, ...params }
+    if (match[2]) body.message_thread_id = Number(match[2])
+    if (params.sticker instanceof File) {
+      body = new FormData()
+      body.set('chat_id', String(target))
+      if (match[2]) body.set('message_thread_id', match[2])
+      body.set('sticker', params.sticker)
+    }
+    const result = await call(method, body, signal)
+    if (!(result?.message_id > 0) || !result.chat || (!named && result.chat.id !== target)) throw new BotError()
+    state.sent++
+    status('listening')
+    return [String(result.message_id)]
+  }
+  async function visual(m, images) {
+    const sticker = m.sticker
+    if (!sticker && !photo(m)) return {}
+    const picture = images ? await previewOf(m, call.download, signal) : undefined
+    if (signal.aborted) return {}
+    state.preview = picture?.preview ?? 'none'
+    if (sticker) {
+      refs[stickerLabel(sticker).key] = sticker.file_id
+      if (picture && picture.preview !== 'thumbnail') refs[digest(picture.data)] = sticker.file_id
+      save(stickers, { bot, owner, refs })
+    }
+    const hint = !picture ? '（未附画面）'
+      : picture.preview === 'frames' ? '（动画四帧，按左上、右上、左下、右下看）'
+      : picture.preview === 'thumbnail' ? '（仅缩略图）' : ''
+    return { picture, hint }
+  }
+  const bridge = bind({
+    tool: account.operations ? telegramTool(call, owner, dir, signal) : undefined,
+    send(chat, text, { replyTo } = {}) {
+      if ([...text].length > 4096) throw new BotError(400)
+      if (replyTo && (!/^[1-9]\d*$/.test(replyTo) || !Number.isSafeInteger(Number(replyTo)))) throw new BotError(400)
+      return send(chat, 'sendMessage', replyTo ? { text, reply_parameters: { message_id: Number(replyTo) } } : { text })
+    },
+    async sticker(chat, key, data, ext) {
+      const id = refs[data ? digest(data) : key]
+      if (!id && !data) throw new BotError(400)
+      const sticker = id || await uploadSticker(data, ext, signal)
+      return send(chat, 'sendSticker', { sticker })
+    },
+    async forQQ(key) {
+      if (!Object.hasOwn(refs, key)) throw new BotError(400)
+      const bytes = await call.download({ file_id: refs[key] }, signal)
+      return forQQ(bytes, signal)
+    },
+  })
+  if (!bridge) return status('bridge-missing')
+  try {
+    while (!signal.aborted) {
+      if (!bridge.ready()) {
+        status('waiting-for-session')
+        await delay(2000, undefined, { signal })
+        continue
+      }
+      status('listening')
+      let updates
+      try {
+        updates = await call('getUpdates', { offset, timeout: 20, allowed_updates: ['message'] }, signal)
+      } catch (err) {
+        if (signal.aborted) break
+        if ([401, 404, 409].includes(err.code)) return status('poll-stopped', err.code)
+        status('reconnecting', err.code)
+        await delay((err.wait || 5) * 1000, undefined, { signal })
+        continue
+      }
+      if (!updates.length) continue
+      const groups = groupsFor(dir, bot)
+      for (const update of updates) {
+        if (signal.aborted) break
+        if (update.update_id < offset) continue
+        const item = incoming(update.message, owner, groups, me)
+        if (item) {
+          const m = update.message
+          const context = replyContext(m, owner, bot)
+          if (item.group && m.from.id === owner && !m.forward_origin && !m.via_bot && !context.foreign) context.pairedSender = true
+          const images = item.group ? account.groupImages : account.images
+          const current = await visual(m, images)
+          if (current.hint) item.text += current.hint
+          if (m.reply_to_message) {
+            const quoted = await visual(m.reply_to_message, images)
+            context.picture = quoted.picture
+            if (quoted.hint) context.quote += quoted.hint
+          }
+          if (signal.aborted) break
+          if (!await bridge.receive(item.text, current.picture, item.group, context)) {
+            status('waiting-for-session')
+            await delay(2000, undefined, { signal })
+            break
+          }
+          state.received++
+          if (context.quote) state.quotes = (state.quotes ?? 0) + 1
+          if (current.picture || context.picture) state.withPicture = (state.withPicture ?? 0) + 1
+          if (item.group) state.groupReceived = (state.groupReceived ?? 0) + 1
+        } else {
+          state.ignored++
+          const m = update.message
+          if (groups.includes(m?.chat?.id)) state.filtered = 'ambient'
+          else if (!fromPrivate(m) || m.from.id !== owner) state.filtered = 'outside'
+          else if (/^\/start/.test(m.text)) state.filtered = 'pairing'
+          else if (m.forward_origin || m.via_bot) state.filtered = 'relay'
+          else state.filtered = 'unsupported'
+        }
+        offset = update.update_id + 1
+        save(cursor, { bot, offset })
+        status('listening')
+      }
+    }
+  } finally {
+    bridge.close()
+  }
+}
+
+export function apply(ctx) {
+  const control = createControl(listen, adapter => ctx.bail('mochi-fish/telegram', adapter))
+  ctx.on('mochi-fish/telegram-ready', () => {
+    if (control.state().status.phase === 'bridge-missing') return control.change('reconnect', {})
+  })
+  ctx.effect(() => {
+    control.start()
+    return control.stop
+  }, 'fish-telegram.receive')
+  ctx.inject(['webServer'], inner => {
+    inner.effect(() => inner.webServer.register({
+      kind: 'prefix', path: '/api/fish-telegram', auth: 'required', handler: settingsHandler(inner, control),
+    }))
+  })
+}

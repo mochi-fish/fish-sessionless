@@ -99,7 +99,7 @@ const TOOL_PARAM = `要说给兔听的那一句。写你自己的话，不要写
 console.log('SKIP 0) 头注释有第 51 条，写了版本要成对、退回时桥一起退（作废：公开版头注释是重写的，版本要求写在 README）')
 console.log('SKIP 0e) 头注释不再说「桥认的那几处都在不会被挪走的小节里」，写的是实话（作废：公开版头注释是重写的）')
 ok((src.includes("const FISH_PRONOUNS = ['他', '她', 'TA', '兔']") || src.includes("const FISH_PRONOUNS = () => ['他', '她', 'TA', ...OWNER_LABELS()]")) && /const HIDDEN = Object\.freeze\((?:LB_FEAT\.biliHumanismOnly \? )?\[[^\]]*'bili_sub'/.test(src), '0b) FISH_PRONOUNS 多认「兔」，HIDDEN 里有 bili_sub')
-ok(!src.includes('dsh-fish/source'), '0c) 桥照旧不往 dsh-fish/source 登记（登记了 1.0 就会把兔的 QQ 话算成人、绕过第 48 条的只数不写）')
+ok(src.split('\n').filter(line => line.includes('dsh-fish/source')).every(line => line.includes("if (channel === 'telegram') ctx.emit")), '0c) QQ 仍不登记来源，保持第 48 条的只数不写。Telegram 的来源另由路由用例核对')
 ok(JSON.stringify(status().fishFold) === JSON.stringify({ dropped: 0, kept: 0 }), '0d) 启动就写进 status.fishFold')
 
 // ---- a. her_leave 的工具说明（真的 registerLetter + withUse 注册出来的，三种代称）----
