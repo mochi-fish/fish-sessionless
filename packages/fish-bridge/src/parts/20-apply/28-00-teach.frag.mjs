@@ -600,6 +600,7 @@
   // - unknown：超时、发出去之后断线、传输出错、认不出的。
   // 别的渠道（我的世界、尖塔、claude:desk）照旧都算没发出去
   const imSendOutcome = (channelName, err) => {
+    if (channelName === 'telegram') return err?.code >= 400 && err.code < 500 ? 'refused' : 'unknown'
     if (channelName !== 'qq') return 'notsent'
     const msg = String(err?.message ?? err)
     if (err?.name === 'OneBotNotConnectedError' && msg === 'OneBot WebSocket not connected') return 'notsent'
@@ -610,15 +611,16 @@
   // 第 68 条：发成时交回给 dsh-fish 的那几样（不进给她看的字）。to 只写渠道、不带号；发到主人的私聊 who 记成 owner，发到群 scene 记成 group
   const imSentFor = (address, said) => {
     if (typeof said !== 'string' || said.trim() === '') return {}
-    const group = /^qq:group:/.test(address)
-    const to = address.startsWith('qq:') ? (group ? 'QQ 群' : 'QQ 私聊')
+    const group = /^(?:qq:group:|telegram:-)/.test(address)
+    const to = address.startsWith('telegram:') ? (group ? 'Telegram 群聊' : address === 'telegram:owner' ? 'Telegram 私聊' : 'Telegram')
+      : address.startsWith('qq:') ? (group ? 'QQ 群' : 'QQ 私聊')
       : address === 'claude:desk' ? 'Claude 的 desk' : address.startsWith('mc:') ? '我的世界' : address.startsWith('vrc:') ? 'VRChat 头顶' : ''
-    return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
+    return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS || address === 'telegram:owner' ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
   }
   /** 真发出去。结果的 outcome：sent / notsent / refused / unknown（第 47 条）*/
   const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined }) => {
     // 第 13 条：她在开头写「润：」的那一条才交给回复器；其余照她写的发。主人的那句不交
-    const optIn = replier && REPLIER_OPT_IN_RE.test(text)
+    const optIn = m[1] !== 'telegram' && replier && REPLIER_OPT_IN_RE.test(text)
     const plain = optIn ? text.replace(REPLIER_OPT_IN_RE, '').trim() : text
     if (plain === '') { try { ledgerDeliveryEnd({ address, outcome: 'notsent', reason: 'empty', sentParts: 0, of: 0, sessionId, callId, teachId }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, outcome: 'notsent', sentParts: 0, message: '「润：」后面是空的，没发' } }
     const group = address.match(/^qq:group:(\d+)$/)
@@ -640,6 +642,7 @@
       const why = String(err?.message ?? err)
       const outcome = imSendOutcome(m[1], err)
       try { ledgerDeliveryEnd({ address, outcome, sentParts, of: parts.length, sessionId, callId, teachId }) } catch { /* 第 49 条：记不上只计数*/ }
+      if (m[1] === 'telegram' && outcome === 'unknown') return { ok: false, outcome, sentParts, message: '不能确认 Telegram 是否已收到，请勿重复发送。' }
       if (outcome !== 'unknown') {
         if (sentParts === 0) return { ok: false, outcome, sentParts, message: `没发出去：${why}` }
         return { ok: false, outcome, sentParts, said, message: `只发出去前 ${sentParts} 条，后面没发出去：${why}` }

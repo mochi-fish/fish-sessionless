@@ -175,6 +175,10 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
 
   test('P0 证据账与 readers 索引：主人轮记 owner、群轮记群假名，磁盘零原文与零真号码', async () => {
     const h = await bootHarness()
+    const hb = JSON.parse(fs.readFileSync(path.join(h.ledgerRoot, 'plugin', 'heartbeat.json'), 'utf8'))
+    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    assert.equal(hb.version, pkg.version)
+    assert.equal(hb.coreVersion, pkg.dependencies['@mochi-fish/ledger-core'])
     h.emit('request/context', { provider: 'deepseek', model: 'deepseek-chat' })
     h.emit('turn/start', { turn: 1 })
     h.emit('user/message', {
@@ -277,7 +281,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.5')
+    assert.equal(st.audience.version, '1.4.7')
     assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
@@ -346,7 +350,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     for (const a of ['free', 'join', 'do', 'look']) assert.equal(await kind(a), 'allow', '只有 vrc 的轮：' + a)
     assert.equal(await kind('jump'), 'deny', '别的 action 拒')
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.5')
+    assert.equal(st.audience.version, '1.4.7')
     assert.ok(Object.hasOwn(st.byKind, 'vrc'), 'byKind 里有 vrc')
     assert.ok(st.byKind.vrc >= 1)
     h.ctx.dispose()
@@ -452,6 +456,20 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     const outAdd = await h.ctx.runPostExecute(exNoteAdd, { isError: false, content: [{ type: 'text', text: '已记下 #note_new' }] })
     assert.equal(outAdd.content[0].text, '已记下 #note_new')
 
+    // 只记账时可能已经写入。不能从被遮住的回执猜出便条存在与否。
+    const update = { action: 'update', id: '#test', newText: '换一天' }
+    for (const [args, text] of [
+      [update, '[改好了]'],
+      [update, '[没改：便条里没有这一张。]'],
+      [update, '[没改：已撤回敏感短语99]'],
+      [{ id: '#test' }, '[划掉了]'], // 旧调用只给 id 也是划掉
+    ]) {
+      const edit = h.makeExec('her_note', args)
+      assert.equal((await h.ctx.runPreExecute(edit)).kind, 'allow')
+      const out = await h.ctx.runPostExecute(edit, { isError: false, content: [{ type: 'text', text }] })
+      assert.equal(out.content[0].text, '这轮看不到便条的修改结果。改动可能已经生效。')
+    }
+
     h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
     // 2. 切回主人轮（桌面打字）：私聊与旧条目可见，但单调墓碑条目（ID 与 marker）照样被剥除
@@ -461,6 +479,11 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
       content: [{ type: 'text', text: '桌面问一句' }],
       source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' },
     })
+    const edit = h.makeExec('her_note', { action: 'update', id: '#test', newText: '换一天' })
+    await h.ctx.runPreExecute(edit)
+    const changed = await h.ctx.runPostExecute(edit, { isError: false, content: [{ type: 'text', text: '[改好了]' }] })
+    assert.equal(changed.content[0].text, '[改好了]')
+
     const exOwnerRecall = h.makeExec('her_recall', { query: '全部' })
     await h.ctx.runPreExecute(exOwnerRecall)
     const postOwner = await h.ctx.runPostExecute(exOwnerRecall, { isError: false, content: [{ type: 'text', text: recallRaw }] })
@@ -597,6 +620,9 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     const ownSearch = await csTool.execute({ query: '天狼星' }, h.makeExec('context_search', { query: '天狼星' }))
     assert.equal(ownSearch.totalMatched, 1)
     assert.equal(ownSearch.items[0].refId, 'm00201')
+    const aroundRef = ownSearch.text.match(/（([^（）]+)）$/mu)[1]
+    const nearby = await csTool.execute({ aroundRef }, h.makeExec('context_search', { aroundRef }))
+    assert.equal(nearby.items.find((item) => item.isAnchor)?.refId, ownSearch.items[0].refId)
     assert.equal(ownSearch.items[0].channel, 'qq:private', '模型可见 channel 剥除主人真号')
     const ownVisCols = await cqTool.execute({ sql: 'SELECT fact_id, ref_id, channel, speaker FROM facts' }, h.makeExec('context_query', {}))
     assert.equal(ownVisCols.ok, true)

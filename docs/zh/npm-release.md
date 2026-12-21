@@ -1,10 +1,10 @@
 # npm 发包
 
-仓库里有九个包发在 npm 的 `@mochi-fish/` 名下。这一篇讲怎么发：每个包的**第一次**在维护者本机发，之后配好 npm 的「可信发布者」，再发新版就推一个标签，由 GitHub Actions（`.github/workflows/release.yml`）发，不用任何令牌，自动带出处证明（provenance）。
+仓库里有十个包发在 npm 的 `@mochi-fish/` 名下。这一篇讲怎么发：每个包的**第一次**在维护者本机发，之后配好 npm 的「可信发布者」，再发新版就推一个标签，由 GitHub Actions（`.github/workflows/release.yml`）发，不用任何令牌，自动带出处证明（provenance）。
 
-`packages/fish-minecraft-bot` 不在这九个里，现在不发：它要的 mineflayer 钉在 GitHub 的一个提交上，npm 上还没有带这个提交的正式版，发出去就带着 git 依赖。所以它的 `package.json` 写着 `"private": true`，`release.yml` 也不认它；等 mineflayer 发了带这个提交的正式版，把依赖改成那个版本、去掉 `private` 再发。
+`packages/fish-minecraft-bot` 不在这十个里，现在不发：它要的 mineflayer 钉在 GitHub 的一个提交上，npm 上还没有带这个提交的正式版，发出去就带着 git 依赖。所以它的 `package.json` 写着 `"private": true`，`release.yml` 也不认它；等 mineflayer 发了带这个提交的正式版，把依赖改成那个版本、去掉 `private` 再发。
 
-## 九个包
+## 十个包
 
 | 标签前缀 | 目录 | npm 包 | 是什么 |
 |---|---|---|---|
@@ -17,6 +17,7 @@
 | `privacy-scan-v` | `tools/privacy-scan` | `@mochi-fish/privacy-scan` | 命令行 `privacy-scan` |
 | `onebot-recorder-v` | `recorder` | `@mochi-fish/onebot-recorder` | 命令行 `onebot-recorder`、`onebot-recorder-dump` |
 | `fish-bridge-v` | `packages/fish-bridge` | `@mochi-fish/fish-bridge` | DSH 插件「桥」（依赖 `config`、`audience`、`reldate`、`ledger-core`；`prepack` 现构建 `dist/fish-bridge.mjs`，并核清单里的 sha256） |
+| `fish-telegram-v` | `packages/fish-telegram` | `@mochi-fish/fish-telegram` | Telegram 渠道插件（在 DSH 中配合 fish-bridge 0.2.9 起使用） |
 
 每个包的 `package.json` 都写了 `publishConfig.access: public`、`repository`（带 `directory`）、`files`。`repository.url` 必须一字不差是 `git+https://github.com/mochi-fish/fish-sessionless.git`：可信发布和出处证明都拿它和真正发包的仓库比，大小写不同也不认。
 

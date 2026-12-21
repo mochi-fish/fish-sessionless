@@ -1,0 +1,38 @@
+# @mochi-fish/fish-telegram
+
+**简体中文** ｜ [English](./README_en.md)
+
+把 Telegram 接到 dsh-fish 正在用的那条会话。可以只接 Telegram，也可以和 QQ 一起用。一个系统用户配一个专用机器人，配对、白名单和开关都在 DSH 本机的 **设置 → Telegram**。
+
+## 接入
+
+1. 准备 Node.js 22 或更新版本、DeepSeek Harness、dsh-fish，以及装好并启用的 [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.9 或更新版本。桥要按它的说明在 profile 的 `cordis.patch.yml` 手工启用。使用 fish-ledger 的话请一起更新到 0.2.12 或更高版本。Telegram 插件自带加载配置，不用再加一份。
+2. 停下这个 profile，按实际名字运行下面的命令，随后启动 DSH。支持的宿主范围见本包 `package.json` 的 `engines.dsh`。
+   ```sh
+   dsh plugin --profile desktop add @mochi-fish/fish-telegram
+   ```
+3. 在 [@BotFather](https://t.me/BotFather) 用 `/newbot` 为她建一个机器人。用 DSH 主人账号在本机打开 **设置 → Telegram**，填入 Bot Token，再用自己的 Telegram 账号点开一次性链接，按「开始」。链接十分钟内有效，谁先完成这步谁就配成主人，请勿转发或截图。
+4. 在这个私聊直接发一句话。配对指令不会送进会话。要看照片、贴纸时再分别打开私聊和群聊的看图开关。要看图还需要支持图片的模型和宿主附件服务。
+
+通过长轮询连接 Telegram，无需开放公网端口。配对会读取消费这个机器人的待收更新。已有 webhook 会留在原处，插件会停止配对。请勿同时运行第二个收信程序或第二个使用相同机器人的 profile。
+
+## 谁能说话
+
+- 私聊只收刚配对的那个账号。支持文字、照片、按文件发送的 JPEG / PNG / WebP 图和贴纸。直接转发的文字和代发正文跳过。引用中保留 Telegram 提供的作者、消息编号、原文或选段和附件说明，转发与外部来源单独标出。
+- 先把机器人加入群，再在设置里填公开群链接、@群名、Bot API 负数群 ID 或超级群 Peer ID。插件会向 Telegram 核实群和机器人身份。群内只接明确提及机器人的消息、发给它的命令、对它消息的直接回复。要在群里单发贴纸，可以回复它的某条消息。仅在同一个话题发言不会触发。群内发言按群聊处理，即使是本人发的。
+- 打开看图后，本条和被回复消息里的可用画面会交给当前模型，宿主可能长期保留附件。WebP 贴纸给静态画面，TGS、WebM 尽量按顺序拼成四帧。解码失败会尝试缩略图，拿不到时会注明未附画面。WebM 预览、跨平台贴纸转换和普通图库转贴纸需要 PATH 上的 FFmpeg（含 libvpx、libwebp）。原生贴纸可按编号复用。
+- 白名单控制**来信**。桥的 `im_send` 可以跨渠道发信，地址如 `telegram:owner`、`telegram:群ID`、`telegram:群ID:话题ID`。需要引用时填该聊天里的消息编号。可用来信中的 `tg-sticker-` 编号回发贴纸。使用图库还需要相应的表情包插件。请在发出前核对收件人和内容，Telegram 仍会检查机器人自身的权限。
+
+## 可选的 Bot API
+
+缺省关闭。开启后，主会话在她自己的回合和干净的本人私聊中可以用 `telegram` 调用 [Bot API](https://core.telegram.org/bots/api)。包括发消息、管理群、改机器人资料等实际操作，权限取决于这个机器人。群聊可以在当前群表态或显示输入状态。配对本人在群里要求删除自己这条消息时，可用 `deleteMessage` 删除本轮的这条原信。引用的消息和其他人的话不在此范围。来客、混合来源和外部引用不能借此使用完整权限。
+
+- `{"method":"help"}` 看说明，`{"method":"getMe"}` 查自己的 Bot 资料。`params` 按官方参数填写，`chat_id`、`from_chat_id` 可填 `owner`。
+- 上传文件放在 `~/.dsh-fish-telegram/files/`，再用 `files` 将字段名映射到文件名。相册参数里可用 `attach://`。下载用 `downloadFile` 和 `params.file_id`，结果留在同一个目录。
+- `getUpdates`、`setWebhook`、`deleteWebhook`、`logOut`、`close` 会干扰收信，只有确实要接管时才传 `takeover: true`。通用 API 的调用不计入桥的发送统计。
+
+## 维护
+
+设置页能暂停收发、重连、移除群、解除配对。若提示桥未接上，请核对桥版本及加载项，再点重连。若等候主会话，请先启动 dsh-fish。401 请检查 Token，409 请先停止另一个收信程序。没有设置页的环境可在停机时用交互终端运行 `fish-telegram-pair`（可加 `--images`），用 `fish-telegram-group add @群名` 或 `fish-telegram-group remove 负数群ID` 管理群。命令位于 profile 的 `node_modules/.bin/`。
+
+配对资料存放于 `~/.dsh-fish-telegram/`。Windows 用当前用户的 DPAPI 保护 Token，其他系统以权限 0600 写入本机文件。请勿共享目录、备份或登录链接。解除配对会删除本机凭据、白名单、游标和贴纸索引，保留交换文件、宿主聊天及附件。若 Token 泄露，请在 BotFather 撤销。

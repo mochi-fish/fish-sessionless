@@ -77,7 +77,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.7' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
+const PLUGIN_VERSION = '0.2.12' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -1879,6 +1879,11 @@ function createLedgerPlugin(ctx, config) {
     const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
     const isPrivateTurn = rawGate.cls === 'open' && rawGate.uncertain !== true && rawGate.lost !== true
     const singleAud = rawGate.single
+    const noteAdd = tool === 'her_note' && A.noteAddOnly(exec.arguments)
+    // 这里只遮回执，不能撤销已经执行的动作。无论成败都用同一句，避免透露便条是否存在。
+    const hidden = !isPrivateTurn && tool === 'her_note' && !noteAdd && isObj(exec.arguments) && exec.arguments.action !== 'list'
+      ? '这轮看不到便条的修改结果。改动可能已经生效。'
+      : ENDOGENOUS_FALLBACK
 
     // 1. 单调墓碑过滤（主人轮与非主人轮一视同仁）
     const structItems = extractStructuredItems(result)
@@ -1903,7 +1908,7 @@ function createLedgerPlugin(ctx, config) {
           const cleanedBlocks = keptBlocks.filter((b) => b.kind !== 'ops-head' || stillHasOps)
           const stillHasAny = cleanedBlocks.some((b) => b.kind === 'row' || b.kind === 'ops')
           if (!stillHasAny) {
-            workingText = isPrivateTurn && tool === 'her_recall' ? '你翻了，没翻到。' : ENDOGENOUS_FALLBACK
+            workingText = isPrivateTurn && tool === 'her_recall' ? '你翻了，没翻到。' : hidden
             if (!isPrivateTurn || tool !== 'her_recall') bumpEndogenous(tool, 'fallbackReplaced', 1)
             return replaceAcceptText(d, workingText)
           }
@@ -1914,7 +1919,7 @@ function createLedgerPlugin(ctx, config) {
           if (workingText.includes(m)) {
             bumpEndogenous(tool, 'tombstoned', 1)
             bumpEndogenous(tool, 'fallbackReplaced', 1)
-            return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+            return replaceAcceptText(d, hidden)
           }
         }
       }
@@ -1931,7 +1936,7 @@ function createLedgerPlugin(ctx, config) {
       return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
     }
     if (tool === 'her_note') {
-      if (A.noteAddOnly(exec?.arguments)) {
+      if (noteAdd) {
         return tombRemoved > 0 ? replaceAcceptText(d, workingText) : d
       }
       const rIndex = loadReadersIndex()
@@ -1939,7 +1944,7 @@ function createLedgerPlugin(ctx, config) {
       const noteRows = parsed.blocks.filter((b) => b.kind === 'row')
       if (noteRows.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
-        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+        return replaceAcceptText(d, hidden)
       }
       const kept = []
       let dropped = 0
@@ -1951,7 +1956,7 @@ function createLedgerPlugin(ctx, config) {
       if (dropped > 0) bumpEndogenous(tool, 'filteredRows', dropped)
       if (kept.length === 0) {
         bumpEndogenous(tool, 'fallbackReplaced', 1)
-        return replaceAcceptText(d, ENDOGENOUS_FALLBACK)
+        return replaceAcceptText(d, hidden)
       }
       const rebuilt = [...parsed.head, ...kept.flatMap((b) => b.lines), ...parsed.tail].join('\n')
       return replaceAcceptText(d, rebuilt)
@@ -2049,12 +2054,12 @@ function createLedgerPlugin(ctx, config) {
       description:
         '在当前轮可见的本地原话与事件索引库中检索原话摘录（含已折叠旧话、刚说完的未折尾巴、事件；并附带当前轮可见的关联便条与判断演进链）。' +
         '跨受众内容与撤回记录（含跨源无 mid 镜像与带图片/表情/引用剥除匹配）已物理排除。' +
-        '支持关键词/短句、负项排除（`-词`）、日期（since/until）、说话人（speaker）、场合（channel）、话题（topic），或传 aroundRef（如 ref_... / m00120）按时间先后顺序（ts, rowid）展开同通道前后连续原话。',
+        '支持关键词/短句、负项排除（`-词`）、日期（since/until）、说话人（speaker）、场合（channel）、话题（topic），可用 aroundRef 按时间展开本工具命中位置的同通道前后原话。',
       parameters: {
         type: 'object',
         properties: {
           query: { type: 'string', description: '要找的关键词或短句；用 `-词` 排除干扰项。传 aroundRef 时可省略。' },
-          aroundRef: { type: 'string', description: '按消息或事件编号（如 m00120）展开前后连续原话脉络。' },
+          aroundRef: { type: 'string', description: '从 context_search 的关键词结果中复制原话末尾括号里的编号（refId），其他工具的编号可能指向不同记录。' },
           aroundWindow: { type: 'number', description: 'aroundRef 前后各展开多少条（1–20，缺省 5）。' },
           since: { type: 'string', description: '起始日期（YYYY-MM-DD）。' },
           until: { type: 'string', description: '截止日期（YYYY-MM-DD）。' },
