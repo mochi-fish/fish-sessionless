@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "3e56611423a8118deecc89f509b79499dacd59b31d273e9371d9053d6a53b937",
-    "bytes": 1009928
+    "sha256": "ec7521e340bed375b19921ba8ae5c9df7ec2d17edd98d5f98a23be3909ed1911",
+    "bytes": 1010268
   },
   "modules": [
     {
@@ -171,8 +171,8 @@
       "files": [
         {
           "path": "parts/10-shared/03-wake-words-0.frag.mjs",
-          "sha256": "5dd4610e44a51b64b6f6aaec469994f8f87b3f129b931e42d5f2bc76d9355ea9",
-          "bytes": 55430,
+          "sha256": "9faaa8869d2c21d7960195fb49cddd345e27246539265a22f56318f6fd07a384",
+          "bytes": 55770,
           "lines": [
             2213,
             2952
