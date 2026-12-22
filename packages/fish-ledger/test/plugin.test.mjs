@@ -236,6 +236,22 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     walk(h.ledgerRoot)
   })
 
+  test('有 Telegram 路由凭据时只索引完整文字的带密钥摘要，图片不进摘要', async () => {
+    const h = await bootHarness()
+    const text = '（Telegram 私聊 · 主人 · 这条编号 701 · telegram:owner）\n' + SENTINEL_SECRET
+    const content = [{ type: 'text', text }, { type: 'image', data: 'fixture-only' }]
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', { id: 'tg-user', content, source: { kind: 'user', rpcId: 'sys-im-telegram-1700000000010-1-a' } })
+    h.emit('user/message', { id: 'desk-user', content, source: { kind: 'user' } })
+    h.ctx.dispose()
+    const raw = fs.readFileSync(path.join(h.ledgerRoot, 'readers', 'readers.jsonl'), 'utf8')
+    const rows = raw.trim().split('\n').map(line => JSON.parse(line))
+    assert.deepEqual(rows[0].readers, ['fish', 'owner'])
+    assert.equal(rows[0].telegramText, C.hashOf(KEY, 'telegram-readers-v1', text))
+    assert.ok(rows.length === 2 && !('telegramText' in rows[1]))
+    assert.ok(!raw.includes(SENTINEL_SECRET) && !raw.includes('fixture-only'))
+  })
+
   test('P1 工具门与 1.4.1 url-public / qq 行：群轮拦 her_recall、放 qq 和同群 qq_history、DNS 解析拦回环域名放公网域名', async () => {
     const dnsMap = {
       'rebind.example.org': [{ address: '127.0.0.1', family: 4 }],

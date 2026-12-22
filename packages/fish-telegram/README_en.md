@@ -6,7 +6,7 @@ Connect Telegram to the existing dsh-fish session, with or without QQ. Pair one 
 
 ## Connect
 
-1. Use Node.js 22 or newer, a DSH version in this package's `engines.dsh` range, dsh-fish, and [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.9 or newer. Enable the bridge manually in the profile's `cordis.patch.yml` as described in its guide. If using fish-ledger, update it to at least 0.2.12. The Telegram plugin includes its own bundle patch.
+1. Use Node.js 22 or newer, a DSH version in this package's `engines.dsh` range, dsh-fish, and [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.10 or newer. Enable the bridge manually in the profile's `cordis.patch.yml` as described in its guide. If using fish-ledger, update it to at least 0.2.13. The Telegram plugin includes its own bundle patch.
 2. Stop the profile, install the package using your profile name, then start DSH.
    ```sh
    dsh plugin --profile desktop add @mochi-fish/fish-telegram
@@ -30,6 +30,12 @@ Off by default. In the main session, self-initiated turns and paired direct mess
 - Use `{"method":"help"}` for instructions or `{"method":"getMe"}` to inspect the bot. Pass official parameters in `params`. The alias `owner` works in `chat_id` and `from_chat_id`.
 - Stage uploads in `~/.dsh-fish-telegram/files/` and map form fields to basenames in `files`. Albums can use `attach://`. Use `downloadFile` with `params.file_id` to download into the same directory.
 - `getUpdates`, `setWebhook`, `deleteWebhook`, `logOut` and `close` can interrupt reception and require explicit `takeover: true`. Direct API calls are outside the bridge's sent counter.
+
+## Optional conversation records
+
+With bridge fact sync enabled, incoming records contain only the current text or caption. Quotes, generated sticker labels, preview hints and sender labels stay separate. Readers are scoped to the paired chat or the group topic. Telegram [message IDs](https://core.telegram.org/bots/api#message) are local to a chat and shared across its topics.
+
+When the bot receives a positive `deleteMessage` result, the bridge marks the corresponding record as recalled in the enabled fact store. DSH sessions, prior summaries and attachments remain. Batch operations and deletions in other clients do not give the bridge an individual confirmation.
 
 ## Maintenance
 

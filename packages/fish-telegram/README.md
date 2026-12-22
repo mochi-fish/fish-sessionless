@@ -6,7 +6,7 @@
 
 ## 接入
 
-1. 准备 Node.js 22 或更新版本、DeepSeek Harness、dsh-fish，以及装好并启用的 [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.9 或更新版本。桥要按它的说明在 profile 的 `cordis.patch.yml` 手工启用。使用 fish-ledger 的话请一起更新到 0.2.12 或更高版本。Telegram 插件自带加载配置，不用再加一份。
+1. 准备 Node.js 22 或更新版本、DeepSeek Harness、dsh-fish，以及装好并启用的 [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.10 或更新版本。桥要按它的说明在 profile 的 `cordis.patch.yml` 手工启用。使用 fish-ledger 的话请一起更新到 0.2.13 或更高版本。Telegram 插件自带加载配置，不用再加一份。
 2. 停下这个 profile，按实际名字运行下面的命令，随后启动 DSH。支持的宿主范围见本包 `package.json` 的 `engines.dsh`。
    ```sh
    dsh plugin --profile desktop add @mochi-fish/fish-telegram
@@ -30,6 +30,12 @@
 - `{"method":"help"}` 看说明，`{"method":"getMe"}` 查自己的 Bot 资料。`params` 按官方参数填写，`chat_id`、`from_chat_id` 可填 `owner`。
 - 上传文件放在 `~/.dsh-fish-telegram/files/`，再用 `files` 将字段名映射到文件名。相册参数里可用 `attach://`。下载用 `downloadFile` 和 `params.file_id`，结果留在同一个目录。
 - `getUpdates`、`setWebhook`、`deleteWebhook`、`logOut`、`close` 会干扰收信，只有确实要接管时才传 `takeover: true`。通用 API 的调用不计入桥的发送统计。
+
+## 可选的原话记录
+
+启用桥的事实库后，来信记录只取本条文字或图片说明。引用、贴纸标签、看图提示和发件人标记不会混到正文里。私聊、群和话题的读者分开。按 [Telegram 的编号范围](https://core.telegram.org/bots/api#message)，同一群各话题共用消息编号，两个聊天的同号消息各算一条。
+
+机器人调用 `deleteMessage` 得到成功确认后，桥会在已启用的事实库里按聊天和编号把对应原话标为已撤回。这一步不清除 DSH 会话、历史摘要或附件。批量操作和其他人在客户端的删除没有逐条回执，不能据此推断本地已撤回。
 
 ## 维护
 

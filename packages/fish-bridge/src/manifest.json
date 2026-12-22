@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "a11362c313121181e193c076a3c7a24ac327c0ce934ec6b7be67cdebdd712687",
-    "bytes": 1008360
+    "sha256": "65d7a8d96f52f7a26cf3633a14bf590cb7d59c845b0b1ff0a18456f3ad5ce08a",
+    "bytes": 1010275
   },
   "modules": [
     {
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "efbc1b4aca3bdfa5ee6a13c0781a97f5ce6e6e50859d0726d5fc9455b3f1a053",
-          "bytes": 31340,
+          "sha256": "c562ffc16c00c4c2d433ad333ff8b70239c34303c5177507dace37f2e0abf344",
+          "bytes": 31672,
           "lines": [
             6357,
             6765
@@ -812,8 +812,8 @@
       "files": [
         {
           "path": "parts/20-apply/23-00-dike.frag.mjs",
-          "sha256": "8e6e527844179ad7629aa0000d6b6a859b43940b47131b705dce6b34aa70e259",
-          "bytes": 93819,
+          "sha256": "286010e24ae4ee5b1bcdf6938dc50540e93bf6abcc185b5164a7a41b1bde0b21",
+          "bytes": 95393,
           "lines": [
             9321,
             11360
@@ -907,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "9618e2692122e7908379a75228b4fe6171ea3500666589ce3218883fbd324ce0",
-          "bytes": 46300,
+          "sha256": "802ba44b134e49c85c3e9ab8bc7f23332597adf27886ce0811fe386c1e7d0a6f",
+          "bytes": 46309,
           "lines": [
             12458,
             13135

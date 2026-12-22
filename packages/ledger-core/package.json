@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/ledger-core",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "岸边证据账与本地原话事实底座核心：带盐 HMAC 指纹、渠道假名、信封与读者推导、单写者租约追加日志、基于 node:sqlite FTS5 的受众隔离原话检索/跨段聚合与确定性状态失步查证，零外部依赖。",
   "keywords": [
     "ledger",
