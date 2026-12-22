@@ -27,7 +27,8 @@ const check = (id, ok, what, detail = '') => {
 const CHILD = String.raw`
 import net from 'node:net'
 import http from 'node:http'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 const mode = process.argv[2]
 const out = { mode }
@@ -86,6 +87,13 @@ if (mode === 'on' || mode === 'grandchild') {
     }
   }
 }
+if (mode === 'promise') {
+  const run = promisify(execFile)(process.execPath, ['-e', 'process.stdout.write("out"); process.stderr.write("err")'])
+  out.child = !!run.child
+  const { stdout, stderr } = await run
+  out.stdout = stdout
+  out.stderr = stderr
+}
 if (mode === 'multi') {
   if (!guarded) { out.skipped = 'guard not loaded' } else {
     out.l29787 = await tryListen(29787, '127.0.0.1')
@@ -132,6 +140,10 @@ try {
   check('a4', off.json?.nonLoop?.code === 'ECONNREFUSED' && /real network blocked/.test(off.json?.nonLoop?.msg ?? ''), '关着：非回环被挡')
   check('a5', JSON.stringify(off.lines.map((l) => [l.kind, l.detail])) === JSON.stringify([['net.connect', '192.0.2.1']]), '关着：NETGUARD_LOG 里只有挡下非回环那一行', JSON.stringify(kinds(off.lines)))
   check('a6', off.lines.every((l) => l.argv1 === 'child.mjs'), '关着：日志里只记脚本的文件名，不记目录')
+
+  const cli = runChild('promise', 'promise')
+  check('a7', cli.json?.child && cli.json.stdout === 'out' && cli.json.stderr === 'err', 'promisify(execFile) 保留 child、stdout 和 stderr')
+  check('a8', cli.lines.some(l => l.kind === 'child' && l.detail.startsWith('execFile ')), '异步命令仍记录在子进程日志里')
 
   // b：设成空串、只有空白——当成没设
   for (const [id, v] of [['b1', ''], ['b2', '   ']]) {

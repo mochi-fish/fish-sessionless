@@ -6,6 +6,7 @@ import net from 'node:net'
 import dns from 'node:dns'
 import cp from 'node:child_process'
 import { createRequire } from 'node:module'
+import { promisify } from 'node:util'
 
 const LOG = process.env.NETGUARD_LOG || process.env.OFFLINE_GUARD_LOG
 const LOOP = new Set(['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0', ''])
@@ -101,11 +102,14 @@ if (dns.promises) {
 for (const name of ['spawn', 'execFile', 'exec', 'spawnSync', 'execFileSync', 'execSync', 'fork']) {
   const orig = cp[name]
   if (typeof orig !== 'function') continue
-  cp[name] = function loggedChild(cmd, ...rest) {
+  const logged = fn => function loggedChild(cmd, ...rest) {
     const argv = Array.isArray(rest[0]) ? rest[0].slice(0, 4).map(String) : []
     note('child', `${name} ${String(cmd).replace(/^.*[\\/]/, '')} ${argv.join(' ')}`.slice(0, 200))
-    return orig.call(this, cmd, ...rest)
+    return fn.call(this, cmd, ...rest)
   }
+  cp[name] = logged(orig)
+  // exec 和 execFile 的 Promise 版本另有入口，保留它的 child 以及两路输出。
+  if (orig[promisify.custom]) cp[name][promisify.custom] = logged(orig[promisify.custom])
 }
 // ESM 的命名导入在这之前已经绑定了原函数：把 builtin 的导出也同步一下
 try { const req = createRequire(import.meta.url); const m = req('node:module'); m.syncBuiltinESMExports?.() } catch {}
