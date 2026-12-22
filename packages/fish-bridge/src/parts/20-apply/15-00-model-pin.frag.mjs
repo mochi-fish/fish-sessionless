@@ -423,7 +423,7 @@
       throw err
     }
     try { ledgerRouteOut(ledgerIn, 'routed') } catch { /* 第 49 条：记不上只计数*/ }
-    try { factRealtimeInbound({ channel, chat, label, text, role, him, others, quotes, debounced }) } catch { /* ignore*/ }
+    try { factRealtimeInbound({ channel, chat, label, text, role, him, others, quotes, debounced, telegram }) } catch { /* ignore*/ }
     if (wakeWait) waitWakeQueued(sessionId) // 第 69 条：她要是正在 wait_agent 里等插话，叫醒她
     routerState.lastInbound[`${channel}:${chat}`] = Date.now()
     if (him) markSeen(`${channel}:${chat}`)
@@ -473,8 +473,14 @@
       receive: (text, picture, group, context = {}) => route({
         channel: 'telegram', chat: group?.chat ?? 'owner', role: group ? 'member' : 'admin',
         label: (group ? 'Telegram 群聊' : 'Telegram 私聊 · ' + OWNER()) + (context.id ? ' · 这条编号 ' + context.id : ''),
-        text, picture, group, telegram: context, others: !!context.foreign,
+        text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
       }),
+      recalled(chat, id) {
+        try {
+          const cfg = readFactSyncCfg()
+          if (cfg?.factDb) factRealtimeRecall(telegramFactId(adapter.messageKey, chat, id, dirname(cfg.factDb)))
+        } catch { warn('Telegram 已删除，事实库未能标记撤回。') }
+      },
       close() {
         channels.delete('telegram')
         telegramOwnerPosts.clear()

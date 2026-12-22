@@ -34,7 +34,7 @@ import { performance } from 'node:perf_hooks'
 // ---------------------------------------------------------------- 3.1 常量
 
 export const SCHEMA = 1
-export const VERSION = '0.2.3' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
+export const VERSION = '0.2.4' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
 /** 主人的角色键（读者、作者）。 */
 export const OWNER_ROLE = 'owner'
 /** 旧账里主人的别名：读的时候认成 OWNER_ROLE，写的时候改掉。 */
@@ -562,6 +562,13 @@ export function readersOfChat(key, opts) {
         return { principal, readers: sortReaders(['fish', principal]) }
       }
     }
+    if (channel === 'telegram') {
+      if (chat === 'owner') return { principal: 'owner', readers: ['fish', 'owner'] }
+      if (/^-[1-9]\d*(?::[1-9]\d*)?$/.test(chat)) {
+        const room = pseudoId(key, channel, chat)
+        if (room) return { principal: 'telegram:group:' + room, readers: ['fish', 'telegram:group:' + room] }
+      }
+    }
     if (channel === 'claude' && chat === 'desk') return { principal: 'claude', readers: ['claude', 'fish'] }
     if (channel === 'mc' && chat === 'chat') return { principal: 'mc:chat', readers: ['fish', 'mc:chat'] }
     if (channel === 'sts' && chat === 'game') return { principal: 'sts:game', readers: ['fish', 'sts:game'] }
@@ -583,7 +590,8 @@ export function classifyRoute(key, opts) {
     const relayer = channel === 'qq' ? 'onebot+bridge' : 'bridge'
     const pchat = typeof channel === 'string' && typeof chat === 'string' ? pseudoChat(key, channel, chat) : null
     const tl = typeof teachLines === 'number' && teachLines > 0
-    if (tl) return { author, relayer, readers: ['fish'], readersBy: 'rule', gate, chat: pchat, envelopeReaders: readers }
+    const mixedTelegram = channel === 'telegram' && chat === 'owner' && gate !== 'a'
+    if (tl || mixedTelegram) return { author, relayer, readers: ['fish'], readersBy: 'rule', gate, chat: pchat, envelopeReaders: readers }
     return { author, relayer, readers, readersBy: 'envelope', gate, chat: pchat, envelopeReaders: null }
   } catch {
     return null

@@ -1,6 +1,7 @@
 // fact-store.test.mjs —— @mochi-fish/ledger-core 0.2.1 起：SQLite FTS5 原话事实检索、跨段聚合、受众/墓碑隔离与确定性状态失步查证单测。
 // 纯合成数据、零联网、零真家目录触碰（临时目录跑完自清）。
 import { test, describe, after } from 'node:test'
+import { readersOfChat } from '../ledger-core.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -239,6 +240,33 @@ describe('fact-store：受众隔离（readers <= currentAudience）与单调撤�
       } finally {
         db.close()
       }
+    }
+  })
+
+  test('Telegram 编号属于各自聊天，正文中提到的编号不参与 QQ 撤回', () => {
+    const db = openFactStore()
+    try {
+      const hmacKey = Buffer.alloc(32, 9)
+      const chat = '-10003:4'
+      const { principal, readers } = readersOfChat(hmacKey, { channel: 'telegram', chat })
+      const same = { ts: T0, speaker: 'owner', body: '月亮 mid=701', kind: 'utterance', role: 'user' }
+      ingestFacts(db, [
+        { ...same, factId: 'rt_tg_a', channel: 'telegram:owner', readers: ['fish', 'owner'] },
+        { ...same, factId: 'rt_tg_b', channel: principal, readers },
+        { ...same, factId: 'rt_qq', channel: 'qq:private', readers: ['fish', 'owner'], msgIds: ['701'] },
+      ])
+      const tombstones = { ids: ['701'] }
+      const find = audience => searchFacts(db, { query: '月亮', audience, tombstones }).items.map(r => r.refId)
+      const audience = { mode: 'owner' }
+      assert.deepEqual(find(audience), ['rt_tg_a'])
+      assert.deepEqual(find({ mode: 'single', chat: 'telegram:' + chat, hmacKey }), ['rt_tg_b'])
+      assert.deepEqual(find({ mode: 'single', chat: 'telegram:-10003:5', hmacKey }), [])
+      const sql = queryFactsSql(db, { sql: 'SELECT ref_id FROM facts', audience, tombstones })
+      assert.deepEqual(sql.rows.map(r => r.ref_id), ['rt_tg_a'])
+      markTombstoned(db, tombstones)
+      assert.deepEqual(db.prepare('SELECT fact_id FROM facts WHERE tombstoned = 1').all().map(r => r.fact_id), ['rt_qq'])
+    } finally {
+      db.close()
     }
   })
 
