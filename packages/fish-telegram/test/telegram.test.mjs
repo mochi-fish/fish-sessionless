@@ -80,7 +80,7 @@ test('按私聊和群聊的开关分别取图，引用图有出处，只有接�
   const config = { ...account, images: false, groupImages: true }
   writeFileSync(join(dir, 'groups.json'), JSON.stringify({ bot: bot.id, ids: [group.chat.id] }))
   const rows = [
-    { ...pm, ...photo },
+    { ...pm, ...photo, caption: '风筝' },
     { ...group, ...photo },
     { ...group, ...photo, reply_to_message: { from: bot, sticker, message_id: 8 } },
     { ...pm, sticker },
@@ -105,6 +105,9 @@ test('按私聊和群聊的开关分别取图，引用图有出处，只有接�
   const bind = adapter => ({
     ready: () => true, close() {},
     async receive(text, visual, room, context) {
+      assert.equal(adapter.messageKey('owner', 30), adapter.messageKey(account.owner, 30))
+      assert.equal(adapter.messageKey('-10003:4', 30), adapter.messageKey(-10003, 30))
+      assert.notEqual(adapter.messageKey('owner', 30), adapter.messageKey(-10003, 30))
       received.push({ text, visual, room, context })
       if (received.length === 2) {
         assert.equal(cursor(), 3)
@@ -125,6 +128,7 @@ test('按私聊和群聊的开关分别取图，引用图有出处，只有接�
   assert.equal(cursor(), 5)
   assert.deepEqual(downloads, ['full', 'resend', 'full', 'resend'])
   assert.deepEqual(received.map(x => x.visual?.mediaType), [undefined, 'image/jpeg', 'image/jpeg', undefined])
+  assert.deepEqual(received.map(r => r.context.original), ['风筝', undefined, undefined, undefined])
   assert.equal(received[2].context.picture.mediaType, 'image/webp')
   assert.deepEqual(sent, [
     { method: 'sendMessage', params: { chat_id: group.chat.id, text: '回复', reply_parameters: { message_id: 32 } } },
@@ -137,7 +141,8 @@ test('Bot API 透传参数、上传多个文件、下载和群聊权限隔离', 
   const sent = []
   const call = async (method, params) => { sent.push({ method, params }); return true }
   call.download = async ({ file_id }) => Buffer.from(file_id)
-  const tool = telegramTool(call, account.owner, dir, new AbortController().signal)
+  const recalled = []
+  const tool = telegramTool(call, account.owner, dir, new AbortController().signal, (...args) => recalled.push(args))
   const run = args => tool.execute(args, { trusted: true })
   const room = { trusted: false, single: 'telegram:-10003:2' }
   const react = { method: 'setMessageReaction', params: { chat_id: -10003, message_id: 5 } }
@@ -170,6 +175,9 @@ test('Bot API 透传参数、上传多个文件、下载和群聊权限隔离', 
   assert.equal((await tool.execute({ ...remove, method: 'deleteMessages' }, sender)).ok, false)
   assert.ok((await tool.execute(remove, sender)).ok)
   assert.deepEqual(sent.slice(count), [remove])
+  const noReceipt = telegramTool(async () => false, account.owner, dir, new AbortController().signal, (...args) => recalled.push(args))
+  await noReceipt.execute(remove, sender)
+  assert.deepEqual(recalled, [[-10003, 5]])
 })
 
 test('网络报错与 Telegram 拒绝分开处理，不将密钥带进错误或跟随重定向', async t => {

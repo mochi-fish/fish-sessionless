@@ -133,7 +133,12 @@ export async function listen(account, call, bind, signal, dir, report) {
     return { picture, hint }
   }
   const bridge = bind({
-    tool: account.operations ? telegramTool(call, owner, dir, signal) : undefined,
+    // Telegram 的编号只在一个聊天里唯一。同一群的各话题共用这套编号。
+    messageKey(chat, id) {
+      const peer = String(chat).split(':')[0]
+      return digest(bot + ':' + (peer === 'owner' ? owner : peer) + ':' + id)
+    },
+    tool: account.operations ? telegramTool(call, owner, dir, signal, (chat, id) => bridge.recalled?.(chat, id)) : undefined,
     send(chat, text, { replyTo } = {}) {
       if ([...text].length > 4096) throw new BotError(400)
       if (replyTo && (!/^[1-9]\d*$/.test(replyTo) || !Number.isSafeInteger(Number(replyTo)))) throw new BotError(400)
@@ -179,6 +184,8 @@ export async function listen(account, call, bind, signal, dir, report) {
         if (item) {
           const m = update.message
           const context = replyContext(m, owner, bot)
+          // 原文取自这一条消息。贴纸说明、姓名、引用与看图提示只用于本轮呈现。
+          if (!m.forward_origin && !m.via_bot && (m.text || m.caption)) context.original = m.text || m.caption
           if (item.group && m.from.id === owner && !m.forward_origin && !m.via_bot && !context.foreign) context.pairedSender = true
           const images = item.group ? account.groupImages : account.images
           const current = await visual(m, images)

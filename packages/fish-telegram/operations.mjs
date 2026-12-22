@@ -6,7 +6,7 @@ import { BotError } from './bot.mjs'
 
 const reception = new Set(['getupdates', 'setwebhook', 'deletewebhook', 'logout', 'close'])
 
-export function telegramTool(call, owner, dir, signal) {
+export function telegramTool(call, owner, dir, signal, recalled) {
   const files = join(dir, 'files')
   mkdirSync(files, { recursive: true, mode: 0o700 })
   return {
@@ -75,6 +75,9 @@ export function telegramTool(call, owner, dir, signal) {
           }
         }
         const result = await call(method, body, signal)
+        if (name === 'deletemessage' && result === true && !uploads.length && params.business_connection_id == null) {
+          recalled?.(params.chat_id, params.message_id)
+        }
         return { ok: true, message: JSON.stringify(result).replace(/\d+:[\w-]{25,}/g, '[Token 已隐藏]') }
       } catch (err) {
         if (!(err instanceof BotError)) return fail('请检查文件名和交换目录。')

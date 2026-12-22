@@ -1824,7 +1824,29 @@
     return kept.join('\n').trim()
   }
 
-  const parseInboundCleanItems = ({ channel, chat, label, text, him, others, quotes, debounced, fallbackDir = '' }) => {
+  // 原件号与同一聊天内的发送、撤回共用。话题只区分读者，不另起消息编号。
+  const telegramFactId = (messageKey, chat, mid, dir) => {
+    const key = messageKey ? messageKey(chat, mid) : chat + ':' + mid
+    return 'rt_tg_' + factOpaqueRtId('telegram', key, 0, 0, dir).slice(3)
+  }
+  const telegramFact = (chat, mid, body, speaker, messageKey, dir) => {
+    const core = factGetLedgerCore()
+    const key = factGetLedgerHmacKey(core, dir)
+    const audience = core?.readersOfChat(key, { channel: 'telegram', chat })
+    const channel = chat === 'owner' ? 'telegram:owner' : audience?.principal ?? 'telegram:' + factOpaqueRtId('telegram:room', chat, 0, 0, dir)
+    const fid = telegramFactId(messageKey, chat, mid, dir)
+    return {
+      factId: fid, refId: fid, seq: ++factRtSeq, ts: Date.now(), channel, speaker, body,
+      role: speaker === 'fish' ? 'assistant' : 'user', kind: 'utterance', readers: audience?.readers ?? ['fish'], unfolded: true,
+    }
+  }
+
+  const parseInboundCleanItems = ({ channel, chat, label, text, him, others, quotes, debounced, telegram, fallbackDir = '' }) => {
+    if (channel === 'telegram') {
+      const body = telegram?.original?.trim()
+      if (!body || !telegram.id) return []
+      return [telegramFact(chat, telegram.id, body, him || telegram.pairedSender ? 'owner' : 'member', telegram.messageKey, fallbackDir)]
+    }
     if (/^教学模式/.test(String(label ?? ''))) return []
     const chatScope = `${channel}:${chat}`
     const isDesk = channel === 'claude' && chat === 'desk'
@@ -1956,7 +1978,7 @@
     factRealtimeEnqueue(() => ({ facts: items, tombstones: { ids: tombIds } }))
   }
 
-  function factRealtimeOutbound({ address, text, ids }) {
+  function factRealtimeOutbound({ address, text, ids, channel }) {
     if (factDisposed) return
     const cfg = readFactSyncCfg()
     if (!cfg || cfg.factDb === '') return
@@ -1964,6 +1986,13 @@
     const clean = String(text ?? '').replace(HEARD_INLINE_RE, '').trim()
     if (clean === '' || clean === '[戳一戳]') return
     const addr = String(address ?? '').trim()
+    if (addr.startsWith('telegram:')) {
+      const [mid] = ledgerPlatformIds(ids)
+      if (!mid) return
+      const row = telegramFact(addr.slice('telegram:'.length), mid, clean, 'fish', channel.messageKey, fallbackDir)
+      factRealtimeEnqueue(() => ({ facts: [row] }))
+      return
+    }
     const isDesk = addr === 'claude:desk'
     const isOwnerPriv = isDesk || addr === OWNER_ADDRESS
     const isGroup = addr.startsWith('qq:group:')

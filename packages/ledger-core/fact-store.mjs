@@ -670,6 +670,10 @@ function resolveSingleChatTargets(audience) {
     const raw = audience.chat.trim()
     targets.add(raw)
     if (Buffer.isBuffer(audience.hmacKey)) {
+      if (raw.startsWith('telegram:-')) {
+        const { principal } = readersOfChat(audience.hmacKey, { channel: 'telegram', chat: raw.slice('telegram:'.length) })
+        if (principal) targets.add(principal)
+      }
       const m = /^qq:((?:group|private):.+)$/.exec(raw)
       if (m) {
         const rc = readersOfChat(audience.hmacKey, { channel: 'qq', chat: m[1] })
@@ -704,7 +708,7 @@ export function isFactAllowedForAudience(readers, tombstoned, audience, liveTomb
         if (Array.isArray(mj?._refs) && mj._refs.some((id) => lt.ids.has(String(id)))) return false
       } catch { /* ignore */ }
     }
-    if (body && (body.includes('mid=') || body.includes('这条编号'))) {
+    if (!factId.startsWith('rt_tg_') && body && (body.includes('mid=') || body.includes('这条编号'))) {
       for (const mid of extractEmbeddedMsgIds(body)) {
         if (lt.ids.has(mid)) return false
       }
@@ -1131,7 +1135,8 @@ function ingestFactsCore(db, records, opts = {}) {
       r.msgId,
       r.onebotMsgId,
     ]
-    const mids = extractEmbeddedMsgIds(body, extraMids)
+    // Telegram 归档已有按机器人和聊天区分的原件号。正文中的 QQ 编号是谈话内容。
+    const mids = factId.startsWith('rt_tg_') ? [factId] : extractEmbeddedMsgIds(body, extraMids)
     const vis = sanitizeVisibleFactFields({ factId, refId, channel, speaker, role })
     const deliveryMids = Array.isArray(r.deliveryMids)
       ? [...new Set(r.deliveryMids.map(v => String(v ?? '').trim()).filter(v => v && v !== '?'))]
@@ -3348,7 +3353,7 @@ export function projectAudienceSnapshot(db, opts = {}) {
           if (Array.isArray(mj?._refs) && mj._refs.some((id) => lt.ids.has(String(id)))) return true
         } catch { /* ignore */ }
       }
-      if (body && (body.includes('mid=') || body.includes('这条编号'))) {
+      if (!fid.startsWith('rt_tg_') && body && (body.includes('mid=') || body.includes('这条编号'))) {
         for (const mid of extractEmbeddedMsgIds(body)) {
           if (lt.ids.has(mid)) return true
         }
