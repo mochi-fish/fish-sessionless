@@ -423,9 +423,12 @@
 
       routeMediaNote(requestId, channel, content[0].text)
       try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
-      if (channel === 'telegram') ctx.emit?.('dsh-fish/source', group
-        ? { rpcId: requestId, scene: 'group', guest: true, speakerId: group.speakerId, speakerName: group.speakerName }
-        : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
+      if (channel === 'telegram') {
+        const visitor = group ?? telegram?.guest
+        ctx.emit?.('dsh-fish/source', visitor
+          ? { rpcId: requestId, scene: group ? 'group' : 'private', guest: true, speakerId: visitor.speakerId, speakerName: visitor.speakerName }
+          : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
+      }
 
       await sc.prompt(
         { requestId, sessionId, mode, content },
@@ -491,6 +494,11 @@
           text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
         })
       },
+      receiveGuest: (text, id, speakerName, context) => route({
+        channel: 'telegram', chat: 'private:' + id, role: 'member', label: 'Telegram 访客私聊 · 这条编号 ' + context.id,
+        text, others: !!context.foreign,
+        telegram: { ...context, guest: { speakerId: 'telegram:' + id, speakerName }, messageKey: adapter.messageKey },
+      }),
       recalled(chat, id) {
         try {
           const cfg = readFactSyncCfg()

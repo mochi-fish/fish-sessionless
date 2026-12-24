@@ -440,6 +440,9 @@ export function audienceOfMessage(data, ctx) {
       if (env.channel === 'telegram' && /^-[1-9]\d*(?::[1-9]\d*)?$/.test(env.chat) && sk === 'user' && /^sys-im-telegram-\d+-\d+-m$/.test(rpc)) {
         return R('group', { address: 'telegram:' + env.chat, gate, teach, media })
       }
+      if (env.channel === 'telegram' && /^private:[1-9]\d*$/.test(env.chat) && sk === 'user' && /^sys-im-telegram-\d+-\d+-m$/.test(rpc)) {
+        return R('guest', { address: 'telegram:' + env.chat, gate, teach, media })
+      }
       if (env.channel === 'claude' && env.chat === 'desk') return R('claude', { gate, teach, media })
       if (env.channel === 'mc' && env.chat === 'chat') return R('mc', { gate, teach, media })
       // 1.4.4：VRChat 头顶聊天框那一路（桥从游戏日志里读出来送的，里面有别人起的名字）

@@ -23,6 +23,42 @@ const mention = { type: 'mention', offset: 3, length: 8 }
 const photo = { photo: [{ file_id: 'small' }, { file_id: 'full' }] }
 const sticker = { file_unique_id: 'stable', file_id: 'resend' }
 
+test('白名单访客不经主人通道，不继承看图开关，旧桥不接收；可按原地址回复', async t => {
+  const guest = { chat: { type: 'private', id: 10004 }, from: { id: 10004, first_name: '甲' } }
+  const messages = [
+    { ...guest, text: '/start' }, { ...guest, text: '转发', forward_origin: {} },
+    { ...guest, from: { id: 10005 }, text: '错配' },
+    { chat: { type: 'private', id: 10005 }, from: { id: 10005 }, text: '名单外' },
+    { ...guest, ...photo, caption: '你好', message_id: 7 }, { ...pm, text: '主人' },
+  ]
+  for (const modern of [true, false]) {
+    const controller = new AbortController()
+    const received = []
+    let adapter
+    async function call(method, body) {
+      if (method === 'getMe') return bot
+      if (method === 'getUpdates') {
+        if (body.offset > 1) { controller.abort(); return [] }
+        return messages.map((message, i) => ({ update_id: i + 1, message }))
+      }
+      assert.equal(method, 'sendMessage')
+      assert.deepEqual(body, { chat_id: 10004, text: '在', reply_parameters: { message_id: 7 } })
+      return { message_id: 8, chat: { id: body.chat_id } }
+    }
+    await listen({ ...account, guests: [10004], images: true }, call, api => {
+      adapter = api
+      return {
+        ready: () => true, close() {}, receive: text => received.push(text),
+        receiveGuest: modern ? (text, id, who, context) => received.push([text, id, who, context.id]) : undefined,
+      }
+    }, controller.signal, directory(t))
+    assert.deepEqual(received, modern ? [['〔Telegram 照片〕\n你好（未附画面）', '10004', '甲', 7], '主人'] : ['主人'])
+    assert.deepEqual(await adapter.send('private:10004', '在', { replyTo: '7' }), ['8'])
+    assert.equal(adapter.messageKey('private:10004', 7), adapter.messageKey('10004', 7))
+    assert.notEqual(adapter.messageKey('private:10004', 7), adapter.messageKey('private:10005', 7))
+  }
+})
+
 test('配对只认本人私聊里这次的 /start，已有 webhook 时不接管', async () => {
   const request = { ...pm, text: '/start test' }
   for (const message of [{ ...group, text: request.text }, { ...request, via_bot: bot },

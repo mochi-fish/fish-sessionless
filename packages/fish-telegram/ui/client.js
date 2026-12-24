@@ -167,6 +167,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [confirm, setConfirm] = useState(null)
       const [target, setTarget] = useState('')
+      const [guestId, setGuestId] = useState('')
       const counter = useRef(0)
       const token = useRef(null)
       const pending = !!data?.pairing
@@ -196,6 +197,7 @@ window.__ModuleLoader__.load({
           setNotice('')
           setConfirm(null)
           if (action === 'add') setTarget('')
+          if (action === 'addGuest') setGuestId('')
         } catch (err) { setError(err.message) }
         finally { setBusy('') }
       }
@@ -245,26 +247,35 @@ window.__ModuleLoader__.load({
           step(3, '在私聊按下「开始」',
             h('p', null, '验证通过后会出现一次性链接。只有打开链接的账号能以主人身份私聊。群聊需另外添加。')))
       }
-      function groups() {
+      function allowlist(privateChat) {
+        const items = privateChat ? data.guests.map(id => ({ id })) : data.groups
+        const value = privateChat ? guestId : target
+        const add = privateChat ? 'addGuest' : 'add'
+        const label = privateChat ? '添加访客' : '添加群聊'
         return h('section', { className: 'mt-panel' },
-          h('h3', null, icon('people'), '群聊白名单'),
-          h('p', null, '先把机器人加入群聊。只在有人 @ 她或回复她时送入主会话，同一话题里的回复留在原话题。'),
+          h('h3', null, icon('people'), privateChat ? '私聊白名单' : '群聊白名单'),
+          h('p', null, privateChat
+            ? '填写对方的数字用户 ID。访客直接私聊机器人即可，无需配对。消息进入同一会话，访客没有主人权限，图片和贴纸只显示说明。'
+            : '先把机器人加入群聊。只在有人 @ 她或回复她时送入主会话，同一话题里的回复留在原话题。'),
           h('form', { className: 'mt-form', onSubmit: event => {
             event.preventDefault()
-            change('add', { target: target.trim() })
+            change(add, { target: value.trim() })
           } },
           h('input', {
-            value: target, placeholder: 't.me 链接、@群名或群 ID', required: true, 'aria-label': '添加群聊',
-            onChange: event => setTarget(event.target.value), autoComplete: 'off', spellCheck: false,
-          }), submit('add', '添加群聊', !target.trim(), 'add')),
-          !data.groups.length && h('p', { className: 'mt-help' }, '还没有添加群聊，目前只接收已配对的私聊。'),
-          data.groups.map(g => h('div', { key: g.id, className: 'mt-row' + (confirm === g.id ? ' mt-confirm' : '') },
+            value, placeholder: privateChat ? 'Telegram 数字用户 ID' : 't.me 链接、@群名或群 ID', required: true, 'aria-label': label,
+            inputMode: privateChat ? 'numeric' : 'text', autoComplete: 'off', spellCheck: false,
+            onChange: event => (privateChat ? setGuestId : setTarget)(event.target.value),
+          }), submit(add, label, !value.trim(), 'add')),
+          !items.length && h('p', { className: 'mt-help' }, privateChat ? '目前只接收已配对账号的私聊。' : '还没有添加群聊。'),
+          items.map(g => h('div', { key: g.id, className: 'mt-row' + (confirm === g.id ? ' mt-confirm' : '') },
             h('div', { className: 'mt-group' }, icon('people', 18), h('div', null,
-              h('strong', { className: 'mt-label' }, g.title || 'Telegram 群', g.forum && h('span', { className: 'mt-room' }, '话题群')),
-              h('p', { className: 'mt-scene' }, confirm === g.id ? '停止接收这个群的消息，机器人仍留在群里。' : g.id))),
+              h('strong', { className: 'mt-label' }, privateChat ? '访客 · ' + g.id : g.title || 'Telegram 群', g.forum && h('span', { className: 'mt-room' }, '话题群')),
+              (confirm === g.id || !privateChat) && h('p', { className: 'mt-scene' }, confirm === g.id
+                ? privateChat ? '停止接收这位访客的私聊。' : '停止接收这个群的消息，机器人仍留在群里。'
+                : g.id))),
             confirm === g.id ? h('div', { className: 'mt-actions' },
               button('取消', () => setConfirm(null), 'mt-quiet'),
-              button('确认移除', () => change('remove', { target: g.id }), 'mt-danger'))
+              button('确认移除', () => privateChat ? change('removeGuest', { target: String(g.id) }) : change('remove', { target: g.id }), 'mt-danger'))
               : button('移除', () => setConfirm(g.id), 'mt-quiet'))))
       }
       const state = data?.status || {}
@@ -295,7 +306,8 @@ window.__ModuleLoader__.load({
           row('images', '私聊直接看图', '只对你配对的私聊生效。支持照片、图片文件和贴纸。'),
           row('groupImages', '白名单群直接看图', '包括随消息引用的画面。未被点名的群消息不会触发下载。'),
           h('p', { className: 'mt-help' }, '动态贴纸尽量展示四帧。无法解码时会标明只有缩略图或没有画面。')),
-        ready && groups(),
+        ready && allowlist(true),
+        ready && allowlist(false),
         ready && h('section', { className: 'mt-panel' },
           h('h3', null, icon('bot'), '机器人权限'),
           row('operations', '启用完整 Bot API', '她自己醒来或与你单独交谈时，可按机器人已有权限管理群、编辑消息、收发文件。群里可表态、显示输入状态，或按你的要求删掉你刚发的这条消息。'),

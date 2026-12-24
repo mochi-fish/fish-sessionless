@@ -247,12 +247,14 @@ describe('fact-store：受众隔离（readers <= currentAudience）与单调撤�
     const db = openFactStore()
     try {
       const hmacKey = Buffer.alloc(32, 9)
+      const guest = readersOfChat(hmacKey, { channel: 'telegram', chat: 'private:10004' })
       const chat = '-10003:4'
       const { principal, readers } = readersOfChat(hmacKey, { channel: 'telegram', chat })
       const same = { ts: T0, speaker: 'owner', body: '月亮 mid=701', kind: 'utterance', role: 'user' }
       ingestFacts(db, [
         { ...same, factId: 'rt_tg_a', channel: 'telegram:owner', readers: ['fish', 'owner'] },
         { ...same, factId: 'rt_tg_b', channel: principal, readers },
+        { ...same, factId: 'rt_tg_c', speaker: 'member', channel: guest.principal, readers: guest.readers },
         { ...same, factId: 'rt_qq', channel: 'qq:private', readers: ['fish', 'owner'], msgIds: ['701'] },
       ])
       const tombstones = { ids: ['701'] }
@@ -261,6 +263,8 @@ describe('fact-store：受众隔离（readers <= currentAudience）与单调撤�
       assert.deepEqual(find(audience), ['rt_tg_a'])
       assert.deepEqual(find({ mode: 'single', chat: 'telegram:' + chat, hmacKey }), ['rt_tg_b'])
       assert.deepEqual(find({ mode: 'single', chat: 'telegram:-10003:5', hmacKey }), [])
+      assert.deepEqual(find({ mode: 'single', chat: 'telegram:private:10004', hmacKey }), ['rt_tg_c'])
+      assert.deepEqual(find({ mode: 'single', chat: 'telegram:private:10005', hmacKey }), [])
       const sql = queryFactsSql(db, { sql: 'SELECT ref_id FROM facts', audience, tombstones })
       assert.deepEqual(sql.rows.map(r => r.ref_id), ['rt_tg_a'])
       markTombstoned(db, tombstones)

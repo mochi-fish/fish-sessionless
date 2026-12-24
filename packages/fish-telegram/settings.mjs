@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { botApi, BotError } from './bot.mjs'
 import { beginPair } from './pair.mjs'
-import { directory, file, readAccount, saveAccount, updateOptions, forgetAccount } from './account.mjs'
+import { directory, file, readAccount, saveAccount, updateOptions, setGuest, forgetAccount } from './account.mjs'
 import { changeGroup, groupList } from './groups.mjs'
 
 function problem(err) {
@@ -25,7 +25,7 @@ export function createControl(listen, bind) {
     return {
       status, error, paired: existsSync(file),
       pairing: pairing && { username: pairing.username, link: pairing.link, until: pairing.until },
-      username: account?.username,
+      username: account?.username, guests: account?.guests ?? [],
       images: account?.images, groupImages: account?.groupImages, operations: account?.operations,
       paused: account?.paused, groups: ids.map(id => ({ id, ...names[id] })),
     }
@@ -102,6 +102,8 @@ export function createControl(listen, bind) {
           await stop()
           start()
         }
+      } else if (account && (action === 'addGuest' || action === 'removeGuest')) {
+        setGuest(account, body.target, action === 'addGuest')
       } else if (account && (action === 'add' || action === 'remove')) {
         await changeGroup(call, account.bot, action, body.target)
       } else {
