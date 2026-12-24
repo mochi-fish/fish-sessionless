@@ -42,13 +42,14 @@
       return { ms: DEBOUNCE_MS, maxMs: DEBOUNCE_MAX_MS, from: 'bad' }
     }
   }
-  const dbOpen = new Map() // 聊天（qq:private:X / qq:group:Y）→ 攒着的这一批 { id, key, channel, chat, capFrom, lastAt, notBefore, items, timer }
+  const dbOpen = new Map() // 聊天（qq:private:X / qq:group:Y / telegram:owner / telegram:群[:话题]）→ 攒着的这一批 { id, key, channel, chat, capFrom, lastAt, notBefore, items, timer }
   const dbSending = new Map() // 批的编号 → { key, batch }：正在送的（送成了才从待送文件里划掉）
   const dbTail = new Map() // 聊天 → 这个聊天最后一批送完的 Promise（同一个聊天一批一批按先后送）
   let dbStopped = false
   let dbSeq = 0
   const dbTag = `${process.pid.toString(36)}${Date.now().toString(36)}`
-  const dbKeyOf = (chatId) => `qq:${chatId}`
+  const dbKeyOf = (channel, chatId) => `${channel}:${chatId}`
+  const dbChatOk = (channel, chatId) => (channel === 'qq' ? /^(?:private|group):\d+$/ : /^(?:owner|-[1-9]\d*(?::[1-9]\d*)?)$/).test(chatId)
   const dbClock = (t) => { const d = new Date(t); return [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':') }
   const dbChars = (b) => b.items.reduce((n, it) => n + it.text.length, 0)
   const dbBusyKey = (key) => dbOpen.has(key) || [...dbSending.values()].some((s) => s.key === key)
@@ -70,7 +71,7 @@
       dbDone.delete(k)
     }
   }
-  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored']
+  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored', 'tg']
   const dbItemOut = (it) => Object.fromEntries(DB_ITEM_KEYS.map((k) => [k, it[k] ?? null]))
   /** 攒着的、正在送的整份写进待送文件（先写临时文件再改名）；都没有了就删掉。停了以后不再碰它（停的那一刻写过最后一次）*/
   const dbSave = (force = false) => {
@@ -91,17 +92,17 @@
     statusDirty = true
   }
   /** 证据账：每条攒下时记一行 utterance（ref.layer inbound，不进对账；整批送的那一行 route utterance 的 derivedFrom 指回它）*/
-  const dbLedgerIn = (it) => {
+  const dbLedgerIn = (it, channel) => {
     try {
       if (!ledgerLive()) return
       const x = { chat: it.chatId, at: it.at, via: it.via, text: it.text, letter: it.role !== 'admin' ? 'm' : it.qOthers ? 'x' : 'a' }
       ledgerDo((learnedAt) => {
         if (!ledgerOn()) return
         const key = ledgerCacheKey
-        const cls = ledgerCore.classifyRoute(key, { channel: 'qq', chat: x.chat, requestId: `sys-im-qq-${x.at}-0-${x.letter}`, ownerPseudo: ledgerOwner, teachLines: 0 })
+        const cls = ledgerCore.classifyRoute(key, { channel, chat: x.chat, requestId: `sys-im-${channel}-${x.at}-0-${x.letter}`, ownerPseudo: ledgerOwner, teachLines: 0 })
         if (cls === null) { ledgerOops(); return }
         const r = ledgerAppend('utterance', {
-          ref: { layer: 'inbound', channel: 'qq', chat: cls.chat, rpcId: null },
+          ref: { layer: 'inbound', channel: ledgerChan(channel), chat: cls.chat, rpcId: null },
           data: { via: x.via, gate: cls.gate, held: true, preCore: learnedAt !== null },
           author: cls.author, relayer: cls.relayer, readers: cls.readers, readersBy: cls.readersBy, occurredAt: ledgerIso(x.at),
           ...(learnedAt !== null ? { learnedAt } : {}),
@@ -169,10 +170,10 @@
   const dbHold = (inst, a) => {
     if (dbStopped || !routerOn) return false
     const chatId = String(a?.chatId ?? '')
-    if (!/^(?:private|group):\d+$/.test(chatId)) return false
+    if (!dbChatOk('qq', chatId)) return false
     const cfg = debounceConfig()
     Object.assign(status.debounce, { ms: cfg.ms, maxMs: cfg.maxMs, config: cfg.from })
-    const key = dbKeyOf(chatId)
+    const key = dbKeyOf('qq', chatId)
     // 关着：原样往下走。刚关上、这个聊天还有攒着的：这一条也并进去马上送，免得插到前面
     if (!(cfg.ms > 0) && !dbOpen.has(key)) { statusDirty = true; return false }
     let it
@@ -182,19 +183,69 @@
       dbErr('没攒下，照原来送', err)
       return false
     }
+    return dbPut('qq', chatId, cfg, it)
+  }
+  const dbImagesOf = (b) => b.items.flatMap((it) => it.tg?.images?.parts ?? [])
+  const dbImageBytes = (parts) => parts.reduce((n, p) => n + p.encodedBytes, 0)
+  /**
+   * Telegram 交来的一条。画面先存成宿主附件，待送文件里只留附件的引用。没有原路可退：送不进去就留着重试。
+   * 没攒（关着、停了）返回 false，调用方照原来送
+  */
+  const dbHoldTelegram = async ({ text, picture, group, context, messageKey }) => {
+    const chatId = String(group?.chat ?? 'owner')
+    const key = dbKeyOf('telegram', chatId)
+    if (dbStopped || !routerOn || !dbChatOk('telegram', chatId)) return false
+    if (!(debounceConfig().ms > 0) && !dbOpen.has(key)) return false
+    let it
+    try {
+      const given = [picture, context.picture].filter(Boolean)
+      const parts = given.length > 0 ? await telegramImages(given) : []
+      it = {
+        at: Date.now(), via: 'dispatch', chatId, text: String(text ?? ''), role: group ? 'member' : 'admin', nickname: null, look: false,
+        qOthers: context.foreign === true, quotes: null, gid: null, seq: null, mid: null, who: group?.speakerName || null, mention: false,
+        ledger: null, restored: false, fallback: null,
+        tg: {
+          id: context.id ?? null, quote: context.quote ?? '', original: context.original ?? '', pairedSender: context.pairedSender === true,
+          key: context.id && typeof messageKey === 'function' ? messageKey(chatId, context.id) : null,
+          speakerId: group?.speakerId ?? null, speakerName: group?.speakerName ?? null,
+          images: given.length > 0 ? { parts, wanted: given.length, quoted: !!context.picture } : null,
+        },
+      }
+      // 加上这一条就超过宿主一条消息能带的图：前面的先送，这一条另起一批
+      const open = dbOpen.get(key)
+      if (open !== undefined && parts.length > 0) {
+        const limits = ctx.get('attachments').imageLimits
+        const all = [...dbImagesOf(open), ...parts]
+        if (all.length > limits.maxImagesPerMessage || dbImageBytes(all) > limits.maxMessageImageBytes) void dbFlush(key, 'cap')
+      }
+    } catch (err) {
+      dbErr('没攒下，照原来送', err)
+      return false
+    }
+    // 存图的工夫里可能停了、关了
+    const cfg = debounceConfig()
+    if (dbStopped || (!(cfg.ms > 0) && !dbOpen.has(key))) return false
+    Object.assign(status.debounce, { ms: cfg.ms, maxMs: cfg.maxMs, config: cfg.from })
+    return dbPut('telegram', chatId, cfg, it)
+  }
+  /** 放进这个聊天的那一批，存盘，排定时器*/
+  const dbPut = (channel, chatId, cfg, it) => {
+    const key = dbKeyOf(channel, chatId)
     // 重启前留下的那一批还在等补送：先送它（排在前面），这一条另起一批，免得新来的话跟着它按别人的话算
     if (dbOpen.get(key)?.restoredOnly === true) void dbFlush(key, 'recovered')
     let b = dbOpen.get(key)
     if (b === undefined) {
-      b = { id: `${dbTag}-${++dbSeq}`, key, channel: 'qq', chat: chatId, capFrom: it.at, lastAt: it.at, notBefore: 0, items: [], timer: null, retries: 0, restoredOnly: false }
+      b = { id: `${dbTag}-${++dbSeq}`, key, channel, chat: chatId, capFrom: it.at, lastAt: it.at, notBefore: 0, items: [], timer: null, retries: 0, restoredOnly: false }
       dbOpen.set(key, b)
     }
+    // 上一次没送成、还在等重试（Telegram 没有原路可退，会走到这里）：有新话来就按新话的窗口再送
+    if (b.retries > 0 && b.notBefore > it.at) Object.assign(b, { notBefore: 0, capFrom: it.at })
     b.items.push(it)
     b.lastAt = it.at
     status.debounce.held += 1
     // 下面出什么错这一条都已经在批里了（定时器没排上的话下一条、route 外面那层、停的时候都会带上它），照样答「攒下了」
     try {
-      dbLedgerIn(it)
+      dbLedgerIn(it, channel)
       dbSave()
       if (!(cfg.ms > 0)) void dbFlush(key, 'order')
       // 满了 100 条或 6 万字：当场从「攒着的」里拿走去送（不等定时器，免得紧跟着来的那一条又挤进这一批、超过上限）
@@ -215,13 +266,17 @@
     it.who = groupLineWho(line)
     return it.seq
   }
+  const dbRestoredHead = (items) => {
+    const n = items.length
+    const restored = items.filter((it) => it.restored).length
+    if (restored === 0) return []
+    return [restored === n ? `（这 ${n} 条是重启之前收到的，那时没来得及给你，现在补上；每条标的是收到的时间。）` : `（前 ${restored} 条是重启之前收到的，那时没来得及给你，现在一起补上；每条标的是收到的时间。）`]
+  }
   /** 不止一条（或者有重启前留下的）时给她看的正文：信封后面第一行说几条、谁叫的她，再按先后排*/
   const dbMergedText = (b, items, segs) => {
     const n = items.length
     const group = b.chat.startsWith('group:')
-    const head = []
-    const restored = items.filter((it) => it.restored).length
-    if (restored > 0) head.push(restored === n ? `（这 ${n} 条是重启之前收到的，那时没来得及给你，现在补上；每条标的是收到的时间。）` : `（前 ${restored} 条是重启之前收到的，那时没来得及给你，现在一起补上；每条标的是收到的时间。）`)
+    const head = dbRestoredHead(items)
     if (group) {
       const callers = items.slice(0, DEBOUNCE_CALLERS_MAX).map((it) => `${dbClock(it.at)} ${it.who ?? '群里有人'}${it.mention ? '（@ 你）' : ''}`)
       const more = n > DEBOUNCE_CALLERS_MAX ? `……一共 ${n} 条` : ''
@@ -237,8 +292,66 @@
     })
     return [...head, ...body].join('\n')
   }
+  /** Telegram 的一批 → 交给 routeNow 的那些参数。只有一条时和不攒时逐字一样；不止一条时每条带自己的编号、引用和图号*/
+  const dbBuildTelegram = async (b) => {
+    const items = b.items
+    const n = items.length
+    const group = b.chat !== 'owner'
+    for (const it of items) it.own = it.restored || it.role !== 'admin' ? 'm' : it.qOthers ? 'x' : 'a'
+    // 攒的时候换成了看不了图的模型，或者带着图连着三次没送成（附件可能没了）：只送字
+    let canSee = false
+    if (dbImagesOf(b).length > 0 && (b.retries ?? 0) < 3) {
+      try { canSee = await telegramStore() !== null } catch { /* 查不到就只送字*/ }
+    }
+    const partsOf = (it) => (canSee ? it.tg.images?.parts ?? [] : [])
+    const single = n === 1 && !items[0].restored
+    const speakers = new Set(items.map((it) => it.tg.speakerId))
+    const speaker = speakers.size === 1 ? { speakerId: items[0].tg.speakerId ?? undefined, speakerName: items[0].tg.speakerName ?? undefined } : {}
+    const base = {
+      items, done: () => {}, look: false, quotes: undefined,
+      role: items.every((it) => it.own !== 'm') ? 'admin' : 'member',
+      him: items.some((it) => !it.restored && it.role === 'admin'),
+      others: items.some((it) => it.qOthers),
+      group: group ? { chat: b.chat, ...speaker } : undefined,
+    }
+    if (single) {
+      const { tg, text } = items[0]
+      return {
+        ...base, label: telegramLabel(group, tg.id), text,
+        telegram: { id: tg.id, quote: tg.quote, pairedSender: tg.pairedSender },
+        images: tg.images ? { ...tg.images, parts: partsOf(items[0]) } : undefined,
+      }
+    }
+    const head = dbRestoredHead(items)
+    if (group) {
+      const callers = items.slice(0, DEBOUNCE_CALLERS_MAX).map((it) => `${dbClock(it.at)} ${it.who ?? '群里有人'}`)
+      head.push(`${n > 1 ? `群里接连有 ${n} 条叫到你` : '群里有人叫到你'}：${callers.join('、')}${n > DEBOUNCE_CALLERS_MAX ? `……一共 ${n} 条` : ''}。下面按先后排：`)
+    } else head.push(n > 1 ? `这个私聊里接连来了 ${n} 条，攒成这一轮一起给你，按先后排：` : '这个私聊里来的这一条：')
+    const body = []
+    const parts = []
+    items.forEach((it, i) => {
+      const { tg } = it
+      let note = ''
+      if (tg.images) {
+        const got = partsOf(it)
+        for (let k = 0; k < tg.images.wanted; k++) {
+          const quoted = tg.images.quoted && k === tg.images.wanted - 1
+          note += k < got.length ? `（图 ${parts.length + k + 1}${quoted ? ' 是引用的' : ''}）` : quoted ? '（引用的画面没附上）' : '（画面没附上）'
+        }
+        parts.push(...got)
+      }
+      body.push(`第 ${i + 1} 条（${dbClock(it.at)}${tg.id ? ` · 这条编号 ${tg.id}` : ''}）：`)
+      body.push(`${tg.quote ? `${tg.quote}\n〔这次来信〕\n` : ''}${it.text}${note}`)
+    })
+    return {
+      ...base, label: telegramLabel(group), text: [...head, ...body].join('\n'),
+      telegram: {}, // 不止一条，或者重启前留下的：不给「删本人这条」的权限
+      images: parts.length > 0 ? { parts, noted: true } : undefined,
+    }
+  }
   /** 一批 → 交给 routeNow 的那些参数；done 在送成以后调（群记录标成看过、计数，和 withGroupContext 的 done 一样）*/
   const dbBuild = async (b) => {
+    if (b.channel === 'telegram') return dbBuildTelegram(b)
     const items = b.items
     const n = items.length
     const group = b.chat.startsWith('group:')
@@ -327,7 +440,7 @@
     let error = null
     try {
       built = await dbBuild(b)
-      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items })
+      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items, group: built.group, telegram: built.telegram, images: built.images })
     } catch (err) {
       error = err
     }
@@ -347,7 +460,7 @@
     }
     if (error !== null) {
       status.router.lastError = `${new Date().toISOString()} ${String(error?.message ?? error).slice(0, 160)}`
-      warn(`攒着的 QQ 消息没送到她那里：${error?.message ?? error}`)
+      warn(`攒着的${b.channel === 'telegram' ? ' Telegram' : ' QQ'} 消息没送到她那里：${error?.message ?? error}`)
     }
     if (dbStopped) return 'failed' // 待送文件里还留着（停的时候写的），下次起来再送
     // 这次起来以后收到的：每条各自退回原路（和原来一样，不跟着重启前留下的那几条一起等重试、也不跟着它们按别人的话算）；
@@ -421,16 +534,30 @@
     dbTail.set(key, p)
     return p
   }
+  /** 待送文件里 Telegram 那几样，逐个核对形状*/
+  const dbTelegramIn = (t) => {
+    if (t === null || typeof t !== 'object') return null
+    const str = (v) => (typeof v === 'string' ? v : null)
+    const im = t.images
+    const parts = Array.isArray(im?.parts) ? im.parts.filter((p) => p?.type === 'image' && typeof p.attachment?.attachmentId === 'string' && Number.isFinite(p.encodedBytes)) : []
+    return {
+      id: Number.isSafeInteger(t.id) ? t.id : null, quote: str(t.quote) ?? '', original: str(t.original) ?? '', pairedSender: t.pairedSender === true,
+      key: str(t.key), speakerId: str(t.speakerId), speakerName: str(t.speakerName),
+      images: Number.isSafeInteger(im?.wanted) && im.wanted > 0 && im.wanted <= 2 ? { parts: parts.slice(0, im.wanted), wanted: im.wanted, quoted: im.quoted === true } : null,
+    }
+  }
   /** 待送文件里的一条 → 攒着的一条（重启前留下的：没有原路、不信它写的档）*/
-  const dbItemIn = (r, chat) => {
+  const dbItemIn = (r, chat, channel) => {
     if (r === null || typeof r !== 'object' || !Number.isFinite(r.at) || typeof r.text !== 'string' || r.text === '' || r.chatId !== chat) return null
     if (r.via !== 'dispatch' && r.via !== 'steer') return null
     const str = (v) => (typeof v === 'string' ? v : null)
+    const tg = channel === 'telegram' ? dbTelegramIn(r.tg) : null
+    if (channel === 'telegram' && tg === null) return null
     return {
       at: r.at, via: r.via, chatId: chat, text: r.text, role: r.role === 'admin' ? 'admin' : 'member', nickname: str(r.nickname), look: false,
       qOthers: r.qOthers === true, quotes: Array.isArray(r.quotes) ? r.quotes.filter((q) => typeof q === 'string') : null,
       gid: chat.startsWith('group:') ? chat.slice('group:'.length) : null, seq: Number.isSafeInteger(r.seq) ? r.seq : null, mid: str(r.mid),
-      who: null, mention: r.mention === true, ledger: str(r.ledger), restored: true, fallback: null,
+      who: tg?.speakerName ?? null, mention: r.mention === true, ledger: str(r.ledger), restored: true, fallback: null, tg,
     }
   }
   /** 起来的时候：上次停的时候（或者断电前）还攒着、正在送的，读回来，等一个静默窗口再补送*/
@@ -461,18 +588,19 @@
     let dropped = 0
     for (const sb of list) {
       const chat = typeof sb?.chat === 'string' ? sb.chat : ''
-      if (!/^(?:private|group):\d+$/.test(chat) || !Array.isArray(sb.items)) { dropped += 1; continue }
+      const channel = sb?.channel === 'telegram' ? 'telegram' : 'qq'
+      if (!dbChatOk(channel, chat) || !Array.isArray(sb.items)) { dropped += 1; continue }
       const items = []
       for (const r of sb.items) {
-        const it = dbItemIn(r, chat)
+        const it = dbItemIn(r, chat, channel)
         if (it === null) dropped += 1
         else items.push(it)
       }
       if (items.length === 0) continue
-      const key = dbKeyOf(chat)
+      const key = dbKeyOf(channel, chat)
       let b = dbOpen.get(key)
       if (b === undefined) {
-        b = { id: `${dbTag}-${++dbSeq}`, key, channel: 'qq', chat, capFrom: now, lastAt: now, notBefore: now + wait, items: [], timer: null, retries: 0, restoredOnly: true }
+        b = { id: `${dbTag}-${++dbSeq}`, key, channel, chat, capFrom: now, lastAt: now, notBefore: now + wait, items: [], timer: null, retries: 0, restoredOnly: true }
         dbOpen.set(key, b)
       }
       b.items.push(...items)
@@ -508,6 +636,7 @@
     pendingFor: (key) => !dbStopped && dbBusyKey(key),
     flushFirst: (key) => dbFlush(key, 'order'),
     hold: (inst, a) => dbHold(inst, a),
+    holdTelegram: (a) => dbHoldTelegram(a),
   })
   // dsh-fish 问她忙不忙（ctx.bail：前面那个监听答了 undefined 才问到这里）：攒着、正在送的时候答忙
   ctx.on('dsh-fish/busy', (sessionId) => (sessionId === mainSessionId() && debounceHooks.holding() ? true : undefined))

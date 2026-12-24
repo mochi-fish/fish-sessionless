@@ -195,3 +195,30 @@ test('网络报错与 Telegram 拒绝分开处理，不将密钥带进错误或�
   assert.equal(requests, 1)
   await assert.rejects(call('getMe'), err => err.code === 429 && err.wait === 6 && !err.message.includes(token))
 })
+
+test('群相册只有一张带点名时整组都收，别人的和没点名的不收', async t => {
+  const dir = directory(t)
+  writeFileSync(join(dir, 'groups.json'), JSON.stringify({ bot: bot.id, ids: [group.chat.id] }))
+  const named = { caption: '看这 @TestBot', caption_entities: [{ ...mention, offset: 3 }] }
+  const other = { ...group, from: { id: 10005, first_name: '乙' } }
+  const batches = [
+    [{ ...group, ...photo, media_group_id: 'a' }, { ...group, ...photo, ...named, media_group_id: 'a' },
+      { ...other, ...photo, media_group_id: 'a' }, { ...group, ...photo, media_group_id: 'b' }, { ...group, ...photo }],
+    [{ ...group, ...photo, media_group_id: 'a' }],
+  ]
+  let id = 0
+  const rows = batches.map(batch => batch.map(message => ({ update_id: ++id, message: { ...message, message_id: id } })))
+  const controller = new AbortController()
+  const request = async method => {
+    if (method === 'getMe') return bot
+    const batch = rows.shift()
+    if (!batch) controller.abort()
+    return batch ?? []
+  }
+  const received = []
+  await listen({ ...account }, request, () => ({
+    ready: () => true, close() {},
+    async receive(text, picture, room, context) { received.push(context.id); return true },
+  }), controller.signal, dir)
+  assert.deepEqual(received, [1, 2, 6])
+})

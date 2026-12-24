@@ -352,8 +352,32 @@
 
   // 第 35 条：放行、不发了的结果附在下一条送进她会话的消息后面；夜里数说过话时减掉没发出去的（教学模式那段里换成真的）
   let teachHook = { take: () => [], back: () => {}, adjust: () => new Map() }
+  /** 宿主的附件仓。没有，或者当前模型看不了图，返回 null*/
+  const telegramStore = async () => {
+    const store = ctx.get('attachments')
+    const current = ctx.get('agents')?.get(mainSessionId())?.model?.current?.()
+    const model = current && await ctx.get('llm').resolveModelInfo(current.provider, current.model)
+    return store && (!model?.inputModalities || model.inputModalities.includes('image')) ? store : null
+  }
+  /** Telegram 的画面存成宿主附件，返回按原顺序存成的那几张（从头数，存不下就停）*/
+  const telegramImages = async (images) => {
+    const parts = []
+    try {
+      const store = await telegramStore()
+      if (store === null) return parts
+      let left = store.imageLimits.maxMessageImageBytes
+      for (const { data, mediaType, name } of images.slice(0, store.imageLimits.maxImagesPerMessage)) {
+        if (data.length > left) break
+        const attachment = await store.saveImage({ data, mediaType, name })
+        parts.push({ type: 'image', attachment, encodedBytes: data.length })
+        left -= data.length
+      }
+    } catch { warn('Telegram 图片未能保存为宿主附件') }
+    return parts
+  }
+  const telegramLabel = (group, id) => (group ? 'Telegram 群聊' : 'Telegram 私聊 · ' + OWNER()) + (id ? ' · 这条编号 ' + id : '')
   /** 把一条 IM 消息交给她：成功返回 true；false 时调用方走原来的路，消息不丢*/
-  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false, picture, group, telegram }) => {
+  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false, picture, group, telegram, images }) => {
     // Telegram 私聊由独立配对确认身份，不依赖 QQ 号。
     const known = LB_OWNER_KNOWN || (channel === 'telegram' && chat === 'owner')
     const role = known ? roleAsked : 'member'
@@ -385,33 +409,23 @@
       const quote = telegram?.quote ? telegram.quote + '\n〔这次来信〕\n' : ''
       const routedText = `（${label} · ${channel}:${chat}）\n${quote}${shortMedia(text)}${extraBlocks.length === 0 ? '' : `\n\n${extraBlocks.join('\n')}`}`
       const content = [{ type: 'text', text: routedText }]
-      if (channel === 'telegram' && (picture || telegram?.picture)) {
-        const images = [picture, telegram?.picture].filter(Boolean)
-        try {
-          const store = ctx.get('attachments')
-          const current = ctx.get('agents')?.get(sessionId)?.model?.current?.()
-          const model = current && await ctx.get('llm').resolveModelInfo(current.provider, current.model)
-          if (store && (!model?.inputModalities || model.inputModalities.includes('image'))) {
-            let left = store.imageLimits.maxMessageImageBytes
-            for (const { data, mediaType, name } of images.slice(0, store.imageLimits.maxImagesPerMessage)) {
-              if (data.length > left) break
-              const attachment = await store.saveImage({ data, mediaType, name })
-              content.push({ type: 'image', attachment, encodedBytes: data.length })
-              left -= data.length
-            }
-          }
-        } catch { warn('Telegram 图片未能保存为宿主附件') }
-        const count = content.length - 1
-        if (count !== images.length) content[0].text += count ? '（仅附这次发送的画面）' : '（宿主未能附上画面）'
+      if (channel === 'telegram' && (images || picture || telegram?.picture)) {
+        // images：第 55 条攒下时已经存好的；noted 是正文里逐条标过图号了
+        const given = [picture, telegram?.picture].filter(Boolean)
+        const got = images ?? { parts: await telegramImages(given), wanted: given.length, quoted: !!telegram?.picture }
+        content.push(...got.parts)
+        const count = got.parts.length
+        if (got.noted) { /* 每条后面标过了*/ }
+        else if (count !== got.wanted) content[0].text += count ? '（仅附这次发送的画面）' : '（宿主未能附上画面）'
         else if (count > 1) content[0].text += '（图一是这次发送的，图二是引用的）'
-        else if (telegram?.picture) content[0].text += '（画面来自引用）'
+        else if (got.quoted) content[0].text += '（画面来自引用）'
       }
 
       routeMediaNote(requestId, channel, content[0].text)
       try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
       if (channel === 'telegram') ctx.emit?.('dsh-fish/source', group
         ? { rpcId: requestId, scene: 'group', guest: true, speakerId: group.speakerId, speakerName: group.speakerName }
-        : { rpcId: requestId, scene: 'private', owner: true })
+        : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
 
       await sc.prompt(
         { requestId, sessionId, mode, content },
@@ -470,11 +484,13 @@
     addTelegramTool()
     return {
       ready: () => mainSessionId() !== null && typeof ctx.get?.('sessionController')?.prompt === 'function',
-      receive: (text, picture, group, context = {}) => route({
-        channel: 'telegram', chat: group?.chat ?? 'owner', role: group ? 'member' : 'admin',
-        label: (group ? 'Telegram 群聊' : 'Telegram 私聊 · ' + OWNER()) + (context.id ? ' · 这条编号 ' + context.id : ''),
-        text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
-      }),
+      receive: async (text, picture, group, context = {}) => {
+        if (await debounceHooks.holdTelegram({ text, picture, group, context, messageKey: adapter.messageKey })) return true // 第 55 条
+        return route({
+          channel: 'telegram', chat: group?.chat ?? 'owner', role: group ? 'member' : 'admin', label: telegramLabel(group, context.id),
+          text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
+        })
+      },
       recalled(chat, id) {
         try {
           const cfg = readFactSyncCfg()

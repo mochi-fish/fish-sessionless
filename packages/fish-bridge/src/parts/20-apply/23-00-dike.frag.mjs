@@ -1829,23 +1829,26 @@
     const key = messageKey ? messageKey(chat, mid) : chat + ':' + mid
     return 'rt_tg_' + factOpaqueRtId('telegram', key, 0, 0, dir).slice(3)
   }
-  const telegramFact = (chat, mid, body, speaker, messageKey, dir) => {
+  const telegramFact = (chat, mid, body, speaker, messageKey, dir, at = Date.now()) => {
     const core = factGetLedgerCore()
     const key = factGetLedgerHmacKey(core, dir)
     const audience = core?.readersOfChat(key, { channel: 'telegram', chat })
     const channel = chat === 'owner' ? 'telegram:owner' : audience?.principal ?? 'telegram:' + factOpaqueRtId('telegram:room', chat, 0, 0, dir)
     const fid = telegramFactId(messageKey, chat, mid, dir)
     return {
-      factId: fid, refId: fid, seq: ++factRtSeq, ts: Date.now(), channel, speaker, body,
+      factId: fid, refId: fid, seq: ++factRtSeq, ts: at, channel, speaker, body,
       role: speaker === 'fish' ? 'assistant' : 'user', kind: 'utterance', readers: audience?.readers ?? ['fish'], unfolded: true,
     }
   }
 
   const parseInboundCleanItems = ({ channel, chat, label, text, him, others, quotes, debounced, telegram, fallbackDir = '' }) => {
     if (channel === 'telegram') {
-      const body = telegram?.original?.trim()
-      if (!body || !telegram.id) return []
-      return [telegramFact(chat, telegram.id, body, him || telegram.pairedSender ? 'owner' : 'member', telegram.messageKey, fallbackDir)]
+      // 第 55 条：攒成一轮的，一条一条记，编号和时刻都用各自的
+      const rows = Array.isArray(debounced)
+        ? debounced.map(({ tg, role, at }) => ({ ...tg, at, own: role === 'admin', messageKey: tg?.key ? () => tg.key : undefined }))
+        : [{ ...telegram, own: him }]
+      return rows.filter((r) => r.id && r.original?.trim())
+        .map((r) => telegramFact(chat, r.id, r.original.trim(), r.own || r.pairedSender ? 'owner' : 'member', r.messageKey, fallbackDir, r.at))
     }
     if (/^教学模式/.test(String(label ?? ''))) return []
     const chatScope = `${channel}:${chat}`
