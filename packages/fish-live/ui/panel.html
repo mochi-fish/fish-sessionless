@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>直播控制台</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dbe2, #3a424c); --soft: light-dark(#f4f6f8, #20252b); }
+  body { font: 15px/1.6 "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; max-width: 860px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 24px 0 8px; }
+  textarea, input[type=text], select { font: inherit; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: transparent; color: inherit; }
+  option { background: Canvas; } textarea { width: 100%; min-height: 120px; }
+  button { font: inherit; padding: 7px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #mute { background: #c33; border-color: #c33; color: #fff; font-weight: 600; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .grow { flex: 1; min-width: 180px; }
+  #error { color: light-dark(#b3261e, #ff8a80); min-height: 1.6em; }
+  #log { border: 1px solid var(--line); border-radius: 6px; height: 280px; overflow: auto; padding: 8px 12px; }
+  #log div { overflow-wrap: anywhere; } #log .say { font-weight: 600; }
+  code { background: var(--soft); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+</style>
+<h1>直播控制台（彩排）</h1>
+<div id="status">正在读取…</div>
+<div id="error" role="alert"></div>
+<div class="row"><button id="mute">闭嘴</button><button id="resume">恢复说话</button><button id="stop">收播</button></div>
+
+<h2>舞台页</h2>
+<div>在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。</div>
+<div class="row"><code id="stage" class="grow"></code><button id="copy">复制</button></div>
+
+<h2><label for="handoff">公开交接单</label></h2>
+<div>她在直播里只知道这里写的事。私事别写。</div>
+<textarea id="handoff" maxlength="6000" placeholder="例：今天聊聊最近在玩的游戏。主人在旁边看着，可以叫主人帮忙调声音。"></textarea>
+<div class="row"><label><input type="checkbox" id="confirm"> 我看过了，都可以公开讲</label><button id="start">开播</button></div>
+
+<h2>模拟弹幕</h2>
+<form id="send" class="row">
+  <select id="kind" aria-label="类型"><option value="chat">弹幕</option><option value="sc">醒目留言</option><option value="guard">上舰</option><option value="gift">礼物</option></select>
+  <input type="text" id="user" aria-label="名字" value="观众甲" maxlength="20" size="8">
+  <input type="text" id="text" aria-label="内容" class="grow" maxlength="200" placeholder="说点什么">
+  <button>发送</button>
+</form>
+<label><input type="checkbox" id="demo"> 自动刷假弹幕</label>
+
+<h2>场记</h2>
+<div id="log"></div>
+<script>
+const $ = id => document.getElementById(id)
+const PHASE = { off: '没在播', starting: '正在开播', live: '直播中', muted: '已闭嘴' }
+let filled = false
+let shown = ''
+async function call(action, body) {
+  const res = await fetch('/fish-live/panel/' + action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await res.json().catch(() => ({ error: '面板连不上 DSH。' }))
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+function draw(s) {
+  const c = s.count
+  $('status').textContent = [PHASE[s.phase], s.stage ? '舞台页已连上' : '舞台页没连上', s.engine === 'beep' ? '声音：嘟嘟声' : '声音：' + s.engine,
+    s.thinking && '正在想', s.phase !== 'off' && `等着的弹幕 ${s.pending}，没念完的句子 ${s.backlog}`,
+    s.tts?.firstMs !== undefined && `首音 ${s.tts.firstMs} 毫秒`, c.spoken && `念了 ${c.spoken} 句`].filter(Boolean).join(' · ')
+  $('error').textContent = s.error || s.tts?.error || ''
+  $('stage').textContent = location.origin + '/fish-live/stage/' + s.key + '/'
+  if (!filled) { $('handoff').value = s.handoff; filled = true }
+  $('mute').disabled = s.phase !== 'live'
+  $('resume').disabled = s.phase !== 'muted'
+  $('stop').disabled = s.phase === 'off'
+  $('start').disabled = s.phase !== 'off'
+  $('demo').checked = s.demo
+  $('demo').disabled = s.phase === 'off'
+  const key = s.recent.length + (s.recent.at(-1)?.at ?? '')
+  if (key === shown) return
+  shown = key
+  const WORD = { start: '开播', stop: '收播', mute: '闭嘴', resume: '恢复说话', blocked: '（有一句碰到敏感词，没念）' }
+  $('log').replaceChildren(...s.recent.map(e => {
+    const row = document.createElement('div')
+    row.className = e.type
+    row.textContent = new Date(e.at).toLocaleTimeString() + ' ' + (e.type === 'say' ? '她：' + e.text : e.type === 'event' ? e.user + '：' + (e.text || e.kind) : WORD[e.type])
+    return row
+  }))
+  $('log').scrollTop = $('log').scrollHeight
+}
+let notice = ''
+async function refresh() {
+  try { draw(await call('state')); if (notice) $('error').textContent = notice } catch (err) { $('error').textContent = err.message }
+}
+async function act(action, body = {}) {
+  try { await call(action, body); notice = '' } catch (err) { notice = err.message }
+  await refresh()
+}
+for (const id of ['mute', 'resume', 'stop']) $(id).onclick = () => act(id)
+$('start').onclick = () => act('start', { handoff: $('handoff').value, confirm: $('confirm').checked })
+$('demo').onchange = () => act('demo', { on: $('demo').checked })
+$('copy').onclick = () => navigator.clipboard.writeText($('stage').textContent)
+$('send').onsubmit = e => {
+  e.preventDefault()
+  act('event', { kind: $('kind').value, user: $('user').value, text: $('text').value })
+  $('text').value = ''
+}
+refresh()
+setInterval(refresh, 1000)
+</script>
+</html>

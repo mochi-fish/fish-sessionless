@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>大肥鱼直播间</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  #badge { position: fixed; top: 24px; right: 28px; padding: 6px 14px; border-radius: 6px; background: #000a; color: #fff; font-size: 20px; }
+  #fish { position: fixed; right: 90px; bottom: 210px; width: 420px; }
+  #body { animation: bob 4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px); } }
+  #thought { opacity: 0; transition: opacity .3s; }
+  .thinking #thought { opacity: 1; }
+  #chat { position: fixed; left: 32px; bottom: 210px; width: 460px; display: flex; flex-direction: column; gap: 8px; }
+  #chat div { align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; background: #1b2b3ed0; color: #fff; font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+  #chat b { color: #9fd4ff; font-weight: 600; margin-right: 8px; }
+  #chat .sc, #chat .guard { background: #b4531be0; }
+  #chat .sc b, #chat .guard b { color: #ffe3b0; }
+  #caption { position: fixed; left: 8%; right: 8%; bottom: 60px; text-align: center; font-size: 42px; line-height: 1.4; font-weight: 700; color: #fff; -webkit-text-stroke: 8px #17324f; paint-order: stroke fill; }
+</style>
+<div id="badge">AI 主播 · 内容由 AI 生成</div>
+<div id="chat"></div>
+<svg id="fish" viewBox="0 0 420 320" aria-hidden="true">
+  <g id="thought" fill="#fff"><circle cx="120" cy="52" r="8"/><circle cx="98" cy="30" r="13"/></g>
+  <g id="body">
+    <path d="M318 170 Q400 90 408 120 Q392 170 408 224 Q398 250 318 180Z" fill="#4c8fd0"/>
+    <path d="M170 74 Q220 18 270 82Z" fill="#4c8fd0"/>
+    <ellipse cx="190" cy="176" rx="156" ry="118" fill="#6fb2ee"/>
+    <ellipse cx="172" cy="222" rx="112" ry="62" fill="#e8f5ff"/>
+    <path d="M226 190 Q286 196 270 244 Q226 240 214 208Z" fill="#4c8fd0"/>
+    <circle cx="112" cy="146" r="17" fill="#17324f"/><circle cx="106" cy="140" r="6" fill="#fff"/>
+    <circle cx="196" cy="146" r="17" fill="#17324f"/><circle cx="190" cy="140" r="6" fill="#fff"/>
+    <ellipse cx="84" cy="182" rx="17" ry="9" fill="#ff9fb0"/><ellipse cx="226" cy="182" rx="17" ry="9" fill="#ff9fb0"/>
+    <ellipse id="mouth" cx="154" cy="188" rx="17" ry="3" fill="#a33e55"/>
+  </g>
+</svg>
+<div id="caption"></div>
+<script>
+const $ = id => document.getElementById(id)
+const base = location.pathname.replace(/\/?$/, '/')
+const preview = new URLSearchParams(location.search).has('preview')
+const audio = new AudioContext()
+const meter = audio.createAnalyser()
+meter.fftSize = 1024
+if (!preview) meter.connect(audio.destination)
+let playing // { id, stop }
+
+async function play({ id, text, rate }) {
+  if (playing?.id === id) return
+  halt()
+  const nodes = []
+  const abort = new AbortController()
+  const mine = playing = { id, stop() { abort.abort(); for (const n of nodes) n.stop() } }
+  let at = 0
+  try {
+    await audio.resume()
+    const res = await fetch(base + 'audio/' + id, { signal: abort.signal })
+    if (!res.ok) throw new Error(res.status)
+    let rest = new Uint8Array(0)
+    for (const reader = res.body.getReader();;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const all = new Uint8Array(rest.length + value.length)
+      all.set(rest); all.set(value, rest.length)
+      const n = all.length >> 1
+      rest = all.slice(n * 2)
+      if (!n) continue
+      const buffer = audio.createBuffer(1, n, rate)
+      const view = new DataView(all.buffer)
+      const out = buffer.getChannelData(0)
+      for (let i = 0; i < n; i++) out[i] = view.getInt16(i * 2, true) / 32768
+      const node = audio.createBufferSource()
+      node.buffer = buffer
+      node.connect(meter)
+      // 第一块留一点余量，免得网络一抖就断
+      const when = Math.max(at, audio.currentTime + (at ? 0 : 0.08))
+      node.start(when)
+      if (!at) setTimeout(() => { if (playing === mine) $('caption').textContent = text }, (when - audio.currentTime) * 1000)
+      at = when + buffer.duration
+      nodes.push(node)
+    }
+  } catch { if (abort.signal.aborted) return }
+  setTimeout(() => {
+    if (playing !== mine) return
+    playing = undefined
+    $('caption').textContent = ''
+    if (!preview) fetch(base + 'ended/' + id, { method: 'POST' }).catch(() => {})
+  }, Math.max(0, at - audio.currentTime) * 1000 + 150)
+}
+function halt() {
+  playing?.stop()
+  playing = undefined
+  $('caption').textContent = ''
+}
+
+// 口型看的就是正在放的这份声音
+const wave = new Float32Array(meter.fftSize)
+let open = 0
+;(function lips() {
+  meter.getFloatTimeDomainData(wave)
+  const loud = Math.min(1, Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length) * 7)
+  open += (loud - open) * 0.4
+  $('mouth').setAttribute('ry', 3 + open * 20)
+  requestAnimationFrame(lips)
+})()
+
+const events = new EventSource(base + 'events' + (preview ? '?preview' : ''))
+const on = (type, f) => events.addEventListener(type, e => f(JSON.parse(e.data)))
+on('line', play)
+on('stop', halt)
+on('thinking', ({ on }) => document.body.classList.toggle('thinking', on))
+on('event', ({ kind, user, text }) => {
+  const row = document.createElement('div')
+  const who = document.createElement('b')
+  row.className = kind
+  who.textContent = user
+  row.append(who, text || { gift: '送了礼物', guard: '上舰了' }[kind] || '')
+  $('chat').append(row)
+  while ($('chat').children.length > 7) $('chat').firstChild.remove()
+})
+</script>
+</html>

@@ -1,0 +1,42 @@
+{
+  "name": "@mochi-fish/fish-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "让大肥鱼开直播（彩排版）：单独的直播会话、弹幕导演、语音队列、给 OBS 用的舞台页和本机控制台。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-live"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "show.mjs",
+    "session.mjs",
+    "director.mjs",
+    "voice.mjs",
+    "text.mjs",
+    "web.mjs",
+    "ui/",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.4 <0.3.1-0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

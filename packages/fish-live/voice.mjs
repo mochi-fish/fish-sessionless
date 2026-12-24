@@ -1,0 +1,188 @@
+// 语音。引擎都按 OpenAI 的 /v1/audio/speech 说话，换引擎只改配置。
+// 出来的一律是单声道 16 位小端 PCM，边收边给舞台页。
+
+const RATE = 24_000
+
+/** 没有显卡也能彩排：按字数出一段柔和的「嘟嘟」，长短和真说话差不多。 */
+export async function * beep(text) {
+  const chars = [...text]
+  const per = Math.round(RATE * 0.2)
+  for (let c = 0; c < chars.length; c++) {
+    const buf = Buffer.alloc(per * 2)
+    const silent = /[\p{P}\s]/u.test(chars[c])
+    const hz = 300 + (chars[c].codePointAt(0) % 12) * 20
+    if (!silent) {
+      for (let i = 0; i < per; i++) {
+        buf.writeInt16LE(Math.round(Math.sin(2 * Math.PI * hz * i / RATE) * Math.sin(Math.PI * i / per) * 5000), i * 2)
+      }
+    }
+    yield buf
+  }
+}
+
+/** 去掉 WAV 头。不是 WAV 就原样过。 */
+export async function * unwav(chunks, onRate) {
+  let head = Buffer.alloc(0)
+  let open = false
+  for await (const chunk of chunks) {
+    if (open) { yield chunk; continue }
+    head = Buffer.concat([head, chunk])
+    if (head.length < 12) continue
+    if (head.toString('latin1', 0, 4) !== 'RIFF') { open = true; yield head; continue }
+    let at = 12
+    while (at + 8 <= head.length) {
+      const id = head.toString('latin1', at, at + 4)
+      const size = head.readUInt32LE(at + 4)
+      if (id === 'data') {
+        open = true
+        if (head.length > at + 8) yield head.subarray(at + 8)
+        break
+      }
+      if (id === 'fmt ' && at + 24 <= head.length) {
+        const [format, channels, rate, bits] = [head.readUInt16LE(at + 8), head.readUInt16LE(at + 10), head.readUInt32LE(at + 12), head.readUInt16LE(at + 22)]
+        if (![1, 0xfffe].includes(format) || channels !== 1 || bits !== 16) throw new Error('语音要单声道 16 位 PCM。')
+        onRate(rate)
+      }
+      at += 8 + size + (size % 2)
+    }
+  }
+  if (!open) throw new Error('语音服务没给出声音。')
+}
+
+/** 按配置合成一句。返回 { rate, chunks }；rate 在第一块出来以后才准。 */
+export function synthesize(text, tts, signal) {
+  const out = { rate: tts.sampleRate ?? RATE }
+  if (tts.engine === 'beep') return { ...out, rate: RATE, chunks: beep(text) }
+  out.chunks = (async function * () {
+    const key = process.env.FISH_LIVE_TTS_KEY
+    const res = await fetch(tts.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...key ? { authorization: 'Bearer ' + key } : {} },
+      body: JSON.stringify({ response_format: 'pcm', ...tts.body, input: text }),
+      signal,
+    })
+    if (!res.ok) {
+      await res.body?.cancel()
+      throw new Error('语音服务回了 ' + res.status)
+    }
+    const type = res.headers.get('content-type') ?? ''
+    if (!/^(audio\/|application\/octet-stream)/i.test(type)) {
+      await res.body?.cancel()
+      throw new Error('语音服务回的不是声音：' + type.slice(0, 60))
+    }
+    yield * unwav((async function * () { for await (const c of res.body) yield Buffer.from(c) })(), rate => { out.rate = rate })
+  })()
+  return out
+}
+
+/**
+ * 台词队列。一句一句给舞台页；念完一句（舞台页说念完了）才放下一句。
+ * 排队时就先合成，所以句与句之间不用等。
+ */
+export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_000, synthMs = 60_000 }) {
+  let queue = []
+  let playing
+  let seq = 0
+  const count = { spoken: 0, dropped: 0, failed: 0 }
+  const stats = { firstMs: undefined, error: undefined }
+
+  function drop(line) {
+    line.abort.abort()
+    line.wake()
+    count.dropped++
+  }
+
+  /** 先收着声音，舞台页来取的时候边收边给。 */
+  function start(line) {
+    line.started = now()
+    line.job = (async () => {
+      try {
+        const voice = synthesize(line.text, tts, AbortSignal.any([line.abort.signal, AbortSignal.timeout(synthMs)]))
+        for await (const chunk of voice.chunks) {
+          if (line.abort.signal.aborted) return
+          if (!line.chunks.length) stats.firstMs = now() - line.started
+          line.rate = voice.rate
+          line.chunks.push(chunk)
+          line.wake()
+        }
+        if (!line.chunks.length) throw new Error('语音服务没给出声音。')
+        stats.error = undefined
+      } catch (err) {
+        if (line.abort.signal.aborted) return
+        count.failed++
+        stats.error = err.name === 'TypeError' ? '连不上语音服务。' : err.name === 'TimeoutError' ? '语音服务太久没答完。' : err.message
+        line.failed = true
+      } finally {
+        line.done = true
+        line.wake()
+        pump()
+      }
+    })()
+  }
+
+  function pump() {
+    // 同一时刻只合成一句，显卡不打架
+    if (!playing || playing.done) {
+      const next = queue.find(l => !l.job)
+      if (next && !queue.some(l => l.job && !l.done)) start(next)
+    }
+    if (playing) return
+    while (queue.length) {
+      const line = queue[0]
+      if (line.failed) { queue.shift(); continue }
+      if (now() > line.expires) { queue.shift(); drop(line); continue }
+      if (!line.chunks.length) return
+      queue.shift()
+      playing = line
+      line.playAt = now()
+      emit('line', { id: line.id, text: line.text, rate: line.rate })
+      return pump()
+    }
+  }
+
+  return {
+    count,
+    stats,
+    /** 排一句。急的会把还没念的不急的挤掉；正在念的那句总让它念完。 */
+    add(text, priority = 1) {
+      const kept = []
+      for (const l of queue) l.priority < priority ? drop(l) : kept.push(l)
+      queue = kept
+      if (queue.length >= max) { count.dropped++; return false }
+      let wake
+      const line = {
+        id: String(++seq), text, priority, expires: now() + ttlMs, chunks: [], done: false, abort: new AbortController(),
+        next: undefined, wake: () => { wake?.(); line.next = new Promise(r => { wake = r }) },
+      }
+      line.wake()
+      queue.push(line)
+      pump()
+      return true
+    },
+    /** 舞台页说这句念完了 */
+    ended(id) {
+      if (playing?.id !== id) return
+      playing.abort.abort()
+      playing = undefined
+      count.spoken++
+      pump()
+    },
+    /** 舞台页没了或卡住了：别让一句话永远占着 */
+    tick() {
+      if (playing?.done) {
+        const seconds = playing.chunks.reduce((n, c) => n + c.length, 0) / 2 / playing.rate
+        if (now() - playing.playAt > seconds * 1000 + 8000) this.ended(playing.id)
+      }
+      pump()
+    },
+    find: id => playing?.id === id ? playing : undefined,
+    clear() {
+      for (const l of queue) drop(l)
+      queue = []
+      if (playing) { drop(playing); playing = undefined }
+      emit('stop', {})
+    },
+    get backlog() { return queue.length + (playing ? 1 : 0) },
+    get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate } },
+  }
+}
