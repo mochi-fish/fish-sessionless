@@ -103,7 +103,9 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
           if (!line.chunks.length) stats.firstMs = now() - line.started
           line.rate = voice.rate
           line.chunks.push(chunk)
+          line.bytes += chunk.length
           line.wake()
+          pump()
         }
         if (!line.chunks.length) throw new Error('语音服务没给出声音。')
         stats.error = undefined
@@ -131,7 +133,8 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       const line = queue[0]
       if (line.failed) { queue.shift(); continue }
       if (now() > line.expires) { queue.shift(); drop(line); continue }
-      if (!line.chunks.length) return
+      // 合成比说话慢一点的时候，先攒一小段再放，免得一句话中间断断续续
+      if (!line.chunks.length || (!line.done && line.bytes / 2 / line.rate * 1000 < (tts.bufferMs ?? 1000))) return
       queue.shift()
       playing = line
       line.playAt = now()
@@ -151,7 +154,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       if (queue.length >= max) { count.dropped++; return false }
       let wake
       const line = {
-        id: String(++seq), text, priority, expires: now() + ttlMs, chunks: [], done: false, abort: new AbortController(),
+        id: String(++seq), text, priority, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),
         next: undefined, wake: () => { wake?.(); line.next = new Promise(r => { wake = r }) },
       }
       line.wake()
@@ -170,7 +173,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
     /** 舞台页没了或卡住了：别让一句话永远占着 */
     tick() {
       if (playing?.done) {
-        const seconds = playing.chunks.reduce((n, c) => n + c.length, 0) / 2 / playing.rate
+        const seconds = playing.bytes / 2 / playing.rate
         if (now() - playing.playAt > seconds * 1000 + 8000) this.ended(playing.id)
       }
       pump()

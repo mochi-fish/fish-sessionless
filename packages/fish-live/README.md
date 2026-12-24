@@ -49,6 +49,7 @@ dsh plugin --profile web add <这个目录的路径>
 - 只要服务收 OpenAI 的 `/v1/audio/speech` 格式、回单声道 16 位 PCM 或 WAV 就行。Breeze 和 Drama 3 换着试，只改 `url` 和 `body`。
 - `body` 原样放进请求，音色、参考音、温度都写在这里。`response_format` 缺省 `pcm`。
 - 服务要钥匙的话，放进环境变量 `FISH_LIVE_TTS_KEY`，别写进配置。
+- `tts.bufferMs`（缺省 `1000`）是一句话先攒多少毫秒声音再开始放。合成比说话慢，就调大；够快，就调小，出声更早。
 - 控制台上的「首音」是从送去合成到收到第一块声音的时间。
 
 ## 别的配置

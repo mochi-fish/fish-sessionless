@@ -249,6 +249,25 @@ test('语音队列：一句一句来，急的插队，失败的跳过，能一�
   assert.equal(v.backlog, 0)
 })
 
+test('语音：合成得慢时，攒够一小段才开始放', async t => {
+  let more
+  const url = await listen(t, (req, res) => {
+    res.writeHead(200, { 'content-type': 'audio/pcm' })
+    res.write(Buffer.alloc(24_000)) // 半秒
+    more = () => res.write(Buffer.alloc(24_000))
+    t.after(() => res.end())
+  })
+  const lines = []
+  const v = createVoice({ tts: { engine: 'openai', url }, emit: type => lines.push(type) })
+  v.add('一')
+  await until(() => v.stats.firstMs !== undefined, '第一块')
+  await delay(30)
+  assert.equal(lines.length, 0)
+  more()
+  await until(() => lines.length === 1, '攒够一秒')
+  v.clear()
+})
+
 test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => {
   const dir = temp(t)
   let on, system
