@@ -82,6 +82,7 @@ export function synthesize(text, tts, signal) {
 export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_000, synthMs = 60_000 }) {
   let queue = []
   let playing
+  let working // 正在合成的那句。被挤掉的也算，等它真的收了尾才合成下一句
   let seq = 0
   const count = { spoken: 0, dropped: 0, failed: 0 }
   const stats = { firstMs: undefined, error: undefined }
@@ -94,6 +95,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
 
   /** 先收着声音，舞台页来取的时候边收边给。 */
   function start(line) {
+    working = line
     line.started = now()
     line.job = (async () => {
       try {
@@ -116,6 +118,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
         line.failed = true
       } finally {
         line.done = true
+        working = undefined
         line.wake()
         pump()
       }
@@ -124,9 +127,9 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
 
   function pump() {
     // 同一时刻只合成一句，显卡不打架
-    if (!playing || playing.done) {
+    if (!working) {
       const next = queue.find(l => !l.job)
-      if (next && !queue.some(l => l.job && !l.done)) start(next)
+      if (next) start(next)
     }
     if (playing) return
     while (queue.length) {

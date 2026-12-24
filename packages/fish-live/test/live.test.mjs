@@ -249,6 +249,26 @@ test('语音队列：一句一句来，急的插队，失败的跳过，能一�
   assert.equal(v.backlog, 0)
 })
 
+test('语音队列：被挤掉的那句收了尾，才合成下一句', async t => {
+  const real = globalThis.fetch
+  t.after(() => { globalThis.fetch = real })
+  const asked = []
+  let active = 0
+  let most = 0
+  globalThis.fetch = (_url, { body, signal }) => new Promise((_ok, no) => {
+    asked.push(JSON.parse(body).input)
+    most = Math.max(most, ++active)
+    signal.addEventListener('abort', () => setTimeout(() => { active--; no(signal.reason) }, 20))
+  })
+  const v = createVoice({ tts: { engine: 'openai', url: 'http://127.0.0.1:1/' }, emit() {} })
+  v.add('慢慢说')
+  v.add('急', 2)
+  await until(() => asked.includes('急'), '急的那句')
+  assert.equal(most, 1)
+  v.clear()
+  await until(() => active === 0, '收尾')
+})
+
 test('语音：合成得慢时，攒够一小段才开始放', async t => {
   let more
   const url = await listen(t, (req, res) => {

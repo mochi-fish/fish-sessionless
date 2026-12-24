@@ -57,6 +57,8 @@ export async function openSession(ctx, { dir, title, system, on }) {
     systemPrompt.suppressRuntimeContext()
     const denied = new Set()
     const hide = () => {
+      // run_code 是 DSH 程序式调用工具的入口，restrict 点它的名会直接抛错，所以跳过。
+      // 真在请求里出现了，由 checkRequest 拦下停播
       const names = tools.getAll(agent).map(t => t.name).filter(n => n !== 'run_code' && !denied.has(n))
       if (!names.length) return
       for (const n of names) denied.add(n)
