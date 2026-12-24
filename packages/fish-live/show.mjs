@@ -28,6 +28,7 @@ const DEMO = ['晚上好呀', '第一次来，主播是什么鱼？', '今天吃
 export function createShow(ctx, config, directory, { open = openSession } = {}) {
   const c = { ...DEFAULTS, ...config }
   if (c.tts.engine !== 'beep' && !/^https?:\/\//.test(c.tts.url ?? '')) throw new Error('fish-live：tts.url 没写对。')
+  if (c.tts.engine === 'breeze' && !(c.tts.refAudio && c.tts.refText)) throw new Error('fish-live：用 Breeze 要写 tts.refAudio 和 tts.refText。')
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const keyFile = join(directory, 'stage-key')
   if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(24).toString('base64url'), { mode: 0o600 })

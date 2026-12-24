@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -267,6 +267,29 @@ test('语音队列：被挤掉的那句收了尾，才合成下一句', async t 
   assert.equal(most, 1)
   v.clear()
   await until(() => active === 0, '收尾')
+})
+
+test('语音：Breeze 收表单，带参考音；忙的时候等一下再试', async t => {
+  const ref = join(temp(t), 'ref.wav')
+  writeFileSync(ref, 'RIFF声音')
+  const forms = []
+  const url = await listen(t, async (req, res) => {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    forms.push(await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] } }).formData())
+    if (forms.length === 1) { res.writeHead(409); return res.end() }
+    res.writeHead(200, { 'content-type': 'audio/pcm' })
+    res.end(Buffer.alloc(480))
+  })
+  const lines = []
+  const v = createVoice({ tts: { engine: 'breeze', url, refAudio: ref, refText: '原话', body: { seed: 1 } }, emit: (type, d) => lines.push(d) })
+  v.add('你好呀')
+  await until(() => lines.length === 1, '第二次成了')
+  assert.equal(forms.length, 2)
+  const f = forms[1]
+  assert.deepEqual([f.get('text'), f.get('ref_text'), f.get('seed')], ['你好呀', '原话', '1'])
+  assert.equal(await f.get('ref_audio').text(), 'RIFF声音')
+  assert.throws(() => createShow({}, { tts: { engine: 'breeze', url } }, temp(t)), /refAudio/)
 })
 
 test('语音：合成得慢时，攒够一小段才开始放', async t => {

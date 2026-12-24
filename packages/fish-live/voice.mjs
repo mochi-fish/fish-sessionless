@@ -1,4 +1,8 @@
-// 语音。引擎都按 OpenAI 的 /v1/audio/speech 说话，换引擎只改配置。
+import { readFile } from 'node:fs/promises'
+import { basename } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+// 语音。beep 不用显卡；openai 发 JSON；breeze 发表单，每句都带参考音。换引擎只改配置。
 // 出来的一律是单声道 16 位小端 PCM，边收边给舞台页。
 
 const RATE = 24_000
@@ -55,12 +59,25 @@ export function synthesize(text, tts, signal) {
   if (tts.engine === 'beep') return { ...out, rate: RATE, chunks: beep(text) }
   out.chunks = (async function * () {
     const key = process.env.FISH_LIVE_TTS_KEY
-    const res = await fetch(tts.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...key ? { authorization: 'Bearer ' + key } : {} },
-      body: JSON.stringify({ response_format: 'pcm', ...tts.body, input: text }),
-      signal,
-    })
+    const headers = key ? { authorization: 'Bearer ' + key } : {}
+    let body
+    if (tts.engine === 'breeze') {
+      const audio = await readFile(tts.refAudio).catch(() => { throw new Error('读不到参考音，看看 tts.refAudio。') })
+      body = new FormData()
+      for (const [k, v] of Object.entries({ ...tts.body, ref_text: tts.refText, text })) body.set(k, String(v))
+      body.set('ref_audio', new Blob([audio], { type: 'audio/wav' }), basename(tts.refAudio))
+    } else {
+      headers['content-type'] = 'application/json'
+      body = JSON.stringify({ response_format: 'pcm', ...tts.body, input: text })
+    }
+    let res
+    // Breeze 一次只合成一句。刚掐掉的那句它还没停下时会回 409，等一等再试
+    for (let i = 0; ; i++) {
+      res = await fetch(tts.url, { method: 'POST', headers, body, signal })
+      if (res.status !== 409 || i === 20) break
+      await res.body?.cancel()
+      await delay(250, undefined, { signal })
+    }
     if (!res.ok) {
       await res.body?.cancel()
       throw new Error('语音服务回了 ' + res.status)
