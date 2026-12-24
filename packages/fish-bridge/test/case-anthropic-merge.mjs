@@ -92,6 +92,17 @@ const m4 = mergeGap(P('p1', false, '改甲'), P('p2', true, '新身份', '新便
 const d9 = m4.find((m) => m.role === 'developer')
 ok(piViolations(m4) === 0 && d9?.id === 'd9' && texts(d9) === '新身份|新便条|改丙' && d9.content.at(-1).type === 'tool-removal', 'd3) 空档里换过整份：从整份留起，并进工具增减那条')
 
+// d4) 合成一条的 source 要写清并进来的每一段：后面的监听者（trillion-context）按 sections 判哪条改动已被盖掉，少写一段那段就可能被折掉
+const N = (id, extra, ...pairs) => Object.freeze({ id, role: 'system', content: pairs.flatMap(([name, text]) => [{ type: 'text', text: '换掉 ' + name }, { type: 'text', text }]), source: { kind: 'system-prompt', sections: pairs.map(([name], i) => ({ name, state: 'active', contentIndex: 2 * i + 1, noticeIndex: [2 * i] })), ...extra } })
+const only = (list) => list.filter((m) => m.role === 'system').at(-1)
+const named = (m) => m.source.sections.map((s) => `${s.name}=${m.content[s.contentIndex]?.text}<${s.noticeIndex.map((i) => m.content[i]?.text)}>`).join('|')
+const m5 = only(mergeGap(N('p1', {}, ['乙', 'B2']), N('p2', {}, ['甲', 'A2'], ['丙', 'C2'])))
+ok(named(m5) === '乙=B2<换掉 乙>|甲=A2<换掉 甲>|丙=C2<换掉 丙>' && m5.source.kind === 'system-prompt' && !('reset' in m5.source), 'd4) 合成一条：sections 写全，contentIndex、noticeIndex 指着合并后的块，没换整份就不带 reset')
+const m6 = only(mergeGap(N('p1', {}, ['丁', 'D1']), N('p2', { reset: true, complete: true }, ['甲', 'A2']), N('p3', {}, ['乙', 'B2'])))
+ok(named(m6) === '甲=A2<换掉 甲>|乙=B2<换掉 乙>' && m6.source.reset === true && m6.source.complete === true, 'd5) 里面有整份：reset、complete 留着')
+const m7 = only(mergeGap(S('旧宿主整份'), N('p2', {}, ['甲', 'A2'])))
+ok(texts(m7) === '旧宿主整份|换掉 甲|A2' && !Array.isArray(m7.source.sections), 'd6) 里面有旧宿主的整份（没有 sections）：合出来的也不写 sections，照样算整份')
+
 // e) 没有要合的 Anthropic 请求原样放行
 sent.length = 0
 const r3 = req('anthropic', [S('p0'), U('u1'), S('p1'), U('u2'), A('a1'), U('u3'), D('d2', { type: 'tool-addition', toolName: 'y' }), A('a2')])

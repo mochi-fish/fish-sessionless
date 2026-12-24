@@ -343,6 +343,32 @@ const messageText = (m) => (Array.isArray(m?.content) ? m.content : []).filter((
  * DSH 0.2.3 起带 sections，只有 reset 的那条换整份，其余只有改动的那几段（会话开头第一份也不带 reset，它前面本来就没有别的）。
 */
 const isWholePrompt = (m) => m?.source?.reset === true || !Array.isArray(m?.source?.sections)
+/**
+ * 几条系统提示合成一条（第一条可以是整份，后面的都是改动）。source 跟着合：后面的监听者（trillion-context）按
+ * source.sections 判哪条改动已经被盖掉，少写一段，那段就可能被当成没用的折掉。段的序号按合并后的块重编；
+ * 有整份就留着 reset、complete；整份是旧宿主的（没有 sections）就不写 sections，照样算整份。
+*/
+const joinPrompts = (live) => {
+  const content = []
+  const sections = []
+  for (const m of live) {
+    const base = content.length
+    content.push(...m.content)
+    for (const s of m.source?.sections ?? []) {
+      sections.push({
+        ...s,
+        ...(Number.isInteger(s?.contentIndex) ? { contentIndex: s.contentIndex + base } : {}),
+        ...(Array.isArray(s?.noticeIndex) ? { noticeIndex: s.noticeIndex.map((i) => i + base) } : {}),
+      })
+    }
+  }
+  const { sections: _sections, reset: _reset, complete: _complete, ...source } = live.at(-1).source ?? {}
+  const head = live[0].source
+  if (Array.isArray(head?.sections)) source.sections = sections
+  if (head?.reset === true) source.reset = true
+  if (head?.complete === true) source.complete = true
+  return { ...live.at(-1), content, source }
+}
 const mergePendingSystem = (messages) => {
   let start = 0
   while (start < messages.length && messages[start]?.role === 'system') start += 1
@@ -355,9 +381,8 @@ const mergePendingSystem = (messages) => {
     if (systems.length + devs.length > 1 && devs.length <= 1) {
       changed = true
       const live = systems.slice(Math.max(systems.findLastIndex(isWholePrompt), 0))
-      const blocks = live.flatMap((m) => m.content.filter((b) => b?.type === 'text'))
-      if (devs.length > 0) out.push(live.length === 0 ? devs[0] : { ...devs[0], content: [...blocks, ...devs[0].content] })
-      else out.push(live.length === 1 ? live[0] : { ...live.at(-1), content: blocks }) // source 沿用最后那条的；桥后面没有再按它判的地方
+      if (devs.length > 0) out.push(live.length === 0 ? devs[0] : { ...devs[0], content: [...live.flatMap((m) => m.content), ...devs[0].content] })
+      else out.push(live.length === 1 ? live[0] : joinPrompts(live))
     } else {
       out.push(...gap)
     }
