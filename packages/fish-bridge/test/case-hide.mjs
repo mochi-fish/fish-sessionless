@@ -54,5 +54,11 @@ const sysLeft = sent.at(-1).messages.filter((m) => m.role === 'system').map((m) 
 ok(JSON.stringify(sysLeft) === '["s3"]' && sent.at(-1).messages.length === 29, 'f) 她的请求只留最新一份系统提示')
 send([sysMsg('s1'), ...filler, sysMsg('s2')])
 ok(sent.at(-1).messages.filter((m) => m.role === 'system').length === 2, 'g) 别人的请求不动')
+// DSH 0.2.3 起：每段一个文字块，记在 source.sections；平常只追加改动的那几段，换整份才带 reset。会话开头第一份也不带 reset
+const part = (id, reset, ...names) => ({ id, role: 'system', source: { kind: 'system-prompt', sections: names.map((name, contentIndex) => ({ name, state: 'active', contentIndex })), ...(reset ? { reset: true } : {}) }, content: names.map((name) => ({ type: 'text', text: name + ' @' + id })) })
+const kept = (list) => { send(list); return JSON.stringify(sent.at(-1).messages.filter((m) => m.role === 'system').map((m) => m.id)) }
+ok(kept([part('p1', false, 'fish:identity', 'fish:notes'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4), part('p3', false, 'fish:notes')]) === '["p1","p2","p3"]', 'h) 开头那份不带 reset、后面只追加改动：一条都不扔，身份段还在')
+ok(kept([part('p1', true, 'fish:identity', 'fish:notes'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4), part('p3', false, 'fish:notes')]) === '["p1","p2","p3"]', 'i) 压缩后重建的整份（带 reset）在最前：它和后面的改动都留')
+ok(kept([part('p1', false, 'fish:identity'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4, 9), part('p3', true, 'fish:identity', 'fish:notes'), ...msgs.slice(9), part('p4', false, 'fish:notes')]) === '["p3","p4"]', 'j) 中途换过整份：更早的才扔')
 for (const f of ['local-bridge.context-hide.json', 'local-bridge.context-dump.json']) rmSync(join(PDIR, f), { force: true })
 process.exit()

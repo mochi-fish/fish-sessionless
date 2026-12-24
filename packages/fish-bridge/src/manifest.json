@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "3e56611423a8118deecc89f509b79499dacd59b31d273e9371d9053d6a53b937",
-    "bytes": 1009928
+    "sha256": "a2a0ab65177faad694a51c96c40b30cbdee4372eb14e069b57ffa817b0e10fcd",
+    "bytes": 1011952
   },
   "modules": [
     {
@@ -142,8 +142,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-2.frag.mjs",
-          "sha256": "a2fdfe8b754fd764f2cd9b561ea52700e1919f6803e7331816f1d736cfb2f8d3",
-          "bytes": 31622,
+          "sha256": "bc372f10ce7d5cd5279b2a1e223d6182f436ef0f702b54f009c8af87c380f749",
+          "bytes": 33437,
           "lines": [
             1735,
             2191
@@ -467,8 +467,8 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "c19597fdc11e4b6f7a690dd99a6f13a9ac9c7db6f5c473b764274b3a1bb73b42",
-          "bytes": 8328,
+          "sha256": "b22a08222e2b214115350cd05e909806bdf570803a3a4f732523b3a18d7d64a2",
+          "bytes": 8537,
           "lines": [
             4828,
             4962

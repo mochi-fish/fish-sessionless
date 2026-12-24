@@ -19,13 +19,15 @@
       }
       const hers = looksLikeHers(messages)
       if (LB_FEAT.shadowCompare) dikeAuditAssembleView(options, hers) // 第 64 条：只读影子比对（功能开关 shadowCompare）
-      // DSH 每改一次系统提示就往历史里追加一整份；她的请求只留最新那份
+      // 改一次系统提示，旧宿主往历史里追加一整份；DSH 0.2.3 起平常只追加改动的那几段，换整份时才带 reset。
+      // 所以从最近那份完整的留起，后面的改动都留，更早的才扔；没有完整的就一条都不扔（只留最后一条会把 fish:identity 丢掉）
       if (hers) {
         const copies = messages.filter((x) => x?.role === 'system' && x?.source?.kind === 'system-prompt')
-        if (copies.length > 1) {
-          const latest = copies.at(-1)
-          messages = messages.filter((x) => !(x?.role === 'system' && x?.source?.kind === 'system-prompt') || x === latest)
-          status.systemCopiesDropped = copies.length - 1
+        const from = copies.findLastIndex(isWholePrompt)
+        if (from > 0) {
+          const stale = new Set(copies.slice(0, from))
+          messages = messages.filter((x) => !stale.has(x))
+          status.systemCopiesDropped = from
         }
         // 第 21 条：收尾假调用
         const tidy = withoutJunkTail(messages)
