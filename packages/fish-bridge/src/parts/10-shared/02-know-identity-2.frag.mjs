@@ -332,11 +332,43 @@ const parseScrollTiers = (outDir) => {
  * pi-ai 把对话中途的 system 消息（系统提示更新；developer 的工具增减也转成 system）压到下一条 assistant 前面一起放出去，
  * 同一个空档里有两条就成了 [system, system, assistant]，Anthropic 回 400
  * （role 'system' must precede an 'assistant' message）。系统提示和工具同时变时（重启、改插件、MCP 连上）就会这样。
- * 合法：系统提示只留最新那份（每份都是完整的系统提示），作为一段文字并进该空档的工具增减消息里，保留它的 id
- * （DSH 的工具历史按 id 对账，对不上会把所有工具增减一起丢掉）；没有工具增减就只留最新那份。
+ * 合法：系统提示从空档里最近那份完整的留起，连同它后面的改动，文字块原样并进该空档的工具增减消息里，保留它的 id
+ * （DSH 的工具历史按 id 对账，对不上会把所有工具增减一起丢掉）；没有工具增减就合成一条系统提示。
+ * 块不拼成一段：DSH 0.2.3 起每段各占一块，块之间的空行由适配器加。
  * 空档里有两条以上工具增减的不动。没有要合的就原样返回同一个数组。
 */
 const messageText = (m) => (Array.isArray(m?.content) ? m.content : []).filter((b) => b?.type === 'text').map((b) => b.text ?? '').join('')
+/**
+ * 这条系统提示是不是换掉了前面所有的。旧宿主没有 source.sections，每条都是整份；
+ * DSH 0.2.3 起带 sections，只有 reset 的那条换整份，其余只有改动的那几段（会话开头第一份也不带 reset，它前面本来就没有别的）。
+*/
+const isWholePrompt = (m) => m?.source?.reset === true || !Array.isArray(m?.source?.sections)
+/**
+ * 几条系统提示合成一条（第一条可以是整份，后面的都是改动）。source 跟着合：后面的监听者（trillion-context）按
+ * source.sections 判哪条改动已经被盖掉，少写一段，那段就可能被当成没用的折掉。段的序号按合并后的块重编；
+ * 有整份就留着 reset、complete；整份是旧宿主的（没有 sections）就不写 sections，照样算整份。
+*/
+const joinPrompts = (live) => {
+  const content = []
+  const sections = []
+  for (const m of live) {
+    const base = content.length
+    content.push(...m.content)
+    for (const s of m.source?.sections ?? []) {
+      sections.push({
+        ...s,
+        ...(Number.isInteger(s?.contentIndex) ? { contentIndex: s.contentIndex + base } : {}),
+        ...(Array.isArray(s?.noticeIndex) ? { noticeIndex: s.noticeIndex.map((i) => i + base) } : {}),
+      })
+    }
+  }
+  const { sections: _sections, reset: _reset, complete: _complete, ...source } = live.at(-1).source ?? {}
+  const head = live[0].source
+  if (Array.isArray(head?.sections)) source.sections = sections
+  if (head?.reset === true) source.reset = true
+  if (head?.complete === true) source.complete = true
+  return { ...live.at(-1), content, source }
+}
 const mergePendingSystem = (messages) => {
   let start = 0
   while (start < messages.length && messages[start]?.role === 'system') start += 1
@@ -348,9 +380,9 @@ const mergePendingSystem = (messages) => {
     const devs = gap.filter((m) => m.role === 'developer')
     if (systems.length + devs.length > 1 && devs.length <= 1) {
       changed = true
-      const latest = systems.at(-1)
-      if (devs.length === 0) out.push(latest)
-      else out.push(latest === undefined ? devs[0] : { ...devs[0], content: [{ type: 'text', text: messageText(latest) }, ...devs[0].content] })
+      const live = systems.slice(Math.max(systems.findLastIndex(isWholePrompt), 0))
+      if (devs.length > 0) out.push(live.length === 0 ? devs[0] : { ...devs[0], content: [...live.flatMap((m) => m.content), ...devs[0].content] })
+      else out.push(live.length === 1 ? live[0] : joinPrompts(live))
     } else {
       out.push(...gap)
     }
