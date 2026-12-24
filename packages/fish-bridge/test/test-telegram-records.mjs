@@ -8,6 +8,7 @@ const m = await mount({ name: 'telegram-records' })
 const file = join(m.tmp, 'facts.db')
 const script = join(m.tmp, 'sync.mjs')
 writeFileSync(script, '')
+writeFileSync(join(m.stateDir, 'local-bridge.debounce.json'), '{"ms":0}') // 一条一轮
 writeFileSync(join(m.stateDir, 'local-bridge.fact-sync.json'), JSON.stringify({ on: true, factDb: file, script }))
 const db = openFactStore(file)
 const rows = () => db.prepare('SELECT * FROM facts ORDER BY rowid').all()

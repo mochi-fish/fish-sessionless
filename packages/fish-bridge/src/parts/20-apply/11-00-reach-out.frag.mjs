@@ -2,7 +2,7 @@
   // 会话正在跑的回合；主动找主人的那一轮：sessionId → { section, state: queued|running, chars }
   const busySessions = new Set()
   // 第 55 条：传入消息防抖的钩子（正文在第 55 条那段，载入时填上）：问她忙不忙的那几处、route 外面那层、onebot 交消息的两处都经它
-  const debounceHooks = { holding: () => false, pendingFor: () => false, flushFirst: () => Promise.resolve(), hold: () => false }
+  const debounceHooks = { holding: () => false, pendingFor: () => false, flushFirst: () => Promise.resolve(), hold: () => false, holdTelegram: () => Promise.resolve(false) }
   const reaching = new Map()
   // 私聊日志里主人最后一条 QQ 消息的时间，按日志修改时间与大小缓存
   let lastSeenCache = { key: '', at: null }

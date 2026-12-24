@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/fish-telegram",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "把 Telegram 私聊和白名单群接到 dsh-fish 的同一条会话。支持引用、话题、照片、动态贴纸、Bot API 和本机配对面板。",
   "keywords": [
     "dsh",

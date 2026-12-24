@@ -43,11 +43,16 @@ export function replyContext(message, owner, bot) {
   return result
 }
 
-export function incoming(message, owner, groups = [], me) {
+// 相册逐张送来，只有一张带点名。同一个人在同一个群发的同一组算一次。
+function albumOf(m) {
+  return m?.media_group_id && m.from?.id ? [m.chat.id, m.from.id, m.media_group_id].join(':') : undefined
+}
+
+export function incoming(message, owner, groups = [], me, albums) {
   if (!message || message.sender_business_bot || message.business_connection_id) return
   if (message.chat?.type === 'group' || message.chat?.type === 'supergroup') {
     if (!groups.includes(message.chat.id) || message.from?.is_bot || message.sender_chat ||
-        !message.from?.id || !addressed(message, me)) return
+        !message.from?.id || !(addressed(message, me) || albums?.has(albumOf(message)))) return
     const who = person(message.from)
     const topic = message.is_topic_message && message.message_thread_id ? ':' + message.message_thread_id : ''
     const group = { chat: String(message.chat.id) + topic, speakerId: 'telegram:' + message.from.id, speakerName: who }
@@ -157,6 +162,7 @@ export async function listen(account, call, bind, signal, dir, report) {
     },
   })
   if (!bridge) return status('bridge-missing')
+  const albums = new Set()
   try {
     while (!signal.aborted) {
       if (!bridge.ready()) {
@@ -177,10 +183,19 @@ export async function listen(account, call, bind, signal, dir, report) {
       }
       if (!updates.length) continue
       const groups = groupsFor(dir, bot)
+      // 点名可能写在后面的图上，先把这一批看一遍
+      for (const { message } of updates) {
+        const album = albumOf(message)
+        if (album && groups.includes(message.chat.id) && addressed(message, me)) albums.add(album)
+      }
+      for (const old of albums) {
+        if (albums.size <= 50) break
+        albums.delete(old)
+      }
       for (const update of updates) {
         if (signal.aborted) break
         if (update.update_id < offset) continue
-        const item = incoming(update.message, owner, groups, me)
+        const item = incoming(update.message, owner, groups, me, albums)
         if (item) {
           const m = update.message
           const context = replyContext(m, owner, bot)

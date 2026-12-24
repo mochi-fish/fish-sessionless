@@ -138,7 +138,7 @@ const ctx = {
 }
 const mod = await import(pathToFileURL(pluginPath).href)
 mod.apply(ctx, { identityFile: IDENTITY, stateDir: STATE, fishHome: FISH })
-await new Promise((r) => setTimeout(r, 80))
+await (await import('../_lib/attach.mjs')).waitOnebotAttached(lib)
 const { ChatBridge } = await import(pathToFileURL(join(lib, 'bridge.js')).href)
 const b = new ChatBridge()
 b.onSessionEvent()
