@@ -423,12 +423,10 @@
 
       routeMediaNote(requestId, channel, content[0].text)
       try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
-      if (channel === 'telegram') {
-        const visitor = group ?? telegram?.guest
-        ctx.emit?.('dsh-fish/source', visitor
-          ? { rpcId: requestId, scene: group ? 'group' : 'private', guest: true, speakerId: visitor.speakerId, speakerName: visitor.speakerName }
-          : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
-      }
+      const visitor = group ?? telegram?.guest
+      if (channel === 'telegram') ctx.emit?.('dsh-fish/source', visitor
+        ? { rpcId: requestId, scene: group ? 'group' : 'private', guest: true, speakerId: visitor.speakerId, speakerName: visitor.speakerName }
+        : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
 
       await sc.prompt(
         { requestId, sessionId, mode, content },
