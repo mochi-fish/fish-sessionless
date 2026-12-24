@@ -12,6 +12,7 @@
     { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "lan-host", "reason": "同上" },
     { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "email", "reason": "同上" },
     { "path": "<commit 24fdc1768c author>", "rule": "email", "reason": "合入 #18 时 GitHub 记录了作者在公开个人资料中列出的邮箱。仅限这次合并的作者字段。" },
-    { "path": "<commit 194e8bec80 author>", "rule": "email", "reason": "合入 #24 时记录了已公开的 GitHub 资料邮箱。只匹配该历史提交的作者字段。" }
+    { "path": "<commit 194e8bec80 author>", "rule": "email", "reason": "合入 #24 时记录了已公开的 GitHub 资料邮箱。只匹配该历史提交的作者字段。" },
+    { "path": "<commit df0b5c184e author>", "rule": "email", "reason": "合入 #34 时 GitHub 记录了和 #11、#18、#24 相同的作者公开邮箱。只匹配该历史提交的作者字段。" }
   ]
 }
