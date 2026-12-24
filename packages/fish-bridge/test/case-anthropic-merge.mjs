@@ -82,6 +82,16 @@ runStream(req('anthropic', [S('p0'), U('u1'), S('p1'), U('u2'), S('p2'), U('u3')
 const m2 = sent[0].messages
 ok(piViolations(m2) === 0 && m2.filter((m) => m.role === 'system').map((m) => m.content[0].text).join(',') === 'p0,p2', 'd) 两份系统提示只留最新的')
 
+// d2) DSH 0.2.3 起平常只追加改动的那几段（有 sections、没有 reset），每段一个文字块：同一空档里的改动合成一条，段和块都不丢
+const P = (id, reset, ...texts) => Object.freeze({ id, role: 'system', content: texts.map((text) => ({ type: 'text', text })), source: { kind: 'system-prompt', sections: texts.map((name, contentIndex) => ({ name, state: 'active', contentIndex })), ...(reset ? { reset: true } : {}) } })
+const mergeGap = (...gap) => { sent.length = 0; runStream(req('anthropic', [P('p0', false, '身份', '便条'), U('u1'), ...gap, U('u2'), A('a1')])); return sent[0].messages }
+const texts = (m) => m?.content.filter((b) => b.type === 'text').map((b) => b.text).join('|')
+const m3 = mergeGap(P('p1', false, '改甲', '改乙'), P('p2', false, '改丙'))
+ok(piViolations(m3) === 0 && m3.filter((m) => m.role === 'system').map(texts).join(' / ') === '身份|便条 / 改甲|改乙|改丙', 'd2) 空档里两条都只有改动：合成一条，每段都在、各占一块')
+const m4 = mergeGap(P('p1', false, '改甲'), P('p2', true, '新身份', '新便条'), P('p3', false, '改丙'), D('d9', { type: 'tool-removal', toolName: 'x' }))
+const d9 = m4.find((m) => m.role === 'developer')
+ok(piViolations(m4) === 0 && d9?.id === 'd9' && texts(d9) === '新身份|新便条|改丙' && d9.content.at(-1).type === 'tool-removal', 'd3) 空档里换过整份：从整份留起，并进工具增减那条')
+
 // e) 没有要合的 Anthropic 请求原样放行
 sent.length = 0
 const r3 = req('anthropic', [S('p0'), U('u1'), S('p1'), U('u2'), A('a1'), U('u3'), D('d2', { type: 'tool-addition', toolName: 'y' }), A('a2')])
