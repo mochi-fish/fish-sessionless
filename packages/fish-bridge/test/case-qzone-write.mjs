@@ -585,8 +585,10 @@ const reboot = async (seed, tag) => {
   const reg2 = new Map()
   const ctx2 = { ...ctx, on: (ev, fn) => { (l2[ev] ??= []).push(fn) } }
   const mod2 = await import(pathToFileURL(pluginPath).href + '?reboot=' + tag)
+  const before = ChatBridge.prototype.dispatchFollowup
   mod2.apply(ctx2)
-  await new Promise((res) => setTimeout(res, 60))
+  // 等这一份桥也接上 onebot（换掉原型上的方法）。只睡固定的 60 毫秒，慢的机器上赶不上，工具会答「QQ 还没连上」
+  for (let i = 0; i < 250 && ChatBridge.prototype.dispatchFollowup === before; i++) await new Promise((res) => setTimeout(res, 20))
   const b2 = new ChatBridge(); b2.onSessionEvent()
   const main2 = { session: { id: 'session-main', header: { cwd: FISH } } }
   main2.ctx = { tools: { ...tools, register: (t) => reg2.set(t.name, t), restrict: () => () => {} }, on: () => {} }
