@@ -4,7 +4,7 @@ name: dsh-versions
 
 on:
   pull_request:
-    paths: ['packages/**', 'tools/host-check.mjs', 'tools/init-ledger.mjs', '.github/workflows/dsh-versions.yml']
+    paths: ['packages/**', 'tools/host-check.mjs', 'tools/init-ledger.mjs', 'tools/keeper/**', '.github/workflows/dsh-versions.yml']
   schedule:
     - cron: '41 19 * * *'
   workflow_dispatch:
@@ -40,3 +40,7 @@ jobs:
           package-manager-cache: false
       - name: 装上整套插件，用假模型跑一轮、重启、开播
         run: node tools/host-check.mjs --dsh ${{ matrix.dsh }}
+      # ci.yml 只在 Linux 上跑 tools 的测试，备份工具用在 Windows 上，这里补一遍
+      - name: 备份工具的测试
+        if: startsWith(matrix.os, 'windows') && !cancelled()
+        run: node --test tools/test/test-keeper.mjs

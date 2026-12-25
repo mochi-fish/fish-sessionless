@@ -20,6 +20,10 @@ cd tools && npm ci --ignore-scripts && node test/run-all.mjs
 
 ---
 
+## keeper：桌面版的备份
+
+取快照、核对、还原，再送一份到另一台机器。见 [keeper/README.md](keeper/README.md)。
+
 ## run-exclusive.mjs：重测试排队
 
 几套全量测试同时跑、每套又开很多并发，很容易把整台机器的 CPU 打满。这个工具让它们排队。
