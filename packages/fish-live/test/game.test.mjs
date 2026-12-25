@@ -67,7 +67,7 @@ test('游戏标记：摘出来不念，跨块、带标点也认得，说满字�
   assert.deepEqual(run(99, '好的呀。[游戏：砍'), { out: [['好的呀。']], orders: [] })
 })
 
-test('导演：游戏的事攒着讲，有间隔；弹幕来了一起递', () => {
+test('导演：值得讲的马上递，小事等下次捎上；弹幕来了一起递', () => {
   const s = { now: 1_000_000, asked: [], how: [] }
   const d = createDirector({ ask: (text, how) => { s.asked.push(text); s.how.push([!!how.guest, !!how.game]) }, busy: () => false, backlog: () => 0, now: () => s.now })
   const run = ms => { for (let i = 0; i < ms; i += 100) { s.now += 100; d.tick() } }
@@ -76,9 +76,7 @@ test('导演：游戏的事攒着讲，有间隔；弹幕来了一起递', () =>
   run(5000)
   assert.deepEqual(s.asked, ['【导播】开了'])
   d.note('木镐做好了', true)
-  run(5000)
-  assert.equal(s.asked.length, 1)
-  run(3000)
+  run(100)
   assert.match(s.asked[1], /下雨了[\s\S]*木镐做好了/)
   d.note('看见一个村庄', true)
   d.take({ user: '甲', text: '好厉害' })
@@ -90,6 +88,35 @@ test('导演：游戏的事攒着讲，有间隔；弹幕来了一起递', () =>
   assert.match(s.asked[3], /游戏公屏 "Alex"："过来"/)
   assert.equal(s.asked[1], '【游戏】\n- 下雨了\n- 木镐做好了')
   assert.deepEqual(s.how, [[false, false], [false, true], [true, true], [true, false]])
+})
+
+test('导演：弹幕还在攒，游戏的事来了就一起递；她忙着时攒满了先丢捎带的', () => {
+  const s = { now: 1_000_000, asked: [], busy: false, backlog: 0 }
+  const d = createDirector({ ask: text => s.asked.push(text), busy: () => s.busy, backlog: () => s.backlog, now: () => s.now })
+  const tick = () => { s.now += 100; d.tick() }
+  d.take({ user: '甲', text: '来啦' })
+  tick()
+  assert.equal(s.asked.length, 0)
+  d.note('做好木镐', true)
+  tick()
+  assert.match(s.asked[0], /做好木镐[\s\S]*来啦/)
+  // 上一段还剩一句没念完也先想，剩得多就等
+  s.backlog = 2
+  d.take({ kind: 'mc', user: 'Alex', text: '过来' })
+  tick()
+  assert.equal(s.asked.length, 1)
+  s.backlog = 1
+  tick()
+  assert.match(s.asked[1], /游戏公屏 "Alex"/)
+
+  s.busy = true
+  d.note('死了', true)
+  for (const text of ['换个地方', '换个地方']) d.note(text, true)
+  for (let i = 0; i < 14; i++) d.note('挨打' + i, false)
+  tick()
+  s.busy = false
+  tick()
+  assert.match(s.asked[2], /- 死了\n- 换个地方（连着 2 次）\n- 挨打4\n[\s\S]*另有 4 条没列/)
 })
 
 test('念给观众的话里没有坐标、编号和命名空间', () => {
@@ -258,7 +285,7 @@ test('整场：开播、让她玩、她派活、做完讲给观众、收播', as
   const b = brain()
   const heard = []
   let on
-  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { batchMs: 0, quietMs: 0, gameGapMs: 0 }, minSentence: 2 }, temp(t), {
+  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { quietMs: 0 }, minSentence: 2 }, temp(t), {
     async open(_ctx, o) {
       on = o.on
       return {

@@ -148,7 +148,7 @@ export function attach(ctx, { sessionId: id, cues, on }) {
       }
       // 记号和抬头照 fish-bridge 送别人的话的写法，门、证据账和 dsh-fish 才不会当成主人说的
       const requestId = `sys-im-live-${Date.now()}-${turn}-m`
-      asked.set(requestId, { turn })
+      asked.set(requestId, { turn, game })
       ctx.emit('dsh-fish/source', { rpcId: requestId, scene: 'group', guest: true })
       try {
         await sc.prompt({ requestId, sessionId: id, mode: 'queue', content: [{ type: 'text', text: `（直播间 · live:danmaku）\n${text}` }] }, AbortSignal.timeout(60_000))

@@ -102,6 +102,13 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
   h.event('turn/end', { reason: { kind: 'completed' } })
+  // 弹幕和游戏一起来：按严的限
+  await a.say(11, '【游戏】…【直播间】…', { guest: true, game: true })
+  h.event('turn/start'); h.from(h.prompts.at(-1).requestId); h.event('step/start')
+  globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
+  assert.ok(h.guard(h.exec('im_send')))
+  delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
+  h.event('turn/end', { reason: { kind: 'completed' } })
 
   // 主人自己的那一轮：工具照用，也能让她念
   h.concluded = false
@@ -120,7 +127,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   // 还排着队就闭嘴：轮到时停掉
   await a.say(2, '晚点', { guest: true })
   await a.cancel()
-  h.event('turn/start'); h.from(h.prompts[1].requestId)
+  h.event('turn/start'); h.from(h.prompts.at(-1).requestId)
   assert.equal(h.cancels, 1)
 })
 

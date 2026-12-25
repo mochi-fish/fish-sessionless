@@ -185,7 +185,7 @@ minecraft:
 | `blocked` | `[]` | 敏感词。弹幕碰到就丢，她说的话碰到就不念 |
 | `minSentence` | `12` | 凑够多少字才切一句去合成。太碎，声音会一顿一顿 |
 | `maxReply` | `150` | 一轮最多说多少字，超了停在上一个整句 |
-| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕：安静了 `quietMs`（缺省 3000 毫秒）才合成一轮递给她，一直不停也最多攒 `maxWaitMs`（缺省 15000 毫秒）；满 `batchSize`（20）条、有醒目留言或上舰就马上递，她在说话时接着攒。还有冷场、主动开口的节奏，两次回复之间至少隔多久（`replyGapMs`，缺省 1676.7676767 毫秒）。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
+| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕：安静了 `quietMs`（缺省 3000 毫秒）才合成一轮递给她，一直不停也最多攒 `maxWaitMs`（缺省 15000 毫秒）；满 `batchSize`（20）条、有醒目留言或上舰就马上递，她在说话时接着攒。Minecraft 里的事和游戏公屏不攒，来了就递，正在攒的弹幕一起带走。还有冷场、主动开口的节奏，两次回复之间至少隔多久（`replyGapMs`，缺省 1676.7676767 毫秒）。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
 
 ## 文件
 
