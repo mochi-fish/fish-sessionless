@@ -99,6 +99,12 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   h.event('turn/start'); h.event('user/message', h.sent[1]); h.event('step/start')
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
   for (const name of ['cua_run_code', 'im_send']) assert.ok(h.guard(h.exec(name)), name)
+  // 游戏里的事放行，跑程序和发到别处的不放
+  const call = (name, args) => h.guard({ ...h.exec(name), arguments: args })
+  assert.equal(call('im_send', { chat: 'mc:chat' }), undefined)
+  assert.equal(call('mc', { action: 'look' }), undefined)
+  assert.ok(call('mc', { action: 'run', code: '1' }))
+  assert.ok(call('im_send', { chat: 'qq:group:1' }))
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
   h.event('turn/end', { reason: { kind: 'completed' } })
