@@ -52,6 +52,17 @@ function tune(rate) {
   if (!preview) meter.connect(audio.destination)
 }
 tune(24000)
+// OBS 的浏览器源安静两秒左右就不再收这一页的声音，下次出声要重新接上，开头那一截就丢了。
+// 所以一直放一个听不见的 30 赫兹（-60 dB）。再小浏览器就当成没声音了
+const hum = preview ? undefined : new AudioContext()
+if (hum) {
+  const tone = hum.createOscillator()
+  const level = hum.createGain()
+  tone.frequency.value = 30
+  level.gain.value = 0.001
+  tone.connect(level).connect(hum.destination)
+  tone.start()
+}
 let playing // { id, stop }
 let model // Live2D 模型，没配或没加载好就用画的鱼
 let calm
@@ -69,6 +80,7 @@ async function play({ id, text, rate, cues = [] }) {
   const mine = playing = { id, stop() { abort.abort(); for (const n of nodes) n.stop() } }
   let at = 0
   try {
+    hum?.resume()
     await audio.resume()
     const res = await fetch(base + 'audio/' + id, { signal: abort.signal })
     if (!res.ok) throw new Error(res.status)
