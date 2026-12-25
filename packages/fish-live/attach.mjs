@@ -1,11 +1,12 @@
 // 在主人已有的会话里直播。她照常带着整条会话，要出声就调用 live_say，正文不念。
 // 弹幕那几轮按「外人的话」标，能用哪些工具由 fish-bridge 的门按轮判，和 QQ 群一样；没装那道门时，这里自己只放行 live_say。
 // 导播的话里没有别人说的，按「执行请求」递，不算谁在说话，和主人自己说话的那几轮一样不限工具。
-// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声。
+// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声、在游戏里打字。
 
 import { GAME_RULE } from './game.mjs'
 
 export const SAY = 'live_say'
+export const TYPE = 'mc_chat'
 const GATE = Symbol.for('fish-ledger/bridge-gate')
 // 观众引起的那几轮最多能用这些：@mochi-fish/audience 的表里不看参数就放的。那道门可以再收紧，放不宽。
 // 要看参数才放的（读文件、翻记录这些）不列：门设成只记不挡（audit）时，没有人替它们看参数
@@ -30,10 +31,19 @@ const sayTool = (cues, execute) => ({
   execute,
 })
 
+const typeTool = execute => ({
+  name: TYPE,
+  description: '在你正在玩的 Minecraft 里打字，发到公屏，同一个服务器里的玩家都看得到。直播间的观众听不到，要说给他们听用 live_say。/ 开头的按游戏命令发。',
+  parameters: { type: 'object', properties: { text: { type: 'string', description: '要打的话，一句，别太长' } }, required: ['text'], additionalProperties: false },
+  output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+  execute,
+})
+
 /**
  * 接到 sessionId 那条会话上，插件开着就一直接着。
  * on.speak(turn, key)：她要出声，返回 { push, end }，end 返回语音正出着的错；没在播就返回一句为什么没出声。
  *   turn 是我们递话时发的号，她在别的轮里出声时没有；key 每一轮不同。
+ * on.type(文字)：她要在游戏公屏打字，返回打没打出去。
  * on.end(turn, 原因)：我们递的那一轮完了。
  */
 export function attach(ctx, { sessionId: id, cues, on }) {
@@ -71,16 +81,19 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     if (typeof call.out === 'string') return '没念出去：' + call.out
     return error ? '观众多半没听到，语音出错了：' + error : '念出去了。'
   })
+  const typing = typeTool(async (args, exec) => mine(exec.agent) ? on.type(String(args.text ?? '')) : '没发出去：这里不能用。')
   function register(agent) {
-    if (mine(agent)) unregister = agent.ctx.tools.register(tool)
+    if (!mine(agent)) return
+    const offs = [tool, typing].map(x => agent.ctx.tools.register(x))
+    unregister = () => { for (const off of offs) off() }
   }
   const now = ctx.get('agents')?.get(id)
   if (now) register(now)
   ctx.on('agent/created', ({ agent }) => register(agent))
 
   ctx.tools.guard(exec => {
-    if (!mine(exec.agent) || exec.name === SAY) return
-    if (round?.game) return '这一轮里有游戏里来的话，只能出声，不能用别的工具。'
+    if (!mine(exec.agent) || exec.name === SAY || exec.name === TYPE) return
+    if (round?.game) return '这一轮里有游戏里来的话，只能出声、在游戏里打字，不能用别的工具。'
     if (!round?.guest || (globalThis[GATE] && AT_MOST.has(exec.name))) return
     return '这一轮是直播间观众引起的，不能用这个工具。'
   })

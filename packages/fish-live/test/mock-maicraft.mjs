@@ -29,7 +29,7 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
   m.finish = (id, status = 'done', message = '做完了') => {
     const g = m.goals.find(x => x.goal_id === id)
     if (g.state === 'finished') return
-    Object.assign(g, { state: 'finished', status, summary: message })
+    Object.assign(g, { state: 'finished', status, summary: message, result: { status, summary: message } })
     m.emit({ kind: 'finished', goal_id: id, ability: g.ability, message, status })
   }
   /** 游戏重启：会话全没了，事件流换新 */

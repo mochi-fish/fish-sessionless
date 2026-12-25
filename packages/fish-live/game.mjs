@@ -10,6 +10,8 @@ export const PLAY = {
   startMs: 20_000, // 刚开玩先等直播间那面派第一件活，等这么久还没有就自己来
   idleMs: 45_000, // 手上没活、这么久没动静，就催她自己找事做
   retryMs: 10_000, // 一轮出错以后隔多久再来
+  typeMs: 40_000, // 在公屏打一句最多等这么久
+  typePollMs: 500,
   maxCalls: 30, // 一轮最多调几次工具
   maxResult: 24_000, // 一次结果最多给她看多少字
   maxChars: 240_000, // 一条会话递过这么多字就换一条新的
@@ -18,7 +20,7 @@ export const PLAY = {
 const TOOLS = ['observe', 'lookup', 'execute', 'goal'] // events 由这里读，不给她
 
 /** 说话的那一面要知道的。写在一直带着的地方，不跟着每条消息重复 */
-export const GAME_RULE = '【游戏】开头的是你自己在 Minecraft 里的新情况，接着讲一两句，没做成的别说成做成了，没告诉你的别编。玩的时候想做什么，就在要念的话里写 [游戏：要做什么]，比如「我去弄点木头。[游戏：砍几棵树，做一把木镐]」：标记不念，写了才会真的去做，一次一件事。在游戏里打字也这样写，比如 [游戏：在公屏说大家好]。观众的点子觉得好玩可以采纳。没在玩就别写。'
+export const GAME_RULE = '【游戏】开头的是你自己在 Minecraft 里的新情况，接着讲一两句，没做成的别说成做成了，没告诉你的别编。玩的时候想做什么，就在要念的话里写 [游戏：要做什么]，比如「我去弄点木头。[游戏：砍几棵树，做一把木镐]」：标记不念，写了才会真的去做，一次一件事。观众的点子觉得好玩可以采纳。没在玩就别写。'
 
 export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动手的那一面：用工具操作游戏里的角色。说话的那一面也是你，她在直播间聊天，把想做的事写给你，你做完了告诉她。
 
@@ -29,7 +31,9 @@ export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动�
 - purpose 写一句大白话，说明为什么做这件事。
 - 做东西、弄材料都用 maicraft:obtain，没有 craft 这种能力；它不收 target；几样一起没弄齐，就改成一样一样来。dig_tool 和 ability 写在同一层，不放进 parameters。
 - 在公屏打字用 maicraft:chat。
-- 报「被挡住」就先换个站的地方。
+- 跟着玩家用 maicraft:follow，travel 不收玩家名。
+- AE2 的终端、总线是装在线缆上的部件，不是方块，按它们的名字 find 和 use 都找不到。拿东西用 obtain 加 via=ae2，存东西用 deposit 加 into=network，会自己走到终端前打开。有哪些终端、朝哪一面，用 machine_inspect 看；想亲手点开，对那一格用 use，block 写 ae2:cable_bus，face 写终端朝的那一面。
+- 报「被挡住」就先换个站的地方；几处都不行，就说清是哪一格挡着。
 - 从世界里断开又回来，先用 goal 的 list 看看手上还剩什么。
 - 失败了先读原因，换个办法，别原样重来。试过两种办法还不行，就照实说。
 - 直播间那面有吩咐时先做她说的；没有吩咐时自己定下一件事，让游戏一直有看头。
@@ -286,6 +290,24 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
       phase = 'playing'
       follow('self', takeSelf, mine.signal)
       follow('chat', takeChat, mine.signal)
+    },
+
+    /** 在游戏公屏打一句。MaiCraft 会插进手上的事里打，不换目标。回答打没打出去。 */
+    async type(text) {
+      text = String(text ?? '').trim()
+      if (!text) return '没发出去：没写要说什么。'
+      if (phase === 'held') return '没发出去：主人按了闭嘴。'
+      try {
+        const { ok, data, error: refused } = await mod.call('execute', { goal: { ability: 'maicraft:chat', purpose: '在公屏说话', parameters: { message: text } } })
+        if (!ok) return '没发出去：' + refused.message
+        // 一个字一个字打，长句要好几秒
+        for (const until = now() + p.typeMs; now() < until;) {
+          await new Promise(r => setTimeout(r, p.typePollMs))
+          const { ok, data: goal } = await mod.call('goal', { operation: 'get', goal_id: data.goal_id })
+          if (ok && goal.result) return goal.result.status === 'done' ? '发出去了。' : '没确认发出去：' + (goal.result.problem?.message ?? goal.result.summary)
+        }
+        return '还在打，没等到结果，先别重发。'
+      } catch (err) { return '没发出去：' + err.message }
     },
 
     order(text) {

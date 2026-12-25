@@ -140,6 +140,25 @@ test('连 MaiCraft：握手、调工具、读技能；游戏重启后自己接�
   await assert.rejects(createMaicraft({ url: 'http://127.0.0.1:1/mcp' }).tools(), /连不上 MaiCraft/)
 })
 
+test('在公屏打字：等到打完才算，没进游戏、闭嘴时说清楚', async t => {
+  const { mod, game } = await playing(t, { typePollMs: 5 })
+  const typing = game.type('大家好')
+  await until(() => mod.goals.length === 1, '下达')
+  const { args } = mod.calls.find(c => c.name === 'execute')
+  assert.equal(args.goal.ability, 'maicraft:chat')
+  assert.equal(args.goal.parameters.message, '大家好')
+  mod.finish(1)
+  assert.equal(await typing, '发出去了。')
+  const failing = game.type('在吗')
+  await until(() => mod.goals.length === 2, '再下达')
+  mod.finish(2, 'failed', '聊天框被占着')
+  assert.match(await failing, /没确认发出去：聊天框被占着/)
+  mod.world = null
+  assert.match(await game.type('喂'), /没发出去：不在世界里/)
+  await game.hold()
+  assert.match(await game.type('喂'), /闭嘴/)
+})
+
 test('玩一会儿：进世界、派活、做完叫醒、说一句给直播间', async t => {
   const { mod, b, notes, chats, game } = await playing(t)
   await until(() => b.said.length === 1, '进世界后第一轮')

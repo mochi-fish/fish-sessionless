@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { audienceOfMessage } from '../../audience/audience.mjs'
-import { attach, partialText, SAY } from '../attach.mjs'
+import { attach, partialText, SAY, TYPE } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
 import { mockMaicraft } from './mock-maicraft.mjs'
@@ -43,6 +43,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   const a = attach(h.ctx, { sessionId: 's', cues: [], on: {
     speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。') } }),
     end: (turn, why) => ends.push([turn, why]),
+    type: async text => '打了：' + text,
   } })
   const [tool] = h.tools
   assert.equal(tool.name, SAY)
@@ -102,11 +103,13 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
   h.event('turn/end', { reason: { kind: 'completed' } })
-  // 弹幕和游戏一起来：按严的限
+  // 弹幕和游戏一起来：按严的限，在游戏里打字哪一轮都行
+  assert.equal(await h.tools.find(x => x.name === TYPE).execute({ text: '来了' }, h.exec(TYPE)), '打了：来了')
   await a.say(11, '【游戏】…【直播间】…', { guest: true, game: true })
   h.event('turn/start'); h.from(h.prompts.at(-1).requestId); h.event('step/start')
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
   assert.ok(h.guard(h.exec('im_send')))
+  assert.equal(h.guard(h.exec(TYPE)), undefined)
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   h.event('turn/end', { reason: { kind: 'completed' } })
 
