@@ -1,16 +1,18 @@
 // 在主人已有的会话里直播。她照常带着整条会话，要出声就调用 live_say，正文不念。
-// 弹幕那几轮按「外人的话」标，能用哪些工具由 fish-bridge 的门按轮判，和 QQ 群一样；没装那道门时，这里自己只放行 live_say。
+// 弹幕那几轮按「外人的话」标，能用哪些工具由 fish-bridge 的门按轮判，和 QQ 群一样；没装那道门时，这里自己只放行 FREE 里的。
 // 导播的话里没有别人说的，按「执行请求」递，不算谁在说话，和主人自己说话的那几轮一样不限工具。
-// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声、在游戏里打字。
+// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声、在游戏里打字、用 im_send 发消息。
 
 import { GAME_RULE } from './game.mjs'
 
 export const SAY = 'live_say'
 export const TYPE = 'mc_chat'
+// 哪一轮都不拦的
+const FREE = new Set([SAY, TYPE, 'im_send'])
 const GATE = Symbol.for('fish-ledger/bridge-gate')
 // 观众引起的那几轮最多能用这些：@mochi-fish/audience 的表里不看参数就放的。那道门可以再收紧，放不宽。
 // 要看参数才放的（读文件、翻记录这些）不列：门设成只记不挡（audit）时，没有人替它们看参数
-const AT_MOST = new Set([SAY, 'growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query', 'im_send', 'sts', 'telegram', 'qq', 'compress', 'send_meme', 'search_meme_wiki'])
+const AT_MOST = new Set(['growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query', 'sts', 'telegram', 'qq', 'compress', 'send_meme', 'search_meme_wiki'])
 
 /** 还没写完的 JSON 参数里，text 已经写出来的部分。半个转义符先不算。 */
 export function partialText(json) {
@@ -79,7 +81,7 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     round.spoke = true
     const error = speak(call)?.end()
     if (typeof call.out === 'string') return '没念出去：' + call.out
-    return error ? '观众多半没听到，语音出错了：' + error : '念出去了。'
+    return error ? '排上了，但语音正出着错，在重试：' + error + ' 没念成会告诉你，先别重说。' : '念出去了。'
   })
   const typing = typeTool(async (args, exec) => mine(exec.agent) ? on.type(String(args.text ?? '')) : '没发出去：这里不能用。')
   function register(agent) {
@@ -92,8 +94,8 @@ export function attach(ctx, { sessionId: id, cues, on }) {
   ctx.on('agent/created', ({ agent }) => register(agent))
 
   ctx.tools.guard(exec => {
-    if (!mine(exec.agent) || exec.name === SAY || exec.name === TYPE) return
-    if (round?.game) return '这一轮里有游戏里来的话，只能出声、在游戏里打字，不能用别的工具。'
+    if (!mine(exec.agent) || FREE.has(exec.name)) return
+    if (round?.game) return '这一轮里有游戏里来的话，只能出声、在游戏里打字、用 im_send 发消息，不能用别的工具。'
     if (!round?.guest || (globalThis[GATE] && AT_MOST.has(exec.name))) return
     return '这一轮是直播间观众引起的，不能用这个工具。'
   })

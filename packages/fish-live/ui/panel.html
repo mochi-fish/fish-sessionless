@@ -141,7 +141,7 @@ function draw(s) {
   const key = s.recent.length + (s.recent.at(-1)?.at ?? '')
   if (key === shown) return
   shown = key
-  const WORD = { start: '开播', stop: '收播', mute: '闭嘴', resume: '恢复说话', blocked: '（有一句碰到敏感词，没念）' }
+  const WORD = { start: '开播', stop: '收播', mute: '闭嘴', resume: '恢复说话', lost: '（语音出错，有一句没念成）', blocked: '（有一句碰到敏感词，没念）' }
   $('log').replaceChildren(...s.recent.map(e => {
     const row = document.createElement('div')
     row.className = e.type
