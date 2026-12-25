@@ -6,6 +6,11 @@ const HTML = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
   'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
 }
+// 画 Live2D 的组件要现编代码、用 blob 图片
+const STAGE = {
+  ...HTML,
+  'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'",
+}
 const PRIVATE = { ...HTML, 'content-security-policy': HTML['content-security-policy'] + "; frame-ancestors 'none'" }
 
 function json(res, code, body) {
@@ -34,11 +39,19 @@ async function readJson(req, res) {
 export function stageHandler(show) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://stage')
-    const [key = '', what = '', id = ''] = url.pathname.slice('/fish-live/stage/'.length).split('/')
+    const [key = '', what = '', id = '', ...more] = url.pathname.slice('/fish-live/stage/'.length).split('/')
     if (!same(key, show.key)) return json(res, 404, { error: '没有这个页面。' })
     if (req.method === 'GET' && what === '') {
-      res.writeHead(200, HTML)
+      res.writeHead(200, STAGE)
       return res.end(page('stage.html'))
+    }
+    if (req.method === 'GET' && ['live2d.js', 'lib', 'model'].includes(what)) {
+      let path
+      try { path = decodeURIComponent([id, ...more].join('/')) } catch { /* 当没有 */ }
+      const found = what === 'live2d.js' ? { type: 'text/javascript; charset=utf-8', body: page('live2d.js') } : what === 'lib' ? show.lib(path) : path && show.asset(path)
+      if (!found) return json(res, 404, { error: '没有这个文件。' })
+      res.writeHead(200, { 'content-type': found.type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+      return res.end(found.body)
     }
     if (req.method === 'GET' && what === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
@@ -85,6 +98,7 @@ export function panelHandler(show) {
     stop: () => show.stop(),
     mute: () => show.mute(),
     resume: () => show.resume(),
+    cue: body => show.cue(String(body.name)),
     demo: body => show.setDemo(body.on === true),
     event: body => ({ taken: show.take(body) }),
     'bili-save': body => { show.bili.save(body); return show.state() },

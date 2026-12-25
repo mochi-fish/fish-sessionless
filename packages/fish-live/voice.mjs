@@ -160,7 +160,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       queue.shift()
       playing = line
       line.playAt = now()
-      emit('line', { id: line.id, text: line.text, rate: line.rate })
+      emit('line', { id: line.id, text: line.text, rate: line.rate, cues: line.cues })
       return pump()
     }
   }
@@ -169,14 +169,14 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
     count,
     stats,
     /** 排一句。急的会把还没念的不急的挤掉；正在念的那句总让它念完。 */
-    add(text, priority = 1) {
+    add(text, priority = 1, cues = []) {
       const kept = []
       for (const l of queue) l.priority < priority ? drop(l) : kept.push(l)
       queue = kept
       if (queue.length >= max) { count.dropped++; return false }
       let wake
       const line = {
-        id: String(++seq), text, priority, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),
+        id: String(++seq), text, cues, priority, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),
         next: undefined, wake: () => { wake?.(); line.next = new Promise(r => { wake = r }) },
       }
       line.wake()
@@ -208,6 +208,6 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       emit('stop', {})
     },
     get backlog() { return queue.length + (playing ? 1 : 0) },
-    get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate } },
+    get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate, cues: playing.cues } },
   }
 }

@@ -17,28 +17,34 @@ export function blocker(words) {
 }
 
 const END = /[。！？!?…\n]/
+// 她写的标记：[开心]。名字对不对由外面看，这里只管摘出来，不念
+const MARK = /[[【]([^[\]【】\n]{1,12})[\]】]/g
 const TAIL = /[。！？!?…”’」』）)\s]/
 
 /**
- * 边生成边切句。凑够 min 个字才切，太碎的话声音会一顿一顿；
+ * 边生成边切句，emit(句子, [标记])。凑够 min 个字才切，太碎的话声音会一顿一顿；
  * 整轮最多 max 个字，到了就停在上一个完整的句子。
  */
 export function splitter({ min, max }, emit) {
   let buffer = ''
   let used = 0
   let done = false
+  let marks = []
   const put = raw => {
+    raw = raw.replace(MARK, (_, name) => { marks.push(name.trim()); return '' })
     const text = clean(raw.replace(/[*_`#>~]/g, ''), Infinity)
-    if (!/[\p{L}\p{N}]/u.test(text)) return
+    if (!/[\p{L}\p{N}]/u.test(text)) return // 光有标记没有话：留给下一句
+    const mine = marks
+    marks = []
     const size = [...text].length
     if (used + size > max) {
       // 第一句就超长：硬截，总不能一声不吭
-      if (!used) emit([...text].slice(0, max).join(''))
+      if (!used) emit([...text].slice(0, max).join(''), mine)
       done = true
       return
     }
     used += size
-    emit(text)
+    emit(text, mine)
   }
   return {
     push(delta) {

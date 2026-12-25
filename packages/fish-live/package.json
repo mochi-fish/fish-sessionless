@@ -20,6 +20,8 @@
     "session.mjs",
     "director.mjs",
     "bili.mjs",
+    "live2d.mjs",
+    "live2d-setup.mjs",
     "voice.mjs",
     "text.mjs",
     "web.mjs",

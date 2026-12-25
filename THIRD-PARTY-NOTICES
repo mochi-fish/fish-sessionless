@@ -648,6 +648,12 @@ SOFTWARE.
   不带解包的实现，也不带任何实现的协议定义文件；那些定义的许可各不相同（有的
   不允许商用、不允许再发布），使用者按各自的许可自行准备，接口见 recorder/README.md。
 
+- Live2D Cubism Core（Live2D 专有许可）、pixi.js（MIT）、untitled-pixi-live2d-engine（MIT）
+  https://www.live2d.com 、https://github.com/pixijs/pixijs 、
+  https://github.com/Untitled-Story/untitled-pixi-live2d-engine
+  可选。packages/fish-live 的舞台页用它们显示 Live2D 模型。使用者自己跑
+  live2d-setup.mjs 从各自的官方来源下载，不随本仓库分发。
+
 - OneBot v11 协议
   录制器按 OneBot v11 的公开协议说明收发，不含任何实现的代码。
 

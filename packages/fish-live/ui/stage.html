@@ -5,6 +5,8 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
   #badge { position: fixed; top: 24px; right: 28px; padding: 6px 14px; border-radius: 6px; background: #000a; color: #fff; font-size: 20px; }
+  #model { position: fixed; inset: 0; }
+  .modeled #fish { display: none; }
   #fish { position: fixed; right: 90px; bottom: 210px; width: 420px; }
   #body { animation: bob 4s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-10px); } }
@@ -51,8 +53,14 @@ function tune(rate) {
 }
 tune(24000)
 let playing // { id, stop }
+let model // Live2D 模型，没配或没加载好就用画的鱼
+let calm
+function act(names) {
+  clearTimeout(calm)
+  for (const name of names) model?.cue(name)
+}
 
-async function play({ id, text, rate }) {
+async function play({ id, text, rate, cues = [] }) {
   if (playing?.id === id) return
   halt()
   tune(rate)
@@ -85,7 +93,7 @@ async function play({ id, text, rate }) {
       // 万一还是断了，攒 0.3 秒再接着放：停一下好过每块都啪一声
       const when = Math.round((at > audio.currentTime ? at : audio.currentTime + (at ? 0.3 : 0.08)) * rate) / rate
       node.start(when)
-      if (!at) setTimeout(() => { if (playing === mine) $('caption').textContent = text }, (when - audio.currentTime) * 1000)
+      if (!at) setTimeout(() => { if (playing === mine) { $('caption').textContent = text; act(cues) } }, (when - audio.currentTime) * 1000)
       at = when + buffer.duration
       nodes.push(node)
     }
@@ -94,6 +102,8 @@ async function play({ id, text, rate }) {
     if (playing !== mine) return
     playing = undefined
     $('caption').textContent = ''
+    // 说完一会儿没有下一句，表情就收回来
+    calm = setTimeout(() => act(['平常']), 5000)
     if (!preview) fetch(base + 'ended/' + id, { method: 'POST' }).catch(() => {})
   }, Math.max(0, at - audio.currentTime) * 1000 + 150)
 }
@@ -118,7 +128,20 @@ const events = new EventSource(base + 'events' + (preview ? '?preview' : ''))
 const on = (type, f) => events.addEventListener(type, e => f(JSON.parse(e.data)))
 on('line', play)
 on('stop', halt)
-on('thinking', ({ on }) => document.body.classList.toggle('thinking', on))
+on('thinking', ({ on }) => { document.body.classList.toggle('thinking', on); model?.think(on) })
+on('cue', ({ name }) => act([name]))
+let asked = false
+on('hello', ({ model: info }) => {
+  if (!info || asked) return
+  asked = true
+  const script = document.createElement('script')
+  script.src = base + 'live2d.js'
+  script.onload = () => window.startModel(base, info, () => open).then(m => {
+    model = m
+    document.body.classList.add('modeled')
+  }, err => console.error('Live2D 没加载：' + err.message))
+  document.head.append(script)
+})
 on('event', ({ kind, user, text }) => {
   const row = document.createElement('div')
   const who = document.createElement('b')
