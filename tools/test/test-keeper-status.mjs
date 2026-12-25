@@ -65,6 +65,25 @@ test('一致时没有问题；跳过、改版本、手改、缺少、多出都�
   assert.match(await say(running), /^加载以后文件又被改过[^\n]*local\.mjs$/)
 })
 
+test('官方插件没跑起来：不查它的文件；写进清单原因没变只提一句，修好了也不算问题', async t => {
+  const h = host(t)
+  Object.assign(h.entries[2].fiber, { state: 3, _error: new Error('冲突') })
+  const running = { ...await wait(h.read), skipped: [] }
+  const chat = running.plugins.find(p => p.id === 'chat')
+  assert.deepEqual(chat, { id: 'chat', name: '@deepseek-ai/dsh-chat', state: 'failed', error: '冲突' })
+  assert.deepEqual((await compare({ running, backup: ok })).problems, ['没跑起来：@deepseek-ai/dsh-chat（chat，failed） 冲突'])
+  const lock = makeLock(running)
+  assert.deepEqual(lock.plugins.map(p => p.id), ['good', 'bridge'])
+  assert.deepEqual(await compare({ running, lock, backup: ok }), { problems: [], notes: ['写清单时就没跑起来：@deepseek-ai/dsh-chat（chat，failed） 冲突'] })
+  assert.deepEqual(await compare({ running: { ...running, plugins: running.plugins.filter(p => p !== chat) }, lock, backup: ok }), { problems: [], notes: [] })
+  const other = { ...running, plugins: running.plugins.map(p => p === chat ? { ...p, error: '另一个原因' } : p) }
+  assert.deepEqual((await compare({ running: other, lock, backup: ok })).problems, ['没跑起来：@deepseek-ai/dsh-chat（chat，failed） 另一个原因'])
+  const { failing, ...older } = lock
+  assert.equal((await compare({ running, lock: older, backup: ok })).problems.length, 1, '旧清单没有 failing，照旧报')
+  const good = { ...running, plugins: running.plugins.map(p => p.id === 'good' ? { ...p, state: 'failed' } : p) }
+  assert.match((await compare({ running: good, lock, backup: ok })).problems.join('\n'), /没跑起来：good/)
+})
+
 test('备份停了、失败了会提醒；DSH 没在跑只是提一句；重写清单留着来源', async t => {
   const h = host(t)
   const running = { ...await wait(h.read), skipped: [] }
