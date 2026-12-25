@@ -34,10 +34,10 @@
 <div class="row" id="cues"></div></div>
 <div id="modelError" role="alert"></div>
 
-<h2><label for="handoff">公开交接单</label></h2>
-<div>她在直播里只知道这里写的事。私事别写。</div>
+<h2><label for="handoff" id="handoffTitle">公开交接单</label></h2>
+<div id="handoffHelp">她在直播里只知道这里写的事。私事别写。</div>
 <textarea id="handoff" maxlength="6000" placeholder="例：今天聊聊最近在玩的游戏。主人在旁边看着，可以叫主人帮忙调声音。"></textarea>
-<div class="row"><label><input type="checkbox" id="confirm"> 我看过了，都可以公开讲</label><button id="start">开播</button></div>
+<div class="row"><label id="confirmBox"><input type="checkbox" id="confirm"> 我看过了，都可以公开讲</label><button id="start">开播</button></div>
 
 <h2>B 站弹幕</h2>
 <div id="relay"></div>
@@ -72,7 +72,7 @@ const PHASE = { off: '没在播', starting: '正在开播', live: '直播中', m
 let filled = false
 let shown = ''
 async function call(action, body) {
-  const res = await fetch('/fish-live/panel/' + action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(location.pathname.replace(/\/?$/, '/') + action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const data = await res.json().catch(() => ({ error: '面板连不上 DSH。' }))
   if (!res.ok) throw new Error(data.error)
   return data
@@ -84,6 +84,11 @@ function draw(s) {
     s.tts?.firstMs !== undefined && `首音 ${s.tts.firstMs} 毫秒`, c.spoken && `念了 ${c.spoken} 句`].filter(Boolean).join(' · ')
   $('error').textContent = s.error || s.tts?.error || ''
   $('stage').textContent = location.origin + '/fish-live/stage/' + s.key + '/'
+  if (s.attached) {
+    $('handoffTitle').textContent = '这场要讲什么（可以不写）'
+    $('handoffHelp').textContent = '在你平时和她说话的那条会话里播，她记得里面的事。'
+    $('confirmBox').hidden = true
+  }
   if (!filled) { $('handoff').value = s.handoff; filled = true }
   $('mute').disabled = s.phase !== 'live'
   $('resume').disabled = s.phase !== 'muted'

@@ -18,6 +18,7 @@
     "index.mjs",
     "show.mjs",
     "session.mjs",
+    "attach.mjs",
     "director.mjs",
     "bili.mjs",
     "live2d.mjs",

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 
 const page = name => readFileSync(new URL('./ui/' + name, import.meta.url))
 const HTML = {
@@ -122,4 +123,29 @@ export function panelHandler(show) {
     if (!body) return
     try { json(res, 200, await actions[action](body)) } catch (err) { json(res, 400, { error: err.message }) }
   }
+}
+
+const OWNER = { signal: { aborted: false }, principal: { kind: 'owner' } }
+/**
+ * 自己开一个只在本机的端口，三个页面都靠钥匙认。
+ * 桌面版的 DSH 每次开的端口不一样，浏览器也登录不了；这样 OBS 和弹幕姬里填的网址不用改。
+ */
+export function serve(show, port, warn) {
+  const [stage, relay, panel] = [stageHandler(show), relayHandler(show), panelHandler(show)]
+  const control = '/fish-live/control/'
+  const server = createServer((req, res) => {
+    const { url } = req
+    const [key] = url.slice(control.length).split(/[/?]/)
+    const handle = url.startsWith('/fish-live/stage/') ? stage : url.startsWith('/fish-live/relay/') ? relay : undefined
+    let done
+    if (handle) done = handle(req, res)
+    else if (url.startsWith(control) && same(key, show.controlKey)) {
+      req.url = '/fish-live/panel/' + url.slice(control.length + key.length).replace(/^\//, '')
+      done = panel(req, res, OWNER)
+    } else return json(res, 404, { error: '没有这个页面。' })
+    done.catch(() => { if (!res.headersSent) json(res, 500, { error: '出错了。' }); else res.destroy() })
+  })
+  server.on('error', err => warn(`fish-live：${port} 端口开不了：${err.code}`))
+  server.listen(port, '127.0.0.1')
+  return () => { server.closeAllConnections(); server.close() }
 }
