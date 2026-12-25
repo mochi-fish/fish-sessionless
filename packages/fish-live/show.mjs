@@ -239,7 +239,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   }
   /** 主人直接给游戏那面派活 */
   function order(text) {
-    if (!game.order(text)) throw new Error('没派出去：她没在玩，或者话里有敏感词。')
+    if (!game.order(text)) throw new Error('没派出去：她没在玩。')
     record({ type: 'order', text })
     return state()
   }

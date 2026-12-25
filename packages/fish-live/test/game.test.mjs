@@ -149,10 +149,8 @@ test('玩一会儿：进世界、派活、做完叫醒、说一句给直播间',
   assert.equal(notes.length, 0)
 
   assert.equal(game.order('砍几棵\n树'), true)
-  assert.equal(game.order('写坏 词'), false)
   await until(() => b.said.length === 2, '派活')
   assert.match(b.said[1], /"砍几棵 树"/)
-  assert.match(await b.use('execute', { goal: { ability: 'maicraft:chat', parameters: { message: '坏词' } } }), /换个说法/)
   assert.match(await b.use('observe', { what: 'picture' }), /看不了图/)
   assert.equal(mod.goals.length, 0)
   const made = JSON.parse(await b.use('execute', { goal: { ability: 'maicraft:obtain' } }))
