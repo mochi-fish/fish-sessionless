@@ -14,7 +14,7 @@
   #mute { background: #c33; border-color: #c33; color: #fff; font-weight: 600; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
   .grow { flex: 1; min-width: 180px; }
-  #error, #biliError, #modelError, #gameError { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
+  #error, #biliError, #modelError, #gameError, #serviceError, #services small { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
   #keys label { flex: 1; min-width: 180px; } #keys input { width: 100%; }
   #layout .row > * { flex: 1; min-width: 150px; } #layout .row > b { flex: 0 0 5em; min-width: 0; } #layout input { width: 100%; }
   #log { border: 1px solid var(--line); border-radius: 6px; height: 280px; overflow: auto; padding: 8px 12px; }
@@ -25,6 +25,11 @@
 <div id="status">正在读取…</div>
 <div id="error" role="alert"></div>
 <div class="row"><button id="mute">闭嘴</button><button id="resume">恢复说话</button><button id="stop">收播</button></div>
+
+<div id="serviceBox" hidden><h2>要开着的东西</h2>
+<div id="services"></div>
+<div id="serviceError" role="alert"></div>
+<div class="row"><button id="serviceAll">全部打开</button></div></div>
 
 <h2>舞台页</h2>
 <div>在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。</div>
@@ -92,6 +97,7 @@ async function call(action, body) {
 }
 function draw(s) {
   const c = s.count
+  drawServices(s.services)
   $('status').textContent = [PHASE[s.phase], s.stage ? '舞台页已连上' : '舞台页没连上', s.engine === 'beep' ? '声音：嘟嘟声' : '声音：' + s.engine,
     s.thinking && '正在想', s.phase !== 'off' && `等着的弹幕 ${s.pending}，没念完的句子 ${s.backlog}`,
     s.tts?.firstMs !== undefined && `首音 ${s.tts.firstMs} 毫秒`, c.spoken && `念了 ${c.spoken} 句`].filter(Boolean).join(' · ')
@@ -150,6 +156,38 @@ function draw(s) {
   }))
   $('log').scrollTop = $('log').scrollHeight
 }
+const SERVICE = { up: '开着', slow: '没答话，可能在忙', starting: '正在开…', retry: '没开成，过会儿再试', down: '没开', checking: '正在看…' }
+let servicesShown = ''
+function drawServices(v) {
+  $('serviceBox').hidden = !v || !(v.items.length || v.error)
+  if (!v || JSON.stringify(v) === servicesShown) return
+  servicesShown = JSON.stringify(v)
+  $('serviceError').textContent = v.error || ''
+  $('serviceAll').disabled = !v.items.some(i => i.status === 'down')
+  $('services').replaceChildren(...v.items.map(i => {
+    const row = document.createElement('div')
+    const name = document.createElement('span')
+    row.className = 'row'
+    name.className = 'grow'
+    name.textContent = i.name + '：' + (SERVICE[i.status] ?? `等「${i.needs}」先开`) + (i.keep ? '（自动）' : '')
+    if (i.error) {
+      const why = document.createElement('small')
+      why.textContent = ' ' + i.error
+      name.append(why)
+    }
+    row.append(name)
+    const button = (text, action) => {
+      const b = document.createElement('button')
+      b.textContent = text
+      b.setAttribute('aria-label', text + i.name)
+      b.onclick = () => act(action, { id: i.id })
+      row.append(b)
+    }
+    if (i.status === 'down') button('打开', 'service-start')
+    else if (i.keep && i.status !== 'checking') button('关掉', 'service-stop')
+    return row
+  }))
+}
 const sliders = []
 for (const [part, title] of [['model', '她'], ['chat', '弹幕'], ['caption', '字幕']]) {
   const row = document.createElement('div')
@@ -201,6 +239,7 @@ $('orderForm').onsubmit = async e => {
   e.preventDefault()
   if (await act('order', { text: $('order').value })) $('order').value = ''
 }
+$('serviceAll').onclick = () => act('service-all')
 $('copyRelay').onclick = () => navigator.clipboard.writeText($('relayUrl').textContent)
 $('copy').onclick = () => navigator.clipboard.writeText($('stage').textContent)
 $('connect').onclick = () => act('bili-connect')

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { browse } from './services.mjs'
 
 const page = name => readFileSync(new URL('./ui/' + name, import.meta.url))
 const HTML = {
@@ -93,8 +94,18 @@ export function relayHandler(show) {
 }
 
 /** /fish-live/panel：只有登录了的主人能用。 */
-export function panelHandler(show) {
+export function panelHandler(show, services, port) {
+  const state = () => ({ ...show.state(), services: services?.state() })
   const actions = {
+    'service-start': body => { services.start(body.id); return state() },
+    'service-stop': async body => { await services.stop(body.id); return state() },
+    'service-all': () => { services.startAll(); return state() },
+    // 桌面版的窗口打不开这个网页，交给系统的浏览器。钥匙不经过设置页
+    browse: async () => {
+      if (!port) throw new Error('要先在配置里写 port。')
+      await browse(`http://127.0.0.1:${port}/fish-live/control/${show.controlKey}/`)
+      return {}
+    },
     start: body => show.start(body),
     stop: () => show.stop(),
     mute: () => show.mute(),
@@ -118,7 +129,7 @@ export function panelHandler(show) {
       res.writeHead(200, PRIVATE)
       return res.end(page('panel.html'))
     }
-    if (req.method === 'GET' && action === 'state') return json(res, 200, show.state())
+    if (req.method === 'GET' && action === 'state') return json(res, 200, state())
     if (req.method !== 'POST' || !Object.hasOwn(actions, action)) return json(res, 404, { error: '没有这个操作。' })
     const { origin, host } = req.headers
     if (origin && !['http://' + host, 'https://' + host].includes(origin)) return json(res, 403, { error: '只接受同源请求。' })
@@ -133,8 +144,8 @@ const OWNER = { signal: { aborted: false }, principal: { kind: 'owner' } }
  * 自己开一个只在本机的端口，三个页面都靠钥匙认。
  * 桌面版的 DSH 每次开的端口不一样，浏览器也登录不了；这样 OBS 和弹幕姬里填的网址不用改。
  */
-export function serve(show, port, warn) {
-  const [stage, relay, panel] = [stageHandler(show), relayHandler(show), panelHandler(show)]
+export function serve(show, port, warn, services) {
+  const [stage, relay, panel] = [stageHandler(show), relayHandler(show), panelHandler(show, services, port)]
   const control = '/fish-live/control/'
   const server = createServer((req, res) => {
     const { url } = req

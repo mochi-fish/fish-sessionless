@@ -180,6 +180,12 @@ jobs:
           node-version: '22'
           package-manager-cache: false
 
+      # 开程序、认进程、停进程在 Windows 上走的是另外的命令，别的 job 跑不到
+      - name: fish-live 看护别的程序（只在 Windows 上补跑）
+        if: runner.os == 'Windows'
+        working-directory: packages/fish-live
+        run: node --test test/services.test.mjs
+
       - name: 构建 dist（拼回片段、对清单的 sha、node --check）
         run: node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
 
