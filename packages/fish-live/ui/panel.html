@@ -16,6 +16,7 @@
   .grow { flex: 1; min-width: 180px; }
   #error, #biliError, #modelError { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
   #keys label { flex: 1; min-width: 180px; } #keys input { width: 100%; }
+  #layout .row > * { flex: 1; min-width: 150px; } #layout .row > b { flex: 0 0 5em; min-width: 0; } #layout input { width: 100%; }
   #log { border: 1px solid var(--line); border-radius: 6px; height: 280px; overflow: auto; padding: 8px 12px; }
   #log div { overflow-wrap: anywhere; } #log .say { font-weight: 600; }
   code { background: var(--soft); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
@@ -28,6 +29,11 @@
 <h2>舞台页</h2>
 <div>在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。</div>
 <div class="row"><code id="stage" class="grow"></code><button id="copy">复制</button></div>
+<details><summary>调位置和大小</summary>
+  <div>拖动时 OBS 里马上跟着变，自动存好。</div>
+  <div id="layout"></div>
+  <button id="layoutReset">都放回原位</button>
+</details>
 
 <div id="cueBox" hidden><h2>表情和动作</h2>
 <div>她会自己用，也可以在这里点着试。</div>
@@ -89,6 +95,7 @@ function draw(s) {
     $('handoffHelp').textContent = '在你平时和她说话的那条会话里播，她记得里面的事。'
     $('confirmBox').hidden = true
   }
+  if (!sending) for (const { part, key, input } of sliders) if (!input.matches(':active')) input.value = s.layout[part][key]
   if (!filled) { $('handoff').value = s.handoff; filled = true }
   $('mute').disabled = s.phase !== 'live'
   $('resume').disabled = s.phase !== 'muted'
@@ -130,6 +137,39 @@ function draw(s) {
   }))
   $('log').scrollTop = $('log').scrollHeight
 }
+const sliders = []
+for (const [part, title] of [['model', '她'], ['chat', '弹幕'], ['caption', '字幕']]) {
+  const row = document.createElement('div')
+  const name = document.createElement('b')
+  row.className = 'row'
+  name.textContent = title
+  row.append(name)
+  for (const [key, text, min, max, step] of [['x', '左右', -100, 100, 0.5], ['y', '上下', -100, 100, 0.5], ['size', '大小', 0.2, 3, 0.05]]) {
+    const label = document.createElement('label')
+    const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step })
+    input.setAttribute('aria-label', title + text)
+    input.oninput = arrange
+    label.append(text, input)
+    row.append(label)
+    sliders.push({ part, key, input })
+  }
+  $('layout').append(row)
+}
+// 拖得快时只送最新的一份
+let sending = false
+let again = false
+async function arrange() {
+  if (sending) { again = true; return }
+  sending = true
+  do {
+    again = false
+    const layout = {}
+    for (const { part, key, input } of sliders) (layout[part] ??= {})[key] = Number(input.value)
+    try { await call('layout', layout); notice = '' } catch (err) { notice = err.message }
+  } while (again)
+  sending = false
+}
+$('layoutReset').onclick = () => act('layout', { model: {}, chat: {}, caption: {} })
 let notice = ''
 async function refresh() {
   try { draw(await call('state')); if (notice) $('error').textContent = notice } catch (err) { $('error').textContent = err.message }

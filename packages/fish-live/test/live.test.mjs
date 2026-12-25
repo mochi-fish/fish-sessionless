@@ -281,6 +281,20 @@ test('语音队列：上一次回复念完、隔够了才念下一次，急的�
   assert.equal(v.count.dropped, 0)
 })
 
+test('舞台页的位置：各调各的、存得住、乱填的不收', t => {
+  const dir = temp(t)
+  const seen = []
+  const show = createShow({}, {}, dir)
+  show.join((type, data) => seen.push([type, data]), false)
+  show.arrange({ chat: { x: -10, y: 999, size: 'x' } })
+  const moved = { x: -10, y: 100, size: 1 }
+  assert.deepEqual(seen.at(-1)[0], 'layout')
+  assert.deepEqual(seen.at(-1)[1].chat, moved)
+  show.arrange({ model: { size: 2 } })
+  const { layout } = createShow({}, {}, dir).state()
+  assert.deepEqual(layout, { model: { x: 0, y: 0, size: 2 }, chat: moved, caption: { x: 0, y: 0, size: 1 } })
+})
+
 test('语音服务连不上就不开播', async t => {
   let up = false
   const url = await listen(t, (req, res) => { up = true; res.writeHead(405); res.end() })

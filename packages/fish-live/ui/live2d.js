@@ -6,6 +6,7 @@ function startModel(base, info, mouthOpen) {
   let now // 正画着的那个
   let mood
   let thinking = false
+  const at = { x: 0, y: 0, size: 1 } // 主人在控制台上挪的
   keep().catch(err => console.error('Live2D 没加载：' + err.message))
   return {
     cue(name) {
@@ -14,6 +15,7 @@ function startModel(base, info, mouthOpen) {
       now?.cue(name)
     },
     think(on) { thinking = on; now?.think(on) },
+    arrange(to) { Object.assign(at, to); now?.place() },
   }
 
   // 显卡重置、浏览器刚启动时，画面会整个丢掉，引擎自己接不回来：扔了重画一个
@@ -21,7 +23,7 @@ function startModel(base, info, mouthOpen) {
     await loadLibs(base)
     let wait = 500
     for (let tries = 1;; tries++) {
-      const model = await stand(base, info, mouthOpen)
+      const model = await stand(base, info, mouthOpen, at)
       const from = performance.now()
       if (!model.isLost()) {
         now = model
@@ -54,7 +56,7 @@ async function loadLibs(base) {
   PIXI.extensions.add(PIXI.live2d.Live2DPlugin)
 }
 
-async function stand(base, info, mouthOpen) {
+async function stand(base, info, mouthOpen, at) {
   const app = new PIXI.Application()
   await app.init({ resizeTo: window, preference: 'webgl', backgroundAlpha: 0, antialias: true })
   let isLost = false
@@ -77,8 +79,8 @@ async function stand(base, info, mouthOpen) {
   const place = () => {
     const [w, h] = [app.screen.width, app.screen.height]
     model.scale.set(1)
-    model.scale.set(Math.min(h * 0.9 / model.height, w * 0.45 / model.width) * info.scale)
-    model.position.set(w * (0.76 + info.x), h * (1 + info.y))
+    model.scale.set(Math.min(h * 0.9 / model.height, w * 0.45 / model.width) * info.scale * at.size)
+    model.position.set(w * (0.76 + info.x + at.x / 100), h * (1 + info.y + at.y / 100))
   }
   place()
   app.renderer.on('resize', place)
@@ -146,7 +148,7 @@ async function stand(base, info, mouthOpen) {
     },
     /** 想事情的时候往上看 */
     think(on) { inner.focusController.focus(on ? 0.35 : 0, on ? 0.5 : 0) },
-    lost,
+    place, lost,
     isLost: () => isLost,
     /** 贴图留着，重画时还要用 */
     destroy() { clearTimeout(release); app.destroy({ removeView: true }, { children: true }) },

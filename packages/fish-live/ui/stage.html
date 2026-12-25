@@ -4,20 +4,21 @@
 <title>大肥鱼直播间</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  #fish, #chat, #caption { transform: translate(var(--x, 0), var(--y, 0)) scale(var(--size, 1)); }
   #badge { position: fixed; top: 24px; right: 28px; padding: 6px 14px; border-radius: 6px; background: #000a; color: #fff; font-size: 20px; }
   #model { position: fixed; inset: 0; }
   .modeled #fish { display: none; }
-  #fish { position: fixed; right: 90px; bottom: 210px; width: 420px; }
+  #fish { transform-origin: bottom; position: fixed; right: 90px; bottom: 210px; width: 420px; }
   #body { animation: bob 4s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-10px); } }
   #thought { opacity: 0; transition: opacity .3s; }
   .thinking #thought { opacity: 1; }
-  #chat { position: fixed; left: 32px; bottom: 210px; width: 460px; display: flex; flex-direction: column; gap: 8px; }
+  #chat { transform-origin: left bottom; position: fixed; left: 32px; bottom: 210px; width: 460px; display: flex; flex-direction: column; gap: 8px; }
   #chat div { align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; background: #1b2b3ed0; color: #fff; font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
   #chat b { color: #9fd4ff; font-weight: 600; margin-right: 8px; }
   #chat .sc, #chat .guard { background: #b4531be0; }
   #chat .sc b, #chat .guard b { color: #ffe3b0; }
-  #caption { position: fixed; left: 8%; right: 8%; bottom: 60px; text-align: center; font-size: 42px; line-height: 1.4; font-weight: 700; color: #fff; -webkit-text-stroke: 8px #17324f; paint-order: stroke fill; }
+  #caption { transform-origin: bottom; position: fixed; left: 8%; right: 8%; bottom: 60px; text-align: center; font-size: 42px; line-height: 1.4; font-weight: 700; color: #fff; -webkit-text-stroke: 8px #17324f; paint-order: stroke fill; }
 </style>
 <div id="badge">AI 主播 · 内容由 AI 生成</div>
 <div id="chat"></div>
@@ -66,6 +67,15 @@ if (hum) {
 let playing // { id, stop }
 let model // Live2D 模型，没配或没加载好就用画的鱼
 let calm
+let layout
+function arrange(value) {
+  layout = value
+  for (const [id, part] of [['fish', 'model'], ['chat', 'chat'], ['caption', 'caption']]) {
+    const { x, y, size } = value[part]
+    for (const [name, v] of [['--x', x + 'vw'], ['--y', y + 'vh'], ['--size', size]]) $(id).style.setProperty(name, v)
+  }
+  model?.arrange(value.model)
+}
 function act(names) {
   clearTimeout(calm)
   for (const name of names) model?.cue(name)
@@ -142,13 +152,15 @@ on('line', play)
 on('stop', halt)
 on('thinking', ({ on }) => { document.body.classList.toggle('thinking', on); model?.think(on) })
 on('cue', ({ name }) => act([name]))
+on('layout', arrange)
 let asked = false
-on('hello', ({ model: info }) => {
+on('hello', ({ model: info, layout: saved }) => {
+  if (saved) arrange(saved)
   if (!info || asked) return
   asked = true
   const script = document.createElement('script')
   script.src = base + 'live2d.js'
-  script.onload = () => { model = window.startModel(base, info, () => open) }
+  script.onload = () => { model = window.startModel(base, info, () => open); if (layout) model.arrange(layout.model) }
   document.head.append(script)
 })
 on('event', ({ kind, user, text }) => {

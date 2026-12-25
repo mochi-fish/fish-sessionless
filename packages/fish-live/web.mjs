@@ -100,6 +100,7 @@ export function panelHandler(show) {
     mute: () => show.mute(),
     resume: () => show.resume(),
     cue: body => show.cue(String(body.name)),
+    layout: body => show.arrange(body),
     demo: body => show.setDemo(body.on === true),
     event: body => ({ taken: show.take(body) }),
     'bili-save': body => { show.bili.save(body); return show.state() },
