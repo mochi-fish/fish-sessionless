@@ -68,8 +68,8 @@ test('游戏标记：摘出来不念，跨块、带标点也认得，说满字�
 })
 
 test('导演：游戏的事攒着讲，有间隔；弹幕来了一起递', () => {
-  const s = { now: 1_000_000, asked: [] }
-  const d = createDirector({ ask: text => s.asked.push(text), busy: () => false, backlog: () => 0, now: () => s.now })
+  const s = { now: 1_000_000, asked: [], how: [] }
+  const d = createDirector({ ask: (text, how) => { s.asked.push(text); s.how.push([!!how.guest, !!how.game]) }, busy: () => false, backlog: () => 0, now: () => s.now })
   const run = ms => { for (let i = 0; i < ms; i += 100) { s.now += 100; d.tick() } }
   d.direct('【导播】开了')
   d.note('下雨了', false)
@@ -88,6 +88,8 @@ test('导演：游戏的事攒着讲，有间隔；弹幕来了一起递', () =>
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
   run(4000)
   assert.match(s.asked[3], /游戏公屏 "Alex"："过来"/)
+  assert.equal(s.asked[1], '【游戏】\n- 下雨了\n- 木镐做好了')
+  assert.deepEqual(s.how, [[false, false], [false, true], [true, true], [true, false]])
 })
 
 test('念给观众的话里没有坐标、编号和命名空间', () => {
