@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createBili, createIntake } from './bili.mjs'
 import { createDirector, OPEN_TEXT } from './director.mjs'
 import { openSession } from './session.mjs'
 import { blocker, splitter } from './text.mjs'
@@ -13,6 +14,7 @@ export const DEFAULTS = {
   maxReply: 150, // 一轮最多说这么多字
   tts: { engine: 'beep' },
   pace: {},
+  bili: {},
 }
 
 const RULES = `直播规矩：
@@ -30,10 +32,14 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
   if (c.tts.engine !== 'beep' && !/^https?:\/\//.test(c.tts.url ?? '')) throw new Error('fish-live：tts.url 没写对。')
   if (c.tts.engine === 'breeze' && !(c.tts.refAudio && c.tts.refText)) throw new Error('fish-live：用 Breeze 要写 tts.refAudio 和 tts.refText。')
   mkdirSync(directory, { recursive: true, mode: 0o700 })
-  const keyFile = join(directory, 'stage-key')
-  if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(24).toString('base64url'), { mode: 0o600 })
-  chmodSync(keyFile, 0o600)
-  const key = readFileSync(keyFile, 'utf8').trim()
+  const keyOf = name => {
+    const file = join(directory, name)
+    if (!existsSync(file)) writeFileSync(file, randomBytes(24).toString('base64url'), { mode: 0o600 })
+    chmodSync(file, 0o600)
+    return readFileSync(file, 'utf8').trim()
+  }
+  const key = keyOf('stage-key')
+  const relayKey = keyOf('relay-key')
   const handoffFile = join(directory, 'handoff.txt')
 
   const blocked = blocker(c.blocked)
@@ -45,6 +51,9 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
   let turn = 0
   let thinking // { turn, priority, split }
   let recent = []
+  const accept = createIntake(take)
+  const bili = createBili({ directory, ...c.bili, accept })
+  const relay = { room: 0, received: 0, at: undefined } // 弹幕姬插件转来的
 
   function record(entry) {
     const line = { at: new Date().toISOString(), ...entry }
@@ -174,6 +183,13 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
     return true
   }
 
+  /** 弹幕姬插件发来的一条：开放平台的原文，或者它连上、断开了哪个房间 */
+  function relayed(message) {
+    relay.at = new Date().toISOString()
+    if (message?.cmd === 'FISH_LIVE_ROOM') relay.room = Number(message.data?.room) || 0
+    else if (message?.data && accept(message)) relay.received++
+  }
+
   function setDemo(value) {
     clearInterval(demo)
     demo = undefined
@@ -187,16 +203,17 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
 
   function state() {
     return {
-      phase, error, demo: demo !== undefined, key, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
+      phase, error, demo: demo !== undefined, key, relayKey, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
       stage: live(), sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
       pending: director?.pending ?? 0, backlog: voice?.backlog ?? 0,
-      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent,
+      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), relay,
     }
   }
 
   return {
-    key, state, start, stop, mute, resume, take, setDemo,
+    key, relayKey, state, start, stop, mute, resume, take, relayed, setDemo, bili,
+    async close() { await Promise.all([stop(), bili.disconnect()]) },
     join(send, preview) {
       const s = { send, preview }
       stages.add(s)

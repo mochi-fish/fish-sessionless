@@ -10,7 +10,7 @@ import { checkRequest, openSession } from '../session.mjs'
 import { createShow } from '../show.mjs'
 import { blocker, clean, splitter } from '../text.mjs'
 import { createVoice, unwav } from '../voice.mjs'
-import { panelHandler, stageHandler } from '../web.mjs'
+import { panelHandler, relayHandler, stageHandler } from '../web.mjs'
 
 const until = async (ok, what) => {
   for (let i = 0; i < 300; i++) { if (await ok()) return; await delay(10) }
@@ -345,8 +345,8 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
   t.after(() => show.stop())
   const peer = { signal: { aborted: false }, principal: { kind: 'owner' } }
   let who = peer
-  const [stage, panel] = [stageHandler(show), panelHandler(show)]
-  const base = await listen(t, (req, res) => req.url.startsWith('/fish-live/stage/') ? stage(req, res) : panel(req, res, who))
+  const [stage, panel, relay] = [stageHandler(show), panelHandler(show), relayHandler(show)]
+  const base = await listen(t, (req, res) => req.url.startsWith('/fish-live/relay/') ? relay(req, res) : req.url.startsWith('/fish-live/stage/') ? stage(req, res) : panel(req, res, who))
   const call = async (action, body, headers) => {
     const res = await fetch(base + '/fish-live/panel/' + action, body && { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
     return { status: res.status, ...await res.json() }
@@ -376,6 +376,16 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
 
   assert.equal((await call('event', { user: '甲', text: '你好' })).taken, true)
   await until(() => said.some(x => x.includes('"你好"')), '弹幕递给她')
+
+  const forward = (message, key = show.relayKey) => fetch(base + '/fish-live/relay/' + key, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })
+  assert.equal((await forward({}, show.key)).status, 404)
+  assert.equal((await forward({ cmd: 'FISH_LIVE_ROOM', data: { room: 12345 } })).status, 200)
+  const dm = { cmd: 'LIVE_OPEN_PLATFORM_DM', data: { msg_id: '1', uname: '乙', msg: '从弹幕姬来' } }
+  await forward(dm)
+  await forward(dm)
+  assert.equal((await forward(null)).status, 200)
+  assert.deepEqual([show.state().relay.room, show.state().relay.received], [12345, 1])
+  await until(() => said.some(x => x.includes('"从弹幕姬来"')), '弹幕姬的弹幕递给她')
   assert.equal((await call('mute', {})).phase, 'muted')
   assert.equal((await call('event', { user: '甲', text: '听得到吗' })).taken, false)
   assert.equal((await call('resume', {})).phase, 'live')

@@ -17,6 +17,19 @@ const same = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
+/** 读 JSON 对象。不对就自己回错误，返回 undefined。 */
+async function readJson(req, res) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'])) return json(res, 415, { error: '请使用 JSON。' })
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 32_768) return json(res, 413, { error: '请求过长。' })
+    chunks.push(chunk)
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {} } catch { return json(res, 400, { error: '无法读取提交的数据。' }) }
+}
+
 /** /fish-live/stage/<钥匙>/…：页面、事件流、声音、念完了的回执。 */
 export function stageHandler(show) {
   return async (req, res) => {
@@ -53,6 +66,18 @@ export function stageHandler(show) {
   }
 }
 
+/** /fish-live/relay/<钥匙>：弹幕姬插件把弹幕送到这里。只收，什么也不给。 */
+export function relayHandler(show) {
+  return async (req, res) => {
+    const { pathname } = new URL(req.url, 'http://relay')
+    if (!same(pathname.slice('/fish-live/relay/'.length), show.relayKey) || req.method !== 'POST') return json(res, 404, { error: '没有这个页面。' })
+    const body = await readJson(req, res)
+    if (!body) return
+    show.relayed(body)
+    json(res, 200, {})
+  }
+}
+
 /** /fish-live/panel：只有登录了的主人能用。 */
 export function panelHandler(show) {
   const actions = {
@@ -62,6 +87,10 @@ export function panelHandler(show) {
     resume: () => show.resume(),
     demo: body => show.setDemo(body.on === true),
     event: body => ({ taken: show.take(body) }),
+    'bili-save': body => { show.bili.save(body); return show.state() },
+    'bili-clear': () => { show.bili.clear(); return show.state() },
+    'bili-connect': () => { show.bili.connect(); return show.state() },
+    'bili-disconnect': async () => { await show.bili.disconnect(); return show.state() },
   }
   return async (req, res, peer) => {
     if (!peer || peer.signal?.aborted !== false || peer.principal?.kind !== 'owner') return json(res, 403, { error: '仅 DSH 主人可用。' })
@@ -75,16 +104,8 @@ export function panelHandler(show) {
     if (req.method !== 'POST' || !Object.hasOwn(actions, action)) return json(res, 404, { error: '没有这个操作。' })
     const { origin, host } = req.headers
     if (origin && !['http://' + host, 'https://' + host].includes(origin)) return json(res, 403, { error: '只接受同源请求。' })
-    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'])) return json(res, 415, { error: '请使用 JSON。' })
-    const chunks = []
-    let size = 0
-    for await (const chunk of req) {
-      size += chunk.length
-      if (size > 32_768) return json(res, 413, { error: '请求过长。' })
-      chunks.push(chunk)
-    }
-    let body
-    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {} } catch { return json(res, 400, { error: '无法读取提交的数据。' }) }
+    const body = await readJson(req, res)
+    if (!body) return
     try { json(res, 200, await actions[action](body)) } catch (err) { json(res, 400, { error: err.message }) }
   }
 }

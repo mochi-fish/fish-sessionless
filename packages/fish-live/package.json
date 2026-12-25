@@ -19,10 +19,13 @@
     "show.mjs",
     "session.mjs",
     "director.mjs",
+    "bili.mjs",
     "voice.mjs",
     "text.mjs",
     "web.mjs",
     "ui/",
+    "danmuji/FishLive.cs",
+    "danmuji/build.cmd",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
