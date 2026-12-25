@@ -1,0 +1,276 @@
+// 装一个真的 DSH（npm 上的公开版本），把鱼类插件一起装进临时 profile，用假模型跑完一整轮，看每个插件是不是真的能用。
+// 用法和返回值见 tools/README.md。不读、不写真的 DSH_HOME、会话和账本；模型是本机假的，除了 npm 不连外网。
+import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+
+const TOOLS = dirname(fileURLToPath(import.meta.url))
+const REPO = resolve(TOOLS, '..')
+const win = process.platform === 'win32'
+const FISH = '@ssamurias/dsh-fish'
+const TC = '@mochi-fish/trillion-context'
+const LIVE = '@mochi-fish/fish-live'
+// 桥和 Telegram 没有 bundle 补丁或要晚于 bundle 加载，在 profile 的补丁里手动插
+const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fish/fish-telegram', 'fish-telegram']])
+const NOTE = 'host-check-note'
+const ASK = 'host-check-ask'
+const LINES = { '【导播】': '大家好，开播检查。', '【直播间】': '看到弹幕了，检查。' }
+
+const { values: opt } = parseArgs({ options: {
+  dsh: { type: 'string' }, plugin: { type: 'string', multiple: true }, 'beyond-range': { type: 'boolean' },
+  host: { type: 'string' }, report: { type: 'string' }, keep: { type: 'boolean' }, help: { type: 'boolean' },
+} })
+if (opt.help || !opt.dsh) {
+  console.log('node tools/host-check.mjs --dsh <DSH 版本> [--plugin <目录、压缩包或 npm 包>]… [--beyond-range] [--host 已装好 DSH 的目录] [--report 文件] [--keep]')
+  process.exit(opt.help ? 0 : 2)
+}
+const plugins = opt.plugin ?? [
+  `${FISH}@latest`, `${TC}@latest`,
+  ...['fish-bridge', 'fish-ledger', 'fish-live', 'fish-telegram'].map(n => join(REPO, 'packages', n)),
+]
+
+const work = mkdtempSync(join(tmpdir(), 'fish-host-check-'))
+const home = join(work, 'home')
+const dshHome = join(home, '.dsh')
+const profile = join(dshHome, 'profiles', 'host-check')
+const fishRoot = join(home, '.dsh-fish')
+const ledgerRoot = join(home, '.dsh-fish-ledger')
+const identityFile = join(home, 'identity.json')
+const probeOut = join(work, 'probe.json')
+const hostDir = resolve(opt.host ?? join(work, 'host'))
+const dshPackage = join(hostDir, 'node_modules', '@deepseek-ai', 'dsh')
+for (const d of [join(work, 'host'), profile, fishRoot]) mkdirSync(d, { recursive: true })
+
+const report = { dsh: opt.dsh, node: process.version, platform: process.platform, plugins: {}, checks: [], ok: false }
+const check = (name, ok, detail = '') => {
+  report.checks.push({ name, ok: Boolean(ok), detail })
+  console.log(`${ok ? '✓' : '✗'} ${name}${detail ? '  ' + detail : ''}`)
+}
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return undefined } }
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+async function until(what, fn, ms = 60_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) {
+    const v = await fn()
+    if (v) return v
+    if (host && host.exitCode !== null) throw new Error(`等「${what}」时 DSH 自己退出了，退出码 ${host.exitCode}`)
+  }
+  throw new Error(`等「${what}」超时`)
+}
+
+// 不把本机的凭据、代理和 DSH 设置带进去；所有「家目录」都指到临时目录
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+    !/KEY|TOKEN|SECRET|CREDENTIAL|PASSWORD|PROXY|^(DSH|FISH|BILI|ACP|TRILLION|XDG|NODE)_/i.test(k))),
+  HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'),
+  DSH_HOME: dshHome, DSH_FISH_HOME: fishRoot, FISH_IDENTITY_FILE: identityFile, FISH_LEDGER_DIR: ledgerRoot,
+  DSH_TELEMETRY_DISABLED: '1', NO_PROXY: '127.0.0.1,localhost',
+}
+function npm(cwd, ...args) {
+  const r = spawnSync(win ? 'npm.cmd' : 'npm', [...args, '--no-audit', '--no-fund'],
+    { cwd, encoding: 'utf8', shell: win, maxBuffer: 1 << 26 })
+  if (r.status !== 0) throw new Error('npm 失败：' + String(r.stderr || r.error).slice(-1500))
+  return r.stdout
+}
+
+// 假模型：看见问句就先叫她记一张便条，便条的结果回来以后再答一句；直播递来的话就叫她念一句
+let calls = 0
+const seen = { asked: false, toolBack: false, tools: [] }
+const model = createServer(async (req, res) => {
+  let text = ''
+  for await (const c of req) text += c
+  const body = JSON.parse(text || '{}')
+  const has = (role, s) => (body.messages ?? []).some(m => m.role === role && JSON.stringify(m.content).includes(s))
+  const tools = (body.tools ?? []).map(t => t.function?.name)
+  const asked = has('user', ASK)
+  const back = has('tool', NOTE)
+  if (asked) Object.assign(seen, { asked: true, tools, toolBack: seen.toolBack || back })
+  // 宿主会在末尾再补一条时间提醒，所以看的是她上次说话以后的全部，不只最后一条
+  const since = (body.messages ?? []).slice((body.messages ?? []).findLastIndex(m => m.role === 'assistant') + 1)
+  const live = tools.includes('live_say') && Object.keys(LINES).find(k => since.some(m => m.role === 'user' && JSON.stringify(m.content).includes(k)))
+  const call = live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
+  const chunk = (delta, finish_reason = null) => ({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'mock', choices: [{ index: 0, delta, finish_reason }] })
+  res.writeHead(200, { 'content-type': 'text/event-stream' })
+  for (const e of [chunk({ role: 'assistant' }),
+    chunk(call ? { tool_calls: [{ index: 0, id: 'call-' + ++calls, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: '好。' }),
+    { ...chunk({}, call ? 'tool_calls' : 'stop'), usage: { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 } }]) {
+    res.write('data: ' + JSON.stringify(e) + '\n\n')
+  }
+  res.end('data: [DONE]\n\n')
+})
+
+let host
+let logFile
+function start(label) {
+  rmSync(probeOut, { force: true })
+  logFile = join(work, label + '.log')
+  const fd = openSync(logFile, 'w')
+  host = spawn(process.execPath, [join(dshPackage, 'lib', 'bin.js'),
+    '--profile', 'host-check', '--no-open', '--host', '127.0.0.1', '--port', '0'], { cwd: home, env, stdio: ['ignore', fd, fd], windowsHide: true })
+}
+const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
+async function stop() {
+  const pids = []
+  if (host && host.exitCode === null) { pids.push(host.pid); host.kill() }
+  // 压缩代理是单独的进程，宿主退了它还在。只认这次临时家目录里它自己登记的进程号
+  const walk = dir => { for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+    const p = join(dir, e.name)
+    if (e.isDirectory()) walk(p)
+    else { const pid = readJson(p)?.pid; if (Number.isInteger(pid) && pid > 1) pids.push(pid) }
+  } }
+  walk(join(home, '.local', 'state', 'trillion-context', 'instances'))
+  for (const pid of pids) try { process.kill(pid) } catch { /* 已经退了 */ }
+  for (let i = 0; i < 40 && pids.some(alive); i++) await sleep(200)
+  for (const pid of pids.filter(alive)) try { process.kill(pid, 'SIGKILL') } catch { /* 同上 */ }
+  host = undefined
+}
+
+/** 起宿主、登录，等探针报完每个插件的状态。 */
+async function boot(label) {
+  start(label)
+  const url = await until('网页起来', () => /http:\/\/\S+\?token=\S+/.exec(readFileSync(logFile, 'utf8'))?.[0])
+  const r = await fetch(url, { redirect: 'manual' })
+  const cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+  const origin = new URL(url).origin
+  const rows = await until('插件装完', () => readJson(probeOut))
+  const get = (path, body) => fetch(origin + path, { signal: AbortSignal.timeout(180_000), headers: { cookie, ...(body && { 'content-type': 'application/json', 'x-fish-webui': '1' }) },
+    ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+  const refused = readFileSync(logFile, 'utf8').split('\n').filter(l => /skipping profile bundle|disabling profile plugin/.test(l))
+  for (const [name, p] of Object.entries(report.plugins)) {
+    const no = refused.some(l => l.includes(p.id) || l.includes(name))
+    const mine = rows.filter(row => row.name === name || row.name.startsWith(name + '/'))
+    const bad = mine.filter(row => row.state !== 2)
+    check(`${label}：${name} 装上并跑起来`, !no && mine.length && !bad.length,
+      no ? `被宿主跳过，声明的是 ${p.range}` : !mine.length ? '没有这一条' : bad.map(b => `${b.id} 状态 ${b.state} ${b.error}`).join('；'))
+  }
+  return get
+}
+
+/** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。 */
+async function show(get) {
+  const page = await get('/fish-live/panel/')
+  check('直播控制台打得开', page.status === 200, String(page.status))
+  if (page.status !== 200) return
+  const state = async () => (await get('/fish-live/panel/state')).json()
+  const said = line => until('念出来', async () => (await state()).recent.some(r => r.type === 'say' && line.startsWith(r.text)), 40_000).then(() => true, () => false)
+  const { key } = await state()
+  const stage = await get(`/fish-live/stage/${key}/events`) // 开着不读，就算舞台页连上了
+  const started = await get('/fish-live/panel/start', {})
+  check('开播', started.status === 200, started.status === 200 ? '' : (await started.json()).error)
+  check('导播的话递给了她，她出了声', await said(LINES['【导播】']))
+  await get('/fish-live/panel/event', { user: '观众', text: '检查一下弹幕' })
+  check('弹幕递给了她，她出了声', await said(LINES['【直播间】']), (await state()).error ?? '')
+  await get('/fish-live/panel/stop', {})
+  await stage.body.cancel()
+}
+
+try {
+  console.log(`DSH ${opt.dsh}，Node ${process.version}，${process.platform}`)
+  // 目录先打成包（跑它自己的 prepack，桥的 dist 靠这一步生成）再装，和用户从 npm 装到的东西一样
+  const specs = plugins.map(p => existsSync(p) && !p.endsWith('.tgz')
+    ? join(work, JSON.parse(npm(p, 'pack', '--json', '--pack-destination', work).replace(/^[^]*?(?=^\[\s*\{)/m, ''))[0].filename) : p)
+  if (!opt.host) {
+    writeFileSync(join(hostDir, 'package.json'), '{"private":true}')
+    npm(hostDir, 'install', '--ignore-scripts', `@deepseek-ai/dsh@${opt.dsh}`)
+  }
+  const actual = readJson(join(dshPackage, 'package.json'))?.version
+  if (!actual || (/^\d/.test(opt.dsh) && actual !== opt.dsh)) throw new Error(`装到的 DSH 是 ${actual}，不是 ${opt.dsh}`)
+  if (actual !== opt.dsh) console.log(`${opt.dsh} 现在是 ${actual}`)
+  report.dsh = actual
+  writeFileSync(join(profile, 'package.json'), '{"name":"host-check","private":true}')
+  npm(profile, 'install', '--ignore-scripts', '--legacy-peer-deps', ...specs) // 插件的宿主依赖由宿主自己给
+  const pkg = readJson(join(profile, 'package.json'))
+  const exempt = {}
+  for (const name of Object.keys(pkg.dependencies)) {
+    const m = readJson(join(profile, 'node_modules', name, 'package.json'))
+    report.plugins[name] = { version: m.version, range: m.engines?.dsh ?? '（没写）', id: name.split('/').at(-1) }
+    exempt[`${name}@${m.version}`] = [actual]
+  }
+  const names = Object.keys(report.plugins)
+  pkg.dsh = { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...names.filter(n => !INSERT.has(n))] } }
+  writeFileSync(join(profile, 'package.json'), JSON.stringify(pkg, null, 2))
+  if (opt['beyond-range']) writeFileSync(join(profile, 'compatibility.json'), JSON.stringify(exempt))
+
+  await new Promise(r => model.listen(0, '127.0.0.1', r))
+  // JSON 也是 YAML
+  writeFileSync(join(profile, 'cordis.yml'), '[]\n')
+  const patchFile = join(profile, 'cordis.patch.yml')
+  const patch = [
+    { insert: [...names.filter(n => INSERT.has(n)).map(n => ({ id: INSERT.get(n), name: n })), { id: 'host-check-probe', name: pathToFileURL(join(work, 'probe.mjs')).href }] },
+    { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { mock: { api: 'openai-completions', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
+      headers: { Authorization: 'Bearer mock' }, models: [{ id: 'mock', name: 'mock', contextWindow: 128000, maxTokens: 4096, reasoningEfforts: false }] } } } },
+    { id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } },
+  ]
+  writeFileSync(patchFile, JSON.stringify(patch))
+  writeFileSync(join(work, 'probe.mjs'), `
+import { writeFileSync } from 'node:fs'
+export const name = 'host-check-probe'
+export function apply(ctx) {
+  // 等条目的状态连着两秒不变再报；0 等依赖、1 装载中、2 在跑
+  let last = '', same = 0
+  const timer = setInterval(() => {
+    const rows = [...ctx.loader.entries()].map(e => ({ id: e.options.id, name: e.options.name, state: e.fiber?.state, error: String(e.fiber?._error ?? '').slice(0, 300) }))
+    const now = JSON.stringify(rows)
+    same = now === last ? same + 1 : 0
+    last = now
+    if (same === 8) { clearInterval(timer); writeFileSync(${JSON.stringify(probeOut)}, now) }
+  }, 250)
+  ctx.effect(() => () => clearInterval(timer))
+}
+`)
+  writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
+    cloud: { enabled: false }, comment: { enabled: false }, at: { enabled: false }, proactive: { enabled: false },
+    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
+  const identity = readJson(join(REPO, 'packages', 'config', 'example.identity.json'))
+  Object.assign(identity, { mainSession: { by: 'fish-home', file: join(fishRoot, 'home.json') }, ledgerRoot })
+  identity.bridge.profile = 'host-check'
+  writeFileSync(identityFile, JSON.stringify(identity))
+  const made = spawnSync(process.execPath, [join(TOOLS, 'init-ledger.mjs'), identityFile], { env, encoding: 'utf8' })
+  if (made.status !== 0) throw new Error('建测试账本失败：' + made.stderr)
+  // 门真的挡；有观众说话的那几轮，出声要在这里点名
+  writeFileSync(join(ledgerRoot, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', allowTools: ['live_say'] }))
+
+  const get = await boot('第一次启动')
+  if (report.plugins[FISH]) {
+    const said = await (await get('/dsh-fish/say', { text: ASK })).json()
+    check('她收到一句话', said.ok, said.ok ? '' : JSON.stringify(said).slice(0, 300))
+    await until('她用完工具', () => seen.toolBack).catch(() => {})
+    check('完整的一轮：模型叫工具，工具跑完，结果回到模型', seen.toolBack && JSON.stringify(readJson(join(fishRoot, 'notes.json')) ?? '').includes(NOTE),
+      seen.asked ? `模型看见 ${seen.tools.length} 个工具` : '问句没到模型')
+    report.tools = seen.tools
+    if (report.plugins[TC]) check('压缩工具交到了模型手里', seen.tools.includes('compress'), '')
+    if (report.plugins['@mochi-fish/fish-ledger']) {
+      const dir = join(ledgerRoot, 'plugin')
+      const wrote = () => existsSync(dir) && readdirSync(dir).some(f => /^ledger-.*\.jsonl$/.test(f) && readFileSync(join(dir, f), 'utf8').trim())
+      await until('账本记下这一轮', wrote, 15_000).catch(() => {})
+      check('账本记下了这一轮', wrote())
+    }
+  }
+  if (report.plugins['@mochi-fish/fish-bridge']) {
+    const status = readJson(join(dshHome, 'fish-bridge', 'local-bridge.status.json'))
+    report.bridge = status
+    check('桥写了状态文件', status)
+  }
+  const session = readJson(join(fishRoot, 'home.json'))?.sessionId
+  await stop()
+  // 直播接在她自己的会话里播，要先知道那条会话的编号，所以放在重启以后查
+  if (report.plugins[LIVE] && session) patch.push({ id: 'fish-live', config: { session } })
+  writeFileSync(patchFile, JSON.stringify(patch))
+  const again = await boot('重启')
+  if (report.plugins[LIVE] && session) await show(again)
+  report.ok = report.checks.every(c => c.ok)
+} catch (err) {
+  check('跑完整套检查', false, err.message)
+} finally {
+  await stop()
+  model.closeAllConnections()
+  model.close()
+  if (opt.report) writeFileSync(opt.report, JSON.stringify(report, null, 2) + '\n')
+  if (!report.ok && logFile && existsSync(logFile)) console.log('\n宿主日志的结尾：\n' + readFileSync(logFile, 'utf8').replace(/token=\S+/g, 'token=…').slice(-3000))
+  if (opt.keep) console.log('临时目录留着：' + work)
+  else rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+}
+process.exitCode = report.ok ? 0 : 1

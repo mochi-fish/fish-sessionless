@@ -32,7 +32,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 ## Requirements
 
 - Node.js 22 or newer.
-- This source tree declares DSH `0.2.1-rc.4` or `>=0.2.2-rc.5 <0.3.1-0`, including the 0.3.0 alpha and RC builds. Older installed packages may still have a lower ceiling. Check the Harness version in your actual profile against the [migration guide](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md) (Chinese).
+- This source tree declares DSH `0.2.1-rc.4` or `>=0.2.2-rc.5 <0.4.0`, including 0.3.x and the 0.4.0 prereleases. Older installed packages may still have a lower ceiling. Check the Harness version in your actual profile against the [migration guide](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md) (Chinese).
   On 0.2.2-rc.5 the web server ignores a route's `auth` and hands no peer to the handler, so the approval panel's API checks each request itself through the host's `connection.admit` (already in rc.5), with the same rules as on alpha (see [Teaching and panel](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md), Chinese).
   Checked on rc.5: the real rc.5 CLI accepts the install under `engines.dsh`; the bridge loads, every hook fires, the gate self-test passes and a full turn runs ([#1](https://github.com/mochi-fish/fish-sessionless/issues/1)); the panel API answers 401 without credentials, 200 with the owner's browser credential, and 403 when that credential comes with a foreign Origin.
   Earlier 0.2.2-rc.x releases are unchecked. To try one anyway, at your own risk: `dsh plugin --profile <name> allow-version "@mochi-fish/fish-bridge@<version>" --dsh-version <your DSH version> --accept-risk`, then `add`.

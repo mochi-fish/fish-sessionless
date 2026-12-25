@@ -6,7 +6,7 @@
 
 | 项 | 要求 |
 |---|---|
-| DSH 版本 | 本仓库的桥声明 `>=0.2.2-rc.5 <0.3.1-0`，账本声明 `>=0.2.2-rc.3 <0.3.1-0`。旧包可能在 0.3.0 上被跳过，先做[组合与迁移检查](plugin-migration.md)。rc.5 上审批面板由桥调用宿主的 `connection.admit` 验证访问者，见[教学与面板](bridge/teach-panel.md) |
+| DSH 版本 | 本仓库的桥声明 `>=0.2.2-rc.5 <0.4.0`，账本声明 `>=0.2.2-rc.3 <0.4.0`。旧包可能在 0.3.0 上被跳过，先做[组合与迁移检查](plugin-migration.md)。rc.5 上审批面板由桥调用宿主的 `connection.admit` 验证访问者，见[教学与面板](bridge/teach-panel.md) |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
 | 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂。桥从 npm 装：`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert（包不自己加，见 [packages/fish-bridge/README.md](../../packages/fish-bridge/README.md)） |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |

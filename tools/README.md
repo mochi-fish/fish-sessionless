@@ -93,6 +93,23 @@ node tools/proxy-ready.mjs replay --log <代理日志的拷贝> --since <时刻>
   - 状态目录照代理自己挑目录的规矩（`tools/proxy-dirs.mjs`）：`$XDG_STATE_HOME`（没设就是 `~/.local/state`）下面 `trillion-context` 在就用它；只有老装法的 `billion-context` 就用旧的；`trillion-context` 是空目录而 `billion-context` 里有东西时也用旧的。
   - 端口先读 `port-zone.json` 里的 dsh 车道，没有就用 18787。
 
+## host-check.mjs：在真的 DSH 上试插件
+
+从 npm 装一个指定版本的 DSH，把本仓库的插件、dsh-fish 和 trillion-context 一起装进临时 profile，用本机的假模型跑：每个插件有没有被宿主跳过、有没有跑起来，她能不能用完一次工具，账本记没记，重启以后能不能开一场直播并念出弹幕。要 Node 24.22.3 或更新（DSH 自己的要求）。
+
+```bash
+node tools/host-check.mjs --dsh 0.3.0-rc.5
+node tools/host-check.mjs --dsh next --plugin packages/fish-ledger
+```
+
+- `--dsh`：版本号，或 npm 上的标签（`latest`、`next`、`alpha`）。
+- `--plugin`：目录、`.tgz` 或 npm 包，可以写多次。不写就是上面说的整套。目录会先跑它自己的 `prepack`，所以只填信得过的。
+- `--beyond-range`：插件没声明支持这个版本也照样加载，用来看放宽范围行不行。
+- `--host`：已经装好 DSH 的目录，省得每次下载。`--report` 把结果写成 JSON，`--keep` 留着临时目录。
+- 全部通过退 0，有一项没过退 1，参数不对退 2。
+
+它跑的是命令行版的 web profile。桌面版的外壳、真的模型、QQ、Telegram 和 B 站都没有试到。CI 每天对几个版本各跑一遍（`.github/workflows/dsh-versions.yml`）。要改 `engines.dsh` 的上限，先看它在新版本上过没过。
+
 ## model-switch-check.mjs 和 models-lib.mjs：切模型护栏
 
 给陪伴体的会话换模型之前跑一次，看会出什么事。它算三样：
