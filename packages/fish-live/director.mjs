@@ -16,6 +16,7 @@ export const PACE = {
 }
 
 const KINDS = { chat: '弹幕', gift: '礼物', guard: '上舰', sc: '醒目留言', mc: '游戏公屏' }
+const viewer = e => e.kind !== 'mc' // 直播间来的，不是游戏公屏
 const urgent = e => e.kind === 'sc' || e.kind === 'guard'
 
 /** 外面来的一条事件 → 干净的一条；不能用的返回 undefined。 */
@@ -55,8 +56,9 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
   let hotNote = false // 有值得马上讲的
   let line // 导播要说的一句，排在最前面
   let omitted = 0
-  let first = 0
+  let first = 0 // 攒着的弹幕：第一条、最近一条什么时候来的
   let last = 0
+  let chatter = 0 // 攒着的公屏闲聊：第一条什么时候来的
   let lively = now() // 上一次有动静的时候
   let selfAt = []
 
@@ -65,12 +67,17 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     const event = normalize(raw, blocked)
     if (!event) { count.dropped++; return }
     const t = now()
-    if (!pending.length) first = t
-    last = lively = t
+    lively = t
+    if (event.kind === 'mc') chatter ||= t
+    else {
+      if (!pending.some(viewer)) first = t
+      last = t
+    }
     pending.push(event)
     if (pending.length > p.batchSize) {
-      // 满了丢最早的普通弹幕，醒目留言和上舰不丢
-      const i = pending.findIndex(e => !urgent(e))
+      // 满了先丢公屏闲聊，再丢最早的普通弹幕，醒目留言和上舰不丢
+      const chat = pending.findIndex(e => !viewer(e))
+      const i = chat >= 0 ? chat : pending.findIndex(e => !urgent(e))
       if (i >= 0) { pending.splice(i, 1); omitted++; count.omitted++ }
     }
     return event
@@ -115,16 +122,18 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     }
     if (pending.length || hotNote) {
       const hot = pending.some(urgent)
-      // 只有弹幕防抖。游戏里的事和公屏来了就递，不然操作会慢；正在攒的弹幕一起带走
-      const due = hotNote || pending.some(e => e.kind === 'mc') || pending.length >= p.batchSize || t - first >= p.maxWaitMs || t - last >= p.quietMs
+      const real = pending.some(viewer)
+      // 游戏里的事来了就递，不然操作会慢，攒着的弹幕和公屏一起带走。只有公屏闲聊时攒满 maxWaitMs 才递，不占她太多时间
+      const due = hotNote || pending.length >= p.batchSize || (chatter && t - chatter >= p.maxWaitMs)
+        || (real && (t - first >= p.maxWaitMs || t - last >= p.quietMs))
       if (!hot && (!due || backlog() > p.maxPending)) return
       const batch = pending
       const more = omitted
       pending = []
-      omitted = 0
+      omitted = chatter = 0
       lively = t
       count.asked++
-      if (batch.length) send(batchText(batch, more), { priority: hot ? 2 : 1, guest: true })
+      if (batch.length) send(batchText(batch, more), { priority: hot ? 2 : real ? 1 : 0, guest: true })
       else send('', { priority: 0 })
       return
     }
@@ -142,7 +151,7 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     /** 导播说一句。游戏开关这类，之前攒的游戏情况就作废了。 */
     direct(text) { forget(); line = text },
     note,
-    clear() { pending = []; omitted = 0; forget() },
+    clear() { pending = []; omitted = chatter = 0; forget() },
     get pending() { return pending.length }, count,
   }
 }
