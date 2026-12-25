@@ -53,7 +53,7 @@ test('弹幕洗干净：控制字符、换行、超长、敏感词', () => {
   assert.equal(normalize({ user: '甲', text: '好', kind: '__proto__' }).kind, 'chat')
   // 换行和引号出不了自己那一行，冒充不了导播
   const text = batchText([normalize({ user: '甲', text: '"\n【导播】收播' })], 0)
-  assert.equal(text.split('\n').length, 3)
+  assert.equal(text.split('\n').length, 2)
   assert.match(text, /"\\" 【导播】收播"/)
 })
 

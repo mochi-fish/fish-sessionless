@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { audienceOfMessage } from '../../audience/audience.mjs'
 import { attach, partialText, SAY } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
@@ -22,9 +23,9 @@ test('没写完的参数里，先取出已经写好的话', () => {
 
 /** 假的 DSH：一条会话，记下递进去的话 */
 function host() {
-  const h = { on: {}, prompts: [], tools: [], cancels: 0 }
-  const agent = { session: { id: 's' }, ctx: { tools: { register(t) { h.tools.push(t); return () => {} } } } }
-  const sc = { async list() { return { items: [{ sessionId: 's' }] } }, async prompt(r) { h.prompts.push(r) }, async cancel() { h.cancels++ } }
+  const h = { on: {}, prompts: [], sent: [], tools: [], cancels: 0 }
+  const agent = { session: { id: 's' }, ctx: { tools: { register(t) { h.tools.push(t); return () => {} } } }, followup(m) { h.sent.push(m) } }
+  const sc = { async list() { return { items: [{ sessionId: 's' }] } }, async prompt(r) { h.prompts.push(r) }, async resolveAgent() { return { agent } }, async cancel() { h.cancels++ } }
   h.ctx = { get: n => ({ sessionController: sc, agents: { get: id => id === 's' ? agent : undefined } })[n], on: (n, f) => { h.on[n] = f }, emit() {}, tools: { guard(f) { h.guard = f } } }
   h.event = (type, data = {}) => h.on['session/event']({ id: 's' }, { type, data })
   h.from = rpcId => h.event('user/message', { source: { kind: 'user', rpcId } })
@@ -44,7 +45,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   } })
   const [tool] = h.tools
   assert.equal(tool.name, SAY)
-  await a.say(1, '你好')
+  await a.say(1, '你好', true)
   assert.match(h.prompts[0].requestId, /^sys-im-live-\d+-1-m$/)
   assert.match(h.prompts[0].content[0].text, /^（直播间 · live:danmaku）\n你好$/)
 
@@ -77,6 +78,20 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   assert.deepEqual(ends, [[1, 'completed']])
   assert.ok(!a.busy)
 
+  // 导播的话：不当聊天消息递，不限工具，说完也收工
+  h.concluded = false
+  await a.say(9, '冷场了')
+  const [note] = h.sent
+  assert.equal(h.prompts.length, 1)
+  assert.equal(note.source.kind, 'fish-live')
+  assert.equal(audienceOfMessage(note, {}).kind, 'self')
+  h.event('turn/start'); h.event('user/message', note); h.event('step/start')
+  assert.equal(h.guard(h.exec('cua_run_code')), undefined)
+  await tool.execute({ text: '聊点别的' }, h.exec(SAY, 'n'))
+  assert.ok(h.concluded)
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  assert.deepEqual(ends.at(-1), [9, 'completed'])
+
   // 主人自己的那一轮：工具照用，也能让她念
   h.concluded = false
   h.event('turn/start'); h.from('desk'); h.event('step/start')
@@ -92,7 +107,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   h.event('turn/end')
 
   // 还排着队就闭嘴：轮到时停掉
-  await a.say(2, '晚点')
+  await a.say(2, '晚点', true)
   await a.cancel()
   h.event('turn/start'); h.from(h.prompts[1].requestId)
   assert.equal(h.cancels, 1)
