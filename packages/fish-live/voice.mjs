@@ -92,15 +92,28 @@ export function synthesize(text, tts, signal) {
   return out
 }
 
+/** 开播前看一眼语音服务在不在。只要有人答话就算在，答什么都行。 */
+export async function reachable(tts) {
+  if (tts.engine === 'beep') return
+  try {
+    const res = await fetch(tts.url, { signal: AbortSignal.timeout(5000) })
+    await res.body?.cancel()
+  } catch {
+    throw new Error('连不上语音服务，先别开播。看看语音服务和通到它的隧道开着没有。')
+  }
+}
+
 /**
  * 台词队列。一句一句给舞台页；念完一句（舞台页说念完了）才放下一句。
- * 排队时就先合成，所以句与句之间不用等。
+ * 排队时就先合成，所以句与句之间不用等。一次回复的几句连着念，两次回复之间至少隔 gapMs。
  */
-export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_000, synthMs = 60_000 }) {
+export function createVoice({ tts, emit, gapMs = 0, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
   let queue = []
   let playing
   let working // 正在合成的那句。被挤掉的也算，等它真的收了尾才合成下一句
   let seq = 0
+  let onAir // 最近念的是哪一次回复
+  let endedAt = -Infinity
   const count = { spoken: 0, dropped: 0, failed: 0 }
   const stats = { firstMs: undefined, error: undefined }
 
@@ -153,14 +166,16 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       const line = queue[0]
       if (line.failed) { queue.shift(); continue }
       if (now() > line.expires) { queue.shift(); drop(line); continue }
+      if (line.reply !== onAir && now() - endedAt < gapMs) return // tick 会再来看
       // 合成比说话慢一点的时候，先攒一小段再放，免得一句话中间断断续续。
       // 实测约慢一成，所以长句要多攒：按一个字 0.2 秒估整句长度，至少攒一成半
       const need = Math.max(tts.bufferMs ?? 1000, [...line.text].length * 200 * 0.15)
       if (!line.chunks.length || (!line.done && line.bytes / 2 / line.rate * 1000 < need)) return
       queue.shift()
       playing = line
+      onAir = line.reply
       line.playAt = now()
-      emit('line', { id: line.id, text: line.text, rate: line.rate })
+      emit('line', { id: line.id, text: line.text, rate: line.rate, cues: line.cues })
       return pump()
     }
   }
@@ -168,19 +183,17 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
   return {
     count,
     stats,
-    /** 排一句。急的会把还没念的不急的挤掉；正在念的那句总让它念完。 */
-    add(text, priority = 1) {
-      const kept = []
-      for (const l of queue) l.priority < priority ? drop(l) : kept.push(l)
-      queue = kept
+    /** 排一句。reply 是第几次回复：正在念的那次总让它念完，急的排到别的回复前面，一句都不丢。 */
+    add(text, priority = 1, cues = [], reply) {
       if (queue.length >= max) { count.dropped++; return false }
       let wake
       const line = {
-        id: String(++seq), text, priority, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),
+        id: String(++seq), text, cues, priority, reply, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),
         next: undefined, wake: () => { wake?.(); line.next = new Promise(r => { wake = r }) },
       }
       line.wake()
-      queue.push(line)
+      const i = queue.findIndex(l => l.priority < priority && l.reply !== onAir && l.reply !== reply)
+      queue.splice(i < 0 ? queue.length : i, 0, line)
       pump()
       return true
     },
@@ -189,6 +202,7 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       if (playing?.id !== id) return
       playing.abort.abort()
       playing = undefined
+      endedAt = now()
       count.spoken++
       pump()
     },
@@ -204,10 +218,10 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
     clear() {
       for (const l of queue) drop(l)
       queue = []
-      if (playing) { drop(playing); playing = undefined }
+      if (playing) { drop(playing); playing = undefined; endedAt = now() }
       emit('stop', {})
     },
     get backlog() { return queue.length + (playing ? 1 : 0) },
-    get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate } },
+    get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate, cues: playing.cues } },
   }
 }

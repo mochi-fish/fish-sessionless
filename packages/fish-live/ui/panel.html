@@ -7,14 +7,16 @@
   :root { color-scheme: light dark; --line: light-dark(#d5dbe2, #3a424c); --soft: light-dark(#f4f6f8, #20252b); }
   body { font: 15px/1.6 "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; max-width: 860px; margin: 0 auto; padding: 20px; }
   h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 24px 0 8px; }
-  textarea, input[type=text], select { font: inherit; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: transparent; color: inherit; }
+  textarea, input[type=text], input[type=password], select { font: inherit; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: transparent; color: inherit; }
   option { background: Canvas; } textarea { width: 100%; min-height: 120px; }
   button { font: inherit; padding: 7px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: inherit; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
   #mute { background: #c33; border-color: #c33; color: #fff; font-weight: 600; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
   .grow { flex: 1; min-width: 180px; }
-  #error { color: light-dark(#b3261e, #ff8a80); min-height: 1.6em; }
+  #error, #biliError, #modelError { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
+  #keys label { flex: 1; min-width: 180px; } #keys input { width: 100%; }
+  #layout .row > * { flex: 1; min-width: 150px; } #layout .row > b { flex: 0 0 5em; min-width: 0; } #layout input { width: 100%; }
   #log { border: 1px solid var(--line); border-radius: 6px; height: 280px; overflow: auto; padding: 8px 12px; }
   #log div { overflow-wrap: anywhere; } #log .say { font-weight: 600; }
   code { background: var(--soft); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
@@ -27,11 +29,37 @@
 <h2>舞台页</h2>
 <div>在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。</div>
 <div class="row"><code id="stage" class="grow"></code><button id="copy">复制</button></div>
+<details><summary>调位置和大小</summary>
+  <div>拖动时 OBS 里马上跟着变，自动存好。</div>
+  <div id="layout"></div>
+  <button id="layoutReset">都放回原位</button>
+</details>
 
-<h2><label for="handoff">公开交接单</label></h2>
-<div>她在直播里只知道这里写的事。私事别写。</div>
+<div id="cueBox" hidden><h2>表情和动作</h2>
+<div>她会自己用，也可以在这里点着试。</div>
+<div class="row" id="cues"></div></div>
+<div id="modelError" role="alert"></div>
+
+<h2><label for="handoff" id="handoffTitle">公开交接单</label></h2>
+<div id="handoffHelp">她在直播里只知道这里写的事。私事别写。</div>
 <textarea id="handoff" maxlength="6000" placeholder="例：今天聊聊最近在玩的游戏。主人在旁边看着，可以叫主人帮忙调声音。"></textarea>
-<div class="row"><label><input type="checkbox" id="confirm"> 我看过了，都可以公开讲</label><button id="start">开播</button></div>
+<div class="row"><label id="confirmBox"><input type="checkbox" id="confirm"> 我看过了，都可以公开讲</label><button id="start">开播</button></div>
+
+<h2>B 站弹幕</h2>
+<div id="relay"></div>
+<div>在弹幕姬的「大肥鱼直播」插件上点「管理」，贴这个转发地址。别贴给别人。</div>
+<div class="row"><code id="relayUrl" class="grow"></code><button id="copyRelay">复制</button></div>
+<details id="keysBox"><summary>不用弹幕姬，直接连 B 站（要自己在直播开放平台申请钥匙）</summary>
+  <div id="bili"></div>
+  <div id="biliError" role="alert"></div>
+  <div class="row"><button id="connect">连上 B 站</button><button id="disconnect">断开</button></div>
+  <div>只存在这台电脑上，存好以后这里也不再显示。只改一样的话，别的空着就行。</div>
+  <form id="keys" autocomplete="off">
+    <div class="row"><label>身份码<input type="password" name="code" autocomplete="new-password"></label><label>项目 ID<input type="text" name="appId" inputmode="numeric"></label></div>
+    <div class="row"><label>access key ID<input type="password" name="keyId" autocomplete="new-password"></label><label>access key secret<input type="password" name="keySecret" autocomplete="new-password"></label></div>
+    <div class="row"><button>保存</button><button type="button" id="forget">清空已存的</button></div>
+  </form>
+</details>
 
 <h2>模拟弹幕</h2>
 <form id="send" class="row">
@@ -50,7 +78,7 @@ const PHASE = { off: '没在播', starting: '正在开播', live: '直播中', m
 let filled = false
 let shown = ''
 async function call(action, body) {
-  const res = await fetch('/fish-live/panel/' + action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(location.pathname.replace(/\/?$/, '/') + action, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const data = await res.json().catch(() => ({ error: '面板连不上 DSH。' }))
   if (!res.ok) throw new Error(data.error)
   return data
@@ -62,6 +90,12 @@ function draw(s) {
     s.tts?.firstMs !== undefined && `首音 ${s.tts.firstMs} 毫秒`, c.spoken && `念了 ${c.spoken} 句`].filter(Boolean).join(' · ')
   $('error').textContent = s.error || s.tts?.error || ''
   $('stage').textContent = location.origin + '/fish-live/stage/' + s.key + '/'
+  if (s.attached) {
+    $('handoffTitle').textContent = '这场要讲什么（可以不写）'
+    $('handoffHelp').textContent = '在你平时和她说话的那条会话里播，她记得里面的事。'
+    $('confirmBox').hidden = true
+  }
+  if (!sending) for (const { part, key, input } of sliders) if (!input.matches(':active')) input.value = s.layout[part][key]
   if (!filled) { $('handoff').value = s.handoff; filled = true }
   $('mute').disabled = s.phase !== 'live'
   $('resume').disabled = s.phase !== 'muted'
@@ -69,6 +103,28 @@ function draw(s) {
   $('start').disabled = s.phase !== 'off'
   $('demo').checked = s.demo
   $('demo').disabled = s.phase === 'off'
+  $('modelError').textContent = s.model.error || ''
+  const cues = s.model.cues.length ? [...s.model.cues, '平常'] : []
+  $('cueBox').hidden = !cues.length
+  if ($('cues').childElementCount !== cues.length) {
+    $('cues').replaceChildren(...cues.map(name => {
+      const b = document.createElement('button')
+      b.textContent = name
+      b.onclick = () => act('cue', { name })
+      return b
+    }))
+  }
+  const r = s.relay
+  $('relay').textContent = !r.at ? '弹幕姬还没连过来。' : `弹幕姬${r.room ? '已连上直播间 ' + r.room : '连着这里，还没连直播间'}，收到 ${r.received} 条，最近一次 ${new Date(r.at).toLocaleTimeString()}。${s.phase === 'live' ? '' : '开播以后才会递给她。'}`
+  $('relayUrl').textContent = location.origin + '/fish-live/relay/' + s.relayKey
+  const b = s.bili
+  const ready = Object.values(b.saved).every(Boolean)
+  $('bili').textContent = { off: ready ? '没连' : '还没填好身份码和钥匙', connecting: '正在连…', waiting: '等一下再连…', on: `已连上直播间 ${b.room ?? ''}，收到 ${b.received} 条。${s.phase === 'live' ? '' : '开播以后才会递给她。'}` }[b.status]
+  $('biliError').textContent = b.error || ''
+  $('connect').disabled = !ready || b.status !== 'off'
+  $('disconnect').disabled = b.status === 'off'
+  $('forget').disabled = b.status !== 'off' || !Object.values(b.saved).some(Boolean)
+  for (const [k, has] of Object.entries(b.saved)) $('keys').elements[k].placeholder = has ? '已存' : ''
   const key = s.recent.length + (s.recent.at(-1)?.at ?? '')
   if (key === shown) return
   shown = key
@@ -76,11 +132,44 @@ function draw(s) {
   $('log').replaceChildren(...s.recent.map(e => {
     const row = document.createElement('div')
     row.className = e.type
-    row.textContent = new Date(e.at).toLocaleTimeString() + ' ' + (e.type === 'say' ? '她：' + e.text : e.type === 'event' ? e.user + '：' + (e.text || e.kind) : WORD[e.type])
+    row.textContent = new Date(e.at).toLocaleTimeString() + ' ' + (e.type === 'say' ? '她：' + (e.cues ?? []).map(c => `[${c}]`).join('') + e.text : e.type === 'event' ? e.user + '：' + (e.text || e.kind) : WORD[e.type])
     return row
   }))
   $('log').scrollTop = $('log').scrollHeight
 }
+const sliders = []
+for (const [part, title] of [['model', '她'], ['chat', '弹幕'], ['caption', '字幕']]) {
+  const row = document.createElement('div')
+  const name = document.createElement('b')
+  row.className = 'row'
+  name.textContent = title
+  row.append(name)
+  for (const [key, text, min, max, step] of [['x', '左右', -100, 100, 0.5], ['y', '上下', -100, 100, 0.5], ['size', '大小', 0.2, 3, 0.05]]) {
+    const label = document.createElement('label')
+    const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step })
+    input.setAttribute('aria-label', title + text)
+    input.oninput = arrange
+    label.append(text, input)
+    row.append(label)
+    sliders.push({ part, key, input })
+  }
+  $('layout').append(row)
+}
+// 拖得快时只送最新的一份
+let sending = false
+let again = false
+async function arrange() {
+  if (sending) { again = true; return }
+  sending = true
+  do {
+    again = false
+    const layout = {}
+    for (const { part, key, input } of sliders) (layout[part] ??= {})[key] = Number(input.value)
+    try { await call('layout', layout); notice = '' } catch (err) { notice = err.message }
+  } while (again)
+  sending = false
+}
+$('layoutReset').onclick = () => act('layout', { model: {}, chat: {}, caption: {} })
 let notice = ''
 async function refresh() {
   try { draw(await call('state')); if (notice) $('error').textContent = notice } catch (err) { $('error').textContent = err.message }
@@ -88,11 +177,20 @@ async function refresh() {
 async function act(action, body = {}) {
   try { await call(action, body); notice = '' } catch (err) { notice = err.message }
   await refresh()
+  return !notice
 }
 for (const id of ['mute', 'resume', 'stop']) $(id).onclick = () => act(id)
 $('start').onclick = () => act('start', { handoff: $('handoff').value, confirm: $('confirm').checked })
 $('demo').onchange = () => act('demo', { on: $('demo').checked })
+$('copyRelay').onclick = () => navigator.clipboard.writeText($('relayUrl').textContent)
 $('copy').onclick = () => navigator.clipboard.writeText($('stage').textContent)
+$('connect').onclick = () => act('bili-connect')
+$('disconnect').onclick = () => act('bili-disconnect')
+$('forget').onclick = () => act('bili-clear')
+$('keys').onsubmit = async e => {
+  e.preventDefault()
+  if (await act('bili-save', Object.fromEntries(new FormData($('keys'))))) $('keys').reset()
+}
 $('send').onsubmit = e => {
   e.preventDefault()
   act('event', { kind: $('kind').value, user: $('user').value, text: $('text').value })

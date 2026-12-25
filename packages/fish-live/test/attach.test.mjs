@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { audienceOfMessage } from '../../audience/audience.mjs'
+import { attach, partialText, SAY } from '../attach.mjs'
+import { createShow } from '../show.mjs'
+import { serve } from '../web.mjs'
+
+test('没写完的参数里，先取出已经写好的话', () => {
+  const full = JSON.stringify({ text: '她说"你好"\n再见😀\\' })
+  assert.equal(partialText(full), '她说"你好"\n再见😀\\')
+  let last = ''
+  for (let i = 0; i <= full.length; i++) {
+    const now = partialText(full.slice(0, i))
+    assert.ok(now.startsWith(last) && now.isWellFormed(), full.slice(0, i))
+    last = now
+  }
+  assert.equal(partialText('{"text":"a\\u4f'), 'a')
+  assert.equal(partialText('{"mood":"x'), '')
+})
+
+/** 假的 DSH：一条会话，记下递进去的话 */
+function host() {
+  const h = { on: {}, prompts: [], sent: [], tools: [], cancels: 0 }
+  const agent = { session: { id: 's' }, ctx: { tools: { register(t) { h.tools.push(t); return () => {} } } }, followup(m) { h.sent.push(m) } }
+  const sc = { async list() { return { items: [{ sessionId: 's' }] } }, async prompt(r) { h.prompts.push(r) }, async resolveAgent() { return { agent } }, async cancel() { h.cancels++ } }
+  h.ctx = { get: n => ({ sessionController: sc, agents: { get: id => id === 's' ? agent : undefined } })[n], on: (n, f) => { h.on[n] = f }, emit() {}, tools: { guard(f) { h.guard = f } } }
+  h.event = (type, data = {}) => h.on['session/event']({ id: 's' }, { type, data })
+  h.from = rpcId => h.event('user/message', { source: { kind: 'user', rpcId } })
+  h.frame = frame => h.on['agent/assistant-stream']({ agent, frame })
+  h.chunk = (attemptId, id, argumentsDelta, name) => h.frame({ type: 'chunk', attemptId, chunk: { type: 'tool-call-delta', index: 0, id, name, argumentsDelta } })
+  h.exec = (name, callId) => ({ name, callId, agent, concludeTurn() { h.concluded = true } })
+  return h
+}
+
+test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别的工具', async () => {
+  const h = host()
+  const heard = []
+  const ends = []
+  const a = attach(h.ctx, { sessionId: 's', cues: [], on: {
+    speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。') } }),
+    end: (turn, why) => ends.push([turn, why]),
+  } })
+  const [tool] = h.tools
+  assert.equal(tool.name, SAY)
+  await a.say(1, '你好', true)
+  assert.match(h.prompts[0].requestId, /^sys-im-live-\d+-1-m$/)
+  assert.match(h.prompts[0].content[0].text, /^（直播间 · live:danmaku）\n你好$/)
+
+  h.event('turn/start'); h.from(h.prompts[0].requestId); h.event('step/start')
+  assert.ok(a.busy)
+  h.frame({ type: 'start', attemptId: 'x' })
+  h.frame({ type: 'chunk', attemptId: 'x', chunk: { type: 'text-delta', index: 0, text: '正文' } })
+  h.chunk('x', 'c', '', SAY)
+  h.chunk('x', 'c', '{"text":"晚上')
+  assert.deepEqual(heard, [[1, '晚上']])
+  // 断了重来：不从头再念
+  h.frame({ type: 'start', attemptId: 'y' })
+  h.chunk('y', 'd', '{"text":"晚上好"}', SAY)
+  await tool.execute({ text: '晚上好' }, h.exec(SAY, 'd'))
+  assert.deepEqual(heard, [[1, '晚上']])
+  assert.ok(h.concluded)
+  h.event('step/start')
+  h.frame({ type: 'start', attemptId: 'z' })
+  h.chunk('z', 'e', '{"text":"再', SAY)
+  await tool.execute({ text: '再见' }, h.exec(SAY, 'e'))
+  assert.deepEqual(heard.slice(1), [[1, '再'], [1, '见'], '。'])
+
+  assert.ok(h.guard(h.exec('im_send')))
+  globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
+  assert.equal(h.guard(h.exec('im_send')), undefined)
+  for (const name of ['cua_run_code', 'read', 'pwsh']) assert.ok(h.guard(h.exec(name)), name)
+  delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
+  assert.equal(h.guard(h.exec(SAY)), undefined)
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  assert.deepEqual(ends, [[1, 'completed']])
+  assert.ok(!a.busy)
+
+  // 导播的话：不当聊天消息递，不限工具，说完也收工
+  h.concluded = false
+  await a.say(9, '冷场了')
+  const [note] = h.sent
+  assert.equal(h.prompts.length, 1)
+  assert.equal(note.source.kind, 'fish-live')
+  assert.equal(audienceOfMessage(note, {}).kind, 'self')
+  h.event('turn/start'); h.event('user/message', note); h.event('step/start')
+  assert.equal(h.guard(h.exec('cua_run_code')), undefined)
+  await tool.execute({ text: '聊点别的' }, h.exec(SAY, 'n'))
+  assert.ok(h.concluded)
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  assert.deepEqual(ends.at(-1), [9, 'completed'])
+
+  // 主人自己的那一轮：工具照用，也能让她念
+  h.concluded = false
+  h.event('turn/start'); h.from('desk'); h.event('step/start')
+  assert.equal(h.guard(h.exec('cua_run_code')), undefined)
+  assert.equal(await tool.execute({ text: '主人好' }, h.exec(SAY, 'f')), '念出去了。')
+  assert.ok(!h.concluded)
+  await a.cancel()
+  assert.equal(h.cancels, 0)
+  h.event('turn/end')
+  // 群里来的那一轮不往直播间念
+  h.event('turn/start'); h.from('sys-im-qq-1-1-m'); h.event('step/start')
+  assert.match(await tool.execute({ text: '群友好' }, h.exec(SAY, 'g')), /没念出去/)
+  h.event('turn/end')
+
+  // 还排着队就闭嘴：轮到时停掉
+  await a.say(2, '晚点', true)
+  await a.cancel()
+  h.event('turn/start'); h.from(h.prompts[1].requestId)
+  assert.equal(h.cancels, 1)
+})
+
+test('自己开的端口：三个页面都靠钥匙', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fish-live-'))
+  const show = createShow(host().ctx, { session: 's' }, dir)
+  const port = 39000 + Math.floor(Math.random() * 900)
+  const close = serve(show, port, assert.fail)
+  t.after(async () => { close(); await show.close(); rmSync(dir, { recursive: true, force: true }) })
+  const base = `http://127.0.0.1:${port}/fish-live/`
+  const get = async path => (await fetch(base + path)).status
+  assert.deepEqual([await get(`stage/${show.key}/`), await get(`control/${show.controlKey}/`), await get(`control/${show.controlKey}/state`)], [200, 200, 200])
+  assert.deepEqual([await get('control/x/'), await get('control/'), await get('panel/'), await get(`control/${show.key}/state`)], [404, 404, 404, 404])
+  const post = headers => fetch(base + `control/${show.controlKey}/mute`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' })
+  assert.equal((await post({ origin: 'http://evil.example' })).status, 403)
+  assert.equal((await post({})).status, 400)
+})
