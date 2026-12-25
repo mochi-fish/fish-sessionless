@@ -7,7 +7,7 @@ import { createDirector, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
 import { openSession } from './session.mjs'
 import { blocker, splitter } from './text.mjs'
-import { createVoice } from './voice.mjs'
+import { createVoice, reachable } from './voice.mjs'
 
 export const DEFAULTS = {
   persona: '你叫大肥鱼，正在自己的直播间直播。性格轻松俏皮，像在和熟悉的朋友聊天。',
@@ -115,7 +115,9 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
     speak(t, key) {
       if (phase === 'muted') return '主人按了闭嘴。'
       if (phase !== 'live') return '现在没在直播。'
-      return speaker(t !== undefined && thinking?.turn === t ? thinking.priority : 1, t ?? key)
+      const { push, end } = speaker(t !== undefined && thinking?.turn === t ? thinking.priority : 1, t ?? key)
+      // 语音服务正出着错就告诉她，不然她以为观众听到了
+      return { push, end() { end(); return voice.stats.error } }
     },
     end(t, reason) {
       if (thinking?.turn !== t) return
@@ -140,6 +142,8 @@ export function createShow(ctx, config, directory, { open = openSession } = {}) 
     if (!desk && confirm !== true) throw new Error('交接单要主人看过、点过头才能开播。')
     if (!live()) throw new Error('舞台页还没连上。先在 OBS 里打开它。')
     phase = 'starting'
+    try { await reachable(c.tts) } catch (err) { phase = 'off'; throw err }
+    if (phase !== 'starting') return state()
     error = undefined
     recent = []
     try {

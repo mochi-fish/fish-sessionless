@@ -28,7 +28,7 @@ const sayTool = (cues, execute) => ({
 
 /**
  * 接到 sessionId 那条会话上，插件开着就一直接着。
- * on.speak(turn, key)：她要出声，返回 { push, end }；没在播就返回一句为什么没出声。
+ * on.speak(turn, key)：她要出声，返回 { push, end }，end 返回语音正出着的错；没在播就返回一句为什么没出声。
  *   turn 是我们递话时发的号，她在别的轮里出声时没有；key 每一轮不同。
  * on.end(turn, 原因)：我们递的那一轮完了。
  */
@@ -63,8 +63,9 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     round.calls.set(exec.callId, call)
     feed(call, String(args.text ?? ''))
     round.spoke = true
-    speak(call)?.end()
-    return typeof call.out === 'string' ? '没念出去：' + call.out : '念出去了。'
+    const error = speak(call)?.end()
+    if (typeof call.out === 'string') return '没念出去：' + call.out
+    return error ? '观众多半没听到，语音出错了：' + error : '念出去了。'
   })
   function register(agent) {
     if (mine(agent)) unregister = agent.ctx.tools.register(tool)

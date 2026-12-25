@@ -39,7 +39,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   const heard = []
   const ends = []
   const a = attach(h.ctx, { sessionId: 's', cues: [], on: {
-    speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end: () => heard.push('。') }),
+    speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。') } }),
     end: (turn, why) => ends.push([turn, why]),
   } })
   const [tool] = h.tools

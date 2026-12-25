@@ -92,6 +92,17 @@ export function synthesize(text, tts, signal) {
   return out
 }
 
+/** 开播前看一眼语音服务在不在。只要有人答话就算在，答什么都行。 */
+export async function reachable(tts) {
+  if (tts.engine === 'beep') return
+  try {
+    const res = await fetch(tts.url, { signal: AbortSignal.timeout(5000) })
+    await res.body?.cancel()
+  } catch {
+    throw new Error('连不上语音服务，先别开播。看看语音服务和通到它的隧道开着没有。')
+  }
+}
+
 /**
  * 台词队列。一句一句给舞台页；念完一句（舞台页说念完了）才放下一句。
  * 排队时就先合成，所以句与句之间不用等。一次回复的几句连着念，两次回复之间至少隔 gapMs。

@@ -9,7 +9,7 @@ import { createDirector, normalize, batchText } from '../director.mjs'
 import { checkRequest, openSession } from '../session.mjs'
 import { createShow } from '../show.mjs'
 import { blocker, clean, splitter } from '../text.mjs'
-import { createVoice, unwav } from '../voice.mjs'
+import { createVoice, unwav, reachable } from '../voice.mjs'
 import { panelHandler, relayHandler, stageHandler } from '../web.mjs'
 
 const until = async (ok, what) => {
@@ -272,6 +272,17 @@ test('语音队列：上一次回复念完、隔够了才念下一次，急的�
   }
   assert.equal(said(), '甲1 甲2 急1 急2 乙1 乙2')
   assert.equal(v.count.dropped, 0)
+})
+
+test('语音服务连不上就不开播', async t => {
+  let up = false
+  const url = await listen(t, (req, res) => { up = true; res.writeHead(405); res.end() })
+  await reachable({ engine: 'openai', url })
+  assert.ok(up)
+  const show = createShow({}, { tts: { engine: 'openai', url: 'http://127.0.0.1:1/' } }, temp(t), { open: assert.fail })
+  show.join(() => {}, false)
+  await assert.rejects(show.start({ handoff: '聊游戏', confirm: true }), /连不上语音服务/)
+  assert.equal(show.state().phase, 'off')
 })
 
 test('语音队列：闭嘴丢掉的那句收了尾，才合成下一句', async t => {
