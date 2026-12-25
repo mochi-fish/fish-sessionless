@@ -50,7 +50,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   assert.equal(tool.name, SAY)
   await a.say(1, '你好', { guest: true })
   assert.match(h.prompts[0].requestId, /^sys-im-live-\d+-1-m$/)
-  assert.match(h.prompts[0].content[0].text, /^（直播间 · live:danmaku）\n你好$/)
+  assert.match(h.prompts[0].content[0].text, /^（直播 · live:danmaku）\n你好$/)
 
   h.event('turn/start'); h.from(h.prompts[0].requestId); h.event('step/start')
   assert.ok(a.busy)

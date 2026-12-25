@@ -29,11 +29,18 @@ export function normalize(raw, blocked = () => false) {
   return { kind, user, text }
 }
 
-/** 一批事件 → 递给她的话。每一条都会留在会话里，所以只写事情，规矩开播时讲过。弹幕用 JSON 字符串包着，她看得出哪些是别人说的。 */
-export function batchText(events, omitted) {
-  const lines = events.map(e => `- ${KINDS[e.kind]} ${JSON.stringify(e.user)}：${JSON.stringify(e.text)}`)
-  if (omitted) lines.push(`（弹幕太多，另有 ${omitted} 条没列）`)
-  return ['【直播间】', ...lines].join('\n')
+/**
+ * 一批事件 → 递给她的话。每一条都会留在会话里，所以只写事情，规矩开播时讲过。别人说的用 JSON 字符串包着，她看得出哪些是别人说的。
+ * 直播间的观众和游戏公屏的玩家是两拨人，分两段写。omitted：两边各有几条没列
+ */
+export function batchText(events, omitted = {}) {
+  const say = e => `${JSON.stringify(e.user)}：${JSON.stringify(e.text)}`
+  const part = (head, lines, more, name) => lines.length || more
+    ? [head, ...lines, ...more ? [`（${name}太多，另有 ${more} 条没列）`] : []] : []
+  return [
+    ...part('【直播间】', events.filter(viewer).map(e => `- ${KINDS[e.kind]} ${say(e)}`), omitted.live, '弹幕'),
+    ...part('【游戏公屏】', events.filter(e => !viewer(e)).map(e => `- ${say(e)}`), omitted.mc, '公屏的话'),
+  ].join('\n')
 }
 
 /** 游戏里的新情况 → 递给她的话。规矩在 live_say 的说明（另开会话时在系统提示）里，这里不重复。 */
@@ -55,7 +62,7 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
   let skipped = 0 // 攒不下、没列出来的游戏情况
   let hotNote = false // 有值得马上讲的
   let line // 导播要说的一句，排在最前面
-  let omitted = 0
+  let omitted = { live: 0, mc: 0 }
   let first = 0 // 攒着的弹幕：第一条、最近一条什么时候来的
   let last = 0
   let chatter = 0 // 攒着的公屏闲聊：第一条什么时候来的
@@ -78,7 +85,7 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
       // 满了先丢公屏闲聊，再丢最早的普通弹幕，醒目留言和上舰不丢
       const chat = pending.findIndex(e => !viewer(e))
       const i = chat >= 0 ? chat : pending.findIndex(e => !urgent(e))
-      if (i >= 0) { pending.splice(i, 1); omitted++; count.omitted++ }
+      if (i >= 0) { omitted[viewer(pending[i]) ? 'live' : 'mc']++; pending.splice(i, 1); count.omitted++ }
     }
     return event
   }
@@ -130,7 +137,8 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
       const batch = pending
       const more = omitted
       pending = []
-      omitted = chatter = 0
+      omitted = { live: 0, mc: 0 }
+      chatter = 0
       lively = t
       count.asked++
       if (batch.length) send(batchText(batch, more), { priority: hot ? 2 : real ? 1 : 0, guest: true })
@@ -151,7 +159,7 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     /** 导播说一句。游戏开关这类，之前攒的游戏情况就作废了。 */
     direct(text) { forget(); line = text },
     note,
-    clear() { pending = []; omitted = chatter = 0; forget() },
+    clear() { pending = []; omitted = { live: 0, mc: 0 }; chatter = 0; forget() },
     get pending() { return pending.length }, count,
   }
 }

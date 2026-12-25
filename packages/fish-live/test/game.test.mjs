@@ -85,7 +85,7 @@ test('导演：值得讲的马上递，小事等下次捎上；弹幕来了一�
   assert.match(s.asked[2], /看见一个村庄[\s\S]*好厉害/)
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
   run(15_100)
-  assert.match(s.asked[3], /游戏公屏 "Alex"："过来"/)
+  assert.match(s.asked[3], /【游戏公屏】\n- "Alex"："过来"/)
   assert.equal(s.asked[1], '【游戏】\n- 下雨了\n- 木镐做好了')
   assert.deepEqual(s.how, [[false, false], [false, true], [true, true], [true, false]])
 })
@@ -108,7 +108,7 @@ test('导演：弹幕还在攒，游戏的事来了就一起递；她忙着时�
   assert.equal(s.asked.length, 1)
   s.backlog = 1
   tick()
-  assert.match(s.asked[1], /游戏公屏 "Alex"/)
+  assert.match(s.asked[1], /【游戏公屏】\n- "Alex"/)
 
   s.busy = true
   d.note('死了', true)
@@ -398,7 +398,7 @@ test('整场：开播、让她玩、她派活、做完讲给观众、收播', as
   const types = show.state().recent.map(r => r.type)
   assert.ok(types.includes('order') && types.includes('game'))
   mod.emit({ kind: 'player', sender: 'Alex', sender_online: true, text: '一起玩吗' }, 'chat')
-  await until(() => heard.some(x => x.includes('游戏公屏 "Alex"')), '公屏也能聊')
+  await until(() => heard.some(x => x.includes('【游戏公屏】\n- "Alex"')), '公屏也能聊')
   await show.stop()
   assert.equal(show.state().game.phase, 'off')
   assert.equal(mod.sessions.size, 0)
