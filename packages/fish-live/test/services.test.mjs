@@ -77,6 +77,18 @@ test('插件重载：程序不断、不重复开，新的一份认得它、停�
   assert.ok(!alive(env.pids()[0]))
 })
 
+test('配置里的命令改了：旧的那个换成新的', async t => {
+  const env = setup(t)
+  const port = await freePort()
+  const make = wait => env.make([{ id: 'tunnel', command: env.server(port, wait), check: 'tcp:' + port, keep: true }])
+  const first = make(0)
+  await until(() => status(first, 'tunnel') === 'up' && JSON.parse(readFileSync(join(env.dir, 'tunnel.json'), 'utf8')).birth, '旧的')
+  first.close()
+  const second = make(1)
+  await until(() => env.pids().length === 2 && status(second, 'tunnel') === 'up', '新的')
+  assert.ok(!alive(env.pids()[0]))
+})
+
 test('别处开的、号码对不上的，都不动', async t => {
   const env = setup(t)
   const other = createServer(s => s.end())

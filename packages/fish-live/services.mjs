@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { basename, join } from 'node:path'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 
 // 开播要用到的别的程序：语音隧道、语音服务、OBS、弹幕姬、游戏。
 // keep 的那些 DSH 一开就启动，断了重开；别的只在主人点的时候开一次。
@@ -95,7 +95,7 @@ export function createServices(list, directory, { every = EVERY, now = Date.now,
   let looked = 0 // 上次有人看控制台
   let names, namesAt = -Infinity
   const fileOf = (it, ext) => join(directory, it.id + ext)
-  const save = it => writeFileSync(fileOf(it, '.json'), JSON.stringify({ pid: it.pid, birth: it.birth, at: it.at }), { mode: 0o600 })
+  const save = it => writeFileSync(fileOf(it, '.json'), JSON.stringify({ pid: it.pid, birth: it.birth, at: it.at, command: it.command }), { mode: 0o600 })
   const forget = it => { it.pid = it.birth = it.at = undefined; rmSync(fileOf(it, '.json'), { force: true }) }
 
   /** 上一份插件留下的：还是那个进程才接过来 */
@@ -103,7 +103,12 @@ export function createServices(list, directory, { every = EVERY, now = Date.now,
     let old
     try { old = JSON.parse(readFileSync(fileOf(it, '.json'), 'utf8')) } catch { return }
     if (now() - old?.at < it.startMs) it.at = old.at // 正开到一半，接着等
-    if (old?.birth && alive(old.pid) && await birth(old.pid) === old.birth) { it.pid = old.pid; it.birth = old.birth }
+    if (old?.birth && alive(old.pid) && await birth(old.pid) === old.birth) {
+      it.pid = old.pid
+      it.birth = old.birth
+      // 配置改了，比如语音换了机器：旧的那条还占着端口，换掉它
+      if (it.keep && old.command && !isDeepStrictEqual(old.command, it.command)) await kill(it)
+    }
   }
 
   function failed(it, why) {
