@@ -17,7 +17,7 @@
           messages = kept
         }
       }
-      const hers = looksLikeHers(messages)
+      const hers = isHersRequest(options, messages)
       if (LB_FEAT.shadowCompare) dikeAuditAssembleView(options, hers) // 第 64 条：只读影子比对（功能开关 shadowCompare）
       // 改一次系统提示，旧宿主往历史里追加一整份；DSH 0.2.3 起平常只追加改动的那几段，换整份时才带 reset。
       // 所以从最近那份完整的留起，后面的改动都留，更早的才扔；没有完整的就一条都不扔（只留最后一条会把 fish:identity 丢掉）
@@ -84,7 +84,13 @@
       return inner.llm.stream(fixed)
     }, { prepend: true })
   })
-  /** 这是不是她那条会话的请求：历史里有路由标的「（QQ … · qq:…）」*/
+  /** 这次请求是不是她的。她的主会话按会话编号认：旧历史归档以后请求会变短，也可能一条带抬头的来信都不剩。
+   *  起标题之类的旁路请求带着同一个编号，但有 purpose，不算；别的会话仍看历史 */
+  const isHersRequest = (options, messages) => {
+    const sid = String(options?.sessionId ?? '')
+    return (sid !== '' && options.purpose === undefined && sid === mainSessionId()) || looksLikeHers(messages)
+  }
+  /** 历史像不像她那条会话的：有路由标的「（QQ … · qq:…）」*/
   const looksLikeHers = (messages) => messages.length > 20 && messages.some((m) => m?.role === 'user'
     && (Array.isArray(m.content) ? m.content : []).some((b) => (LB_FEAT.vrc === true ? /^（[^）]* · (qq|mc|claude|sts|vrc):/ : /^（[^）]* · (qq|mc|claude|sts):/).test(String(b?.text ?? ''))))
 
