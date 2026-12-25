@@ -38,15 +38,24 @@
 const $ = id => document.getElementById(id)
 const base = location.pathname.replace(/\/?$/, '/')
 const preview = new URLSearchParams(location.search).has('preview')
-const audio = new AudioContext()
-const meter = audio.createAnalyser()
-meter.fftSize = 1024
-if (!preview) meter.connect(audio.destination)
+let audio, meter
+// 播放器的采样率跟着声音走，由浏览器最后整条一起转成声卡的。
+// 不然每一小块会各转各的：接缝处啪一下，高音也发毛
+function tune(rate) {
+  if (audio?.sampleRate === rate) return
+  audio?.close()
+  audio = new AudioContext({ sampleRate: rate })
+  meter = audio.createAnalyser()
+  meter.fftSize = 1024
+  if (!preview) meter.connect(audio.destination)
+}
+tune(24000)
 let playing // { id, stop }
 
 async function play({ id, text, rate }) {
   if (playing?.id === id) return
   halt()
+  tune(rate)
   const nodes = []
   const abort = new AbortController()
   const mine = playing = { id, stop() { abort.abort(); for (const n of nodes) n.stop() } }
@@ -72,7 +81,8 @@ async function play({ id, text, rate }) {
       node.buffer = buffer
       node.connect(meter)
       // 第一块留一点余量，免得网络一抖就断
-      const when = Math.max(at, audio.currentTime + (at ? 0 : 0.08))
+      // 对齐到整个采样点，块和块之间才严丝合缝
+      const when = Math.round(Math.max(at, audio.currentTime + (at ? 0 : 0.08)) * rate) / rate
       node.start(when)
       if (!at) setTimeout(() => { if (playing === mine) $('caption').textContent = text }, (when - audio.currentTime) * 1000)
       at = when + buffer.duration
