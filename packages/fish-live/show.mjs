@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createBili, createIntake } from './bili.mjs'
-import { createDirector, OPEN_TEXT } from './director.mjs'
 import { createGame } from './game.mjs'
+import { createDirector, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
 import { openSession } from './session.mjs'
 import { blocker, splitter } from './text.mjs'
@@ -94,7 +94,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       turn: mine, priority,
       split: splitter({ min: c.minSentence, max: c.maxReply }, (sentence, marks) => {
         if (blocked(sentence)) return record({ type: 'blocked' })
-        voice.add(sentence, priority, marks.filter(m => m === '平常' || model?.cues.includes(m)))
+        voice.add(sentence, priority, marks.filter(m => m === '平常' || model?.cues.includes(m)), mine)
       }, text => { if (phase === 'live' && game.order(text)) record({ type: 'order', text }) }),
     }
     broadcast('thinking', { on: true })
@@ -150,7 +150,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       throw err
     }
     voice = createVoice({
-      tts: c.tts,
+      tts: c.tts, gapMs: c.pace.replyGapMs ?? PACE.replyGapMs,
       emit(type, data) {
         if (type === 'line') record({ type: 'say', text: data.text, ...data.cues.length && { cues: data.cues } })
         broadcast(type, data)

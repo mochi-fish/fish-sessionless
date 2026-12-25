@@ -239,17 +239,42 @@ test('语音队列：一句一句来，急的插队，失败的跳过，能一�
   await until(() => lines.length === 2, '第二句')
   assert.equal(lines[1].text, '二')
   assert.equal(v.count.failed, 2)
-  v.add('慢慢说')
-  v.add('急', 2)
-  v.ended(lines[1].id)
-  await until(() => lines.length === 3, '急的')
-  assert.equal(lines[2].text, '急')
   v.clear()
   assert.equal(lines.at(-1), 'stop')
   assert.equal(v.backlog, 0)
 })
 
-test('语音队列：被挤掉的那句收了尾，才合成下一句', async t => {
+test('语音队列：上一次回复念完、隔够了才念下一次，急的只插到没开始的前面', async t => {
+  const url = await listen(t, (req, res) => { res.writeHead(200, { 'content-type': 'audio/pcm' }); res.end(Buffer.alloc(4800)) })
+  let clock = 0
+  const lines = []
+  const v = createVoice({ tts: { engine: 'openai', url }, gapMs: 1676.7676767, now: () => clock, emit: (type, d) => lines.push(d) })
+  const said = () => lines.map(l => l.text).join(' ')
+  v.add('甲1', 1, [], 1)
+  v.add('甲2', 1, [], 1)
+  v.add('乙1', 1, [], 2)
+  v.add('乙2', 1, [], 2)
+  await until(() => lines.length === 1, '第一句')
+  v.add('急1', 2, [], 3)
+  v.add('急2', 2, [], 3)
+  v.ended(lines[0].id)
+  await until(() => lines.length === 2, '同一次回复接着念')
+  await delay(50)
+  v.ended(lines[1].id)
+  clock = 1676
+  v.tick()
+  assert.equal(said(), '甲1 甲2')
+  clock = 1677
+  for (const n of [3, 4, 5, 6]) {
+    await until(() => { v.tick(); return lines.length === n }, '第 ' + n + ' 句')
+    v.ended(lines.at(-1).id)
+    clock += 2000
+  }
+  assert.equal(said(), '甲1 甲2 急1 急2 乙1 乙2')
+  assert.equal(v.count.dropped, 0)
+})
+
+test('语音队列：闭嘴丢掉的那句收了尾，才合成下一句', async t => {
   const real = globalThis.fetch
   t.after(() => { globalThis.fetch = real })
   const asked = []
@@ -262,8 +287,9 @@ test('语音队列：被挤掉的那句收了尾，才合成下一句', async t 
   })
   const v = createVoice({ tts: { engine: 'openai', url: 'http://127.0.0.1:1/' }, emit() {} })
   v.add('慢慢说')
-  v.add('急', 2)
-  await until(() => asked.includes('急'), '急的那句')
+  v.clear()
+  v.add('新的')
+  await until(() => asked.includes('新的'), '新的那句')
   assert.equal(most, 1)
   v.clear()
   await until(() => active === 0, '收尾')

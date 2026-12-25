@@ -153,7 +153,7 @@ minecraft:
 | `blocked` | `[]` | 敏感词。弹幕碰到就丢，她说的话碰到就不念 |
 | `minSentence` | `12` | 凑够多少字才切一句去合成。太碎，声音会一顿一顿 |
 | `maxReply` | `150` | 一轮最多说多少字，超了停在上一个整句 |
-| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕、冷场、主动开口的节奏。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
+| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕、冷场、主动开口的节奏，两次回复之间至少隔多久（`replyGapMs`，缺省 1676.7676767 毫秒）。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
 
 ## 文件
 
