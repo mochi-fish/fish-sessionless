@@ -1,4 +1,4 @@
-// 桥第 40 条：Nowledge Mem 的自动回忆不进她的历史，只在引起它的那一轮、接在那句话后面。
+// 桥第 40 条：Nowledge Mem 的自动回忆不进她的历史，只在引起它的那一轮、接在那句话前面。
 // 假的 nowledge：形状照 nowledge-mem-deepseek-harness 的 pluginContextMessage（createUserMessage：role user、id、content 一个 text 块、
 // source { kind: 'plugin:nowledge-mem', form: 'recall' }），也照它在 agent/pre-step 里 prepend、等后面返回再追加到末尾；
 // 触发判断用 nowledge 自己的 src/recall.js（只读 import，它不依赖宿主）：用 NOWLEDGE_DIR 给的包目录里的那份，包里没有就报错。
@@ -158,7 +158,7 @@ const r1 = req('session-main', [sys, ...hist, u1])
 sent.length = 0
 runStream(r1)
 const got1 = findMsg(sent[0], 'u1')
-ok(sent[0] !== r1 && got1 !== u1 && got1.content.length === 2 && recallBlocks(got1).length === 1 && got1.content[0] === u1.content[0], 'b) 第一次请求：那句话 content 末尾多一块回忆（新对象）')
+ok(sent[0] !== r1 && got1 !== u1 && got1.content.length === 2 && recallBlocks(got1).length === 1 && got1.content[1] === u1.content[0], 'b) 第一次请求：那句话 content 前面多一块回忆（新对象）')
 ok(u1.content.length === 1 && r1.messages[3] === u1 && findMsg(sent[0], 'h0') === hist[0], 'b2) 原来的请求和消息没动（会话记录不变），别的消息原样')
 ok(sent[0].messages.at(-1) === got1, 'b3) 回忆跟着那句话，不是另起一条放在末尾')
 
@@ -245,6 +245,6 @@ const idText = asm.sections.find((s) => s.name === 'fish:identity').text
 const memPart = idText.slice(idText.indexOf('还有一本叫 Nowledge Mem'))
 ok(memPart.includes('- 每一轮结束，这一轮收到的话，和你在桌面这个对话里直接写的回话（那一步没调工具的），会自动存进 Mem；你用 im_send 发出去的话不单独存，不过群里叫到你时附来的「群里前面这几句」里要是带着你说过的话（标「你」的那几行），会跟着那条消息一起存进去。') && !memPart.includes('不再自动存进'), 'k) 身份段（yml 里开着）：会自动存，存的是收到的话和她直接写的回话，im_send 发出去的不存')
 ok(memPart.includes('thread_search 找存进 Mem 的对话原文') && !memPart.includes('2026-11-06'), 'k2) thread_search 那句不再说哪几天没存（重启后第一次同步会把整条会话补进去）')
-ok(memPart.includes('有时候这一轮收到的话后面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。') && !memPart.includes('想留下就自己 memory_add') && !memPart.includes('按那句话'), 'k3) 讲了回忆是 Mem 按这一轮收到的话搜出来的、这一轮结束就不在上下文里；不叫她再 memory_add 一遍')
+ok(memPart.includes('有时候这一轮收到的话前面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。') && !memPart.includes('想留下就自己 memory_add') && !memPart.includes('按那句话'), 'k3) 讲了回忆是 Mem 按这一轮收到的话搜出来的、这一轮结束就不在上下文里；不叫她再 memory_add 一遍')
 ok(!memPart.includes('他'), 'k4) 这段里用户叫兔，没有「他」')
 process.exit(process.exitCode ?? 0)

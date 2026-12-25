@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "b944adcd12be45aa86c8260711382344a3590fd5354f19981ca8486804d8f303",
-    "bytes": 1020954
+    "sha256": "bd7978a04fcfb48062882b5677fc4fdbb9b2446c30ba2df99edfe61224752a1f",
+    "bytes": 1021700
   },
   "modules": [
     {
@@ -142,8 +142,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-2.frag.mjs",
-          "sha256": "bc372f10ce7d5cd5279b2a1e223d6182f436ef0f702b54f009c8af87c380f749",
-          "bytes": 33437,
+          "sha256": "17c43ead31b166296c94a7124309de679abd9c2346378ec6c94407c83f8f141d",
+          "bytes": 33953,
           "lines": [
             1735,
             2191
@@ -448,8 +448,8 @@
       "files": [
         {
           "path": "parts/20-apply/05-00-mem.frag.mjs",
-          "sha256": "60162c891c32486d468cb91c1f01cf75b86f2c4846f5f442875975844d523896",
-          "bytes": 12998,
+          "sha256": "b79606fb1ffcc80da192a4d931be7b8c5162f5310daf6372bcb41a8d9db029d6",
+          "bytes": 13228,
           "lines": [
             4642,
             4827
