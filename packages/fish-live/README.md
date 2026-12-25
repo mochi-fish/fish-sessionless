@@ -120,7 +120,7 @@ services:
     name: 语音隧道
     keep: true
     check: tcp:17860
-    command: [ssh, -N, -o, BatchMode=yes, -o, ExitOnForwardFailure=yes, -o, ServerAliveInterval=15, -o, ServerAliveCountMax=3, -L, '127.0.0.1:17860:127.0.0.1:7860', 语音那台机器]
+    command: [ssh, -N, -o, BatchMode=yes, -o, ExitOnForwardFailure=yes, -o, ServerAliveInterval=15, -o, ServerAliveCountMax=3, -L, '127.0.0.1:17860:127.0.0.1:17860', 语音那台机器]
   - id: voice
     name: 语音服务
     keep: true
@@ -134,6 +134,15 @@ services:
     check: process:obs64.exe
     command: ['C:\Program Files\obs-studio\bin\64bit\obs64.exe']
     cwd: 'C:\Program Files\obs-studio\bin\64bit'
+  - id: danmuji # 弹幕姬是网页安装的，程序的位置每次更新都变，要从开始菜单那个快捷方式开
+    name: 弹幕姬
+    check: process:弹幕姬的程序名.exe
+    command: [rundll32.exe, 'dfshim.dll,ShOpenVerbShortcut', '开始菜单里 .appref-ms 文件的完整路径']
+  - id: minecraft
+    name: Minecraft
+    check: tcp:8766 # MaiCraftMod 听的端口，游戏开到主菜单才有
+    startMs: 300000
+    command: ['…\PrismLauncher\prismlauncher.exe', --launch, 实例文件夹的名字]
 ```
 
 | 键 | 是什么 |
@@ -151,7 +160,22 @@ services:
 - **只停自己开的**。进程号和启动时间都对得上才停；OBS、游戏这类没写 `keep` 的，请在它自己的窗口里关。
 - 语音服务迟迟不答话时当它在忙，不会去重开。
 - SSH 不能停下来问口令，所以先在命令行里试一次 `ssh -o BatchMode=yes 那台机器 echo ok`，能回 `ok` 才行。
-- 语音服务要能重复启动而不多出一份。上面用的是 systemd 的用户服务，它还能让语音不随 SSH 断开而停。
+- 语音服务要能重复启动而不多出一份。上面用的是 systemd 的用户服务，语音也就不随 SSH 断开而停。在那台机器上写好 `~/.config/systemd/user/fish-breeze.service`，再 `systemctl --user enable --now fish-breeze`；要它开机就起，还得 `loginctl enable-linger`：
+
+  ```ini
+  [Unit]
+  Description=fish-live TTS
+  StartLimitIntervalSec=0
+
+  [Service]
+  ExecStart=启动语音服务的脚本的完整路径
+  Restart=always
+  RestartSec=30
+
+  [Install]
+  WantedBy=default.target
+  ```
+
 - 出错的原文在 `$DSH_HOME/fish-live/services/<id>.log`。
 
 ## Live2D 模型
