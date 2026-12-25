@@ -89,6 +89,35 @@ test('配置里的命令改了：旧的那个换成新的', async t => {
   assert.ok(!alive(env.pids()[0]))
 })
 
+test('启动命令改了，它又已经自己退出：马上按新的开，不等旧的', async t => {
+  const env = setup(t)
+  const port = await freePort()
+  mkdirSync(env.dir, { recursive: true })
+  writeFileSync(join(env.dir, 'voice.json'), JSON.stringify({ at: Date.now(), command: ['旧的'] }))
+  const s = env.make([{ id: 'voice', command: env.server(port), check: 'tcp:' + port, keep: true, startMs: 600_000 }])
+  await until(() => status(s, 'voice') === 'up', '新的')
+})
+
+test('刚开就重载：等上一份记好启动时间再接过来', async t => {
+  const env = setup(t)
+  const port = await freePort()
+  const list = [{ id: 'tunnel', command: env.server(port), check: 'tcp:' + port, keep: true }]
+  const first = env.make(list)
+  await until(() => status(first, 'tunnel') === 'up', '开了')
+  first.close()
+  const file = join(env.dir, 'tunnel.json')
+  await until(() => JSON.parse(readFileSync(file, 'utf8')).birth, '记下来')
+  const full = readFileSync(file, 'utf8')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(full), birth: undefined }))
+  const second = env.make(list)
+  await delay(150)
+  writeFileSync(file, full)
+  await until(() => status(second, 'tunnel') === 'up', '接过来')
+  await second.stop('tunnel')
+  assert.ok(!alive(env.pids()[0]))
+  assert.equal(env.pids().length, 1)
+})
+
 test('别处开的、号码对不上的，都不动', async t => {
   const env = setup(t)
   const other = createServer(s => s.end())

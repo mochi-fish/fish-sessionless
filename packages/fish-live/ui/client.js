@@ -20,7 +20,8 @@ window.__ModuleLoader__.load({
     function LiveSection() {
       const [state, setState] = useState()
       const [error, setError] = useState('')
-      const refresh = () => call('state').then(setState, err => setError(err.message))
+      const [offline, setOffline] = useState('')
+      const refresh = () => call('state').then(s => { setState(s); setOffline('') }, err => setOffline(err.message))
       useEffect(() => {
         refresh()
         const timer = setInterval(refresh, 2000)
@@ -40,7 +41,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', gap: 8 } },
           items.some(i => i.status === 'down') && button('全部打开', 'service-all'),
           button('打开控制台', 'browse')),
-        (error || wrong) && h('div', { role: 'alert' }, error || wrong))
+        (offline || error || wrong) && h('div', { role: 'alert' }, offline || error || wrong))
     }
 
     return {

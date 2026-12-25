@@ -100,15 +100,18 @@ export function createServices(list, directory, { every = EVERY, now = Date.now,
 
   /** 上一份插件留下的：还是那个进程才接过来 */
   async function adopt(it) {
-    let old
-    try { old = JSON.parse(readFileSync(fileOf(it, '.json'), 'utf8')) } catch { return }
-    if (now() - old?.at < it.startMs) it.at = old.at // 正开到一半，接着等
-    if (old?.birth && alive(old.pid) && await birth(old.pid) === old.birth) {
-      it.pid = old.pid
-      it.birth = old.birth
-      // 配置改了，比如语音换了机器：旧的那条还占着端口，换掉它
-      if (it.keep && old.command && !isDeepStrictEqual(old.command, it.command)) await kill(it)
-    }
+    const read = () => { try { return JSON.parse(readFileSync(fileOf(it, '.json'), 'utf8')) } catch { /* 没有 */ } }
+    let old = read()
+    // 刚开就重载：上一份还在查启动时间，等它补上
+    for (let i = 0; i < 100 && !old?.birth && alive(old?.pid); i++) { await new Promise(r => setTimeout(r, 100)); old = read() }
+    if (!old) return
+    const changed = old.command && !isDeepStrictEqual(old.command, it.command)
+    if (!changed && now() - old.at < it.startMs) it.at = old.at // 正开到一半，接着等
+    if (!old.birth || !alive(old.pid) || await birth(old.pid) !== old.birth) return
+    it.pid = old.pid
+    it.birth = old.birth
+    // 配置改了，比如语音换了机器：旧的那条还占着端口，换掉它
+    if (it.keep && changed) await kill(it)
   }
 
   function failed(it, why) {
@@ -135,6 +138,7 @@ export function createServices(list, directory, { every = EVERY, now = Date.now,
     if (!pid) return
     it.pid = pid
     save(it)
+    // 重载以后也要补上，新的一份等着它
     birth(pid).then(b => { if (it.pid === pid) { it.birth = b; save(it) } }).catch(() => {})
     child.on('exit', code => {
       if (it.pid !== pid) return

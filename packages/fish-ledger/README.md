@@ -12,7 +12,7 @@ dsh plugin --profile <名字> add @mochi-fish/fish-ledger
 
 也可以在 DSH 的「插件 → 添加插件」里填包名。包里带 `dsh.bundle.patch`（`cordis.patch.yml`），装上以后 profile 里多一行 `id: fish-ledger` 的条目，不写任何配置。
 
-- 需要 Node 22 起。这份源码的 `engines.dsh` 为 `0.2.1-rc.4` 或 `>=0.2.2-rc.3 <0.3.1-0`。已安装的旧包可能仍有较窄的上界，见[插件组合与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
+- 需要 Node 22 起。这份源码的 `engines.dsh` 为 `0.2.1-rc.4` 或 `>=0.2.2-rc.3 <0.4.0`。已安装的旧包可能仍有较窄的上界，见[插件组合与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
 - DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.8`）。
 - 没有安装脚本。
 

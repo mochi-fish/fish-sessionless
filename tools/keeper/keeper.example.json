@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "lock": "D:/fish-keeper/desktop.lock.json",
+  "dest": "D:/fish-backup",
+  "keep": { "daily": 7, "weekly": 4, "monthly": 6 },
+  "sources": [
+    { "name": "dsh-fish", "path": "~/.dsh-fish", "exclude": ["backups"], "secrets": ["secrets.json"] },
+    { "name": "ledger", "path": "~/.dsh-fish-ledger" },
+    { "name": "telegram", "path": "~/.dsh-fish-telegram", "secrets": ["*token*"], "optional": true }
+  ],
+  "send": { "host": "me@example-host", "dir": "/home/me/fish-backup", "keep": 8 }
+}
