@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { audienceOfMessage } from '../../audience/audience.mjs'
-import { attach, partialText, SAY, TYPE } from '../attach.mjs'
+import { attach, DO, partialText, SAY, TYPE } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
 import { mockMaicraft } from './mock-maicraft.mjs'
@@ -44,6 +44,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
     speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。') } }),
     end: (turn, why) => ends.push([turn, why]),
     type: async text => '打了：' + text,
+    order: text => '去做：' + text,
   } })
   const [tool] = h.tools
   assert.equal(tool.name, SAY)
@@ -111,7 +112,8 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   await a.say(11, '【游戏】…【直播间】…', { guest: true, game: true })
   h.event('turn/start'); h.from(h.prompts.at(-1).requestId); h.event('step/start')
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
-  for (const name of ['im_send', TYPE]) assert.equal(h.guard(h.exec(name)), undefined, name)
+  for (const name of ['im_send', TYPE, DO]) assert.equal(h.guard(h.exec(name)), undefined, name)
+  assert.equal(await h.tools.find(x => x.name === DO).execute({ task: '砍树' }, h.exec(DO)), '去做：砍树')
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   h.event('turn/end', { reason: { kind: 'completed' } })
 
@@ -127,6 +129,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   // 群里来的那一轮不往直播间念
   h.event('turn/start'); h.from('sys-im-qq-1-1-m'); h.event('step/start')
   assert.match(await tool.execute({ text: '群友好' }, h.exec(SAY, 'g')), /没念出去/)
+  assert.match(await h.tools.find(x => x.name === DO).execute({ task: '砍树' }, h.exec(DO)), /没去做/)
   h.event('turn/end')
 
   // 还排着队就闭嘴：轮到时停掉
@@ -151,7 +154,7 @@ test('自己开的端口：三个页面都靠钥匙', async t => {
   assert.equal((await post({})).status, 400)
 })
 
-test('在已有的会话里玩游戏：live_say 里的标记摘出来派活，不念', async t => {
+test('在已有的会话里玩游戏：派活用 mc_do，live_say 里写的标记不念也不派', async t => {
   const mod = await mockMaicraft()
   const h = host()
   const dir = mkdtempSync(join(tmpdir(), 'fish-live-'))
@@ -163,13 +166,17 @@ test('在已有的会话里玩游戏：live_say 里的标记摘出来派活，�
   const lines = []
   show.join((type, d) => { if (type === 'line') { lines.push(d.text); setTimeout(() => show.ended(d.id), 5) } }, false)
   await show.start({ handoff: '' })
+  const task = h.tools.find(x => x.name === DO)
+  assert.match(await task.execute({ task: '挖矿' }, h.exec(DO)), /没去做/)
   await show.play(true)
   h.event('turn/start'); h.event('user/message', h.sent[0]); h.event('step/start')
   h.frame({ type: 'start', attemptId: 'x' })
   // 标记正好断在两块中间
   h.chunk('x', 'c', '{"text":"去砍树咯。[游', SAY)
   h.chunk('x', 'c', '戏：砍几棵树]"}')
-  assert.equal(await h.tools[0].execute({ text: '去砍树咯。[游戏：砍几棵树]' }, h.exec(SAY, 'c')), '念出去了。')
+  assert.match(await h.tools[0].execute({ text: '去砍树咯。[游戏：砍几棵树]' }, h.exec(SAY, 'c')), /^念出去了。.*没去做.*mc_do/)
+  assert.ok(!h.concluded) // 她还能补着派活
+  assert.equal(await task.execute({ task: '砍几棵树' }, h.exec(DO)), '交代下去了，做完会告诉你。')
   h.event('turn/end', { reason: { kind: 'completed' } })
   for (let i = 0; i < 400 && !(orders.length && lines.length); i++) await new Promise(r => setTimeout(r, 10))
   assert.match(orders[0], /"砍几棵树"/)
