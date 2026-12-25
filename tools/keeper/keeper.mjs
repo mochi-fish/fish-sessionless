@@ -254,7 +254,7 @@ const quote = s => `'${s.replaceAll("'", `'\\''`)}'`
  * 去掉密钥文件，打成 tar 从 ssh 送过去，对方算的校验值一致才改成正式名字。
  * 送出去的清单里没有密钥文件，所以那一份解开后也能单独核对。
  */
-export async function sendSnapshot(snapshot, send, { ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20'], tar = 'tar' } = {}) {
+export async function sendSnapshot(snapshot, send, { ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15'], tar = 'tar' } = {}) {
   if (!send?.host || !send?.dir) throw new Error('配置里没有 send.host 和 send.dir')
   if (send.host.startsWith('-')) throw new Error('send.host 不对')
   const name = basename(snapshot)
@@ -275,7 +275,7 @@ export async function sendSnapshot(snapshot, send, { ssh = ['ssh', '-o', 'BatchM
 
     const target = `${send.dir.replace(/\/+$/, '')}/${name}.tar`
     const run = (command, input) => new Promise((ok, fail) => {
-      const p = spawn(ssh[0], [...ssh.slice(1), send.host, command], { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'inherit'], windowsHide: true })
+      const p = spawn(ssh[0], [...ssh.slice(1), ...(send.sshOptions ?? []).flatMap(v => ['-o', v]), send.host, command], { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'inherit'], windowsHide: true })
       let out = ''
       p.stdout.setEncoding('utf8').on('data', d => { out += d })
       p.on('error', fail)

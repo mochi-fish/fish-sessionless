@@ -16,7 +16,7 @@ node keeper.mjs restore --to <空目录> --config keeper.json
 
 - `sources`：每个来源一个名字和一个路径。`exclude` 和 `secrets` 是相对来源目录的通配符，`**` 跨目录。来源不在就算失败，除非写了 `optional`。
 - `keep`：每天、每周、每月各留几份。最新的一份总会留着。
-- `send`：送到哪台机器的哪个目录，对方留几份。`secrets` 里的文件不送。写在别的文件里的密钥它认不出来，要自己把那个文件列进 `secrets`。
+- `send`：送到哪台机器的哪个目录，对方留几份。`secrets` 里的文件不送。`sshOptions` 是额外的 ssh 选项，例如 `["IdentityAgent=none"]` 让它只用钥匙文件，不去问 1Password 这类代理。写在别的文件里的密钥它认不出来，要自己把那个文件列进 `secrets`。
 
 几件事：
 
