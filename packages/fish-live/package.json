@@ -12,6 +12,7 @@
   "type": "module",
   "exports": {
     ".": "./index.mjs",
+    "./client": "./ui/client.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -26,6 +27,7 @@
     "live2d.mjs",
     "live2d-setup.mjs",
     "voice.mjs",
+    "services.mjs",
     "text.mjs",
     "web.mjs",
     "ui/",
@@ -45,6 +47,10 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
     }
   }
 }
