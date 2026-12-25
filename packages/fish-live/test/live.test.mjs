@@ -227,7 +227,7 @@ test('语音队列：一句一句来，急的插队，失败的跳过，能一�
     for await (const c of req) body += c
     const { input } = JSON.parse(body)
     asked.push(input)
-    if (input === '坏') { res.writeHead(500); return res.end() }
+    if (input === '坏') { res.writeHead(400); return res.end() }
     if (input === '网页') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<p>') }
     res.writeHead(200, { 'content-type': 'audio/pcm' })
     res.end(Buffer.alloc(4800))
@@ -279,6 +279,73 @@ test('语音队列：上一次回复念完、隔够了才念下一次，急的�
   }
   assert.equal(said(), '甲1 甲2 急1 急2 乙1 乙2')
   assert.equal(v.count.dropped, 0)
+})
+
+test('语音断一下自动重试，先后不乱；一直不行才放弃，并说出是哪句', async t => {
+  let broken = true
+  const url = await listen(t, (req, res) => {
+    if (broken) { broken = false; res.writeHead(503); return res.end() }
+    res.writeHead(200, { 'content-type': 'audio/pcm' }); res.end(Buffer.alloc(4800))
+  })
+  const lines = []
+  const v = createVoice({ tts: { engine: 'openai', url }, emit: (type, d) => lines.push(d) })
+  v.add('一')
+  v.add('二')
+  await until(() => v.stats.error, '第一次没成')
+  await until(() => lines.length === 1, '重试')
+  assert.equal(lines[0].text, '一')
+  assert.deepEqual([v.stats.error, v.count.failed], [undefined, 0])
+  v.clear()
+  const lost = []
+  const dead = createVoice({ tts: { engine: 'openai', url: 'http://127.0.0.1:1/' }, retryMs: 0, lost: s => lost.push(s), emit: assert.fail })
+  dead.add('没人听见')
+  await until(() => lost.length, '放弃')
+  assert.deepEqual([lost, dead.count.failed, dead.backlog], [['没人听见'], 1, 0])
+})
+
+test('没念成的话，下次递话时告诉她是哪几句，只说一次', async t => {
+  let down = false
+  const url = await listen(t, (req, res) => { if (down) { res.writeHead(503); return res.end() } res.writeHead(200, { 'content-type': 'audio/pcm' }); res.end(Buffer.alloc(4800)) })
+  const said = []
+  const show = createShow({}, { tts: { engine: 'openai', url, retryMs: 0 }, pace: { quietMs: 0 }, minSentence: 2 }, temp(t), {
+    open: async (_ctx, { on }) => ({ id: 's', async cancel() {}, async close() {}, async say(turn, text) { said.push(text); on.text(turn, '第' + said.length + '句。'); on.end(turn, 'completed') } }),
+  })
+  t.after(() => show.stop())
+  show.join((type, d) => { if (type === 'line') setTimeout(() => show.ended(d.id), 5) }, false)
+  down = true
+  await show.start({ handoff: '聊天', confirm: true })
+  await until(() => show.state().count.failed === 1, '放弃')
+  down = false
+  for (const text of ['在吗', '还在吗']) {
+    const n = said.length
+    show.take({ user: '甲', text })
+    await until(() => said.length > n, '下一轮')
+  }
+  assert.match(said[1], /观众没听到："第1句。"[\s\S]*在吗/)
+  assert.ok(!said[2].includes('没听到'))
+})
+
+test('导演：公屏闲聊攒着，不拖住真弹幕，也先给真弹幕让位', () => {
+  const s = stageFor()
+  const chat = text => s.d.take({ kind: 'mc', user: 'Alex', text })
+  for (let i = 0; i < 14; i++) { chat('闲聊' + i); s.run(1000) }
+  assert.equal(s.asked.length, 0)
+  s.d.take({ user: '甲', text: '主播好' })
+  for (let i = 0; i < 9; i++) chat('又聊' + i)
+  s.run(1100)
+  assert.equal(s.asked.length, 1)
+  assert.equal(s.asked[0].priority, 1)
+  assert.match(s.asked[0].text, /主播好/)
+  chat('一句')
+  s.run(14_000)
+  assert.equal(s.asked.length, 1)
+  s.run(1100)
+  assert.equal(s.asked[1].priority, 0)
+  // 真弹幕的安静时间不算公屏的
+  s.d.take({ user: '乙', text: '在吗' })
+  for (let i = 0; i < 3; i++) { s.run(1000); chat('插话') }
+  s.run(100)
+  assert.equal(s.asked.length, 3)
 })
 
 test('舞台页的位置：各调各的、存得住、乱填的不收', t => {

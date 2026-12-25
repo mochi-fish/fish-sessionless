@@ -59,6 +59,8 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
     m.calls.push({ name, args })
     if (!m.world) return { error: { code: 'not_in_world', message: '不在世界里' } }
     if (name === 'execute') {
+      if (args.goal.ability === 'maicraft:nope') return { error: { code: 'unknown_ability', message: '没有这个能力' } }
+      if (args.dry_run) return { plan_id: 'p1' }
       for (const g of m.goals) if (g.state === 'running') m.finish(g.goal_id, 'cancelled', '目标被新任务替换')
       const g = { goal_id: m.goals.length + 1, ability: args.goal.ability, state: 'running' }
       m.goals.push(g)
@@ -75,7 +77,7 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
       return g
     }
     if (name === 'observe') return { summary: '附近有几棵橡树' }
-    return { abilities: args.query ? [] : ['maicraft:obtain(item, count)'] }
+    return { abilities: args.query ? [] : [{ ability: 'maicraft:obtain', mode: 'controls_player' }, { ability: 'maicraft:remember', mode: 'memory_only' }] }
   }
 
   const server = createServer(async (req, res) => {

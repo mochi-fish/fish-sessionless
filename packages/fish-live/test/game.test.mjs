@@ -84,7 +84,7 @@ test('导演：值得讲的马上递，小事等下次捎上；弹幕来了一�
   assert.equal(s.asked.length, 3)
   assert.match(s.asked[2], /看见一个村庄[\s\S]*好厉害/)
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
-  run(4000)
+  run(15_100)
   assert.match(s.asked[3], /游戏公屏 "Alex"："过来"/)
   assert.equal(s.asked[1], '【游戏】\n- 下雨了\n- 木镐做好了')
   assert.deepEqual(s.how, [[false, false], [false, true], [true, true], [true, false]])
@@ -103,6 +103,7 @@ test('导演：弹幕还在攒，游戏的事来了就一起递；她忙着时�
   // 上一段还剩一句没念完也先想，剩得多就等
   s.backlog = 2
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
+  d.note('到家了', true)
   tick()
   assert.equal(s.asked.length, 1)
   s.backlog = 1
@@ -202,6 +203,68 @@ test('玩一会儿：进世界、派活、做完叫醒、说一句给直播间',
   await until(() => b.said.length === 4, '死了叫醒')
 })
 
+test('手上有事时新目标排队，做完接着下；写错的当场说；now 才马上换', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  const run = async (ability, more) => JSON.parse(await b.use('execute', { goal: { ability, purpose: ability }, ...more }))
+  assert.ok(b.tools.execute.parameters.properties.now)
+  assert.equal((await run('maicraft:obtain')).data.goal_id, 1)
+  assert.equal((await run('sleep')).data.queued, 1)
+  assert.equal((await run('maicraft:travel')).data.queued, 2)
+  assert.match((await run('maicraft:nope')).error.message, /没有这个能力/)
+  // 不占角色的照样马上做；模拟的 mod 会换掉前一个，所以只看有没有排队
+  assert.deepEqual(JSON.parse(await b.use('goal', { operation: 'list' })).data.queued, ['sleep', 'maicraft:travel'])
+  assert.equal(mod.goals.length, 1)
+  mod.finish(1)
+  await until(() => mod.goals.length === 2, '接着下排着的')
+  assert.equal(mod.goals[1].ability, 'sleep')
+  await delay(50)
+  assert.equal(mod.goals.length, 2)
+  const swapped = await run('maicraft:fight', { now: true })
+  assert.equal(swapped.data.goal_id, 3)
+  assert.match(swapped.notes.join(), /排着的也都取消/)
+  assert.ok(!('now' in mod.calls.findLast(c => c.name === 'execute').args))
+  assert.deepEqual(game.state().queued, [])
+
+  await run('maicraft:travel')
+  await b.use('goal', { operation: 'cancel', goal_id: 3 })
+  await delay(50)
+  assert.equal(mod.goals.length, 3)
+  // 跟随不会自己完，不占队
+  assert.equal((await run('maicraft:follow')).data.goal_id, 4)
+  await until(() => game.state().goals === 1, '在跟')
+  assert.equal((await run('maicraft:sleep')).data.goal_id, 5)
+})
+
+test('断线回来：同一个世界接着做原来的，排着的等它；换了世界就都不算', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  await b.use('execute', { goal: { ability: 'maicraft:obtain' } })
+  await b.use('execute', { goal: { ability: 'maicraft:sleep' } })
+  const home = mod.world
+  await delay(50) // 等读事件的又挂上去
+  mod.enter(null)
+  await until(() => game.state().world === undefined, '断线')
+  mod.goals[0].state = 'paused'
+  await delay(50)
+  assert.equal(mod.goals.length, 1)
+  mod.enter(home)
+  await until(() => mod.goals[0].state === 'running', '接着做')
+  await delay(50)
+  assert.equal(mod.goals.length, 1)
+  mod.finish(1)
+  await until(() => mod.goals.length === 2, '轮到排着的')
+
+  await b.use('execute', { goal: { ability: 'maicraft:travel' } })
+  await delay(50)
+  mod.enter({ id: 'w2', name: '别的世界' })
+  await until(() => game.state().world === '别的世界', '换世界')
+  mod.goals[1].state = 'paused'
+  await delay(50)
+  assert.deepEqual(game.state().queued, [])
+  assert.equal(mod.goals[1].state, 'paused')
+})
+
 test('闭嘴时角色停下，恢复后接着；收播把目标取消', async t => {
   const { mod, b, game } = await playing(t)
   await until(() => b.said.length === 1, '第一轮')
@@ -245,6 +308,7 @@ test('没进世界就等着；连不上说清楚', async t => {
   const { mod, b, notes, game } = await playing(t, {}, null)
   await delay(60)
   assert.equal(b.said.length, 0)
+  await delay(50)
   mod.enter({ id: 'w2', name: '新世界' })
   await until(() => b.said.length === 1, '进世界')
   assert.equal(game.state().world, '新世界')
@@ -303,7 +367,7 @@ test('整场：开播、让她玩、她派活、做完讲给观众、收播', as
   const b = brain()
   const heard = []
   let on
-  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { quietMs: 0 }, minSentence: 2 }, temp(t), {
+  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { quietMs: 0, maxWaitMs: 0 }, minSentence: 2 }, temp(t), {
     async open(_ctx, o) {
       on = o.on
       return {
