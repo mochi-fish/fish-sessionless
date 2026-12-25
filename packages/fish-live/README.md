@@ -121,15 +121,15 @@ services:
     name: 语音隧道
     keep: true
     check: tcp:17860
-    command: [ssh, -N, -o, BatchMode=yes, -o, ExitOnForwardFailure=yes, -o, ServerAliveInterval=15, -o, ServerAliveCountMax=3, -L, '127.0.0.1:17860:127.0.0.1:17860', 语音那台机器]
+    command: [ssh, -N, -o, BatchMode=yes, -o, IdentityAgent=none, -o, ExitOnForwardFailure=yes, -o, ServerAliveInterval=15, -o, ServerAliveCountMax=3, -L, '127.0.0.1:17860:127.0.0.1:17860', 语音那台机器]
   - id: voice
     name: 语音服务
     keep: true
     needs: tunnel
     check: http://127.0.0.1:17860/v1/audio/speech
     startMs: 240000
-    command: [ssh, -o, BatchMode=yes, 语音那台机器, systemctl --user start fish-breeze]
-    stop: [ssh, -o, BatchMode=yes, 语音那台机器, systemctl --user stop fish-breeze]
+    command: [ssh, -o, BatchMode=yes, -o, IdentityAgent=none, 语音那台机器, systemctl --user start fish-breeze]
+    stop: [ssh, -o, BatchMode=yes, -o, IdentityAgent=none, 语音那台机器, systemctl --user stop fish-breeze]
   - id: obs
     name: OBS
     check: process:obs64.exe
@@ -160,7 +160,7 @@ services:
 - **已经开着就不再开**，不管是谁开的。DSH 重启、插件换版时，这些程序照常开着，新的一份接着看护。
 - **只停自己开的**。进程号和启动时间都对得上才停；OBS、游戏这类没写 `keep` 的，请在它自己的窗口里关。
 - 语音服务迟迟不答话时当它在忙，不会去重开。
-- SSH 不能停下来问口令，所以先在命令行里试一次 `ssh -o BatchMode=yes 那台机器 echo ok`，能回 `ok` 才行。
+- SSH 不能停下来问口令，也等不到人在 1Password 这类代理里点确认，所以上面写了 `IdentityAgent=none`，只用钥匙文件，钥匙不能带口令。先在命令行里试一次 `ssh -o BatchMode=yes -o IdentityAgent=none 那台机器 echo ok`，能回 `ok` 才行。
 - 语音服务要能重复启动而不多出一份。上面用的是 systemd 的用户服务，语音也就不随 SSH 断开而停。在那台机器上写好 `~/.config/systemd/user/fish-breeze.service`，再 `systemctl --user enable --now fish-breeze`；要它开机就起，还得 `loginctl enable-linger`：
 
   ```ini
