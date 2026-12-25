@@ -11,6 +11,7 @@ export const PACE = {
   coldMs: 45_000, // 冷场多久算冷
   selfGapMs: 120_000, // 两次主动开口至少隔这么久
   selfPerHour: 6,
+  replyGapMs: 1676.7676767, // 上一次回复念完，到下一次开口至少隔这么久（主人定的）
   maxPending: 1, // 还有这么多句没念完时，可以先想下一段
 }
 
