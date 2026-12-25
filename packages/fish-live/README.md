@@ -82,7 +82,7 @@ dsh plugin --profile web add <这个目录的路径>
 
 ## 声音
 
-开播前会先看语音服务连不连得上，连不上就不开播。播到一半断了，控制台会写原因，也会告诉她观众多半没听到。
+开播前会先看语音服务连不连得上，连不上就不开播。播到一半断了，控制台会写原因，没念成的句子自动重试 30 秒；还是不行就放弃，下次递话时告诉她哪几句观众没听到。
 
 缺省是「嘟嘟声」，不用显卡，长短和真说话差不多。换成真的语音，在 profile 的 `cordis.patch.yml` 里给这一行写 `config`（会整个换掉原来的）。
 
@@ -107,6 +107,7 @@ Breeze TTS 2（`breeze_infer.api`，建议开 `--fast-all`）：
 别的服务，只要收 OpenAI 的 `/v1/audio/speech` JSON、回单声道 16 位 PCM 或 WAV：写 `engine: openai` 和 `url`，`body` 原样并进请求，`response_format` 缺省 `pcm`，没有 WAV 头时采样率按 `sampleRate`（缺省 `24000`）。
 
 - 服务要钥匙的话，放进环境变量 `FISH_LIVE_TTS_KEY`，别写进配置。
+- `tts.retryMs`（缺省 `30000`）是一句没合成出来时最多重试多久。
 - `tts.bufferMs`（缺省 `1000`）是一句话至少先攒多少毫秒声音再开始放，长句会自动多攒。合成比说话慢，就调大；够快，就调小，出声更早。
 - 控制台上的「首音」是从送去合成到收到第一块声音的时间。
 
@@ -186,7 +187,7 @@ minecraft:
 | `blocked` | `[]` | 敏感词。弹幕碰到就丢，她说的话碰到就不念 |
 | `minSentence` | `12` | 凑够多少字才切一句去合成。太碎，声音会一顿一顿 |
 | `maxReply` | `150` | 一轮最多说多少字，超了停在上一个整句 |
-| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕：安静了 `quietMs`（缺省 3000 毫秒）才合成一轮递给她，一直不停也最多攒 `maxWaitMs`（缺省 15000 毫秒）；满 `batchSize`（20）条、有醒目留言或上舰就马上递，她在说话时接着攒。Minecraft 里的事和游戏公屏不攒，来了就递，正在攒的弹幕一起带走。还有冷场、主动开口的节奏，两次回复之间至少隔多久（`replyGapMs`，缺省 1676.7676767 毫秒）。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
+| `pace` | 见 `director.mjs` 的 `PACE` | 攒弹幕：安静了 `quietMs`（缺省 3000 毫秒）才合成一轮递给她，一直不停也最多攒 `maxWaitMs`（缺省 15000 毫秒）；满 `batchSize`（20）条、有醒目留言或上舰就马上递，她在说话时接着攒。Minecraft 里的事不攒，来了就递，攒着的弹幕和游戏公屏一起带走；只有公屏闲聊时攒满 `maxWaitMs` 才递。念的时候先念回弹幕的，再念讲游戏的。还有冷场、主动开口的节奏，两次回复之间至少隔多久（`replyGapMs`，缺省 1676.7676767 毫秒）。缺省值参考了 [Amaidesu](https://github.com/Mai-with-u/Amaidesu) |
 
 ## 文件
 

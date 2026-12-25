@@ -84,7 +84,7 @@ test('导演：值得讲的马上递，小事等下次捎上；弹幕来了一�
   assert.equal(s.asked.length, 3)
   assert.match(s.asked[2], /看见一个村庄[\s\S]*好厉害/)
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
-  run(4000)
+  run(15_100)
   assert.match(s.asked[3], /游戏公屏 "Alex"："过来"/)
   assert.equal(s.asked[1], '【游戏】\n- 下雨了\n- 木镐做好了')
   assert.deepEqual(s.how, [[false, false], [false, true], [true, true], [true, false]])
@@ -103,6 +103,7 @@ test('导演：弹幕还在攒，游戏的事来了就一起递；她忙着时�
   // 上一段还剩一句没念完也先想，剩得多就等
   s.backlog = 2
   d.take({ kind: 'mc', user: 'Alex', text: '过来' })
+  d.note('到家了', true)
   tick()
   assert.equal(s.asked.length, 1)
   s.backlog = 1
@@ -303,7 +304,7 @@ test('整场：开播、让她玩、她派活、做完讲给观众、收播', as
   const b = brain()
   const heard = []
   let on
-  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { quietMs: 0 }, minSentence: 2 }, temp(t), {
+  const show = createShow({}, { minecraft: { url: mod.url, startMs: 60_000 }, pace: { quietMs: 0, maxWaitMs: 0 }, minSentence: 2 }, temp(t), {
     async open(_ctx, o) {
       on = o.on
       return {

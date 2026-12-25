@@ -79,7 +79,7 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     round.spoke = true
     const error = speak(call)?.end()
     if (typeof call.out === 'string') return '没念出去：' + call.out
-    return error ? '观众多半没听到，语音出错了：' + error : '念出去了。'
+    return error ? '排上了，但语音正出着错，在重试：' + error + ' 没念成会告诉你，先别重说。' : '念出去了。'
   })
   const typing = typeTool(async (args, exec) => mine(exec.agent) ? on.type(String(args.text ?? '')) : '没发出去：这里不能用。')
   function register(agent) {

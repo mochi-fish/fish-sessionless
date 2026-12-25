@@ -80,12 +80,13 @@ export function synthesize(text, tts, signal) {
     }
     if (!res.ok) {
       await res.body?.cancel()
-      throw new Error('语音服务回了 ' + res.status)
+      // 4xx 是这句话或配置不对，再试也一样
+      throw Object.assign(new Error('语音服务回了 ' + res.status), { hopeless: res.status >= 400 && res.status < 500 && ![408, 409, 429].includes(res.status) })
     }
     const type = res.headers.get('content-type') ?? ''
     if (!/^(audio\/|application\/octet-stream)/i.test(type)) {
       await res.body?.cancel()
-      throw new Error('语音服务回的不是声音：' + type.slice(0, 60))
+      throw Object.assign(new Error('语音服务回的不是声音：' + type.slice(0, 60)), { hopeless: true })
     }
     yield * unwav((async function * () { for await (const c of res.body) yield Buffer.from(c) })(), rate => { out.rate = rate })
   })()
@@ -106,8 +107,9 @@ export async function reachable(tts) {
 /**
  * 台词队列。一句一句给舞台页；念完一句（舞台页说念完了）才放下一句。
  * 排队时就先合成，所以句与句之间不用等。一次回复的几句连着念，两次回复之间至少隔 gapMs。
+ * 没合成出来就隔一会儿再试，试满 retryMs 才放弃。没念成的都告诉 lost(文字)。隧道断了重连要几秒，后面的句子等着，先后不乱。
  */
-export function createVoice({ tts, emit, gapMs = 0, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
+export function createVoice({ tts, emit, lost = () => {}, gapMs = 0, retryMs = 30_000, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
   let queue = []
   let playing
   let working // 正在合成的那句。被挤掉的也算，等它真的收了尾才合成下一句
@@ -126,33 +128,48 @@ export function createVoice({ tts, emit, gapMs = 0, now = Date.now, max = 30, tt
   /** 先收着声音，舞台页来取的时候边收边给。 */
   function start(line) {
     working = line
-    line.started = now()
     line.job = (async () => {
-      try {
-        const voice = synthesize(line.text, tts, AbortSignal.any([line.abort.signal, AbortSignal.timeout(synthMs)]))
-        for await (const chunk of voice.chunks) {
-          if (line.abort.signal.aborted) return
-          if (!line.chunks.length) stats.firstMs = now() - line.started
-          line.rate = voice.rate
-          line.chunks.push(chunk)
-          line.bytes += chunk.length
-          line.wake()
-          pump()
-        }
-        if (!line.chunks.length) throw new Error('语音服务没给出声音。')
-        stats.error = undefined
-      } catch (err) {
-        if (line.abort.signal.aborted) return
-        count.failed++
+      const giveUp = Date.now() + retryMs
+      for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
+        const err = await attempt(line)
+        if (!err || line.abort.signal.aborted) break
         stats.error = err.name === 'TypeError' ? '连不上语音服务。' : err.name === 'TimeoutError' ? '语音服务太久没答完。' : err.message
-        line.failed = true
-      } finally {
-        line.done = true
-        working = undefined
+        // 已经念了半句就不从头再来
+        if (err.hopeless || playing === line || Date.now() + wait > giveUp) {
+          count.failed++
+          line.failed = true
+          lost(line.text)
+          break
+        }
+        line.chunks = []
+        line.bytes = 0
+        await delay(wait, undefined, { signal: line.abort.signal }).catch(() => {})
+      }
+      line.done = true
+      working = undefined
+      line.wake()
+      pump()
+    })()
+  }
+  /** 合成一次。没成就返回出了什么错。 */
+  async function attempt(line) {
+    line.started = now()
+    try {
+      const voice = synthesize(line.text, tts, AbortSignal.any([line.abort.signal, AbortSignal.timeout(synthMs)]))
+      for await (const chunk of voice.chunks) {
+        if (line.abort.signal.aborted) return
+        if (!line.chunks.length) stats.firstMs = now() - line.started
+        line.rate = voice.rate
+        line.chunks.push(chunk)
+        line.bytes += chunk.length
         line.wake()
         pump()
       }
-    })()
+      if (!line.chunks.length) throw new Error('语音服务没给出声音。')
+      stats.error = undefined
+    } catch (err) {
+      return err
+    }
   }
 
   function pump() {
@@ -165,7 +182,7 @@ export function createVoice({ tts, emit, gapMs = 0, now = Date.now, max = 30, tt
     while (queue.length) {
       const line = queue[0]
       if (line.failed) { queue.shift(); continue }
-      if (now() > line.expires) { queue.shift(); drop(line); continue }
+      if (now() > line.expires) { queue.shift(); drop(line); lost(line.text); continue }
       if (line.reply !== onAir && now() - endedAt < gapMs) return // tick 会再来看
       // 合成比说话慢一点的时候，先攒一小段再放，免得一句话中间断断续续。
       // 实测约慢一成，所以长句要多攒：按一个字 0.2 秒估整句长度，至少攒一成半
@@ -185,7 +202,7 @@ export function createVoice({ tts, emit, gapMs = 0, now = Date.now, max = 30, tt
     stats,
     /** 排一句。reply 是第几次回复：正在念的那次总让它念完，急的排到别的回复前面，一句都不丢。 */
     add(text, priority = 1, cues = [], reply) {
-      if (queue.length >= max) { count.dropped++; return false }
+      if (queue.length >= max) { count.dropped++; lost(text); return false }
       let wake
       const line = {
         id: String(++seq), text, cues, priority, reply, expires: now() + ttlMs, chunks: [], bytes: 0, done: false, abort: new AbortController(),

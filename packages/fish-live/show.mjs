@@ -84,6 +84,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   let error
   let session, director, voice, timer, demo, file
   let turn = 0
+  let unheard = [] // 没念成的话，下次递话时告诉她
   let thinking // { turn, priority, split }
   let recent = []
   const accept = createIntake(take)
@@ -117,6 +118,10 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   /** guest：里面有别人说的话；game：里面有游戏里的情况 */
   function ask(text, { priority, guest, game }) {
     const mine = ++turn
+    if (unheard.length) {
+      text = `【导播】语音出了错，你这几句观众没听到：${unheard.map(s => JSON.stringify(s)).join('、')}。还值得说就再说一遍。\n` + text
+      unheard = []
+    }
     thinking = {
       turn: mine, priority,
       split: desk ? undefined : speaker(priority, mine),
@@ -176,6 +181,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     if (phase !== 'starting') return state()
     error = undefined
     recent = []
+    unheard = []
     try {
       writeFileSync(handoffFile, handoff, { mode: 0o600 })
       const shows = join(directory, 'shows')
@@ -193,7 +199,9 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       throw err
     }
     voice = createVoice({
-      tts: c.tts, gapMs: c.pace.replyGapMs ?? PACE.replyGapMs,
+      tts: c.tts, retryMs: c.tts.retryMs,
+      lost(text) { unheard = [...unheard, text].slice(-5); record({ type: 'lost', text }) },
+      gapMs: c.pace.replyGapMs ?? PACE.replyGapMs,
       emit(type, data) {
         if (type === 'line') record({ type: 'say', text: data.text, ...data.cues.length && { cues: data.cues } })
         broadcast(type, data)
