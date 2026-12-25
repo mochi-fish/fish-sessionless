@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "lock": "D:/fish-keeper/desktop.lock.json",
   "dest": "D:/fish-backup",
   "keep": { "daily": 7, "weekly": 4, "monthly": 6 },
   "sources": [

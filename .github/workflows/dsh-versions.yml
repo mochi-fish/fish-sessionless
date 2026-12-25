@@ -46,4 +46,4 @@ jobs:
       # ci.yml 只在 Linux 上跑 tools 的测试，备份工具用在 Windows 上，这里补一遍
       - name: 备份工具的测试
         if: startsWith(matrix.os, 'windows') && !cancelled()
-        run: node --test tools/test/test-keeper.mjs
+        run: node --test "tools/test/test-keeper*.mjs"

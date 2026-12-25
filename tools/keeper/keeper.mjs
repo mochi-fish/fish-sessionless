@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// 桌面版的备份工具：取快照、核对、还原到新目录、送一份到另一台机器。只读原数据，不碰正在跑的 DSH。
+// 桌面版的维护工具：看现在跑的是哪个版本；取备份、核对、还原到新目录、送一份到另一台机器。只读原数据，不碰正在跑的 DSH。
 // 用法和配置见 README.md。
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { copyFile, link, mkdir, open, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { sha256 } from './fingerprint.mjs'
+import { compare, makeLock } from './status.mjs'
 
 const NAME = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/
 const MANIFEST = 'manifest.json'
@@ -35,7 +37,7 @@ export function loadConfig(file) {
     if (inside(dest, path) || inside(path, dest)) throw new Error(`备份目录和来源不能互相包含：${s.name}`)
     return { name: s.name, path, exclude: s.exclude ?? [], secrets: s.secrets ?? [], optional: s.optional === true }
   })
-  return { dest, sources, keep: { daily: 7, weekly: 4, monthly: 6, ...raw.keep }, send: raw.send }
+  return { dest, sources, keep: { daily: 7, weekly: 4, monthly: 6, ...raw.keep }, send: raw.send, running: expand(raw.running ?? '~/.dsh/keeper/running.json'), lock: raw.lock && expand(raw.lock) }
 }
 
 async function* walk(root, exclude, dir = root) {
@@ -54,12 +56,6 @@ async function isSqlite(file) {
     const { buffer, bytesRead } = await h.read(Buffer.alloc(16), 0, 16, 0)
     return bytesRead === 16 && buffer.toString('latin1') === 'SQLite format 3\0'
   } finally { await h.close() }
-}
-
-async function sha256(file) {
-  const hash = createHash('sha256')
-  await pipeline(createReadStream(file), hash)
-  return hash.digest('hex')
 }
 
 let sqlite
@@ -308,6 +304,8 @@ const HELP = `用法：node keeper.mjs <命令> --config <keeper.json>
   list                       列出快照
   verify [快照名]             核对校验值和数据库，默认最新一份
   restore [快照名] --to <目录> [--only <来源名>]   还原到一个空目录，不写回原位置
+  status                     现在跑的和清单、磁盘上的文件是否一致，备份有没有停；有问题退出码 1
+  lock                       把现在跑着的写成清单
   send [快照名]               去掉密钥文件，送到 send 里写的机器`
 
 async function main(argv) {
@@ -317,7 +315,7 @@ async function main(argv) {
     options: { config: { type: 'string' }, to: { type: 'string' }, only: { type: 'string' }, send: { type: 'boolean' }, help: { type: 'boolean' } },
   })
   if (o.help || !command) { console.log(HELP); return o.help ? 0 : 2 }
-  if (!['backup', 'list', 'verify', 'restore', 'send'].includes(command)) { console.error(HELP); return 2 }
+  if (!['backup', 'list', 'verify', 'restore', 'send', 'status', 'lock'].includes(command)) { console.error(HELP); return 2 }
   if (!o.config) throw new Error('要写 --config')
   const config = loadConfig(o.config)
   const mb = n => `${(n / 1e6).toFixed(1)} MB`
@@ -328,6 +326,25 @@ async function main(argv) {
     return join(config.dest, name)
   }
 
+  const readIf = file => file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
+  if (command === 'status') {
+    const running = readIf(config.running)
+    const { problems, notes } = await compare({ running, lock: readIf(config.lock), backup: readIf(join(config.dest, 'status.json')) })
+    if (running) console.log(`DSH ${running.dsh}，${running.plugins.filter(p => p.state === 'active').length} 条插件在跑，记录于 ${running.recordedAt}`)
+    for (const n of notes) console.log(n)
+    for (const p of problems) console.log(`✗ ${p}`)
+    if (!problems.length) console.log(config.lock && existsSync(config.lock) ? '一致' : '没有发现问题')
+    return problems.length ? 1 : 0
+  }
+  if (command === 'lock') {
+    if (!config.lock) throw new Error('配置里没有 lock')
+    const running = readIf(config.running)
+    if (!running) throw new Error('还没有运行记录')
+    const lock = makeLock(running, readIf(config.lock))
+    await writeFile(config.lock, JSON.stringify(lock, null, 1) + '\n')
+    console.log(`写好清单：DSH ${lock.dsh}，${lock.plugins.length} 个插件`)
+    return 0
+  }
   if (command === 'list') {
     for (const n of await listSnapshots(config.dest)) {
       const m = readManifest(join(config.dest, n))
