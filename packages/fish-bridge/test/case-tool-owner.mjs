@@ -123,8 +123,8 @@ info(`这一版上认不出的（dsh-fish 没有这几段）：${MISSED.length =
 
 // 她的请求：24 条、带路由标签
 const talk = Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', source: { kind: 'user' }, content: [{ type: 'text', text: i === 0 ? '（QQ 群 1 · qq:group:1）你好' : `合成第 ${i} 条` }] }))
-const run = async (toolsIn, { history = talk, toolHistory } = {}) => {
-  const opts = { sessionId: 'session-main', messages: structuredClone(history), tools: structuredClone(toolsIn), ...(toolHistory === undefined ? {} : { toolHistory: structuredClone(toolHistory) }) }
+const run = async (toolsIn, { history = talk, toolHistory, sessionId = 'session-main' } = {}) => {
+  const opts = { sessionId, messages: structuredClone(history), tools: structuredClone(toolsIn), ...(toolHistory === undefined ? {} : { toolHistory: structuredClone(toolHistory) }) }
   const r = await llmHook(opts, () => ({ passed: true }))
   await flush()
   return r?.forwarded ?? opts
@@ -175,8 +175,8 @@ for (const [tag, d] of [['她', SHE], ['他', HE], ['TA', TA]]) {
 // ---- c. 不是她的请求：不动 ----
 {
   const s0 = status().toolOwner
-  const out = await run(SHE.tools, { history: talk.slice(0, 5) })
-  ok(J(out.tools) === J(SHE.tools) && status().toolOwner.requests === s0.requests, 'c1) 不是她的请求（不到 20 条）：工具表原样，不计数')
+  const out = await run(SHE.tools, { history: talk.slice(0, 5), sessionId: 'session-other' })
+  ok(J(out.tools) === J(SHE.tools) && status().toolOwner.requests === s0.requests, 'c1) 不是她的请求（别的会话，不到 20 条）：工具表原样，不计数')
 }
 
 // ---- d. 上游改了字：那一段不动、记 missed ----
