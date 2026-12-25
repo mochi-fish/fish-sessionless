@@ -4,9 +4,8 @@ import { clean } from './text.mjs'
 // 节奏的数参考 Amaidesu（MIT）的默认值。这里不碰网络、不碰 DSH，时间由外面给，好测。
 
 export const PACE = {
-  batchMs: 3000, // 先攒这么久
-  quietMs: 800, // 又安静了这么久才递
-  maxWaitMs: 30_000, // 弹幕一直不停，也最多等这么久
+  quietMs: 3000, // 防抖：安静了这么久，才把攒着的一起递给她
+  maxWaitMs: 15_000, // 一直不停，也最多攒这么久
   batchSize: 20,
   coldMs: 45_000, // 冷场多久算冷
   selfGapMs: 120_000, // 两次主动开口至少隔这么久
@@ -71,8 +70,7 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     if (busy()) return
     if (pending.length) {
       const hot = pending.some(urgent)
-      const waited = t - first
-      const due = pending.length >= p.batchSize || waited >= p.maxWaitMs || (waited >= p.batchMs && t - last >= p.quietMs)
+      const due = pending.length >= p.batchSize || t - first >= p.maxWaitMs || t - last >= p.quietMs
       if (!hot && (!due || backlog() > p.maxPending)) return
       const batch = pending
       const more = omitted
