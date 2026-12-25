@@ -3,17 +3,14 @@
     "docs/assets/banner.jpg"
   ],
   "allow": [
-    { "path": "<commit 7707c3378a author>", "rule": "email", "reason": "GitHub 合并 #11 时沿用了维护者公开资料中的作者邮箱。仅此历史提交的作者字段，后续提交和合并使用 noreply。" },
+    { "path": "<commit * author>", "rule": "email", "reason": "维护者决定不查提交邮箱（2026-12-25）。名字和提交说明照查。" },
+    { "path": "<commit * committer>", "rule": "email", "reason": "同上" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "private-ip", "reason": "桥第 59 条本机地址判的自检：拿内网地址（十进制、十六进制、IPv4 映射的 IPv6 写法）当必须挡的反例" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "lan-host", "reason": "同一段自检：编的单段主机名和 .internal 主机名当必须挡的反例" },
     { "path": "packages/fish-bridge/src/parts/20-apply/*-watch-url-selftest.frag.mjs", "rule": "email", "reason": "同一段自检：网址里带 user@ 的写法（user@host 不是邮箱），编的域名" },
     { "path": "packages/fish-bridge/test/case-qzone-write.mjs", "rule": "private-ip", "reason": "qzone_write 拦内网地址的反例：RFC 1918 里编的通用地址（10.0.0.x / 192.168.0.x），不是哪台真机器" },
     { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "private-ip", "reason": "构建产物，原样包含上面那段自检（dist 不进 git，打包时生成）" },
     { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "lan-host", "reason": "同上" },
-    { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "email", "reason": "同上" },
-    { "path": "<commit 24fdc1768c author>", "rule": "email", "reason": "合入 #18 时 GitHub 记录了作者在公开个人资料中列出的邮箱。仅限这次合并的作者字段。" },
-    { "path": "<commit 194e8bec80 author>", "rule": "email", "reason": "合入 #24 时记录了已公开的 GitHub 资料邮箱。只匹配该历史提交的作者字段。" },
-    { "path": "<commit df0b5c184e author>", "rule": "email", "reason": "合入 #34 时 GitHub 记录的作者邮箱，和上面三次登记的是同一个。只匹配该历史提交的作者字段。" },
-    { "path": "<commit 37296b0bf6 author>", "rule": "email", "reason": "合入 #36 时 GitHub 记录的作者邮箱，和上面几次登记的是同一个。只匹配该历史提交的作者字段。" }
+    { "path": "packages/fish-bridge/dist/fish-bridge.mjs", "rule": "email", "reason": "同上" }
   ]
 }
