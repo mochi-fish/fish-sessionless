@@ -1,17 +1,17 @@
 // 比较三样东西：清单（应该跑什么）、running.json（实际跑的什么）、磁盘上现在的文件。
 import { existsSync } from 'node:fs'
 import { fingerprint } from './fingerprint.mjs'
+import { OFFICIAL } from './recorder.mjs'
 
 const DAY = 864e5
 const label = p => `${p.package ?? p.name}${p.package && p.version ? ` ${p.version}` : ''}`
 const keyOf = p => p.package ?? p.id ?? p.name
-const official = p => /^@deepseek-ai\//.test(p.name)
 const broken = p => p.state !== 'active' && p.state !== 'disabled'
 
 /** 同一个包可能登记了好几条，清单里只记一次；官方插件跟着 DSH 的版本走，不单独记 */
 function byPackage(plugins) {
   const m = new Map()
-  for (const p of plugins) if (p.state !== 'disabled' && !official(p) && !m.has(keyOf(p))) m.set(keyOf(p), p)
+  for (const p of plugins) if (p.state !== 'disabled' && !OFFICIAL.test(p.name) && !m.has(keyOf(p))) m.set(keyOf(p), p)
   return m
 }
 
@@ -25,8 +25,8 @@ export function makeLock(running, old) {
       id: p.id, name: p.name, package: p.package, version: p.version, path: p.path, sha256: p.sha256, source: source.get(keyOf(p)),
     })),
     also: running.also ?? [],
-    // 写清单时就没跑起来的，以后只提一句
-    failing: running.plugins.filter(broken).map(p => p.id),
+    // 写清单时就没跑起来的，原因没变就只提一句
+    failing: running.plugins.filter(broken).map(({ id, state, error }) => ({ id, state, error })),
   }
 }
 
@@ -39,7 +39,7 @@ export async function compare({ running, lock, backup, now = Date.now(), alive =
     for (const name of running.skipped) problems.push(`被 DSH 跳过：${name}，多半是它声明的 DSH 版本不含 ${running.dsh ?? '现在这版'}`)
     for (const p of running.plugins) {
       if (!broken(p)) continue
-      const known = lock?.failing?.includes(p.id)
+      const known = lock?.failing?.some(f => f.id === p.id && f.state === p.state && f.error === p.error)
       ;(known ? notes : problems).push(`${known ? '写清单时就没跑起来' : '没跑起来'}：${label(p)}（${p.id}，${p.state === 'pending' ? '在等别的插件' : p.state}）${p.error ? ` ${p.error}` : ''}`)
     }
     const files = new Map([...running.plugins, ...(running.also ?? [])].filter(p => p.path && p.sha256).map(p => [p.path, p]))

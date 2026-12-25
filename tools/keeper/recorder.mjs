@@ -10,7 +10,7 @@ import { fingerprint } from './fingerprint.mjs'
 export const name = 'fish-keeper-recorder'
 
 const STATES = ['pending', 'loading', 'active', 'failed', 'disposed', 'unloading']
-const OFFICIAL = /^@deepseek-ai\//
+export const OFFICIAL = /^@deepseek-ai\//
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return undefined } }
 
 function stateOf(entry) {
