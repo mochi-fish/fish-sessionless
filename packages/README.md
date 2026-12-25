@@ -13,7 +13,7 @@
 | [`@mochi-fish/fish-bridge`](fish-bridge/) | 0.2.11 | 在 | DSH 插件「桥」（`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert）：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包。功能开关全部缺省关；没配身份配置时没有主人、门按 `enforce`。源是片段（`src/`），发的是 `scripts/build.mjs` 拼好的单文件 |
 | [`@mochi-fish/fish-telegram`](fish-telegram/) | 0.1.2 | 在 | Telegram 私聊与白名单群，共用她的主会话。需要启用 fish-bridge 0.2.9 或以上版本。 |
 | [`@mochi-fish/fish-minecraft-bot`](fish-minecraft-bot/) | 0.1.0 | 在（不发 npm） | 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它。mineflayer 钉在 GitHub 的一个提交上，等 mineflayer 发了带这个提交的正式版再发 npm |
-| [`@mochi-fish/fish-live`](fish-live/) | 0.1.0 | 在（不发 npm） | DSH 插件「直播」，彩排版：单独的直播会话（主会话的私聊不进去）、弹幕导演、语音队列、给 OBS 用的舞台页、本机控制台。弹幕是模拟的 |
+| [`@mochi-fish/fish-live`](fish-live/) | 0.1.0 | 在（不发 npm） | DSH 插件「直播」，彩排版：单独的直播会话（主会话的私聊不进去）、弹幕导演、语音队列、给 OBS 用的舞台页、本机控制台；能用 MaiCraftMod 一边播一边玩 Minecraft |
 
 ## 它们怎么连
 

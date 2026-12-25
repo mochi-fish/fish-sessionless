@@ -19,13 +19,17 @@ export function blocker(words) {
 const END = /[。！？!?…\n]/
 // 她写的标记：[开心]。名字对不对由外面看，这里只管摘出来，不念
 const MARK = /[[【]([^[\]【】\n]{1,12})[\]】]/g
+// 她让自己在游戏里做的事：[游戏：去砍树]。里面可以有标点，所以要在切句之前摘
+const ORDER = /[[【]\s*游戏\s*[:：]([^\]】\n]{0,200})[\]】]/g
+const ORDER_OPEN = /[[【](?:\s*(?:游(?:戏\s*(?:[:：][^\]】\n]{0,200})?)?)?)$/
 const TAIL = /[。！？!?…”’」』）)\s]/
 
 /**
  * 边生成边切句，emit(句子, [标记])。凑够 min 个字才切，太碎的话声音会一顿一顿；
- * 整轮最多 max 个字，到了就停在上一个完整的句子。
+ * 整轮最多 max 个字，到了就停在上一个完整的句子。order(内容) 收她写给游戏那面的话，说满了字数也照收。
  */
-export function splitter({ min, max }, emit) {
+export function splitter({ min, max }, emit, order = () => {}) {
+  let raw = '' // 还没摘干净的
   let buffer = ''
   let used = 0
   let done = false
@@ -48,8 +52,12 @@ export function splitter({ min, max }, emit) {
   }
   return {
     push(delta) {
+      raw = (raw + delta).replace(ORDER, (_, text) => { order(text.trim()); return '' })
+      const open = raw.search(ORDER_OPEN)
+      const ready = open < 0 ? raw : raw.slice(0, open)
+      raw = raw.slice(ready.length)
       if (done) return
-      buffer += delta
+      buffer += ready
       for (let i = 0; i < buffer.length && !done; i++) {
         if (!END.test(buffer[i])) continue
         let j = i + 1

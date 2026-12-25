@@ -14,7 +14,7 @@
   #mute { background: #c33; border-color: #c33; color: #fff; font-weight: 600; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
   .grow { flex: 1; min-width: 180px; }
-  #error, #biliError, #modelError { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
+  #error, #biliError, #modelError, #gameError { color: light-dark(#b3261e, #ff8a80); } #error { min-height: 1.6em; }
   #keys label { flex: 1; min-width: 180px; } #keys input { width: 100%; }
   #log { border: 1px solid var(--line); border-radius: 6px; height: 280px; overflow: auto; padding: 8px 12px; }
   #log div { overflow-wrap: anywhere; } #log .say { font-weight: 600; }
@@ -54,6 +54,13 @@
     <div class="row"><button>保存</button><button type="button" id="forget">清空已存的</button></div>
   </form>
 </details>
+
+<h2>Minecraft</h2>
+<div>先开游戏、进世界（装了 MaiCraftMod 的那个），开播以后点「让她玩」。她自己决定做什么，你也可以直接派活。点「闭嘴」角色也会停下。</div>
+<div id="game"></div>
+<div id="gameError" role="alert"></div>
+<div class="row"><button id="playOn">让她玩</button><button id="playOff">别玩了</button></div>
+<form id="orderForm" class="row"><input type="text" id="order" aria-label="派活" class="grow" maxlength="200" placeholder="直接派活，比如：砍几棵树，做一把木镐"><button>派活</button></form>
 
 <h2>模拟弹幕</h2>
 <form id="send" class="row">
@@ -113,6 +120,12 @@ function draw(s) {
   $('disconnect').disabled = b.status === 'off'
   $('forget').disabled = b.status !== 'off' || !Object.values(b.saved).some(Boolean)
   for (const [k, has] of Object.entries(b.saved)) $('keys').elements[k].placeholder = has ? '已存' : ''
+  const g = s.game
+  $('game').textContent = { off: '没在玩。', connecting: '正在连 MaiCraft…', held: '停着，等你点「恢复说话」。', playing: g.world ? `在「${g.world}」里玩${g.busy ? '，正在想' : ''}${g.goals ? '，手上有活' : ''}。${g.doing ? '刚才说：' + g.doing : ''}` : '连着，角色还没进世界。' }[g.phase]
+  $('gameError').textContent = g.error || ''
+  $('playOn').disabled = s.phase !== 'live' || g.phase !== 'off'
+  $('playOff').disabled = g.phase === 'off'
+  $('orderForm').querySelector('button').disabled = g.phase !== 'playing'
   const key = s.recent.length + (s.recent.at(-1)?.at ?? '')
   if (key === shown) return
   shown = key
@@ -120,7 +133,7 @@ function draw(s) {
   $('log').replaceChildren(...s.recent.map(e => {
     const row = document.createElement('div')
     row.className = e.type
-    row.textContent = new Date(e.at).toLocaleTimeString() + ' ' + (e.type === 'say' ? '她：' + (e.cues ?? []).map(c => `[${c}]`).join('') + e.text : e.type === 'event' ? e.user + '：' + (e.text || e.kind) : WORD[e.type])
+    row.textContent = new Date(e.at).toLocaleTimeString() + ' ' + (e.type === 'say' ? '她：' + (e.cues ?? []).map(c => `[${c}]`).join('') + e.text : e.type === 'game' ? '游戏：' + e.text : e.type === 'order' ? '去做：' + e.text : e.type === 'event' ? (e.kind === 'mc' ? '[游戏里] ' : '') + e.user + '：' + (e.text || e.kind) : WORD[e.type])
     return row
   }))
   $('log').scrollTop = $('log').scrollHeight
@@ -137,6 +150,12 @@ async function act(action, body = {}) {
 for (const id of ['mute', 'resume', 'stop']) $(id).onclick = () => act(id)
 $('start').onclick = () => act('start', { handoff: $('handoff').value, confirm: $('confirm').checked })
 $('demo').onchange = () => act('demo', { on: $('demo').checked })
+$('playOn').onclick = () => act('play', { on: true })
+$('playOff').onclick = () => act('play', { on: false })
+$('orderForm').onsubmit = async e => {
+  e.preventDefault()
+  if (await act('order', { text: $('order').value })) $('order').value = ''
+}
 $('copyRelay').onclick = () => navigator.clipboard.writeText($('relayUrl').textContent)
 $('copy').onclick = () => navigator.clipboard.writeText($('stage').textContent)
 $('connect').onclick = () => act('bili-connect')

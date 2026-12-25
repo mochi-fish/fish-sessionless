@@ -20,6 +20,8 @@
     "session.mjs",
     "director.mjs",
     "bili.mjs",
+    "game.mjs",
+    "maicraft.mjs",
     "live2d.mjs",
     "live2d-setup.mjs",
     "voice.mjs",
