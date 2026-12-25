@@ -20,9 +20,9 @@ cd tools && npm ci --ignore-scripts && node test/run-all.mjs
 
 ---
 
-## keeper：桌面版的备份
+## keeper：桌面版的维护工具
 
-取快照、核对、还原，再送一份到另一台机器。见 [keeper/README.md](keeper/README.md)。
+看现在跑的是哪个版本；取备份、核对、还原，再送一份到另一台机器。见 [keeper/README.md](keeper/README.md)。
 
 ## run-exclusive.mjs：重测试排队
 

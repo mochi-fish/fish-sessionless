@@ -201,7 +201,8 @@ try {
   writeFileSync(join(profile, 'cordis.yml'), '[]\n')
   const patchFile = join(profile, 'cordis.patch.yml')
   const patch = [
-    { insert: [...names.filter(n => INSERT.has(n)).map(n => ({ id: INSERT.get(n), name: n })), { id: 'host-check-probe', name: pathToFileURL(join(work, 'probe.mjs')).href }] },
+    { insert: [...names.filter(n => INSERT.has(n)).map(n => ({ id: INSERT.get(n), name: n })), { id: 'host-check-probe', name: pathToFileURL(join(work, 'probe.mjs')).href },
+      { id: 'fish-keeper-recorder', name: pathToFileURL(join(TOOLS, 'keeper', 'recorder.mjs')).href, config: { interval: 500 } }] },
     { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { mock: { api: 'openai-completions', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
       headers: { Authorization: 'Bearer mock' }, models: [{ id: 'mock', name: 'mock', contextWindow: 128000, maxTokens: 4096, reasoningEfforts: false }] } } } },
     { id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } },
@@ -258,6 +259,11 @@ export function apply(ctx) {
     report.bridge = status
     check('桥写了状态文件', status)
   }
+  const running = await until('版本记录', () => readJson(join(dshHome, 'keeper', 'running.json')), 20_000).catch(() => undefined)
+  const recorded = name => running?.plugins.some(p => p.package === name && p.version === report.plugins[name].version && p.state === 'active' && p.sha256)
+  const unrecorded = names.filter(n => !recorded(n))
+  check('版本记录和装的一致', running?.dsh === actual && !running.skipped.length && !unrecorded.length,
+    !running ? '没写出来' : `DSH ${running.dsh}${unrecorded.length ? '，没记对：' + unrecorded.join('、') : ''}`)
   const session = readJson(join(fishRoot, 'home.json'))?.sessionId
   await stop()
   // 直播接在她自己的会话里播，要先知道那条会话的编号，所以放在重启以后查
