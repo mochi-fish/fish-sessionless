@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -64,6 +65,8 @@ test('B 站：连上、收各种消息、去重、压缩包，断开时关场', 
 
 test('B 站：断线自己连回来；场次过期或被关就重开一场', async t => {
   const { mock, events, bili, on } = await setup(t, { timing: { appBeat: 40 } })
+  const signals = []
+  t.mock.method(globalThis, 'AbortController', class extends AbortController { constructor() { super(); signals.push(this.signal) } })
   bili.connect()
   await on()
   mock.drop()
@@ -77,6 +80,7 @@ test('B 站：断线自己连回来；场次过期或被关就重开一场', asy
   mock['/v2/app/heartbeat'] = () => { delete mock['/v2/app/heartbeat']; return [7003, '心跳过期'] }
   await until(() => mock.games === 3, '又重开')
   await on()
+  assert.equal(getEventListeners(signals[0], 'abort').length, 1, '重连几次也只留一个监听器')
   mock.send(dm('9', '还在吗'))
   await until(() => events.length === 1, '还收得到')
 })

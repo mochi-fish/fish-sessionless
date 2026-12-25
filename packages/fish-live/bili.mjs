@@ -144,9 +144,11 @@ export function createBili({ directory, host = HOST, accept, timing }) {
     ws.binaryType = 'arraybuffer'
     const timers = []
     let heard = Date.now()
+    let onAbort
     return new Promise((resolve, reject) => {
       const lost = (message, code) => reject(new BiliError(message, code))
-      signal.addEventListener('abort', () => lost('断开了'), { once: true })
+      onAbort = () => lost('断开了')
+      signal.addEventListener('abort', onAbort)
       ws.onopen = () => ws.send(pack(OP.auth, auth))
       ws.onerror = ws.onclose = () => lost('和 B 站的连接断了，正在重连。')
       ws.onmessage = ({ data }) => {
@@ -169,6 +171,7 @@ export function createBili({ directory, host = HOST, accept, timing }) {
         }, t.appBeat))
       }
     }).finally(() => {
+      signal.removeEventListener('abort', onAbort)
       timers.forEach(clearInterval)
       ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null
       ws.close()
