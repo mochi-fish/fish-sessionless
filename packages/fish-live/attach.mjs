@@ -1,7 +1,7 @@
 // 在主人已有的会话里直播。她照常带着整条会话，要出声就调用 live_say，正文不念。
 // 弹幕那几轮按「外人的话」标，能用哪些工具由 fish-bridge 的门按轮判，和 QQ 群一样；没装那道门时，这里自己只放行 live_say。
 // 导播的话里没有别人说的，按「执行请求」递，不算谁在说话，和主人自己说话的那几轮一样不限工具。
-// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声和做游戏里的事。
+// 游戏里的情况也按「执行请求」递，但那是动手的那一面看过公屏、牌子、名字以后写的，可能带着别人的话，所以那几轮只能出声。
 
 import { GAME_RULE } from './game.mjs'
 
@@ -10,11 +10,6 @@ const GATE = Symbol.for('fish-ledger/bridge-gate')
 // 观众引起的那几轮最多能用这些：@mochi-fish/audience 的表里不看参数就放的。那道门可以再收紧，放不宽。
 // 要看参数才放的（读文件、翻记录这些）不列：门设成只记不挡（audit）时，没有人替它们看参数
 const AT_MOST = new Set([SAY, 'growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query', 'im_send', 'sts', 'telegram', 'qq', 'compress', 'send_meme', 'search_meme_wiki'])
-
-// 游戏里的事，不管谁引起的都放：fish-bridge 的 mc，和发到游戏里的 im_send。
-// mc 的 run 不算：它跑的是一段程序，不只是游戏里的动作
-const inGame = ({ name, arguments: args }) => (name === 'mc' && ['join', 'leave', 'look', 'stop'].includes(args?.action))
-  || (name === 'im_send' && /^mc:/.test(args?.chat))
 
 /** 还没写完的 JSON 参数里，text 已经写出来的部分。半个转义符先不算。 */
 export function partialText(json) {
@@ -84,8 +79,8 @@ export function attach(ctx, { sessionId: id, cues, on }) {
   ctx.on('agent/created', ({ agent }) => register(agent))
 
   ctx.tools.guard(exec => {
-    if (!mine(exec.agent) || exec.name === SAY || inGame(exec)) return
-    if (round?.game) return '这一轮里有游戏里来的话，只能出声和做游戏里的事，不能用这个工具。'
+    if (!mine(exec.agent) || exec.name === SAY) return
+    if (round?.game) return '这一轮里有游戏里来的话，只能出声，不能用别的工具。'
     if (!round?.guest || (globalThis[GATE] && AT_MOST.has(exec.name))) return
     return '这一轮是直播间观众引起的，不能用这个工具。'
   })
