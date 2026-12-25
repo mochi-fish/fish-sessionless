@@ -195,7 +195,7 @@ export async function mount (opts = {}) {
   let mod
   try {
     mod = await import(pathToFileURL(bridgeFile).href + '?m=' + Date.now() + Math.random())
-    if (typeof opts.beforeApply === 'function') await opts.beforeApply()
+    if (typeof opts.beforeApply === 'function') await opts.beforeApply(ctx)
     mod.apply(ctx, config)
   } finally {
     globalThis.setInterval = origSetInterval
