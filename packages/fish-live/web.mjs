@@ -102,6 +102,7 @@ export function panelHandler(show) {
     cue: body => show.cue(String(body.name)),
     play: body => show.play(body.on === true),
     order: body => show.order(String(body.text ?? '')),
+    layout: body => show.arrange(body),
     demo: body => show.setDemo(body.on === true),
     event: body => ({ taken: show.take(body) }),
     'bili-save': body => { show.bili.save(body); return show.state() },

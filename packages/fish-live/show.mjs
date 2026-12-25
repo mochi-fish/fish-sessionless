@@ -35,6 +35,14 @@ const cueRules = cues => cues.length
 /** 在主人已有的会话里开播时的头一条。规矩写在 live_say 的说明里，每次请求都带着，压缩了也丢不掉 */
 const attachedOpen = handoff => `【导播】开播了，这场在这条会话里播，要说出口的话都用 ${SAY} 念。${handoff && '\n这场要讲的：' + handoff}\n跟大家打个招呼。`
 
+/** 舞台页上能各自挪的三样：x、y 是挪开画面的百分之几（往右、往下为正），size 是倍数 */
+const PARTS = ['model', 'chat', 'caption']
+const RANGE = { x: [-100, 100, 0], y: [-100, 100, 0], size: [0.2, 3, 1] }
+const layoutOf = raw => Object.fromEntries(PARTS.map(part => [part, Object.fromEntries(Object.entries(RANGE).map(([k, [min, max, usual]]) => {
+  const n = raw?.[part]?.[k]
+  return [k, Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : usual]
+}))]))
+
 export const systemOf = (persona, handoff, cues = []) => `${persona}\n\n${RULES}${cueRules(cues)}\n\n公开交接单（主人看过，可以公开讲）：\n${handoff}`
 
 const GAME_ON = '【导播】Minecraft 开了，你一边直播一边玩，角色由你自己操作。先跟大家说一声要开始玩了，再定第一件事。'
@@ -57,6 +65,10 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   const relayKey = keyOf('relay-key')
   const controlKey = keyOf('control-key')
   const handoffFile = join(directory, 'handoff.txt')
+
+  const layoutFile = join(directory, 'layout.json')
+  let layout = layoutOf()
+  try { layout = layoutOf(JSON.parse(readFileSync(layoutFile, 'utf8'))) } catch { /* 没调过，或者文件坏了：用原来的位置 */ }
 
   const libDir = join(directory, 'live2d')
   let model, modelError
@@ -267,6 +279,14 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
+  /** 主人在控制台上挪舞台页的东西，马上生效，下次开播也还是这样 */
+  function arrange(value) {
+    layout = layoutOf({ ...layout, ...value })
+    writeFileSync(layoutFile, JSON.stringify(layout), { mode: 0o600 })
+    broadcast('layout', layout)
+    return state()
+  }
+
   function setDemo(value) {
     clearInterval(demo)
     demo = undefined
@@ -281,7 +301,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   function state() {
     return {
       phase, error, demo: demo !== undefined, key, relayKey, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
-      stage: live(), attached: desk !== undefined, sessionId: session?.id, thinking: thinking !== undefined,
+      layout, stage: live(), attached: desk !== undefined, sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
       pending: director?.pending ?? 0, backlog: voice?.backlog ?? 0,
       count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), relay, game: game.state(), model: { cues: model?.cues ?? [], error: modelError },
@@ -289,12 +309,12 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   }
 
   return {
-    key, relayKey, controlKey, state, start, stop, mute, resume, take, relayed, cue, setDemo, bili, play, order,
+    key, relayKey, controlKey, state, start, stop, mute, resume, take, relayed, cue, arrange, setDemo, bili, play, order,
     async close() { await Promise.all([stop(), bili.disconnect()]); desk?.close() },
     join(send, preview) {
       const s = { send, preview }
       stages.add(s)
-      send('hello', { phase, model: model?.info })
+      send('hello', { phase, layout, model: model?.info })
       if (voice?.current) send('line', voice.current)
       return () => stages.delete(s)
     },
