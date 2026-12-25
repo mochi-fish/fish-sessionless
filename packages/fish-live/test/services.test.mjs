@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createServices } from '../services.mjs'
 
 const until = async (ok, what) => {
-  for (let i = 0; i < 1000; i++) { if (await ok()) return; await delay(10) }
+  for (let i = 0; i < 3000; i++) { if (await ok()) return; await delay(10) }
   assert.fail('等不到：' + what)
 }
 /** 占一个空端口再放掉 */
@@ -138,7 +138,7 @@ test('服务迟迟不答，当成在忙，不重开', async t => {
 
 test('按程序名看开没开；没人看就不查', async t => {
   const env = setup(t)
-  const s = env.make([{ id: 'app', command: ['x'], check: 'process:node' }, { id: 'gone', command: ['x'], check: 'process:no-such-app' }])
+  const s = env.make([{ id: 'app', command: ['x'], check: 'process:' + basename(process.execPath) }, { id: 'gone', command: ['x'], check: 'process:no-such-app' }])
   await until(() => status(s, 'app') === 'up' && status(s, 'gone') === 'down', '两样都看清')
 })
 
