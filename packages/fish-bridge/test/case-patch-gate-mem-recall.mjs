@@ -291,13 +291,26 @@ const identityOf = async (B, brief = '') => {
 }
 const memOf = (t) => (t.includes('还有一本叫 Nowledge Mem') ? t.slice(t.indexOf('还有一本叫 Nowledge Mem')) : '')
 const SAVE_ON = '每一轮结束，这一轮收到的话，和你在桌面这个对话里直接写的回话（那一步没调工具的），会自动存进 Mem；你用 im_send 发出去的话不单独存，不过群里叫到你时附来的「群里前面这几句」里要是带着你说过的话（标「你」的那几行），会跟着那条消息一起存进去。'
-const RECALL_ON = '有时候这一轮收到的话后面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。'
+const RECALL_ON = '有时候这一轮收到的话前面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。'
 let memPart = memOf(await identityOf(A))
 ok(memPart.includes(SAVE_ON), 'f) 两个开关开着：说会自动存，存的是收到的话和她直接写的回话，im_send 发出去的不存')
 ok(memPart.includes(RECALL_ON), 'f2) 说回忆是什么：Mem 按这一轮收到的话从记下的东西里搜的，这一轮结束就不在上下文里，记下的还在')
 ok(memPart.includes('thread_search 找存进 Mem 的对话原文') && !memPart.includes('2026-11-06') && !memPart.includes('没存'), 'f3) thread_search 那句不再说「11-06 到 11-12 没存」')
 ok(!memPart.includes('想留下就自己 memory_add') && !memPart.includes('按那句话') && !memPart.includes('他'), 'f4) 不叫她再 memory_add 一遍、不说「按那句话」、没有「他」')
 ok(JSON.stringify(status().memSwitches) === JSON.stringify({ recall: true, sync: true, pattern: false }), `f5) status.memSwitches（${JSON.stringify(status().memSwitches)}）`)
+
+// nowledge 本地版写了 captureTools：写了哪几样，身份段就说哪几样会存
+for (const [tools, has, not] of [
+  ['im_send,live_say,mc_chat', '直接写的、im_send 发的、直播里念的、Minecraft 公屏上打的）会自动存进 Mem', ['不单独存']],
+  ['im_send', '直接写的、im_send 发的）会自动存进 Mem', ['不单独存', '直播里念的', 'Minecraft']],
+  ['"live_say"', '直接写的、直播里念的）会自动存进 Mem。你用 im_send 发出去的话不单独存。', ['im_send 发的', 'Minecraft']],
+]) {
+  const lines = yml('true', 'true').split('\r\n')
+  lines.splice(lines.indexOf('    syncOnTurnEnd: true') + 1, 0, '    captureTools: ' + tools)
+  writeFileSync(YML, lines.join('\r\n'))
+  const speaking = memOf(await identityOf(await boot()))
+  ok(speaking.includes(has) && !not.some((w) => speaking.includes(w)), `f6) captureTools 写 ${tools}：只说这几样会存`)
+}
 
 // ---- B8 her_leave（装着的 dsh-fish、0.9.8 构建的 LETTER_BRIEF 原文：只读源码文字，不跑它的代码）----
 const briefOf = (file) => {
