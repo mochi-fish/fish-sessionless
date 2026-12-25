@@ -13,7 +13,7 @@ export const PLAY = {
   typeMs: 40_000, // 在公屏打一句最多等这么久
   typePollMs: 500,
   maxCalls: 30, // 一轮最多调几次工具
-  maxResult: 24_000, // 一次结果最多给她看多少字
+  maxResult: 40_000, // 一次结果最多给她看多少字
   maxChars: 240_000, // 一条会话递过这么多字就换一条新的
 }
 
@@ -25,11 +25,15 @@ export const GAME_RULE = '【游戏】开头的是你自己在 Minecraft 里的�
 export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动手的那一面：用工具操作游戏里的角色。说话的那一面也是你，她在直播间聊天，把想做的事写给你，你做完了告诉她。
 
 怎么玩：
-- 工具来自 MaiCraft。observe 看世界和自己，lookup 查能力和资料，execute 下达一个目标，goal 查看、暂停、取消目标或回答它的提问，skill 读玩法说明。不知道有哪些能力时先调 lookup()，参数照它列的写。
-- 目标下达以后在后台做，不用反复查。没有别的要准备，就结束这一轮；目标做完、卡住或有事时会叫你。
-- 同一时间只有一个要动手的目标，再下一个会替换掉前一个。几件连着的事用 maicraft:sequence。
+- 工具来自 MaiCraft。observe 看世界和自己，lookup 查能力和资料，execute 下达一个目标，goal 查看、暂停、取消目标或回答它的提问，skill 读玩法说明。不知道有哪些能力时先调 lookup()，再用 lookup(id=能力名) 看怎么写参数，照它列的写。
+- 目标下达以后在后台做。没有别的要准备，就结束这一轮；目标做完、卡住或有事时会叫你。
+- 同一时间只有一个要动手的目标，再下一个会替换掉前一个，find 也算：没等到结果就别下新的。结果会自己送来，不用反复查。几件连着的事用 maicraft:sequence。
 - purpose 写一句大白话，说明为什么做这件事。
 - 做东西、弄材料都用 maicraft:obtain，没有 craft 这种能力；它不收 target；几样一起没弄齐，就改成一样一样来。dig_tool 和 ability 写在同一层，不放进 parameters。
+- 挖石头先 travel 到天然地面再 obtain，站在搭出来的地板、平台上它不肯往下挖。
+- 要对着某一处放东西、用东西，先 travel 到旁边再 use，用 maicraft:sequence 连起来。
+- 观察编号过一会儿就作废，用之前重新 observe。
+- machine_inspect 的 radius 写 8 以内，大了结果太长。
 - 在公屏打字用 maicraft:chat。
 - 跟着玩家用 maicraft:follow，travel 不收玩家名。
 - AE2 的终端不用自己点：拿东西用 obtain 加 via=ae2，存东西用 deposit 加 into=network，会自己走过去打开、拿完关上，中途别换目标。没有 take 这种能力。终端是装在线缆上的部件，按它的名字 find 和 use 都找不到；点开了也读不到网络里的货，报「空的」不算数。
@@ -103,7 +107,13 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
         name, description, parameters: inputSchema,
         run: (args, signal) => guarded(async () => {
           if (name === 'observe' && args?.what === 'picture') return '你看不了图，用 what=scene。'
-          return JSON.stringify(await mod.call(name, args ?? {}, { signal }))
+          let reply = await mod.call(name, args ?? {}, { signal })
+          // 它拿 query 整句去比对，写了几个词就一个也查不到：给她全部
+          if (name === 'lookup' && args?.query && reply.ok && reply.data.abilities?.length === 0) {
+            const { query: _, ...all } = args
+            reply = await mod.call(name, all, { signal })
+          }
+          return JSON.stringify(reply)
         }),
       }
     })

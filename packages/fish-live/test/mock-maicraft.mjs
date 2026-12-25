@@ -75,7 +75,7 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
       return g
     }
     if (name === 'observe') return { summary: '附近有几棵橡树' }
-    return { abilities: ['maicraft:obtain(item, count)'] }
+    return { abilities: args.query ? [] : ['maicraft:obtain(item, count)'] }
   }
 
   const server = createServer(async (req, res) => {

@@ -171,6 +171,7 @@ test('玩一会儿：进世界、派活、做完叫醒、说一句给直播间',
   await until(() => b.said.length === 2, '派活')
   assert.match(b.said[1], /"砍几棵 树"/)
   assert.match(await b.use('observe', { what: 'picture' }), /看不了图/)
+  assert.match(await b.use('lookup', { query: '挖 石头' }), /maicraft:obtain/)
   assert.equal(mod.goals.length, 0)
   const made = JSON.parse(await b.use('execute', { goal: { ability: 'maicraft:obtain' } }))
   assert.equal(made.data.goal_id, 1)
