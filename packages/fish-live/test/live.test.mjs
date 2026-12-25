@@ -77,12 +77,19 @@ test('导演：攒一批再递；她在想或积压太多就先等', () => {
   assert.equal(s.asked.length, 0)
   s.busy = false
   s.backlog = 2
-  s.run(1000)
+  s.run(1500)
   assert.equal(s.asked.length, 0)
   s.backlog = 1
   s.run(100)
   assert.equal(s.asked.length, 1)
   assert.match(s.asked[0].text, /"一"[\s\S]*"二"/)
+})
+
+test('导演：弹幕一直不停，也最多攒 15 秒', () => {
+  const s = stageFor()
+  for (let i = 0; i < 16; i++) { s.d.take({ user: '甲', text: '第' + i }); s.run(1000) }
+  assert.equal(s.asked.length, 1)
+  assert.match(s.asked[0].text, /"第14"/)
 })
 
 test('导演：醒目留言马上递，刷屏时丢旧弹幕不丢醒目留言', () => {
@@ -365,7 +372,7 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
   const dir = temp(t)
   let on, system
   const said = []
-  const show = createShow({}, { blocked: ['坏词'], pace: { batchMs: 0, quietMs: 0 } }, dir, {
+  const show = createShow({}, { blocked: ['坏词'], pace: { quietMs: 0 } }, dir, {
     async open(_ctx, o) {
       ({ on, system } = o)
       return {
