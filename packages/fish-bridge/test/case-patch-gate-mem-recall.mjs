@@ -299,13 +299,17 @@ ok(memPart.includes('thread_search 找存进 Mem 的对话原文') && !memPart.i
 ok(!memPart.includes('想留下就自己 memory_add') && !memPart.includes('按那句话') && !memPart.includes('他'), 'f4) 不叫她再 memory_add 一遍、不说「按那句话」、没有「他」')
 ok(JSON.stringify(status().memSwitches) === JSON.stringify({ recall: true, sync: true, pattern: false }), `f5) status.memSwitches（${JSON.stringify(status().memSwitches)}）`)
 
-// nowledge 本地版写了 captureTools：im_send 发的也存，身份段照实说
-{
+// nowledge 本地版写了 captureTools：写了哪几样，身份段就说哪几样会存
+for (const [tools, has, not] of [
+  ['im_send,live_say,mc_chat', '直接写的、im_send 发的、直播里念的、Minecraft 公屏上打的）会自动存进 Mem', ['不单独存']],
+  ['im_send', '直接写的、im_send 发的）会自动存进 Mem', ['不单独存', '直播里念的', 'Minecraft']],
+  ['"live_say"', '直接写的、直播里念的）会自动存进 Mem。你用 im_send 发出去的话不单独存。', ['im_send 发的', 'Minecraft']],
+]) {
   const lines = yml('true', 'true').split('\r\n')
-  lines.splice(lines.indexOf('    syncOnTurnEnd: true') + 1, 0, '    captureTools: im_send,live_say,mc_chat')
+  lines.splice(lines.indexOf('    syncOnTurnEnd: true') + 1, 0, '    captureTools: ' + tools)
   writeFileSync(YML, lines.join('\r\n'))
   const speaking = memOf(await identityOf(await boot()))
-  ok(speaking.includes('im_send 发的、直播里念的）会自动存进 Mem') && !speaking.includes('不单独存'), 'f6) 写了 captureTools：说 im_send 发的也会存')
+  ok(speaking.includes(has) && !not.some((w) => speaking.includes(w)), `f6) captureTools 写 ${tools}：只说这几样会存`)
 }
 
 // ---- B8 her_leave（装着的 dsh-fish、0.9.8 构建的 LETTER_BRIEF 原文：只读源码文字，不跑它的代码）----

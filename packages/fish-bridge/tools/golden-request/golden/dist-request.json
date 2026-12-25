@@ -1,6 +1,6 @@
 {
  "bridge": "fish-bridge.mjs",
- "sha256": "bd7978a04fcfb48062882b5677fc4fdbb9b2446c30ba2df99edfe61224752a1f",
+ "sha256": "ce7fd620a4f6952121888baf88f1343d6b970dfc71d6764ebc601d18e35612f9",
  "identity": {
   "ok": true,
   "why": null
