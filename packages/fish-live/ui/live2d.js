@@ -1,6 +1,47 @@
 // 舞台页上的 Live2D 模型。只在配了模型时加载；三个组件由 live2d-setup.mjs 下好。
 /* global PIXI */
-async function startModel(base, info, mouthOpen) {
+
+/** 返回 { cue, think }，立刻能用；模型画出来时 body 有 modeled，没有就显示画的鱼 */
+function startModel(base, info, mouthOpen) {
+  let now // 正画着的那个
+  let mood
+  let thinking = false
+  keep().catch(err => console.error('Live2D 没加载：' + err.message))
+  return {
+    cue(name) {
+      const { move, motion } = info.cues[name] ?? {}
+      if (!move && motion === undefined) mood = name
+      now?.cue(name)
+    },
+    think(on) { thinking = on; now?.think(on) },
+  }
+
+  // 显卡重置、浏览器刚启动时，画面会整个丢掉，引擎自己接不回来：扔了重画一个
+  async function keep() {
+    await loadLibs(base)
+    let wait = 500
+    for (let tries = 1;; tries++) {
+      const model = await stand(base, info, mouthOpen)
+      const from = performance.now()
+      if (!model.isLost()) {
+        now = model
+        if (mood) model.cue(mood)
+        model.think(thinking)
+        document.body.classList.add('modeled')
+      }
+      await model.lost
+      now = undefined
+      document.body.classList.remove('modeled')
+      model.destroy()
+      if (performance.now() - from > 60_000) wait = 500
+      console.warn(`模型的画面丢了，${wait} 毫秒后重画（第 ${tries} 次）`)
+      await new Promise(r => setTimeout(r, wait))
+      wait = Math.min(wait * 2, 30_000)
+    }
+  }
+}
+
+async function loadLibs(base) {
   for (const name of ['live2dcubismcore.min.js', 'pixi.min.js', 'cubism.min.js']) {
     await new Promise((resolve, reject) => {
       const s = document.createElement('script')
@@ -10,11 +51,22 @@ async function startModel(base, info, mouthOpen) {
       document.head.append(s)
     })
   }
-  const { Live2DModel, Live2DPlugin } = PIXI.live2d
-  PIXI.extensions.add(Live2DPlugin)
+  PIXI.extensions.add(PIXI.live2d.Live2DPlugin)
+}
+
+async function stand(base, info, mouthOpen) {
   const app = new PIXI.Application()
   await app.init({ resizeTo: window, preference: 'webgl', backgroundAlpha: 0, antialias: true })
-  const model = await Live2DModel.from(base + info.model, { autoFocus: false, autoHitTest: false, eyeBlink: false })
+  let isLost = false
+  const lost = new Promise(resolve => app.canvas.addEventListener('webglcontextlost', () => { isLost = true; resolve() }))
+  let model
+  try {
+    model = await PIXI.live2d.Live2DModel.from(base + info.model, { autoFocus: false, autoHitTest: false, eyeBlink: false })
+  } catch (err) {
+    // 加载到一半画面丢了也会报错，那就重来；别的错重来也没用
+    if (!isLost) { app.destroy({ removeView: true }); throw err }
+    return { lost, isLost: () => true, destroy: () => app.destroy({ removeView: true }) }
+  }
   const inner = model.internalModel
   app.canvas.id = 'model'
   document.body.prepend(app.canvas)
@@ -38,6 +90,7 @@ async function startModel(base, info, mouthOpen) {
   let moves = [] // 正在做的动作：{ frames, from }
   let blinkAt = performance.now() + 2000
   let last = performance.now()
+  let release
 
   function pose() {
     const now = performance.now()
@@ -76,7 +129,10 @@ async function startModel(base, info, mouthOpen) {
       const cue = info.cues[name] ?? { face: {} }
       if (cue.move) return moves.push({ frames: cue.move, from: performance.now() })
       if (cue.motion !== undefined) return model.motion('Act', cue.motion, 3)
-      for (const f of face.values()) f.on = false
+      clearTimeout(release)
+      const relax = () => { for (const f of face.values()) f.on = false }
+      relax()
+      if (cue.hold) release = setTimeout(relax, cue.hold)
       for (const [id, value] of Object.entries(cue.face ?? {})) {
         const f = face.get(id) ?? { shown: value, weight: 0 }
         face.set(id, Object.assign(f, { value, on: true }))
@@ -90,5 +146,9 @@ async function startModel(base, info, mouthOpen) {
     },
     /** 想事情的时候往上看 */
     think(on) { inner.focusController.focus(on ? 0.35 : 0, on ? 0.5 : 0) },
+    lost,
+    isLost: () => isLost,
+    /** 贴图留着，重画时还要用 */
+    destroy() { clearTimeout(release); app.destroy({ removeView: true }, { children: true }) },
   }
 }

@@ -136,10 +136,7 @@ on('hello', ({ model: info }) => {
   asked = true
   const script = document.createElement('script')
   script.src = base + 'live2d.js'
-  script.onload = () => window.startModel(base, info, () => open).then(m => {
-    model = m
-    document.body.classList.add('modeled')
-  }, err => console.error('Live2D 没加载：' + err.message))
+  script.onload = () => { model = window.startModel(base, info, () => open) }
   document.head.append(script)
 })
 on('event', ({ kind, user, text }) => {

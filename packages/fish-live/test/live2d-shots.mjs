@@ -50,11 +50,16 @@ try {
   await cdp('Emulation.setDefaultBackgroundColorOverride', { color: { r: 42, g: 93, b: 124, a: 1 } })
   const began = Date.now()
   await cdp('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/fish-live/stage/k/` })
-  while (!await run('document.body?.classList.contains("modeled")')) {
-    if (Date.now() - began > 60_000) throw new Error('60 秒还没加载好。')
-    await delay(200)
+  // 浏览器刚起来时画面可能丢一次，等它连着两秒都在
+  const drawn = async () => {
+    const from = Date.now()
+    for (let since; !since || Date.now() - since < 2000; await delay(100)) {
+      if (Date.now() - from > 60_000) throw new Error('60 秒还没加载好。')
+      since = await run('document.body?.classList.contains("modeled")') ? since ?? Date.now() : undefined
+    }
   }
-  console.log(`加载用了 ${Date.now() - began} 毫秒`)
+  await drawn()
+  console.log(`加载用了 ${Date.now() - began - 2000} 毫秒`)
   const shot = async name => {
     const { data } = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 80, clip: { x: 960, y: 0, width: 960, height: 1080, scale: 0.5 } })
     writeFileSync(join(out, name + '.jpg'), Buffer.from(data, 'base64'))
@@ -71,6 +76,10 @@ try {
     send('cue', { name: '平常' })
     await delay(1200)
   }
+  await run('document.getElementById("model").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()')
+  await delay(300)
+  await drawn()
+  await shot('画面丢了再画')
   console.log('截好了：' + ['平常', ...Object.keys(cues)].join('、'))
 } finally {
   child.kill()

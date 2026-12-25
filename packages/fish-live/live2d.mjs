@@ -9,18 +9,20 @@ export const LIBS = ['live2dcubismcore.min.js', 'pixi.min.js', 'cubism.min.js']
 const TYPES = { '.json': 'application/json', '.moc3': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
 /**
  * 很多模型不带表情文件。Live2D 的标准参数名是通用的，拿它们拼几个，模型没有的参数就不写。
- * face 一直保持到换下一个；move 是 [毫秒, 参数] 的关键帧，加在原来的姿势上，做完就没了。
+ * face 一直保持到换下一个，写了 hold（毫秒）就到时自己收回来；move 是 [毫秒, 参数] 的关键帧，加在原来的姿势上，做完就没了。
  */
 export const PRESETS = {
-  开心: { face: { ParamMouthForm: 1, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamEyeLOpen: 0.75, ParamEyeROpen: 0.75, ParamBrowLY: 0.4, ParamBrowRY: 0.4, ParamCurlSmile: 0.85 } },
-  害羞: { face: { ParamCheek: 1, ParamMouthForm: 0.4, ParamEyeLOpen: 0.7, ParamEyeROpen: 0.7, ParamEyeBallX: 0.5, ParamEyeBallY: -0.5, ParamBrowLAngle: -0.4, ParamBrowRAngle: -0.4 } },
-  难过: { face: { ParamMouthForm: -1, ParamEyeLOpen: 0.65, ParamEyeROpen: 0.65, ParamEyeBallY: -0.4, ParamBrowLY: -0.3, ParamBrowRY: -0.3, ParamBrowLAngle: -0.8, ParamBrowRAngle: -0.8, ParamBrowLForm: -0.8, ParamBrowRForm: -0.8 } },
-  生气: { face: { ParamMouthForm: -0.8, ParamEyeLOpen: 0.85, ParamEyeROpen: 0.85, ParamBrowLY: -0.8, ParamBrowRY: -0.8, ParamBrowLAngle: 0.8, ParamBrowRAngle: 0.8 } },
-  惊讶: { face: { ParamMouthForm: -0.2, ParamEyeLOpen: 1.3, ParamEyeROpen: 1.3, ParamBrowLY: 1, ParamBrowRY: 1 } },
+  开心: { face: { ParamMouthForm: 1, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamEyeLOpen: 0.7, ParamEyeROpen: 0.7, ParamBrowLY: 1, ParamBrowRY: 1, ParamCurlSmile: 0.85, ParamAngleY: 5, ParamAngleZ: 7 } },
+  大笑: { face: { ParamMouthForm: 1, ParamEyeLSmile: 1, ParamEyeRSmile: 1, ParamEyeLOpen: 0, ParamEyeROpen: 0, ParamCurlSmile: 0.85, ParamAngleY: 8 } },
+  害羞: { face: { ParamCheek: 1, ParamMouthForm: 0.6, ParamEyeLOpen: 0.65, ParamEyeROpen: 0.65, ParamEyeBallX: 0.9, ParamEyeBallY: -0.5, ParamBrowLAngle: -1, ParamBrowRAngle: -1, ParamAngleX: -18, ParamAngleY: -10, ParamAngleZ: -14, ParamBodyAngleZ: -4 } },
+  难过: { face: { ParamCheek: 0, ParamMouthForm: -1, ParamEyeLOpen: 0.8, ParamEyeROpen: 0.8, ParamEyeBallY: 0.5, ParamBrowLAngle: -1, ParamBrowRAngle: -1, ParamBrowLY: 1, ParamBrowRY: 1, ParamAngleY: -18, ParamAngleZ: -8 } },
+  生气: { face: { ParamMouthForm: -1, ParamEyeLOpen: 0.55, ParamEyeROpen: 0.55, ParamEyeBallY: 0.4, ParamBrowLAngle: 1, ParamBrowRAngle: 1, ParamBrowLY: -1, ParamBrowRY: -1, ParamAngleY: -18 } },
+  惊讶: { hold: 1500, face: { ParamMouthForm: -0.6, ParamMouthOpenY: 0.5, ParamBrowLY: 1, ParamBrowRY: 1, ParamAngleY: 14, ParamBodyAngleY: 6 } },
   眨眼: { move: [[0, {}], [120, { ParamEyeLOpen: -1, ParamMouthForm: 0.6 }], [650, { ParamEyeLOpen: -1, ParamMouthForm: 0.6 }], [850, {}]] },
   点头: { move: [[0, {}], [200, { ParamAngleY: -22 }], [420, { ParamAngleY: 4 }], [640, { ParamAngleY: -18 }], [900, {}]] },
-  摇头: { move: [[0, {}], [200, { ParamAngleX: -20 }], [480, { ParamAngleX: 20 }], [760, { ParamAngleX: -16 }], [1050, {}]] },
+  摇头: { move: [[0, {}], [220, { ParamAngleX: -28 }], [540, { ParamAngleX: 28 }], [860, { ParamAngleX: -22 }], [1150, {}]] },
   歪头: { move: [[0, {}], [300, { ParamAngleZ: 20, ParamBodyAngleZ: 4 }], [1500, { ParamAngleZ: 20, ParamBodyAngleZ: 4 }], [1900, {}]] },
+  打招呼: { move: [[0, {}], ...[1, -1, 1, -1].map((side, i) => [350 + i * 500, { ParamAngleZ: 18 * side, ParamBodyAngleZ: 8 * side, ParamMouthForm: 1, ParamEyeLSmile: 1, ParamEyeRSmile: 1 }]), [2250, {}]] },
 }
 
 const NAME = /^[^[\]【】\s]{1,12}$/
@@ -69,7 +71,7 @@ export function loadModel(config, libDir) {
   /** 去掉模型没有的参数；一个也不剩就是做不了 */
   function trim(cue) {
     if (cue.expression !== undefined || cue.motion !== undefined) return cue
-    const out = cue.face ? { face: only(cue.face) } : { move: cue.move.map(([at, pose]) => [at, only(pose)]) }
+    const out = cue.face ? { ...cue, face: only(cue.face) } : { move: cue.move.map(([at, pose]) => [at, only(pose)]) }
     return (out.face ? [out.face] : out.move.map(m => m[1])).some(p => Object.keys(p).length) ? out : undefined
   }
 
