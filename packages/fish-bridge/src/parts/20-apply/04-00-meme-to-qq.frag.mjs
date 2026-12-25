@@ -2,7 +2,7 @@
   const memeAdapter = {
     name: 'qqbot_send_file',
     get description () {
-      return (channels.has('telegram') ? 'Telegram 用 telegram:owner、telegram:聊天ID 或 telegram:群ID:话题ID。表情包和 tg-sticker- 编号可发到 QQ 或 Telegram。' : '') + ('把一张图发到 QQ 聊天：表情包先用 send_meme 拿候选，file_path 填挑中那张的 absPath；doubao_paint 画的图，file_path 填回执里的路径。chat 填聊天地址（如 qq:group:' + EXAMPLE_GROUP() + '）。可以跟一句话一起发，也可以只发图。只接受表情包图库里的图片和 doubao_paint 画的图。')
+      return (channels.has('telegram') ? 'Telegram 用 telegram:owner、telegram:private:用户ID、telegram:聊天ID 或 telegram:群ID:话题ID。表情包和 tg-sticker- 编号可发到 QQ 或 Telegram。' : '') + ('把一张图发到 QQ 聊天：表情包先用 send_meme 拿候选，file_path 填挑中那张的 absPath；doubao_paint 画的图，file_path 填回执里的路径。chat 填聊天地址（如 qq:group:' + EXAMPLE_GROUP() + '）。可以跟一句话一起发，也可以只发图。只接受表情包图库里的图片和 doubao_paint 画的图。')
     },
     parameters: {
       type: 'object',

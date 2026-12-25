@@ -1379,6 +1379,8 @@ describe('信封、门、读者', () => {
     assert.deepEqual(r('telegram', 'owner'), { principal: 'owner', readers: ['fish', 'owner'] })
     const room = 'telegram:group:' + C.pseudoId(KEY, 'telegram', '-10003:4')
     assert.deepEqual(r('telegram', '-10003:4'), { principal: room, readers: ['fish', room] })
+    const peer = 'telegram:private:' + C.pseudoId(KEY, 'telegram', 'private:10004')
+    assert.deepEqual(r('telegram', 'private:10004'), { principal: peer, readers: ['fish', peer] })
     assert.deepEqual(r('telegram', '10001'), { principal: null, readers: ['fish'] })
     assert.deepEqual(r('vrc', 'chatbox'), { principal: null, readers: ['fish'] })
     assert.deepEqual(r('qq', 'temp:1'), { principal: null, readers: ['fish'] })

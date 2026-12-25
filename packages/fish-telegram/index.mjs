@@ -48,7 +48,11 @@ function albumOf(m) {
   return m?.media_group_id && m.from?.id ? [m.chat.id, m.from.id, m.media_group_id].join(':') : undefined
 }
 
-export function incoming(message, owner, groups = [], me, albums) {
+function destination(chat) {
+  return String(chat).replace(/^private:([1-9]\d*)$/, '$1')
+}
+
+export function incoming(message, owner, groups = [], me, albums, guests = []) {
   if (!message || message.sender_business_bot || message.business_connection_id) return
   if (message.chat?.type === 'group' || message.chat?.type === 'supergroup') {
     if (!groups.includes(message.chat.id) || message.from?.is_bot || message.sender_chat ||
@@ -61,7 +65,7 @@ export function incoming(message, owner, groups = [], me, albums) {
     if (!body && !label) return
     return { group, text: who + '（' + group.speakerId + '） ' + label + body }
   }
-  if (!fromPrivate(message) || message.from.id !== owner) return
+  if (!fromPrivate(message) || (message.from.id !== owner && !guests.includes(message.from.id))) return
   if (message.sticker) return stickerLabel(message.sticker)
   if (message.forward_origin || message.via_bot) return
   if (photo(message)) return { text: ['〔Telegram 照片〕', message.caption].filter(Boolean).join('\n') }
@@ -102,7 +106,7 @@ export async function listen(account, call, bind, signal, dir, report) {
   const refs = saved.bot === bot && saved.owner === owner ? saved.refs : {}
   if (signal.aborted) return
   async function send(chat, method, params) {
-    const match = /^(owner|-?[1-9]\d*|@[a-zA-Z0-9_]+)(?::([1-9]\d*))?$/.exec(chat)
+    const match = /^(owner|-?[1-9]\d*|@[a-zA-Z0-9_]+)(?::([1-9]\d*))?$/.exec(destination(chat))
     if (!match) throw new BotError(400)
     const target = match[1] === 'owner' ? owner : match[1].startsWith('@') ? match[1] : Number(match[1])
     const named = typeof target === 'string'
@@ -140,7 +144,7 @@ export async function listen(account, call, bind, signal, dir, report) {
   const bridge = bind({
     // Telegram 的编号只在一个聊天里唯一。同一群的各话题共用这套编号。
     messageKey(chat, id) {
-      const peer = String(chat).split(':')[0]
+      const peer = destination(chat).split(':')[0]
       return digest(bot + ':' + (peer === 'owner' ? owner : peer) + ':' + id)
     },
     tool: account.operations ? telegramTool(call, owner, dir, signal, (chat, id) => bridge.recalled?.(chat, id)) : undefined,
@@ -195,14 +199,16 @@ export async function listen(account, call, bind, signal, dir, report) {
       for (const update of updates) {
         if (signal.aborted) break
         if (update.update_id < offset) continue
-        const item = incoming(update.message, owner, groups, me, albums)
+        const guests = bridge.receiveGuest ? account.guests : undefined
+        const item = incoming(update.message, owner, groups, me, albums, guests)
         if (item) {
           const m = update.message
           const context = replyContext(m, owner, bot)
           // 原文取自这一条消息。贴纸说明、姓名、引用与看图提示只用于本轮呈现。
           if (!m.forward_origin && !m.via_bot && (m.text || m.caption)) context.original = m.text || m.caption
           if (item.group && m.from.id === owner && !m.forward_origin && !m.via_bot && !context.foreign) context.pairedSender = true
-          const images = item.group ? account.groupImages : account.images
+          const guest = !item.group && m.from.id !== owner
+          const images = item.group ? account.groupImages : !guest && account.images
           const current = await visual(m, images)
           if (current.hint) item.text += current.hint
           if (m.reply_to_message) {
@@ -211,7 +217,10 @@ export async function listen(account, call, bind, signal, dir, report) {
             if (quoted.hint) context.quote += quoted.hint
           }
           if (signal.aborted) break
-          if (!await bridge.receive(item.text, current.picture, item.group, context)) {
+          const delivered = guest
+            ? await bridge.receiveGuest(item.text, String(m.from.id), person(m.from), context)
+            : await bridge.receive(item.text, current.picture, item.group, context)
+          if (!delivered) {
             status('waiting-for-session')
             await delay(2000, undefined, { signal })
             break
@@ -224,7 +233,7 @@ export async function listen(account, call, bind, signal, dir, report) {
           state.ignored++
           const m = update.message
           if (groups.includes(m?.chat?.id)) state.filtered = 'ambient'
-          else if (!fromPrivate(m) || m.from.id !== owner) state.filtered = 'outside'
+          else if (!fromPrivate(m) || (m.from.id !== owner && !guests?.includes(m.from.id))) state.filtered = 'outside'
           else if (/^\/start/.test(m.text)) state.filtered = 'pairing'
           else if (m.forward_origin || m.via_bot) state.filtered = 'relay'
           else state.filtered = 'unsupported'

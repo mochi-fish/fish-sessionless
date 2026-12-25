@@ -92,6 +92,8 @@ describe('T1-a audienceOfMessage', () => {
     assert.equal(kindOf(imMsg('telegram', 'owner', 'a')), 'owner')
     assert.equal(kindOf(imMsg('telegram', 'owner', 'x')), 'unknown')
     assert.equal(kindOf(imMsg('telegram', 'owner', 'm')), 'unknown')
+    assert.equal(kindOf(imMsg('telegram', 'private:10004', 'm')), 'guest')
+    assert.equal(kindOf(imMsg('telegram', 'private:10004', 'a')), 'unknown')
     assert.equal(kindOf(imMsg('telegram', '-10002:9', 'm')), 'group')
     assert.equal(kindOf(imMsg('telegram', '-10002:9', 'a')), 'unknown')
     assert.equal(kindOf(userMsg('（私聊 · telegram:owner）', 'sys-im-qq-1-2-a')), 'unknown')

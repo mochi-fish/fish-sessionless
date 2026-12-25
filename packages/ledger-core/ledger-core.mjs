@@ -564,6 +564,10 @@ export function readersOfChat(key, opts) {
     }
     if (channel === 'telegram') {
       if (chat === 'owner') return { principal: 'owner', readers: ['fish', 'owner'] }
+      if (/^private:[1-9]\d*$/.test(chat)) {
+        const peer = pseudoId(key, channel, chat)
+        if (peer) return { principal: 'telegram:private:' + peer, readers: ['fish', 'telegram:private:' + peer] }
+      }
       if (/^-[1-9]\d*(?::[1-9]\d*)?$/.test(chat)) {
         const room = pseudoId(key, channel, chat)
         if (room) return { principal: 'telegram:group:' + room, readers: ['fish', 'telegram:group:' + room] }
