@@ -74,7 +74,7 @@ export function synthesize(text, tts, signal) {
     // Breeze 一次只合成一句。刚掐掉的那句它还没停下时会回 409，等一等再试
     for (let i = 0; ; i++) {
       res = await fetch(tts.url, { method: 'POST', headers, body, signal })
-      if (res.status !== 409 || i === 20) break
+      if (res.status !== 409 || tts.engine !== 'breeze' || i === 20) break
       await res.body?.cancel()
       await delay(250, undefined, { signal })
     }

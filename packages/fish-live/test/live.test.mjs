@@ -114,7 +114,7 @@ const sys = text => ({ role: 'system', content: [{ type: 'text', text }] })
 /** 只够用的假宿主：事件按 DSH 的次序走，模型那头把请求记下来。 */
 function host() {
   const hooks = {}
-  const h = { requests: [], prompted: [], restricted: [], sections: [], contexts: [], cancelled: 0 }
+  const h = { requests: [], prompted: [], sections: [], contexts: [], cancelled: 0 }
   h.on = (name, fn, o) => {
     const list = hooks[name] ??= []
     o?.prepend ? list.unshift(fn) : list.push(fn)
@@ -125,13 +125,12 @@ function host() {
     const go = i => i < (hooks[name]?.length ?? 0) ? hooks[name][i](...args, () => go(i + 1)) : last()
     return go(0)
   }
-  h.names = ['bash', 'read', 'run_code']
   const agent = {
     session: {},
     ctx: {
       on: h.on,
       systemPrompt: { section: s => h.sections.push(s), suppressRuntimeContext() {}, context: c => h.contexts.push(c) },
-      tools: { getAll: () => h.names.filter(n => !h.restricted.includes(n)).map(name => ({ name })), restrict: o => h.restricted.push(...o.deny) },
+      tools: { setRoot: root => { h.root = root } },
     },
   }
   h.agent = agent
@@ -156,10 +155,11 @@ test('直播会话：只放行直播自己的东西', async () => {
   const said = []
   const s = await openSession(h, { dir: '/x', title: 't', system: '规矩', on: { leak: w => leaks.push(w), text: (n, x) => said.push([n, x]), end: (n, r) => said.push([n, r]) } })
   assert.equal(h.sections[0].complete, true)
-  assert.deepEqual(h.restricted, ['bash', 'read'])
-  h.names.push('late_tool')
-  h.emit('tools/change')
-  assert.ok(h.restricted.includes('late_tool'))
+  // 工具总表是空的，别人往里塞也还是空的
+  h.root.include({ get: () => ({ name: 'cua_run_code' }), getAll: () => [{ name: 'cua_run_code' }] })
+  h.root.register({ name: 'late_tool' })
+  assert.deepEqual(h.root.getAll(), [])
+  assert.equal(h.root.get('cua_run_code'), undefined)
   assert.ok(h.guard({ agent: h.agent }))
   assert.equal(h.guard({ agent: { session: { id: '别的' } } }), undefined)
 

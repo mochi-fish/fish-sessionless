@@ -55,17 +55,10 @@ export async function openSession(ctx, { dir, title, system, on }) {
     // complete 段：别的插件在组装时加的、改的都不算数
     systemPrompt.section({ name: 'fish-live', order: 0, text: system, interpolate: false, complete: true })
     systemPrompt.suppressRuntimeContext()
-    const denied = new Set()
-    const hide = () => {
-      // run_code 是 DSH 程序式调用工具的入口，restrict 点它的名会直接抛错，所以跳过。
-      // 真在请求里出现了，由 checkRequest 拦下停播
-      const names = tools.getAll(agent).map(t => t.name).filter(n => n !== 'run_code' && !denied.has(n))
-      if (!names.length) return
-      for (const n of names) denied.add(n)
-      tools.restrict({ deny: names })
-    }
-    hide()
-    agent.ctx.on('tools/change', hide)
+    // 给这条会话换一个永远是空的工具总表。按名字一个个藏不行：
+    // 有的插件（比如 Windows 上的 cua_run_code）把工具挂在会话自己那层，restrict 管不到
+    const none = () => {}
+    tools.setRoot({ register: () => none, include: () => none, get: () => undefined, getAll: () => [] })
     prompt = systemPrompt
     sealed = true
   }))
