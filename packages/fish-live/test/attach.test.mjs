@@ -70,7 +70,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   assert.ok(h.guard(h.exec('im_send')))
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
   assert.equal(h.guard(h.exec('im_send')), undefined)
-  assert.ok(h.guard(h.exec('cua_run_code')))
+  for (const name of ['cua_run_code', 'read', 'pwsh']) assert.ok(h.guard(h.exec(name)), name)
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
   h.event('turn/end', { reason: { kind: 'completed' } })
