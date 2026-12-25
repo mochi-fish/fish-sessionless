@@ -1,0 +1,90 @@
+import { timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+
+const page = name => readFileSync(new URL('./ui/' + name, import.meta.url))
+const HTML = {
+  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+}
+const PRIVATE = { ...HTML, 'content-security-policy': HTML['content-security-policy'] + "; frame-ancestors 'none'" }
+
+function json(res, code, body) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(body))
+}
+const same = (a, b) => {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)]
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/** /fish-live/stage/<钥匙>/…：页面、事件流、声音、念完了的回执。 */
+export function stageHandler(show) {
+  return async (req, res) => {
+    const url = new URL(req.url, 'http://stage')
+    const [key = '', what = '', id = ''] = url.pathname.slice('/fish-live/stage/'.length).split('/')
+    if (!same(key, show.key)) return json(res, 404, { error: '没有这个页面。' })
+    if (req.method === 'GET' && what === '') {
+      res.writeHead(200, HTML)
+      return res.end(page('stage.html'))
+    }
+    if (req.method === 'GET' && what === 'events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
+      const leave = show.join((type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`), url.searchParams.has('preview'))
+      const beat = setInterval(() => res.write(': \n\n'), 15_000)
+      res.on('close', () => { clearInterval(beat); leave() })
+      return
+    }
+    if (req.method === 'GET' && what === 'audio') {
+      const line = show.line(id)
+      if (!line) return json(res, 404, { error: '这句已经过去了。' })
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
+      for (let i = 0; !res.destroyed; i++) {
+        while (i >= line.chunks.length && !line.done) await line.next
+        if (i >= line.chunks.length) break
+        res.write(line.chunks[i])
+      }
+      return res.end()
+    }
+    if (req.method === 'POST' && what === 'ended') {
+      show.ended(id)
+      return json(res, 200, {})
+    }
+    json(res, 404, { error: '没有这个页面。' })
+  }
+}
+
+/** /fish-live/panel：只有登录了的主人能用。 */
+export function panelHandler(show) {
+  const actions = {
+    start: body => show.start(body),
+    stop: () => show.stop(),
+    mute: () => show.mute(),
+    resume: () => show.resume(),
+    demo: body => show.setDemo(body.on === true),
+    event: body => ({ taken: show.take(body) }),
+  }
+  return async (req, res, peer) => {
+    if (!peer || peer.signal?.aborted !== false || peer.principal?.kind !== 'owner') return json(res, 403, { error: '仅 DSH 主人可用。' })
+    const url = new URL(req.url, 'http://panel')
+    const action = url.pathname.slice('/fish-live/panel/'.length)
+    if (req.method === 'GET' && action === '') {
+      res.writeHead(200, PRIVATE)
+      return res.end(page('panel.html'))
+    }
+    if (req.method === 'GET' && action === 'state') return json(res, 200, show.state())
+    if (req.method !== 'POST' || !Object.hasOwn(actions, action)) return json(res, 404, { error: '没有这个操作。' })
+    const { origin, host } = req.headers
+    if (origin && !['http://' + host, 'https://' + host].includes(origin)) return json(res, 403, { error: '只接受同源请求。' })
+    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'])) return json(res, 415, { error: '请使用 JSON。' })
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > 32_768) return json(res, 413, { error: '请求过长。' })
+      chunks.push(chunk)
+    }
+    let body
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {} } catch { return json(res, 400, { error: '无法读取提交的数据。' }) }
+    try { json(res, 200, await actions[action](body)) } catch (err) { json(res, 400, { error: err.message }) }
+  }
+}

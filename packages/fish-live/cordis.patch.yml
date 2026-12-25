@@ -1,0 +1,3 @@
+- insert:
+    - id: fish-live
+      name: '@mochi-fish/fish-live'
