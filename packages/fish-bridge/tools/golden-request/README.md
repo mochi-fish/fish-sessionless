@@ -79,7 +79,7 @@ dist 变了但 `check` 退 0，说明请求期改写没变，不用重出（黄�
 | S3、S3b、S3c | 历史长了一轮；收尾的假调用先是最后一条、下一次后面多了一条：原来就在的消息变不变 |
 | S4、S4b | 状态目录里放 `local-bridge.context-hide.json`（写 3 个 id），再删掉 |
 | S5、S5b | provider 换成 `anthropic` |
-| S6a、S6b、S6c | 不像她的会话：历史太短；够长但没有一条带路由抬头；同一份后面来了第一条带抬头的 |
+| S6a、S6b、S6c | 她的主会话，但历史看不出是她：太短；够长但没有一条带路由抬头；同一份后面来了第一条带抬头的。主会话按编号认，三种都照样处理，S6b → S6c 原来的消息不变 |
 | S7a、S7b、S7c | Mem 自动回忆：同一轮里、同一轮第二次、`turn/end` 之后。桥的回忆词表是从 profile 里装着的 nowledge 包现读的，`run-one` 在临时 profile 里放一份假的 `nowledge-mem-deepseek-harness/src/recall.js`（词表是编的小表，两个词「记忆」「之前」）|
 | S8 | 长历史：连着的和零散的桌面打字夹在带抬头的消息中间 |
 

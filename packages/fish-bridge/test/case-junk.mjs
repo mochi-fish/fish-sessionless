@@ -84,4 +84,12 @@ rmSync(join(PDIR, 'local-bridge.context-hide.json'), { force: true })
 const out4 = send(base)
 const roles = out4.map((m) => m.role)
 ok(roles.every((r, i) => i === 0 || !(r === 'assistant' && roles[i - 1] === 'assistant') || out4[i - 1].id.startsWith('f')), 'o) 藏完以后假调用前后不会出现两条 assistant 挨着')
+
+// 旧历史归档以后：请求变短、带抬头的来信都收进了总结。主会话按编号认
+const short = [{ id: 'cp', role: 'user', content: [{ type: 'text', text: '（自动生成的总结）' }] }, user('Pu', '还在吗'), ...turn('P', [R(), call('Pjc', 'acp tokens=')]).slice(1), user('Pw', '在')]
+const sendAs = (extra) => { const o = Object.freeze({ provider: 'deepseek-account', messages: short, ...extra }); hook(o, () => { sent.push(o); return 'next' }); return sent.at(-1).messages }
+ok(!ids(sendAs({ sessionId: 'session-main' })).includes('Paj'), 'p) 主会话归档以后很短、没有带抬头的来信：照样认得出是她')
+ok(sendAs({ sessionId: 'session-other' }) === short, 'q) 别的会话一样的内容：不动')
+ok(sendAs({ sessionId: 'session-main', purpose: 'session.title_v2' }) === short, 'r) 主会话起标题的旁路请求：不动')
+ok(sendAs({}) === short, 's) 没有会话编号：还是看历史')
 process.exit()
