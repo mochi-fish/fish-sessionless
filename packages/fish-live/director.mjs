@@ -7,6 +7,7 @@ export const PACE = {
   quietMs: 3000, // 防抖：安静了这么久，才把攒着的一起递给她
   maxWaitMs: 15_000, // 一直不停，也最多攒这么久
   batchSize: 20,
+  maxNotes: 12, // 游戏情况最多攒这么多条
   coldMs: 45_000, // 冷场多久算冷
   selfGapMs: 120_000, // 两次主动开口至少隔这么久
   selfPerHour: 6,
@@ -14,7 +15,7 @@ export const PACE = {
   maxPending: 1, // 还有这么多句没念完时，可以先想下一段
 }
 
-const KINDS = { chat: '弹幕', gift: '礼物', guard: '上舰', sc: '醒目留言' }
+const KINDS = { chat: '弹幕', gift: '礼物', guard: '上舰', sc: '醒目留言', mc: '游戏公屏' }
 const urgent = e => e.kind === 'sc' || e.kind === 'guard'
 
 /** 外面来的一条事件 → 干净的一条；不能用的返回 undefined。 */
@@ -34,14 +35,25 @@ export function batchText(events, omitted) {
   return ['【直播间】', ...lines].join('\n')
 }
 
+/** 游戏里的新情况 → 递给她的话。规矩在 live_say 的说明（另开会话时在系统提示）里，这里不重复。 */
+export function gameText(notes, skipped) {
+  const lines = notes.map(n => '- ' + n.text + (n.times > 1 ? `（连着 ${n.times} 次）` : ''))
+  if (skipped) lines.push(`（事情太多，另有 ${skipped} 条没列）`)
+  return ['【游戏】', ...lines].join('\n')
+}
+
 export const COLD_TEXT = '【导播】冷场了，找点新话题说两句。'
 export const OPEN_TEXT = '【导播】开播了。跟大家打个招呼。'
 
-/** ask(text, {priority}) 把话递给她，返回后算她在想；busy()/backlog() 由外面告诉导演。 */
+/** ask(text, {priority, guest, game}) 把话递给她（guest：有别人说的话；game：有游戏里的情况），返回后算她在想；busy()/backlog() 由外面告诉导演。 */
 export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pace = {} }) {
   const p = { ...PACE, ...pace }
   const count = { received: 0, dropped: 0, omitted: 0, asked: 0, self: 0 }
   let pending = []
+  let notes = []
+  let skipped = 0 // 攒不下、没列出来的游戏情况
+  let hotNote = false // 有值得马上讲的
+  let line // 导播要说的一句，排在最前面
   let omitted = 0
   let first = 0
   let last = 0
@@ -64,13 +76,47 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     return event
   }
 
+  /** 游戏里的一条新情况。talk：值得专门讲一段；不然等下次说话时捎上。 */
+  function note(text, talk) {
+    hotNote ||= talk
+    const same = notes.at(-1)
+    if (same?.text === text) { same.times++; same.talk ||= talk; return }
+    notes.push({ text, talk, times: 1 })
+    if (notes.length > p.maxNotes) {
+      // 满了先丢捎带的，值得讲的（做没做成、死了）留着
+      const i = notes.findIndex(n => !n.talk)
+      notes.splice(Math.max(i, 0), 1)
+      skipped++
+    }
+  }
+  function forget() {
+    notes = []
+    skipped = 0
+    hotNote = false
+  }
+  /** 递给她，把攒着的游戏情况捎在前面 */
+  function send(text, how) {
+    const game = notes.length > 0
+    const parts = [game && gameText(notes, skipped), text]
+    forget()
+    ask(parts.filter(Boolean).join('\n'), { ...how, game })
+  }
+
   function tick() {
     const t = now()
     if (busy() || backlog() > 0) lively = t
     if (busy()) return
-    if (pending.length) {
+    if (line) {
+      const text = line
+      line = undefined
+      lively = t
+      ask(text, { priority: 1 })
+      return
+    }
+    if (pending.length || hotNote) {
       const hot = pending.some(urgent)
-      const due = pending.length >= p.batchSize || t - first >= p.maxWaitMs || t - last >= p.quietMs
+      // 只有弹幕防抖。游戏里的事和公屏来了就递，不然操作会慢；正在攒的弹幕一起带走
+      const due = hotNote || pending.some(e => e.kind === 'mc') || pending.length >= p.batchSize || t - first >= p.maxWaitMs || t - last >= p.quietMs
       if (!hot && (!due || backlog() > p.maxPending)) return
       const batch = pending
       const more = omitted
@@ -78,7 +124,8 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
       omitted = 0
       lively = t
       count.asked++
-      ask(batchText(batch, more), { priority: hot ? 2 : 1, guest: true })
+      if (batch.length) send(batchText(batch, more), { priority: hot ? 2 : 1, guest: true })
+      else send('', { priority: 0 })
       return
     }
     selfAt = selfAt.filter(at => t - at < 3_600_000)
@@ -87,8 +134,15 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     selfAt.push(t)
     lively = t
     count.self++
-    ask(COLD_TEXT, { priority: 0 })
+    send(COLD_TEXT, { priority: 0 })
   }
 
-  return { take, tick, clear() { pending = []; omitted = 0 }, get pending() { return pending.length }, count }
+  return {
+    take, tick,
+    /** 导播说一句。游戏开关这类，之前攒的游戏情况就作废了。 */
+    direct(text) { forget(); line = text },
+    note,
+    clear() { pending = []; omitted = 0; forget() },
+    get pending() { return pending.length }, count,
+  }
 }
