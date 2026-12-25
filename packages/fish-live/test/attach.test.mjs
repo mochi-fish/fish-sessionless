@@ -70,9 +70,11 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   await tool.execute({ text: '再见' }, h.exec(SAY, 'e'))
   assert.deepEqual(heard.slice(1), [[1, '再'], [1, '见'], '。'])
 
-  assert.ok(h.guard(h.exec('im_send')))
-  globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
+  // im_send 哪一轮都不拦，有没有那道门都一样
   assert.equal(h.guard(h.exec('im_send')), undefined)
+  assert.ok(h.guard(h.exec('send_meme')))
+  globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
+  for (const name of ['im_send', 'send_meme']) assert.equal(h.guard(h.exec(name)), undefined, name)
   for (const name of ['cua_run_code', 'read', 'pwsh']) assert.ok(h.guard(h.exec(name)), name)
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
@@ -99,7 +101,8 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   assert.equal(h.prompts.length, 1)
   h.event('turn/start'); h.event('user/message', h.sent[1]); h.event('step/start')
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
-  for (const name of ['cua_run_code', 'im_send']) assert.ok(h.guard(h.exec(name)), name)
+  for (const name of ['cua_run_code', 'send_meme']) assert.ok(h.guard(h.exec(name)), name)
+  assert.equal(h.guard(h.exec('im_send')), undefined)
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   assert.equal(h.guard(h.exec(SAY)), undefined)
   h.event('turn/end', { reason: { kind: 'completed' } })
@@ -108,8 +111,7 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   await a.say(11, '【游戏】…【直播间】…', { guest: true, game: true })
   h.event('turn/start'); h.from(h.prompts.at(-1).requestId); h.event('step/start')
   globalThis[Symbol.for('fish-ledger/bridge-gate')] = {}
-  assert.ok(h.guard(h.exec('im_send')))
-  assert.equal(h.guard(h.exec(TYPE)), undefined)
+  for (const name of ['im_send', TYPE]) assert.equal(h.guard(h.exec(name)), undefined, name)
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
   h.event('turn/end', { reason: { kind: 'completed' } })
 
