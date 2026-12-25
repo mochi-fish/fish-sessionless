@@ -2,7 +2,7 @@
 // 用法和返回值见 tools/README.md。不读、不写真的 DSH_HOME、会话和账本；模型是本机假的，除了 npm 不连外网。
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -33,7 +33,7 @@ const plugins = opt.plugin ?? [
   ...['fish-bridge', 'fish-ledger', 'fish-live', 'fish-telegram'].map(n => join(REPO, 'packages', n)),
 ]
 
-const work = mkdtempSync(join(tmpdir(), 'fish-host-check-'))
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'fish-host-check-')))
 const home = join(work, 'home')
 const dshHome = join(home, '.dsh')
 const profile = join(dshHome, 'profiles', 'host-check')
@@ -78,7 +78,7 @@ function npm(cwd, ...args) {
 
 // 假模型：看见问句就先叫她记一张便条，便条的结果回来以后再答一句；直播递来的话就叫她念一句
 let calls = 0
-const seen = { asked: false, toolBack: false, tools: [] }
+const seen = { asked: false, toolBack: false, tools: [], lastTool: '' }
 const model = createServer(async (req, res) => {
   let text = ''
   for await (const c of req) text += c
@@ -87,6 +87,8 @@ const model = createServer(async (req, res) => {
   const tools = (body.tools ?? []).map(t => t.function?.name)
   const asked = has('user', ASK)
   const back = has('tool', NOTE)
+  // 工具报错时回来的不是便条原文；留着它，检查不过时好知道为什么
+  if (asked) seen.lastTool = JSON.stringify((body.messages ?? []).findLast(m => m.role === 'tool')?.content ?? '').slice(0, 400)
   if (asked) Object.assign(seen, { asked: true, tools, toolBack: seen.toolBack || back })
   // 宿主会在末尾再补一条时间提醒，所以看的是她上次说话以后的全部，不只最后一条
   const since = (body.messages ?? []).slice((body.messages ?? []).findLastIndex(m => m.role === 'assistant') + 1)
@@ -235,11 +237,13 @@ export function apply(ctx) {
 
   const get = await boot('第一次启动')
   if (report.plugins[FISH]) {
+    // 她的路由在启动的最后才登记，比插件「在跑」晚；慢的机器上直接递话会得到空的 404
+    await until('她的接口能用', async () => (await get('/dsh-fish/whoami')).status === 200)
     const said = await (await get('/dsh-fish/say', { text: ASK })).json()
     check('她收到一句话', said.ok, said.ok ? '' : JSON.stringify(said).slice(0, 300))
     await until('她用完工具', () => seen.toolBack).catch(() => {})
     check('完整的一轮：模型叫工具，工具跑完，结果回到模型', seen.toolBack && JSON.stringify(readJson(join(fishRoot, 'notes.json')) ?? '').includes(NOTE),
-      seen.asked ? `模型看见 ${seen.tools.length} 个工具` : '问句没到模型')
+      !seen.asked ? '问句没到模型' : `模型看见 ${seen.tools.length} 个工具${seen.toolBack ? '' : `，${seen.tools.includes('her_note') ? '有' : '没有'} her_note，最后的工具结果：${seen.lastTool}`}`)
     report.tools = seen.tools
     if (report.plugins[TC]) check('压缩工具交到了模型手里', seen.tools.includes('compress'), '')
     if (report.plugins['@mochi-fish/fish-ledger']) {

@@ -25,10 +25,10 @@ function setup(t, extra = {}) {
 test('正在写的数据库也取得完整，还原出来能读到最后一条', { skip }, async t => {
   const { root, src, config } = setup(t)
   const db = new DatabaseSync(join(src, 'a.db'))
-  t.after(() => db.close())
   db.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE m(v); INSERT INTO m VALUES (1),(2)')
   assert.ok(existsSync(join(src, 'a.db-wal')))
-  const r = await backupAll(config)
+  // 边开着边备份，备份完就关：Windows 上没关的库删不掉
+  const r = await backupAll(config).finally(() => db.close())
   assert.deepEqual(await verifySnapshot(r.path), [])
   assert.deepEqual(readdirSync(join(r.path, 'data')).sort(), ['a.db', 'sub', 'token.txt'])
   const to = join(root, 'back')

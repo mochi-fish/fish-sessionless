@@ -40,6 +40,9 @@ jobs:
           package-manager-cache: false
       - name: 装上整套插件，用假模型跑一轮、重启、开播
         run: node tools/host-check.mjs --dsh ${{ matrix.dsh }}
+        env: # Windows 的机器上，缺省的临时目录在慢的 C 盘，光装包就要十分钟
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       # ci.yml 只在 Linux 上跑 tools 的测试，备份工具用在 Windows 上，这里补一遍
       - name: 备份工具的测试
         if: startsWith(matrix.os, 'windows') && !cancelled()
