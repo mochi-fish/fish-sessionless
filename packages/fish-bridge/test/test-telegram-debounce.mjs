@@ -122,10 +122,15 @@ await tg.receive('重启前说的', pic('k'), null, { id: 681, original: '重启
 await tg.receive('删我这条', null, room(10001, '本人'), { id: 682, pairedSender: true })
 debounce(50, 200)
 tg.close()
-const r = await mount({ name: 'telegram-debounce', tmp: m.tmp })
-const get2 = r.ctx.get
-r.ctx.get = (n) => (n === 'attachments' ? store : n === 'agents' || n === 'llm' ? m.ctx.get(n) : get2(n))
-r.ctx.emit = m.ctx.emit
+// 假宿主的这几样要在桥起来之前换好：桥起来 200 毫秒后就补送，慢的机器上 mount 回来得比它晚
+const r = await mount({
+  name: 'telegram-debounce', tmp: m.tmp,
+  beforeApply: (ctx) => {
+    const get2 = ctx.get
+    ctx.get = (n) => (n === 'attachments' ? store : n === 'agents' || n === 'llm' ? m.ctx.get(n) : get2(n))
+    ctx.emit = m.ctx.emit
+  },
+})
 const ops = []
 r.listeners['mochi-fish/telegram'][0]({ tool: { name: 'telegram', execute: async (_, scope) => { ops.push(scope); return { ok: true } } } })
 await until(() => r.prompts.length >= 2)
