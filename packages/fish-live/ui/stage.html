@@ -82,7 +82,8 @@ async function play({ id, text, rate }) {
       node.connect(meter)
       // 第一块留一点余量，免得网络一抖就断
       // 对齐到整个采样点，块和块之间才严丝合缝
-      const when = Math.round(Math.max(at, audio.currentTime + (at ? 0 : 0.08)) * rate) / rate
+      // 万一还是断了，攒 0.3 秒再接着放：停一下好过每块都啪一声
+      const when = Math.round((at > audio.currentTime ? at : audio.currentTime + (at ? 0.3 : 0.08)) * rate) / rate
       node.start(when)
       if (!at) setTimeout(() => { if (playing === mine) $('caption').textContent = text }, (when - audio.currentTime) * 1000)
       at = when + buffer.duration

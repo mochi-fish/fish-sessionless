@@ -309,6 +309,19 @@ test('语音：合成得慢时，攒够一小段才开始放', async t => {
   more()
   await until(() => lines.length === 1, '攒够一秒')
   v.clear()
+
+  // 60 个字约 12 秒，要攒 1.8 秒
+  lines.length = 0
+  more = undefined
+  v.add('长'.repeat(60))
+  await until(() => more, '长句开始合成')
+  more()
+  more()
+  await delay(50)
+  assert.deepEqual(lines, [])
+  more()
+  await until(() => lines.length === 1, '长句攒够')
+  v.clear()
 })
 
 test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => {

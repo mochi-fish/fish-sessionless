@@ -153,8 +153,10 @@ export function createVoice({ tts, emit, now = Date.now, max = 12, ttlMs = 90_00
       const line = queue[0]
       if (line.failed) { queue.shift(); continue }
       if (now() > line.expires) { queue.shift(); drop(line); continue }
-      // 合成比说话慢一点的时候，先攒一小段再放，免得一句话中间断断续续
-      if (!line.chunks.length || (!line.done && line.bytes / 2 / line.rate * 1000 < (tts.bufferMs ?? 1000))) return
+      // 合成比说话慢一点的时候，先攒一小段再放，免得一句话中间断断续续。
+      // 实测约慢一成，所以长句要多攒：按一个字 0.2 秒估整句长度，至少攒一成半
+      const need = Math.max(tts.bufferMs ?? 1000, [...line.text].length * 200 * 0.15)
+      if (!line.chunks.length || (!line.done && line.bytes / 2 / line.rate * 1000 < need)) return
       queue.shift()
       playing = line
       line.playAt = now()

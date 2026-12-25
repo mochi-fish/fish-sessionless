@@ -56,7 +56,7 @@ Breeze TTS 2（`breeze_infer.api`，建议开 `--fast-all`）：
 别的服务，只要收 OpenAI 的 `/v1/audio/speech` JSON、回单声道 16 位 PCM 或 WAV：写 `engine: openai` 和 `url`，`body` 原样并进请求，`response_format` 缺省 `pcm`，没有 WAV 头时采样率按 `sampleRate`（缺省 `24000`）。
 
 - 服务要钥匙的话，放进环境变量 `FISH_LIVE_TTS_KEY`，别写进配置。
-- `tts.bufferMs`（缺省 `1000`）是一句话先攒多少毫秒声音再开始放。合成比说话慢，就调大；够快，就调小，出声更早。
+- `tts.bufferMs`（缺省 `1000`）是一句话至少先攒多少毫秒声音再开始放，长句会自动多攒。合成比说话慢，就调大；够快，就调小，出声更早。
 - 控制台上的「首音」是从送去合成到收到第一块声音的时间。
 
 ## 别的配置
