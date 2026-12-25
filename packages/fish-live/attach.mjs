@@ -4,10 +4,9 @@
 
 export const SAY = 'live_say'
 const GATE = Symbol.for('fish-ledger/bridge-gate')
-// 观众引起的那几轮最多能用这些，和 @mochi-fish/audience 的表里不是一律挡的那些一样；再往下细判归那道门。
-// 自己也列一遍，是因为门认不得「直播弹幕」这一种，误挡过主人一次后可能对它放松
-const AT_MOST = new Set([SAY, 'read', 'glob', 'grep', 'read_image', 'her_note', 'growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query',
-  'im_send', 'qqbot_send_file', 'qq_history', 'qq_group_switch', 'mc', 'vrc', 'sts', 'telegram', 'qq', 'compress', 'acp_status', 'send_meme', 'learn_meme', 'search_meme_wiki'])
+// 观众引起的那几轮最多能用这些：@mochi-fish/audience 的表里不看参数就放的。那道门可以再收紧，放不宽。
+// 要看参数才放的（读文件、翻记录这些）不列：门设成只记不挡（audit）时，没有人替它们看参数
+const AT_MOST = new Set([SAY, 'growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query', 'im_send', 'sts', 'telegram', 'qq', 'compress', 'send_meme', 'search_meme_wiki'])
 
 /** 还没写完的 JSON 参数里，text 已经写出来的部分。半个转义符先不算。 */
 export function partialText(json) {
