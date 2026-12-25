@@ -164,6 +164,7 @@ on('hello', ({ model: info, layout: saved }) => {
   document.head.append(script)
 })
 on('event', ({ kind, user, text }) => {
+  if (kind === 'mc') return // 游戏公屏只递给她，不混进弹幕
   const row = document.createElement('div')
   const who = document.createElement('b')
   row.className = kind
