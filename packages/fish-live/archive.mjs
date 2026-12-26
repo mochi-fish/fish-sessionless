@@ -111,6 +111,7 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
   const dir = join(directory, 'shows')
   const meta = new Map() // id → { title, size, v, stats }
   let live // 正在播的：{ id, entries, tally, title }
+  const writing = new Set() // 还在写的录音
   let loaded // 最近看的那一场，翻页时不用反复读盘
   const file = id => join(dir, id + '.jsonl')
   const known = id => typeof id === 'string' && /^[\w-]+$/.test(id) && (id === live?.id || existsSync(file(id)))
@@ -179,6 +180,7 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       if (!live) return
       const { id, title, tally } = live
       live = undefined
+      await Promise.allSettled(writing)
       if (!existsSync(file(id))) return
       const m = { title, v: VERSION, size: statSync(file(id)).size, stats: tally.stats }
       meta.set(id, m)
@@ -254,7 +256,9 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       if (!live || keepSounds < 1) return
       const to = join(dir, live.id)
       mkdirSync(to, { recursive: true, mode: 0o700 })
-      await writeFile(join(to, n + '.wav'), wav(pcm, rate), { mode: 0o600 })
+      const job = writeFile(join(to, n + '.wav'), wav(pcm, rate), { mode: 0o600 })
+      writing.add(job)
+      try { await job } finally { writing.delete(job) }
     },
     /** 有录音的是哪几句 */
     sounds(id) { need(id); const to = join(dir, id); return existsSync(to) ? readdirSync(to).filter(f => /^\d+\.wav$/.test(f)).map(f => f.slice(0, -4)) : [] },

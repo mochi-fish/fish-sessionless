@@ -102,6 +102,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   let aside = [] // 主人直接让她念的，下次递话时告诉她
   let wrap // 准备下播：{ turn }，turn 是她道别的那一轮
   let spoken = 0
+  let stopping // 正在收播的那一次
   let jumped // 她在哪一次回复里换过环节，一次回复只换一次
   let crowd = { enters: 0, likes: 0 }
   let crowdAt = 0
@@ -276,8 +277,13 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
+  /** 已经在收了就等那一次收完 */
   async function stop() {
-    if (phase === 'off') return state()
+    if (phase === 'off') await stopping?.catch(() => {})
+    else await (stopping = close())
+    return state()
+  }
+  async function close() {
     phase = 'off'
     clearInterval(timer)
     clearInterval(demo)
@@ -291,7 +297,6 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     rundown.end()
     await Promise.all([game.stop(), closing?.close(), archive.end()])
     trace.clear()
-    return state()
   }
 
   function mute() {

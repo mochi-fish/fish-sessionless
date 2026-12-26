@@ -38,7 +38,7 @@ export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动�
 - machine_inspect 的 radius 写 8 以内，大了结果太长。
 - 在公屏打字用 maicraft:chat。
 - 跟着玩家用 maicraft:follow，travel 不收玩家名。
-- AE2 的终端不用自己点：拿东西用 obtain 加 via=ae2，存东西用 deposit 加 into=network，会自己走过去打开、拿完关上，没有 take 这种能力。终端是装在线缆上的部件，按它的名字 find 和 use 都找不到；点开了也读不到网络里的货，报「空的」不算数。
+- AE2 里拿东西用 obtain 加 via=ae2，存东西用 deposit 加 into=network，会自己走过去打开、拿完关上，不用自己点终端。想知道网络里有什么：空手 use 装着终端的那格线缆 ae2:cable_bus（按终端的名字找不到），结果的 opened 会列出存货；看过以后用 observe 的 what=world_memory、sections=["network_stock"] 再查。没列出存货就是没读到，别说成网络是空的。
 - use 打开界面只看一眼，看完自己就关，这是正常的。报「没有效果」时先 observe what=menu 看界面开没开，别马上重点。
 - 报「被挡住」就先换个站的地方；几处都不行，就说清是哪一格挡着。
 - 从世界里断开又回来，刚才的事会自动接着做，用 goal 的 list 核对一下。
@@ -50,6 +50,8 @@ export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动�
 
 const WAKES = new Set(['finished', 'asked', 'paused', 'stalled', 'need_unhandled', 'timer_due', 'character_died'])
 const NEWS = { character_died: true, dimension_changed: true, discovered: true, hurt: false, sky_changed: false, others_food_taken: false, player_body_language: false }
+// 记账用的，告诉她只会把要紧的挤掉
+const NOISE = new Set(['step_started', 'session_started', 'session_handover', 'world_memory_changed'])
 /** 不会自己做完的事：不占队，下一件来了就换掉 */
 const standing = ({ ability, parameters: p }) => ability === 'maicraft:follow' || ability === 'maicraft:fish' && !p?.count && !p?.max_seconds
 const full = ability => String(ability).includes(':') ? String(ability) : 'maicraft:' + ability
@@ -283,6 +285,7 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
       if (e.goal_id === main?.id) main = undefined
     }
     if (phase !== 'playing') return // 停手时的暂停是我们自己弄的
+    if (NOISE.has(e.kind)) return
     const { cursor: _, ...facts } = e
     events = [...events, '- ' + JSON.stringify(facts)].slice(-30)
     // 被她自己换掉的、几秒就完的小动作，不用专门叫她

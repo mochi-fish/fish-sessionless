@@ -525,6 +525,7 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
 
   on.leak('试一下')
   await until(() => said.at(-1) === 'close', '停播')
+  await show.stop() // 等它写完场记，不然删临时目录时还在写
   const state = await call('state')
   assert.equal(state.phase, 'off')
   assert.match(state.error, /隔离/)
