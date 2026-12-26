@@ -101,7 +101,6 @@ export function attach(ctx, { sessionId: id, cues, on }) {
   })
   const doing = doTool(async (args, exec) => {
     if (!mine(exec.agent)) return '没去做：这里不能用。'
-    if (round?.others && round.turn === undefined) return '没去做：这一轮是别处来的消息，不替他们玩。'
     return on.order(String(args.task ?? '').trim())
   })
   const typing = typeTool(async (args, exec) => mine(exec.agent) ? on.type(String(args.text ?? '')) : '没发出去：这里不能用。')

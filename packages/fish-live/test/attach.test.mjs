@@ -126,10 +126,10 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   await a.cancel()
   assert.equal(h.cancels, 0)
   h.event('turn/end')
-  // 群里来的那一轮不往直播间念
+  // 群里来的那一轮不往直播间念，派活照样行
   h.event('turn/start'); h.from('sys-im-qq-1-1-m'); h.event('step/start')
   assert.match(await tool.execute({ text: '群友好' }, h.exec(SAY, 'g')), /没念出去/)
-  assert.match(await h.tools.find(x => x.name === DO).execute({ task: '砍树' }, h.exec(DO)), /没去做/)
+  assert.equal(await h.tools.find(x => x.name === DO).execute({ task: '砍树' }, h.exec(DO)), '去做：砍树')
   h.event('turn/end')
 
   // 还排着队就闭嘴：轮到时停掉
