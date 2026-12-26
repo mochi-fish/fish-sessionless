@@ -18,7 +18,9 @@
   "files": [
     "index.mjs",
     "show.mjs",
+    "rundown.mjs",
     "session.mjs",
+    "archive.mjs",
     "attach.mjs",
     "director.mjs",
     "bili.mjs",
@@ -29,6 +31,7 @@
     "voice.mjs",
     "services.mjs",
     "text.mjs",
+    "trace.mjs",
     "web.mjs",
     "ui/",
     "danmuji/FishLive.cs",

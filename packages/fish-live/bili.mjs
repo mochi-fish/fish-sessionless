@@ -65,26 +65,30 @@ export function * unpack(buf, nested = false) {
   }
 }
 
+const yuan = n => n > 0 ? { yuan: n } : {} // 礼物和大航海的价是千分之一元
 /** B 站的一条消息 → 导演认得的事件。用不上的返回 undefined。 */
 export function toEvent({ cmd, data }) {
   switch (cmd) {
     case 'LIVE_OPEN_PLATFORM_DM': return { kind: 'chat', user: data.uname, text: data.msg }
-    case 'LIVE_OPEN_PLATFORM_SUPER_CHAT': return { kind: 'sc', user: data.uname, text: `（${data.rmb} 元）${data.message}` }
-    case 'LIVE_OPEN_PLATFORM_GUARD': return { kind: 'guard', user: data.user_info?.uname, text: `开通了${GUARD[data.guard_level] ?? '大航海'} ×${data.guard_num}${data.guard_unit ?? ''}` }
+    case 'LIVE_OPEN_PLATFORM_SUPER_CHAT': return { kind: 'sc', user: data.uname, text: `（${data.rmb} 元）${data.message}`, ...yuan(data.rmb) }
+    case 'LIVE_OPEN_PLATFORM_GUARD': return { kind: 'guard', user: data.user_info?.uname, text: `开通了${GUARD[data.guard_level] ?? '大航海'} ×${data.guard_num}${data.guard_unit ?? ''}`, ...yuan(data.price / 1000) }
     // 免费礼物会刷屏，不递
-    case 'LIVE_OPEN_PLATFORM_SEND_GIFT': return data.paid ? { kind: 'gift', user: data.uname, text: `送了${data.gift_name} ×${data.gift_num}` } : undefined
+    case 'LIVE_OPEN_PLATFORM_SEND_GIFT': return data.paid ? { kind: 'gift', user: data.uname, text: `送了${data.gift_name} ×${data.gift_num}`, ...yuan((data.r_price ?? data.price) * data.gift_num / 1000) } : undefined
   }
 }
 
-/** 直接连的和弹幕姬转来的都从这里进：去重，翻译，交给导演。收下了返回 true。 */
-export function createIntake(onEvent) {
+/** 直接连的和弹幕姬转来的都从这里进：去重，翻译，交给导演。收下了返回 true。进房和点赞不递给她，只告诉 onCrowd 有几个。 */
+export function createIntake(onEvent, onCrowd = () => {}) {
   let seen = []
   return message => {
     const id = message.data?.msg_id
     if (id && seen.includes(id)) return false
     const event = toEvent(message)
-    if (!event) return false
+    const crowd = message.cmd === 'LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER' ? { enters: 1, likes: 0 }
+      : message.cmd === 'LIVE_OPEN_PLATFORM_LIKE' ? { enters: 0, likes: Number(message.data?.like_count) || 1 } : undefined
+    if (!event && !crowd) return false
     if (id) seen = [...seen, id].slice(-500)
+    if (crowd) { onCrowd(crowd); return false }
     onEvent(event)
     return true
   }

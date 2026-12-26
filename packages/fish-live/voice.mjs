@@ -107,9 +107,10 @@ export async function reachable(tts) {
 /**
  * 台词队列。一句一句给舞台页；念完一句（舞台页说念完了）才放下一句。
  * 排队时就先合成，所以句与句之间不用等。一次回复的几句连着念，两次回复之间至少隔 gapMs。
+ * keep(一句) 在它念完时叫一次，声音是完整的。
  * 没合成出来就隔一会儿再试，试满 retryMs 才放弃。没念成的都告诉 lost(文字)。隧道断了重连要几秒，后面的句子等着，先后不乱。
  */
-export function createVoice({ tts, emit, lost = () => {}, gapMs = 0, retryMs = 30_000, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
+export function createVoice({ tts, emit, lost = () => {}, keep = () => {}, gapMs = 0, retryMs = 30_000, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
   let queue = []
   let playing
   let working // 正在合成的那句。被挤掉的也算，等它真的收了尾才合成下一句
@@ -158,7 +159,7 @@ export function createVoice({ tts, emit, lost = () => {}, gapMs = 0, retryMs = 3
       const voice = synthesize(line.text, tts, AbortSignal.any([line.abort.signal, AbortSignal.timeout(synthMs)]))
       for await (const chunk of voice.chunks) {
         if (line.abort.signal.aborted) return
-        if (!line.chunks.length) stats.firstMs = now() - line.started
+        if (!line.chunks.length) stats.firstMs = line.firstMs = now() - line.started
         line.rate = voice.rate
         line.chunks.push(chunk)
         line.bytes += chunk.length
@@ -192,7 +193,7 @@ export function createVoice({ tts, emit, lost = () => {}, gapMs = 0, retryMs = 3
       playing = line
       onAir = line.reply
       line.playAt = now()
-      emit('line', { id: line.id, text: line.text, rate: line.rate, cues: line.cues })
+      emit('line', { id: line.id, text: line.text, rate: line.rate, cues: line.cues, reply: line.reply, firstMs: line.firstMs })
       return pump()
     }
   }
@@ -217,6 +218,7 @@ export function createVoice({ tts, emit, lost = () => {}, gapMs = 0, retryMs = 3
     /** 舞台页说这句念完了 */
     ended(id) {
       if (playing?.id !== id) return
+      if (playing.done && !playing.failed) keep(playing)
       playing.abort.abort()
       playing = undefined
       endedAt = now()

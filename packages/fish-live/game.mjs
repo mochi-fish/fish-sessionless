@@ -64,6 +64,7 @@ export const plain = text => clean(text, 200)
 
 /**
  * on.note(文字, 要不要马上讲)、on.chat({user, text})、on.leak(说明)。
+ * on.fact(发生的事)：一件事结束了，或者死了，给场记用。
  * tick() 由外面定时调；now 和 open 能换，好测。
  */
 export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocked = () => false, on, now = Date.now, open = openSession, ...rest }) {
@@ -275,6 +276,8 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
       active.set(e.goal_id, heavy({ ability: e.ability, parameters: { message: '' } }) && !standing({ ability: e.ability }))
     }
     if (['finished', 'paused'].includes(e.kind)) active.delete(e.goal_id)
+    if (e.kind === 'finished' && !SMALL.has(e.ability)) on.fact?.({ type: 'goal', ability: String(e.ability), status: e.status, text: plain(e.message) })
+    if (e.kind === 'character_died') on.fact?.({ type: 'death', text: plain(e.message) })
     if (e.kind === 'finished') {
       over.add(e.goal_id)
       if (e.goal_id === main?.id) main = undefined

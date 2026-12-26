@@ -528,6 +528,6 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
   const state = await call('state')
   assert.equal(state.phase, 'off')
   assert.match(state.error, /隔离/)
-  const log = readFileSync(join(dir, 'shows', readdirSync(join(dir, 'shows'))[0]), 'utf8')
+  const log = readFileSync(join(dir, 'shows', readdirSync(join(dir, 'shows')).find(f => f.endsWith('.jsonl'))), 'utf8')
   assert.match(log, /"type":"event"[^\n]*你好/)
 })

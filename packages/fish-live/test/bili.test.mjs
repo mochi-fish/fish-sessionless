@@ -51,7 +51,7 @@ test('B 站：连上、收各种消息、去重、压缩包，断开时关场', 
   await until(() => events.length === 4, '四条')
   assert.deepEqual(events, [
     { kind: 'chat', user: '甲', text: '你好' },
-    { kind: 'sc', user: '乙', text: '（30 元）加油' },
+    { kind: 'sc', user: '乙', text: '（30 元）加油', yuan: 30 },
     { kind: 'guard', user: '丙', text: '开通了舰长 ×1月' },
     { kind: 'gift', user: '丁', text: '送了小花花 ×2' },
   ])
