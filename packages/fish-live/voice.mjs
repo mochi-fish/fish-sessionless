@@ -240,6 +240,12 @@ export function createVoice({ tts, emit, lost = () => {}, keep = () => {}, gapMs
       if (playing) { drop(playing); playing = undefined; endedAt = now() }
       emit('stop', {})
     },
+    /** 只留这一次回复的，别的都不念了。正在念的那句让它念完 */
+    only(reply) {
+      const others = queue.filter(l => l.reply !== reply)
+      queue = queue.filter(l => l.reply === reply)
+      others.forEach(drop)
+    },
     get backlog() { return queue.length + (playing ? 1 : 0) },
     get current() { return playing && { id: playing.id, text: playing.text, rate: playing.rate, cues: playing.cues } },
   }

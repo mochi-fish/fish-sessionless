@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { audienceOfMessage } from '../../audience/audience.mjs'
-import { attach, DO, partialText, SAY, TYPE } from '../attach.mjs'
+import { attach, DO, END, partialText, SAY, TYPE } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
 import { mockMaicraft } from './mock-maicraft.mjs'
@@ -195,4 +195,72 @@ test('在已有的会话里玩游戏：派活用 mc_do，live_say 里写的标�
   assert.match(orders[0], /"砍几棵树"/)
   assert.deepEqual(lines, ['去砍树咯。'])
   assert.equal(show.state().recent.filter(r => r.type === 'order').length, 1)
+})
+
+/** 开着播的一场，她念的句子等 finish() 才算念完 */
+async function onAir(t, config = {}) {
+  const h = host()
+  const dir = mkdtempSync(join(tmpdir(), 'fish-live-'))
+  const a = { h, lines: [], obs: 0 }
+  const show = createShow(h.ctx, { session: 's', minSentence: 2, ...config }, dir, { stopObs: async () => { a.obs++; if (config.broken) throw new Error('连不上') } })
+  t.after(async () => { await show.close(); rmSync(dir, { recursive: true, force: true }) })
+  show.join((type, d) => { if (type === 'line') a.lines.push(d) }, false)
+  await show.start({ handoff: '' })
+  a.show = show
+  a.finish = () => show.ended(a.lines.at(-1).id)
+  a.until = async ok => { for (let i = 0; i < 500 && !ok(); i++) await new Promise(r => setTimeout(r, 10)); assert.ok(ok()) }
+  a.tool = (name, args, id) => h.tools.find(x => x.name === name).execute(args, h.exec(name, id))
+  return a
+}
+
+test('她自己下播：弹幕那轮也能用，道别念完才收，别的话不念了，OBS 一起停', async t => {
+  const a = await onAir(t, { obs: true })
+  const { h, show } = a
+  h.event('turn/start'); h.event('user/message', h.sent[0]); h.event('step/start')
+  await a.tool(SAY, { text: '第一句。第二句。' }, 'a')
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => a.lines.length === 1)
+  show.take({ user: '甲', text: '骂人的话' })
+  // 别处的一轮（这里当成主人说「下播吧」），她道别
+  h.event('turn/start'); h.from('desk'); h.event('step/start')
+  assert.equal(h.guard(h.exec(END)), undefined)
+  await a.tool(SAY, { text: '今天就到这，拜拜。' }, 'b')
+  assert.match(await a.tool(END, { reason: '主人说下播' }), /念完就下播/)
+  assert.match(await a.tool(END, { reason: '再来' }), /已经在下播/)
+  assert.ok(!show.take({ user: '乙', text: '别走' }))
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  a.finish()
+  await a.until(() => a.lines.length === 2)
+  assert.equal(a.lines[1].text, '今天就到这，拜拜。') // 「第二句」不念了
+  await new Promise(r => setTimeout(r, 1300))
+  assert.equal(show.state().phase, 'live')
+  a.finish()
+  await a.until(() => show.state().phase === 'off')
+  assert.equal(show.state().recent.find(r => r.type === 'leave').text, '主人说下播')
+  await a.until(() => a.obs === 1)
+  assert.match(await a.tool(END, { reason: '' }).catch(e => e.message), /没下播/)
+})
+
+test('不道别就直接下播；闭嘴时也行；OBS 没停成会写在控制台上', async t => {
+  const a = await onAir(t, { obs: true, broken: true })
+  const { h, show } = a
+  show.mute()
+  h.event('turn/start'); h.from('sys-im-live-1-9-m'); h.event('step/start')
+  assert.match(await a.tool(END, { reason: '一直有人骂我' }), /下播/)
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => show.state().phase === 'off')
+  assert.equal(a.lines.length, 0)
+  await a.until(() => /OBS 的推流没停：连不上/.test(show.state().error))
+})
+
+test('没开 obs：只收播，不碰 OBS', async t => {
+  const a = await onAir(t)
+  a.h.event('turn/start'); a.h.event('user/message', a.h.sent[0]); a.h.event('step/start')
+  a.h.concluded = false
+  await a.tool(END, { reason: '累了' })
+  assert.ok(a.h.concluded)
+  a.h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => a.show.state().phase === 'off')
+  await new Promise(r => setTimeout(r, 1600))
+  assert.equal(a.obs, 0)
 })

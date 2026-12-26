@@ -59,6 +59,7 @@ export const CARDS = {
   resume: e => note(e, 'mark', '恢复说话'),
   wrap: e => note(e, 'mark', '准备下播：让她道个别'),
   unwrap: e => note(e, 'mark', '先不下播了'),
+  leave: e => note(e, 'mark', '她决定下播：' + e.text),
   lost: e => note(e, 'bad', '没念成：' + (e.text ?? '')),
   blocked: e => note(e, 'bad', '有一句碰到敏感词，没念'),
   fail: e => note(e, 'bad', '这一轮没答完：' + e.text),
