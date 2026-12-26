@@ -392,13 +392,13 @@ function waterOn(canvas) {
       gl.compileShader(s)
       gl.attachShader(program, s)
     }
+    gl.bindAttribLocation(program, 0, 'at')
     gl.linkProgram(program)
     gl.useProgram(program)
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
     gl.enableVertexAttribArray(0)
-    gl.bindAttribLocation(program, 0, 'at')
-    gl.vertexAttribPointer(gl.getAttribLocation(program, 'at'), 2, gl.FLOAT, false, 0, 0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
     return Object.fromEntries(['size', 'time', 'corner'].map(n => [n, gl.getUniformLocation(program, n)]))
   }
   let at = build()
@@ -484,7 +484,7 @@ function paintDeep() {
 /** 返回 { show(要不要, 玩游戏时留给游戏的那块) } */
 function startBackdrop(el) { // eslint-disable-line no-unused-vars
   const layer = (canvas, css = '') => { canvas.style.cssText = `position:absolute;left:0;top:0;${css}`; return canvas }
-  let night, deep, mode, last = -1
+  let night, deep, mode, frame, last = -1
   const water = document.createElement('canvas')
   const drawWater = waterOn(water)
   const from = performance.now()
@@ -505,8 +505,7 @@ function startBackdrop(el) { // eslint-disable-line no-unused-vars
   }
   // 都很慢，一秒二十来帧就够顺
   function tick(at) {
-    if (!mode) return
-    requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
     if (at - last < 45) return
     last = at
     draw()
@@ -515,8 +514,8 @@ function startBackdrop(el) { // eslint-disable-line no-unused-vars
     show(on, hole) {
       const want = !on ? undefined : hole ? 'deep' : 'night'
       if (want === mode) return
-      const idle = !mode
       mode = want
+      cancelAnimationFrame(frame)
       if (!want) return el.replaceChildren()
       if (want === 'night') {
         night ??= makeNight()
@@ -530,7 +529,7 @@ function startBackdrop(el) { // eslint-disable-line no-unused-vars
         el.replaceChildren(deep, water)
       }
       draw()
-      if (idle) requestAnimationFrame(tick)
+      frame = requestAnimationFrame(tick)
     },
   }
 }

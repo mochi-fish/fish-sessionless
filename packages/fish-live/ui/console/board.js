@@ -20,7 +20,7 @@ export function layoutBoard(app) {
   let picked = 'model'
   let gesture // 正在拖
   let sending = false
-  let dirty = false
+  const dirty = new Set() // 哪几套改了还没存
   let past = [] // 撤销用：{ scene, spots }
   let lastKey
 
@@ -44,12 +44,11 @@ export function layoutBoard(app) {
   // ---- 存 ----
   async function save() {
     // 拖得快时只送最新的一份
-    dirty = true
+    dirty.add(scene)
     if (sending) return
     sending = true
-    while (dirty) {
-      dirty = false
-      const at = scene
+    for (const at of dirty) { // 存着的时候又加进来的，也会轮到
+      dirty.delete(at)
       try { await post('layout', { [at]: layout[at] }) } catch (err) { toast('没存上：' + err.message, true) }
     }
     sending = false

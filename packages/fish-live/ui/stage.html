@@ -244,7 +244,8 @@ if (edit) {
         const r = $(id).getBoundingClientRect()
         out[part] = { x: r.x / zoom(), y: r.y / zoom(), w: r.width / zoom(), h: r.height / zoom() }
       }
-      return { ...out, ...document.body.classList.contains('modeled') && { model: model.box() } }
+      const drawn = model?.box()
+      return drawn ? { ...out, model: drawn } : out
     },
   }
 }
