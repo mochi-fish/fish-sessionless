@@ -81,7 +81,7 @@ export function livePage(app, params) {
     fill(pills, [
       h('span.cap', {}, '这一场'),
       pill('时长', span((isLive() ? Date.now() + app.offset : Date.parse(s.end)) - Date.parse(s.start))),
-      pill('发言', num(s.said)), pill('弹幕', num(s.events.chat - s.fake > 0 ? s.events.chat - s.fake : 0), s.fake ? `另有 ${s.fake} 条是模拟的` : undefined),
+      pill('发言', num(s.said)), pill('弹幕', num(s.events.chat - s.fakeChat), s.fakeChat ? `另有 ${s.fakeChat} 条是模拟的` : undefined),
       pill('礼物', money(s.yuan), '付费礼物、醒目留言和上舰'), pill('进场', num(s.enters)), pill('点赞', num(s.likes)),
       h('span.cap', {}, '模型'),
       pill('tokens', big(u.in + u.out), '只算直播那几轮，你和她私聊的不算'), pill('缓存', rate(u.cached, u.in)),

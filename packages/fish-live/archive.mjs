@@ -16,7 +16,7 @@ export function createTally() {
   const t = {
     start: undefined, end: undefined, rehearsal: false, handoff: '',
     said: 0, chars: 0, lost: 0, blocked: 0, mutes: 0, orders: 0, yuan: 0, enters: 0, likes: 0,
-    events: { chat: 0, gift: 0, guard: 0, sc: 0, mc: 0 }, fake: 0,
+    events: { chat: 0, gift: 0, guard: 0, sc: 0, mc: 0 }, fake: 0, fakeChat: 0,
     // 名字是观众起的，别碰到对象自带的那几个
     people: Object.create(null), // 名字 → { chat, yuan }
     minutes: {}, // 第几分钟 → [念了几句, 几条弹幕]
@@ -51,7 +51,7 @@ export function createTally() {
     ask(e) { if (e.lane === 'talk') { asked.set(e.turn, Date.parse(e.at)); if (asked.size > 50) asked.delete(asked.keys().next().value) } },
     event(e) {
       t.events[e.kind] = (t.events[e.kind] ?? 0) + 1
-      if (e.fake) { t.fake++; return }
+      if (e.fake) { t.fake++; if (e.kind === 'chat') t.fakeChat++; return }
       if (e.kind === 'mc') return
       bump(e.at, 1)
       const p = person(e.user)

@@ -43,6 +43,9 @@ test('后台记录：只记我们递话的那几轮，主人的私聊一个字�
     event('tool/call', { callId: 'a', name: 'read', arguments: '{}' }); event('tool/result', { message: { toolCallId: 'a', content: '私事' } })
     event('turn/end', { reason: { kind: 'aborted' } })
   }
+  // 人说的、没有编号的，也不记
+  event('turn/start'); from('fish-live-1'); event('user/message', { content: '私事', source: { kind: 'user' } }); event('step/start'); answer()
+  event('turn/end', { reason: { kind: 'aborted' } })
   // 没有被看着的会话
   event('turn/start', {}, '别的'); event('user/message', { source: { rpcId: 'fish-live-1' } }, '别的'); event('assistant/message', { message: { content: '私事' } }, '别的')
   assert.deepEqual(got, [])
@@ -83,12 +86,13 @@ test('统计：时长、观众、冷场、用量、工具；假弹幕不算观�
     { at: at(10), type: 'event', kind: 'chat', user: '__proto__', text: '你好' },
     { at: at(11), type: 'event', kind: 'sc', user: '甲', text: '加油', yuan: 30 },
     { at: at(12), type: 'event', kind: 'chat', user: '乙', text: '假的', fake: true },
+    { at: at(12), type: 'event', kind: 'sc', user: '乙', text: '假的', yuan: 30, fake: true },
     { at: at(65), type: 'say', text: '好久没说话' },
     { at: at(66), type: 'step', lane: 'talk', in: 100, cached: 90, out: 5, ms: 10 },
     { at: at(67), type: 'tool', lane: 'game', name: 'execute', ms: 5, ok: false },
     { at: at(70), type: 'mute' }, { at: at(200), type: 'resume' }, { at: at(201), type: 'stop' },
   ]) add(e)
-  assert.deepEqual([s.said, s.chars, s.fake, s.yuan, s.reply, s.first], [3, 9, 1, 30, [3000], [300]])
+  assert.deepEqual([s.said, s.chars, s.fake, s.fakeChat, s.yuan, s.reply, s.first], [3, 9, 2, 1, 30, [3000], [300]])
   assert.deepEqual(Object.keys(s.people), ['__proto__', '甲'])
   assert.equal({}.chat, undefined)
   assert.deepEqual(s.silences, [{ at: at(5), ms: 60_000 }]) // 闭嘴那段不算冷场

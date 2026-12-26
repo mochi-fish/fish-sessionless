@@ -22,7 +22,9 @@ export function createTrace(ctx, emit, now = Date.now) {
     'turn/start': s => { s.round = { ours: undefined, calls: new Map() } },
     'user/message'(s, data) {
       const id = data?.source?.rpcId
-      if (!s.round || id === undefined) return // 宿主自己补的提醒，没有编号
+      if (!s.round) return
+      // 没有编号的：写明是人说的就当成主人的，这一轮不记；别的是宿主自己补的提醒
+      if (id === undefined) { if (data?.source?.kind === 'user') s.round.ours = false; return }
       s.round.ours = OURS.test(id) && s.round.ours !== false
       if (s.round.ours && s.lane === 'game') emit({ type: 'ask', lane: s.lane, ...cut(textOf(data.content)) })
     },
