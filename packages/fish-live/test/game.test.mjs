@@ -265,6 +265,41 @@ test('断线回来：同一个世界接着做原来的，排着的等它；换�
   assert.equal(mod.goals[1].state, 'paused')
 })
 
+test('任务记录和别的角色混在一起：别人的不接着做，编号重复也认得', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  const run = async (ability, purpose) => JSON.parse(await b.use('execute', { goal: { ability, purpose } }))
+  const manage = async args => JSON.parse(await b.use('goal', args))
+  await run('maicraft:obtain', '砍树')
+  const home = mod.world
+  await delay(50)
+  mod.enter(null)
+  await until(() => game.state().world === undefined, '断线')
+  // 回来时这个编号已经是别的角色的事
+  Object.assign(mod.goals[0], { ability: 'maicraft:build', purpose: '盖房子', state: 'paused' })
+  mod.enter(home)
+  await until(() => game.state().goals === 0 && mod.calls.some(c => c.args.operation === 'get'), '核对过')
+  await delay(50)
+  assert.equal(mod.goals[0].state, 'paused')
+  const listed = await manage({ operation: 'list' })
+  assert.deepEqual(listed.data.goals, [])
+  assert.match(listed.notes.join(), /另有 1 件/)
+  assert.equal((await manage({ operation: 'resume', goal_id: 1 })).error.code, 'not_yours')
+  assert.equal(mod.goals[0].state, 'paused')
+
+  // 编号倒退：做完过的编号又发给新的事，照样算手上有事
+  await run('maicraft:travel', '去河边')
+  mod.finish(2)
+  await until(() => game.state().goals === 0, '做完')
+  mod.goals.pop()
+  assert.equal((await run('maicraft:travel', '回家')).data.goal_id, 2)
+  assert.equal((await run('maicraft:sleep', '睡觉')).data.queued, 1)
+  // 自己暂停的还能接着做
+  await manage({ operation: 'pause', goal_id: 2 })
+  assert.equal((await manage({ operation: 'list' })).data.goals.length, 1)
+  assert.equal((await manage({ operation: 'resume', goal_id: 2 })).ok, true)
+})
+
 test('闭嘴时角色停下，恢复后接着；收播把目标取消', async t => {
   const { mod, b, game } = await playing(t)
   await until(() => b.said.length === 1, '第一轮')

@@ -62,7 +62,7 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
       if (args.goal.ability === 'maicraft:nope') return { error: { code: 'unknown_ability', message: '没有这个能力' } }
       if (args.dry_run) return { plan_id: 'p1' }
       for (const g of m.goals) if (g.state === 'running') m.finish(g.goal_id, 'cancelled', '目标被新任务替换')
-      const g = { goal_id: m.goals.length + 1, ability: args.goal.ability, state: 'running' }
+      const g = { goal_id: m.goals.length + 1, ability: args.goal.ability, purpose: args.goal.purpose, state: 'running' }
       m.goals.push(g)
       m.emit({ kind: 'started', goal_id: g.goal_id, ability: g.ability, message: '开始了' })
       if (goalMs) setTimeout(() => m.finish(g.goal_id, 'done', '拿到 4 个橡木原木（12, 64, -8）'), goalMs)
