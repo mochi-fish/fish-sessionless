@@ -347,10 +347,20 @@ test('登录了主播号：屏蔽时 B 站也禁言，解除一起解；假弹�
   await wait
   assert.equal(web.muted.size, 0)
 
+  // 同名的假弹幕不顶掉真人
+  dm('7', '甲')
+  show.take({ user: '甲', text: '假的' }, true)
+  assert.match(await a.tool(SHUT, { user: '甲' }), /B 站也禁言了/)
+  await show.unblock('甲')
+
   dm('5', '甲')
   await a.tool(SHUT, { user: '甲' })
   web.fail.DelSilentUser = -400
   await assert.rejects(show.unblock('甲'), /B 站的禁言没解开/)
   assert.ok(!show.state().shut.some(p => p.user === '甲'))
+  dm('8', '甲')
+  await a.tool(SHUT, { user: '甲' })
+  show.silencer.forget()
+  await assert.rejects(show.unblock('甲'), /没解开：主播号没登录/)
   assert.ok(!/"sess"|=sess|csrf|"o\d"/.test(JSON.stringify(show.state())))
 })

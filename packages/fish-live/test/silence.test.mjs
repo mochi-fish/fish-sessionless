@@ -86,3 +86,14 @@ test('登录过期：说清楚，之后不再拿旧登录去看弹幕', async t 
   await new Promise(r => setTimeout(r, 30))
   assert.equal(web.calls.length, before)
 })
+
+test('看弹幕看到一半删了登录：结果不留，也不再禁', async t => {
+  const { web, q, login } = await setup(t)
+  await login()
+  web.history = [{ uid: 11, nickname: '坏人' }]
+  q.heard('坏人')
+  q.forget()
+  await new Promise(r => setTimeout(r, 50))
+  assert.equal(q.state().known, 0)
+  await assert.rejects(q.mute('坏人'), /没登录/)
+})

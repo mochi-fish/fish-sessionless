@@ -442,7 +442,9 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     const event = director.take(raw)
     if (!event) return false
     if (who.side === 'live' && !fake) silencer.heard(who.name)
-    seen = [...seen.filter(p => p.side !== who.side || p.user !== who.user), who].slice(-500)
+    // 假弹幕不顶掉同名的真人，不然禁不了，改名也认不出了
+    const same = p => p.side === who.side && p.user === who.user
+    if (!fake || !seen.some(p => same(p) && !p.fake)) seen = [...seen.filter(p => !same(p)), who].slice(-500)
     record({ type: 'event', ...event, ...fake === true && { fake } })
     broadcast('event', event)
     return true

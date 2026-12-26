@@ -77,6 +77,7 @@ export function createSilencer({ directory, hosts, timing }) {
         chmodSync(file, 0o600)
         login = got
         uids = new Map()
+        looking = undefined
         error = undefined
         return
       }
@@ -93,12 +94,13 @@ export function createSilencer({ directory, hosts, timing }) {
     uids.set(name, uid)
     if (uids.size > 1000) uids.delete(uids.keys().next().value)
   }
-  /** 看一眼直播间最近的十来条弹幕，记下谁是哪个 uid。开放平台只给 open_id，这里才有 uid */
+  /** 要登录着才能调。看一眼直播间最近的十来条弹幕，记下谁是哪个 uid。开放平台只给 open_id，这里才有 uid */
   function look() {
     looked = Date.now()
+    const mine = login
     return looking ??= call(`${at.live}/xlive/web-room/v1/dM/gethistory?roomid=${login.room}`)
-      .then(({ data }) => { for (const m of [...data?.admin ?? [], ...data?.room ?? []]) remember(m.nickname, Number(m.uid)) })
-      .finally(() => { looking = undefined })
+      .then(({ data }) => { if (login === mine) for (const m of [...data?.admin ?? [], ...data?.room ?? []]) remember(m.nickname, Number(m.uid)) })
+      .finally(() => { if (login === mine) looking = undefined })
   }
   async function uidOf(name) {
     if (!uids.has(name)) await look().catch(err => { if (err.code === -101) throw err })
@@ -112,9 +114,11 @@ export function createSilencer({ directory, hosts, timing }) {
     if (!uids.has(name)) throw new Refused('没查到这个人的 uid')
     return uids.get(name)
   }
-  const change = (action, form) => call(`${at.live}/xlive/web-ucenter/v1/banned/${action}`, {
-    form: { room_id: login.room, ...form, csrf_token: login.cookies.bili_jct, csrf: login.cookies.bili_jct },
-  })
+  async function change(action, form) {
+    if (!login) throw new Refused('主播号没登录')
+    const csrf = login.cookies.bili_jct
+    await call(`${at.live}/xlive/web-ucenter/v1/banned/${action}`, { form: { room_id: login.room, ...form, csrf_token: csrf, csrf } })
+  }
 
   return {
     get ready() { return login !== undefined },
@@ -138,6 +142,7 @@ export function createSilencer({ directory, hosts, timing }) {
       this.cancel()
       login = error = undefined
       uids = new Map()
+      looking = undefined
       rmSync(file, { force: true })
     },
     /** 直播间有人说话了。还不认识就去查，免得等要禁言时弹幕已经翻过去了 */
@@ -146,6 +151,7 @@ export function createSilencer({ directory, hosts, timing }) {
     },
     /** 禁言到这场直播结束，返回 uid */
     async mute(name) {
+      if (!login) throw new Refused('主播号没登录')
       const uid = await uidOf(name)
       await change('AddSilentUser', { tuid: uid, mobile_app: 'web', type: 2, hour: 0 })
       return uid
