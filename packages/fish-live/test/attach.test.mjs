@@ -8,6 +8,7 @@ import { attach, DO, END, partialText, SAY, SHUT, TYPE } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
 import { mockMaicraft } from './mock-maicraft.mjs'
+import { mockWeb } from './mock-web.mjs'
 
 test('没写完的参数里，先取出已经写好的话', () => {
   const full = JSON.stringify({ text: '她说"你好"\n再见😀\\' })
@@ -294,9 +295,62 @@ test('屏蔽捣乱的人：她和舞台页都看不到，改名也认得，场�
   assert.deepEqual(shut, [{ user: '坏人', reason: '一直骂人' }])
   assert.equal(recent.find(r => r.text === '接着骂').shut, true)
   assert.ok(!JSON.stringify(recent).includes('x1'))
-  show.unblock('坏人')
-  assert.throws(() => show.unblock('坏人'), /没有屏蔽/)
+  await show.unblock('坏人')
+  await assert.rejects(show.unblock('坏人'), /没有屏蔽/)
   dm('5', '坏人', 'x1', '我错了')
   assert.ok(stage.filter(([type, user]) => type === 'event' && user === '坏人').length >= 2)
   assert.match(await a.tool(SHUT, { user: '坏人', undo: true }), /没有屏蔽/)
+})
+
+test('登录了主播号：屏蔽时 B 站也禁言，解除一起解；假弹幕不禁，没禁成照实说', async t => {
+  const web = await mockWeb(t)
+  web.scan = 0
+  const a = await onAir(t, { silence: { hosts: web.hosts, timing: { pollMs: 10, lookMs: 0 } } })
+  const { h, show } = a
+  const dm = (id, uname) => show.relayed({ cmd: 'LIVE_OPEN_PLATFORM_DM', data: { msg_id: id, uname, open_id: 'o' + id, msg: '骂人的话' } })
+  h.event('turn/start'); h.event('user/message', h.sent[0]); h.event('step/start')
+  dm('1', '甲')
+  assert.match(await a.tool(SHUT, { user: '甲', reason: '骂人' }), /没登录.*没禁言/)
+  assert.equal(web.calls.length, 0)
+  await a.tool(SHUT, { user: '甲', undo: true })
+
+  await show.silencer.scan()
+  await a.until(() => show.silencer.ready)
+  web.history = [{ uid: 11, nickname: '甲' }, { uid: 12, nickname: '乙' }]
+  dm('2', '甲')
+  assert.match(await a.tool(SHUT, { user: '甲', reason: '骂人' }), /B 站也禁言了/)
+  assert.deepEqual([...web.muted], ['11'])
+  assert.deepEqual(show.state().shut, [{ user: '甲', reason: '骂人', silenced: true }])
+  assert.equal(await a.tool(SHUT, { user: '甲', undo: true }), '解除了。')
+  assert.equal(web.muted.size, 0)
+
+  // 控制台上的假弹幕，名字和真人一样也不禁；游戏里的人也不禁
+  show.take({ user: '乙', text: '假的' }, true)
+  show.take({ kind: 'mc', user: '丙', text: '公屏' })
+  for (const user of ['乙', '丙']) assert.equal(await a.tool(SHUT, { user }), '屏蔽了，这场不会再收到这个人的话。')
+  assert.equal(web.muted.size, 0)
+
+  dm('3', '查不到的人')
+  assert.match(await a.tool(SHUT, { user: '查不到的人' }), /^屏蔽了.*没禁成：没查到这个人的 uid.*还看得到/)
+  assert.ok(show.state().recent.some(r => r.type === 'silence' && /没查到/.test(r.text)))
+
+  // 名字里有她看不到的字符，拿原名去认
+  web.history = [...web.history, { uid: 13, nickname: '丁\n丁' }]
+  dm('6', '丁\n丁')
+  assert.match(await a.tool(SHUT, { user: show.state().recent.findLast(r => r.type === 'event').user }), /B 站也禁言了/)
+  assert.ok(web.muted.delete('13'))
+
+  // 还在等 B 站时就解除了：禁言也收回来
+  dm('4', '甲')
+  const wait = a.tool(SHUT, { user: '甲' })
+  await show.unblock('甲')
+  await wait
+  assert.equal(web.muted.size, 0)
+
+  dm('5', '甲')
+  await a.tool(SHUT, { user: '甲' })
+  web.fail.DelSilentUser = -400
+  await assert.rejects(show.unblock('甲'), /B 站的禁言没解开/)
+  assert.ok(!show.state().shut.some(p => p.user === '甲'))
+  assert.ok(!/"sess"|=sess|csrf|"o\d"/.test(JSON.stringify(show.state())))
 })

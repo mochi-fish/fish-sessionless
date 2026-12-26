@@ -64,11 +64,25 @@ export function danmakuPage(app) {
   const disconnect = h('button', { type: 'button', onclick: () => app.act('bili-disconnect') }, '断开')
   const forget = h('button', { type: 'button', onclick: () => app.act('bili-clear') }, '清空已存的')
   keys.append(h('div.row', {}, h('button', {}, '保存'), forget, h('span.grow'), connect, disconnect))
+  const who = h('p')
+  const code = h('img', { alt: '登录二维码', width: 220, height: 220, hidden: true })
+  const scan = h('button', { type: 'button', onclick: () => app.act('silencer-scan') }, '扫码登录')
+  const unscan = h('button', { type: 'button', onclick: () => app.act('silencer-cancel') }, '不扫了')
+  const logout = h('button', { type: 'button', onclick: () => app.act('silencer-forget') }, '删掉登录信息')
   const el = page('弹幕来源', '两条路选一条。都开着也不会重复。',
     box('用弹幕姬转', relay, h('p.hint', {}, '在弹幕姬的「大肥鱼直播」插件上点「管理」，贴这个转发地址。别贴给别人。'), url.el),
-    box('直接连 B 站', h('p.hint', {}, '要自己在直播开放平台申请钥匙。钥匙只存在这台电脑上，存好以后这里也不再显示。只改一样的话，别的空着就行。'), bili, wrong, keys))
+    box('直接连 B 站', h('p.hint', {}, '要自己在直播开放平台申请钥匙。钥匙只存在这台电脑上，存好以后这里也不再显示。只改一样的话，别的空着就行。'), bili, wrong, keys),
+    box('真正的禁言', h('p.hint', {}, '登录主播号以后，她屏蔽谁，B 站直播间里也会把谁禁言到这场结束。登录信息能动整个账号，只存在这台电脑上，只发给 B 站。别在直播画面里露出二维码。'), who, code, h('div.row', {}, scan, unscan, logout)))
   return { el, update(s) {
-    const { relay: r, bili: b } = s
+    const { relay: r, bili: b, silencer: q } = s
+    who.textContent = q.scan ? (q.scan.status === 'scanned' ? '扫到了，在手机上点确认。' : '用主播号的 B 站 App 扫这个码，三分钟内有效。')
+      : [q.name ? `已登录 ${q.name}，直播间 ${q.room}。已对上 ${q.known} 个观众的 uid。` : '没登录，她只能在自己这边屏蔽。', q.error].filter(Boolean).join('')
+    const src = q.scan?.svg ? 'data:image/svg+xml,' + encodeURIComponent(q.scan.svg) : ''
+    if (src && code.src !== src) code.src = src
+    code.hidden = !src
+    scan.hidden = Boolean(q.scan)
+    unscan.hidden = !q.scan
+    logout.disabled = !q.name
     const later = s.phase === 'live' ? '' : '开播以后才会递给她。'
     url.set(`${location.origin}/fish-live/relay/${s.relayKey}`)
     relay.textContent = !r.at ? '弹幕姬还没连过来。' : `弹幕姬${r.room ? '已连上直播间 ' + r.room : '连着这里，还没连直播间'}，收到 ${r.received} 条，最近一次 ${clock(r.at)}。${later}`

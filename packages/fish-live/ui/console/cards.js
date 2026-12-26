@@ -61,6 +61,7 @@ export const CARDS = {
   unwrap: e => note(e, 'mark', '先不下播了'),
   shut: e => note(e, 'mark', `她屏蔽了 ${e.user}` + (e.text && '：' + e.text)),
   unshut: e => note(e, 'mark', `${e.by === 'owner' ? '你' : '她'}解除了对 ${e.user} 的屏蔽`),
+  silence: e => e.text ? note(e, 'bad', `B 站没禁言 ${e.user}：${e.text}`) : note(e, 'mark', `B 站也禁言了 ${e.user}，到这场结束`),
   leave: e => note(e, 'mark', '她决定下播：' + e.text),
   lost: e => note(e, 'bad', '没念成：' + (e.text ?? '')),
   blocked: e => note(e, 'bad', '有一句碰到敏感词，没念'),

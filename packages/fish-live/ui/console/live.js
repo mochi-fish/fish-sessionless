@@ -108,7 +108,7 @@ export function livePage(app, params) {
     if (key === shutKey) return
     shutKey = key
     shutList.hidden = !list.length
-    fill(shutList, h('small', {}, '她屏蔽了：'), list.map(p => h('button', { type: 'button', title: (p.reason ? '她说：' + p.reason + '。' : '') + '点一下解除', onclick: () => app.act('unblock', { user: p.user }) }, p.user + ' ✕')))
+    fill(shutList, h('small', {}, '她屏蔽了：'), list.map(p => h('button', { type: 'button', title: (p.reason ? '她说：' + p.reason + '。' : '') + '点一下解除', onclick: () => app.act('unblock', { user: p.user }) }, p.user + (p.silenced ? '（B 站已禁言）' : '') + ' ✕')))
   }
   const stopButton = h('button', { type: 'button', onclick: () => stopTwice() }, '下播')
   let armed

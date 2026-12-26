@@ -10,6 +10,7 @@ import { LIBS, loadModel } from './live2d.mjs'
 import { stopStream } from './obs.mjs'
 import { createRundown, NEXT } from './rundown.mjs'
 import { openSession } from './session.mjs'
+import { createSilencer } from './silence.mjs'
 import { blocker, clean, splitter } from './text.mjs'
 import { createTrace } from './trace.mjs'
 import { createVoice, reachable } from './voice.mjs'
@@ -103,8 +104,8 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   let aside = [] // 主人直接让她念的，下次递话时告诉她
   let wrap // 准备下播：{ turn }，turn 是她道别的那一轮
   let leaving // 她自己要下播：{ turn, reply, at }，这次回复念完就收
-  let seen = [] // 这场说过话的人：{ side, user, id }，最近的在后面
-  let shut = [] // 这场屏蔽了的人，多一个 reason
+  let seen = [] // 这场说过话的人：{ side, user, id, name, fake }，name 是没收拾过的名字，最近的在后面
+  let shut = [] // 这场屏蔽了的人，多一个 reason；B 站也禁言了的还有 uid
   let spoken = 0
   let stopping // 正在收播的那一次
   let jumped // 她在哪一次回复里换过环节，一次回复只换一次
@@ -114,6 +115,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   let recent = []
   const accept = createIntake(take, more => { if (phase === 'live' || phase === 'muted') { crowd.enters += more.enters; crowd.likes += more.likes } })
   const bili = createBili({ directory, ...c.bili, accept })
+  const silencer = createSilencer({ directory, ...c.silence })
   const relay = { room: 0, received: 0, at: undefined } // 弹幕姬插件转来的
 
   const game = createGame(ctx, {
@@ -196,19 +198,29 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       record({ type: 'order', text })
       return '交代下去了，做完会告诉你。'
     },
-    shut(user, reason, undo) {
+    async shut(user, reason, undo) {
       if (phase !== 'live' && phase !== 'muted') return '现在没在直播。'
       user = nameOf(user)
-      if (undo) return unshut(user, 'her') ? '解除了。' : '没有屏蔽这个人。'
+      if (undo) {
+        const lifted = await unshut(user, 'her')
+        return !lifted ? '没有屏蔽这个人。' : lifted.error ? `解除了，你又能收到这个人的话了。但 B 站的禁言没解开：${lifted.error}。这场播完会自动解开。` : '解除了。'
+      }
       const found = ['live', 'mc'].map(side => seen.findLast(p => p.side === side && p.user === user)).filter(Boolean)
       if (!found.length) return '没屏蔽：这场没见过叫这个名字的人，照弹幕里的名字原样再填一次。'
       const fresh = found.filter(p => !hidden(p))
       if (!fresh.length) return '已经屏蔽了。'
-      shut = [...shut, ...fresh.map(p => ({ ...p, reason: clean(reason, 200) }))]
+      const added = fresh.map(p => ({ ...p, reason: clean(reason, 200) }))
+      shut = [...shut, ...added]
       director.drop(e => hidden(personOf(e)))
       if (fresh.some(p => p.side === 'live')) broadcast('hide', { user })
       record({ type: 'shut', user, text: clean(reason, 200) })
-      return '屏蔽了，这场不会再收到这个人的话。'
+      const done = '屏蔽了，这场不会再收到这个人的话。'
+      // 控制台上发的假弹幕，名字可能正好是 B 站上哪个真人的，不能拿去禁言
+      const viewer = added.find(p => p.side === 'live' && !p.fake)
+      if (!viewer) return done
+      if (!silencer.ready) return done + '主播号没登录，B 站那边没禁言，别的观众还看得到这个人发的。'
+      const why = await silence(viewer)
+      return done + (why ? `B 站那边没禁成：${why}。别的观众还看得到这个人发的。` : 'B 站也禁言了，到这场结束，这个人发不了弹幕。')
     },
     leave(t, key, reason) {
       if (phase !== 'live' && phase !== 'muted') return '现在没在直播，不用下播。'
@@ -390,23 +402,37 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   const personOf = e => ({ side: e?.kind === 'mc' ? 'mc' : 'live', user: nameOf(e?.user), id: e?.id })
   // 两边都有编号就按编号认：改了名还认得出，同名的别人不误伤
   const hidden = p => shut.some(s => s.side === p.side && (s.id && p.id ? s.id === p.id : s.user === p.user))
-  function unshut(user, by) {
-    const left = shut.filter(p => p.user !== user)
-    if (left.length === shut.length) return false
-    shut = left
+  /** 到 B 站禁言。成了返回 undefined，没成返回为什么 */
+  async function silence(viewer) {
+    let why
+    try { viewer.uid = await silencer.mute(viewer.name) } catch (err) { why = err.message }
+    // 等 B 站的时候已经解除了，禁言也收回来
+    if (!shut.includes(viewer)) why = viewer.uid ? await lift(viewer) ?? '已经解除了' : '已经解除了'
+    record({ type: 'silence', user: viewer.user, ...why && { text: why } })
+    return why
+  }
+  const lift = ({ uid }) => silencer.unmute(uid).then(() => undefined, err => err.message)
+  /** 没屏蔽过返回 undefined；B 站的禁言没解开，error 里写为什么 */
+  async function unshut(user, by) {
+    const gone = shut.filter(p => p.user === user)
+    if (!gone.length) return
+    shut = shut.filter(p => p.user !== user)
     record({ type: 'unshut', user, by })
-    return true
+    const muted = gone.find(p => p.uid)
+    return { error: muted && await lift(muted) }
   }
   /** 主人在控制台上解除 */
-  function unblock(user) {
-    if (!unshut(String(user), 'owner')) throw new Error('没有屏蔽这个人。')
+  async function unblock(user) {
+    const lifted = await unshut(String(user), 'owner')
+    if (!lifted) throw new Error('没有屏蔽这个人。')
+    if (lifted.error) throw new Error(`她这边解除了，但 B 站的禁言没解开：${lifted.error}。可以在直播间的禁言名单里手动解。`)
     return state()
   }
 
   /** fake：控制台上发的假弹幕，不算进观众里 */
   function take(raw, fake) {
     if (phase !== 'live' || leaving) return false
-    const who = personOf(raw)
+    const who = { ...personOf(raw), name: String(raw?.user ?? ''), ...fake === true && { fake } }
     if (hidden(who)) {
       // 她和舞台页都看不到，场记里照记，主人查得到
       const event = normalize(raw, blocked)
@@ -415,6 +441,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     }
     const event = director.take(raw)
     if (!event) return false
+    if (who.side === 'live' && !fake) silencer.heard(who.name)
     seen = [...seen.filter(p => p.side !== who.side || p.user !== who.user), who].slice(-500)
     record({ type: 'event', ...event, ...fake === true && { fake } })
     broadcast('event', event)
@@ -521,20 +548,20 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     const show = archive.live
     return {
       show: show && { id: show.id, title: show.title, total: show.total, stats: { ...show.stats, people: undefined, minutes: undefined, first: undefined, reply: undefined, goals: undefined, tools: undefined } },
-      now: new Date().toISOString(), rundown: rundown.state(), wrapping: wrap !== undefined, shut: [...new Map(shut.map(p => [p.user, { user: p.user, reason: p.reason }])).values()], price, crowd,
+      now: new Date().toISOString(), rundown: rundown.state(), wrapping: wrap !== undefined, shut: [...new Map(shut.map(p => [p.user, { user: p.user, reason: p.reason, ...p.uid && { silenced: true } }])).values()], price, crowd,
       phase, error, demo: demo !== undefined, key, relayKey, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
       layout, stage: live(), attached: desk !== undefined, sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
       pending: director?.pending ?? 0, backlog: voice?.backlog ?? 0,
-      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), relay, game: game.state(), model: { cues: model?.cues ?? [], error: modelError },
+      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), silencer: silencer.state(), relay, game: game.state(), model: { cues: model?.cues ?? [], error: modelError },
     }
   }
 
   return {
     key, relayKey, controlKey, archive, segment, tell, speak, wrapUp, unblock, setPrice,
     saveRundown(list) { rundown.save(list); return state() },
-    state, start, stop, mute, resume, take, relayed, cue, arrange, setDemo, bili, play, order,
-    async close() { await Promise.all([stop(), bili.disconnect()]); desk?.close(); trace.close() },
+    state, start, stop, mute, resume, take, relayed, cue, arrange, setDemo, bili, silencer, play, order,
+    async close() { silencer.cancel(); await Promise.all([stop(), bili.disconnect()]); desk?.close(); trace.close() },
     join(send, preview) {
       const s = { send, preview }
       stages.add(s)

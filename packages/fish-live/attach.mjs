@@ -58,11 +58,11 @@ const typeTool = execute => ({
 
 const shutTool = execute => ({
   name: SHUT,
-  description: '直播时屏蔽一个捣乱的人（辱骂、骚扰、刷屏），由你判断，不用等主人点头，哪一轮都能用。屏蔽以后，这场直播里你不再收到这个人的弹幕和游戏公屏的话，舞台页上也不显示；下一场自动解除。这不是 B 站的禁言，对方在 B 站直播间里还能发，别的观众还看得到，别跟大家说已经禁言了。只是意见不同、开玩笑、问得笨，不用屏蔽。',
+  description: '直播时屏蔽一个捣乱的人（辱骂、骚扰、刷屏），由你判断，不用等主人点头，哪一轮都能用。屏蔽以后，这场直播里你不再收到这个人的弹幕和游戏公屏的话，舞台页上也不显示；下一场自动解除。主人登录了主播号的话，B 站直播间里也会一起禁言到这场结束；禁成没有看返回的话，没说禁成就别跟大家说已经禁言了。只是意见不同、开玩笑、问得笨，不用屏蔽。',
   parameters: { type: 'object', properties: {
     user: { type: 'string', description: '那个人的名字，照弹幕里写的原样填' },
     reason: { type: 'string', description: '为什么，一句话，只给主人看' },
-    undo: { type: 'boolean', description: '填 true 是解除屏蔽' },
+    undo: { type: 'boolean', description: '填 true 是解除屏蔽和禁言' },
   }, required: ['user'], additionalProperties: false },
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
   execute,
