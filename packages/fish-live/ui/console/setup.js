@@ -1,4 +1,5 @@
-import { h, post, toast, clock } from './lib.js'
+import { layoutBoard } from './board.js'
+import { h, toast, clock } from './lib.js'
 
 const page = (title, note, ...kids) => h('div.sheet', {}, h('header', {}, h('h1', {}, title), h('p', {}, note)), ...kids)
 const box = (title, ...kids) => h('section.box', {}, h('h2', {}, title), ...kids)
@@ -18,32 +19,13 @@ export function stagePage(app) {
   const url = secret('舞台页网址')
   const cues = h('div.row')
   const cueBox = box('表情和动作', h('p.hint', {}, '她会自己用，也可以在这里点着试。'), cues)
-  const sliders = []
-  let sending = false
-  let again = false
-  async function arrange() {
-    // 拖得快时只送最新的一份
-    if (sending) { again = true; return }
-    sending = true
-    do {
-      again = false
-      const layout = {}
-      for (const { part, key, input } of sliders) (layout[part] ??= {})[key] = Number(input.value)
-      try { await post('layout', layout) } catch (err) { toast(err.message, true) }
-    } while (again)
-    sending = false
-  }
-  const rows = [['model', '她'], ['chat', '弹幕'], ['caption', '字幕']].map(([part, title]) => h('div.sliders', {}, h('b', {}, title), [['x', '左右', -100, 100, 0.5], ['y', '上下', -100, 100, 0.5], ['size', '大小', 0.2, 3, 0.05]].map(([key, text, min, max, step]) => {
-    const input = h('input', { type: 'range', min, max, step, 'aria-label': title + text, oninput: arrange })
-    sliders.push({ part, key, input })
-    return h('label', {}, text, input)
-  })))
-  const el = page('舞台和形象', '观众在画面上看到的：她、弹幕、字幕。',
-    box('舞台页', h('p.hint', {}, '在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。'), url.el),
-    box('位置和大小', h('p.hint', {}, '拖动时 OBS 里马上跟着变，自动存好。'), rows, h('button', { type: 'button', onclick: () => app.act('layout', { model: {}, chat: {}, caption: {} }) }, '都放回原位')), cueBox)
-  return { el, update(s) {
+  const board = layoutBoard(app)
+  const el = page('舞台和形象', '观众在画面上看到的。下面就是舞台页，直接在上面拖。',
+    board.el, cueBox,
+    box('舞台页的网址', h('p.hint', {}, '在 OBS 里加「浏览器」来源，1920×1080，填这个网址。别贴给别人。'), url.el))
+  return { el, close: board.close, update(s) {
+    board.update(s)
     url.set(`${location.origin}/fish-live/stage/${s.key}/`)
-    if (!sending) for (const { part, key, input } of sliders) if (!input.matches(':active')) input.value = s.layout[part][key]
     const names = s.model.cues.length ? [...s.model.cues, '平常'] : []
     cueBox.hidden = !names.length
     if (cues.childElementCount !== names.length) cues.replaceChildren(...names.map(name => h('button', { type: 'button', onclick: () => app.act('cue', { name }) }, name)))

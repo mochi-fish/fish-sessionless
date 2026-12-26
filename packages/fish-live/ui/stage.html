@@ -3,23 +3,40 @@
 <meta charset="utf-8">
 <title>大肥鱼直播间</title>
 <style>
+  /* 里面一律按 1920×1080 算，窗口不是这么大就整个缩放 */
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; }
+  #stage > * { position: absolute; }
   #fish, #chat, #caption { transform: translate(var(--x, 0), var(--y, 0)) scale(var(--size, 1)); }
-  #badge { position: fixed; top: 24px; right: 28px; padding: 6px 14px; border-radius: 6px; background: #000a; color: #fff; font-size: 20px; }
-  #model { position: fixed; inset: 0; }
+  #backdrop, #model { left: 0; top: 0; width: 1920px; height: 1080px; }
+  #window { display: none; box-sizing: border-box; pointer-events: none; }
+  #badge { top: 24px; right: 28px; padding: 6px 14px; border-radius: 6px; background: #000a; color: #fff; font-size: 20px; }
   .modeled #fish { display: none; }
-  #fish { transform-origin: bottom; position: fixed; right: 90px; bottom: 210px; width: 420px; }
+  #fish { transform-origin: bottom; right: 90px; bottom: 210px; width: 420px; }
   #body { animation: bob 4s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-10px); } }
   #thought { opacity: 0; transition: opacity .3s; }
   .thinking #thought { opacity: 1; }
-  #chat { transform-origin: left bottom; position: fixed; left: 32px; bottom: 210px; width: 460px; display: flex; flex-direction: column; gap: 8px; }
+  #chat { transform-origin: left bottom; left: 32px; bottom: 210px; width: 460px; display: flex; flex-direction: column; gap: 8px; }
   #chat div { align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 8px 14px; border-radius: 12px; background: #1b2b3ed0; color: #fff; font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
   #chat b { color: #9fd4ff; font-weight: 600; margin-right: 8px; }
   #chat .sc, #chat .guard { background: #b4531be0; }
   #chat .sc b, #chat .guard b { color: #ffe3b0; }
-  #caption { transform-origin: bottom; position: fixed; left: 8%; right: 8%; bottom: 60px; text-align: center; font-size: 42px; line-height: 1.4; font-weight: 700; color: #fff; -webkit-text-stroke: 8px #17324f; paint-order: stroke fill; }
+  #caption { transform-origin: bottom; left: 154px; width: 1612px; bottom: 60px; text-align: center; font-size: 42px; line-height: 1.4; font-weight: 700; color: #fff; -webkit-text-stroke: 8px #17324f; paint-order: stroke fill; }
+
+  /* 游戏：左上留一块 16:9，右边一列是弹幕和她，字幕在游戏画面下面 */
+  .game #window { display: block; }
+  .game #badge { right: 32px; width: 384px; box-sizing: border-box; text-align: center; }
+  .game #fish { width: 350px; right: 44px; bottom: 24px; }
+  .game #chat { left: 1504px; bottom: 556px; width: 384px; height: 430px; justify-content: flex-end; overflow: hidden; }
+  .game #chat div { flex: none; }
+  .game #caption { left: 32px; width: 1440px; bottom: 32px; height: 184px; display: grid; align-content: center; }
+
+  .edit #caption:empty::before { content: "字幕会出现在这里，她说一句换一句"; }
 </style>
+<div id="stage">
+<div id="backdrop"></div>
+<div id="window"></div>
 <div id="badge">AI 主播 · 内容由 AI 生成</div>
 <div id="chat"></div>
 <svg id="fish" viewBox="0 0 420 320" aria-hidden="true">
@@ -37,10 +54,17 @@
   </g>
 </svg>
 <div id="caption"></div>
+</div>
 <script>
 const $ = id => document.getElementById(id)
 const base = location.pathname.replace(/\/?$/, '/')
-const preview = new URLSearchParams(location.search).has('preview')
+const query = new URLSearchParams(location.search)
+const preview = query.has('preview')
+const edit = query.get('preview') === 'edit' // 控制台上调位置用的：布局只听控制台的，没有弹幕时放几条样子
+const fit = () => { $('stage').style.transform = `scale(${zoom()})` }
+const zoom = () => Math.min(innerWidth / 1920, innerHeight / 1080)
+addEventListener('resize', fit)
+fit()
 let audio, meter
 // 播放器的采样率跟着声音走，由浏览器最后整条一起转成声卡的。
 // 不然每一小块会各转各的：接缝处啪一下，高音也发毛
@@ -68,13 +92,42 @@ let playing // { id, stop }
 let model // Live2D 模型，没配或没加载好就用画的鱼
 let calm
 let layout
+let backdrop // 背景，第一次要用时才加载
+const PARTS = { fish: 'model', chat: 'chat', caption: 'caption' }
+/** 游戏画面那块：凑成整数，OBS 里好填 */
+function windowOf({ x, y, size }) {
+  const w = Math.round(90 * size) * 16
+  return { x: Math.round(32 + 19.2 * x), y: Math.round(32 + 10.8 * y), w, h: w / 16 * 9 }
+}
 function arrange(value) {
   layout = value
-  for (const [id, part] of [['fish', 'model'], ['chat', 'chat'], ['caption', 'caption']]) {
-    const { x, y, size } = value[part]
-    for (const [name, v] of [['--x', x + 'vw'], ['--y', y + 'vh'], ['--size', size]]) $(id).style.setProperty(name, v)
+  const { scene } = value
+  const spots = value[scene]
+  document.body.classList.toggle('game', scene === 'game')
+  for (const [id, part] of Object.entries(PARTS)) {
+    const { x, y, size } = spots[part]
+    for (const [name, v] of [['--x', 19.2 * x + 'px'], ['--y', 10.8 * y + 'px'], ['--size', size]]) $(id).style.setProperty(name, v)
   }
-  model?.arrange(value.model)
+  model?.arrange(roomOf(value))
+  const hole = scene === 'game' ? windowOf(spots.window) : undefined
+  if (hole) for (const [name, v] of [['left', hole.x], ['top', hole.y], ['width', hole.w], ['height', hole.h]]) $('window').style[name] = v + 'px'
+  scenery(value.backdrop[scene], hole)
+}
+/** 玩游戏时她缩到右下角 */
+const roomOf = value => ({ ...value[value.scene].model, room: value.scene === 'game' ? 0.55 : 1 })
+function scenery(on, hole) {
+  document.body.classList.toggle('scenery', on)
+  // 从背景上挖掉游戏画面那块，OBS 里垫在下面的游戏才看得见
+  const { x, y, w, h } = hole ?? {}
+  $('backdrop').style.clipPath = hole ? `polygon(evenodd, 0 0, 1920px 0, 1920px 1080px, 0 1080px, 0 0, ${x}px ${y}px, ${x + w}px ${y}px, ${x + w}px ${y + h}px, ${x}px ${y + h}px, ${x}px ${y}px)` : 'none'
+  if (backdrop) return backdrop.show(on, hole)
+  if (!on || backdrop === null) return
+  backdrop = null
+  const script = document.createElement('script')
+  script.src = base + 'backdrop.js'
+  script.onload = () => { backdrop = window.startBackdrop($('backdrop')); arrange(layout) }
+  script.onerror = () => { backdrop = undefined }
+  document.head.append(script)
 }
 function act(names) {
   clearTimeout(calm)
@@ -152,18 +205,18 @@ on('line', play)
 on('stop', halt)
 on('thinking', ({ on }) => { document.body.classList.toggle('thinking', on); model?.think(on) })
 on('cue', ({ name }) => act([name]))
-on('layout', arrange)
+if (!edit) on('layout', arrange)
 let asked = false
 on('hello', ({ model: info, layout: saved }) => {
-  if (saved) arrange(saved)
+  if (saved && !edit) arrange(saved)
   if (!info || asked) return
   asked = true
   const script = document.createElement('script')
   script.src = base + 'live2d.js'
-  script.onload = () => { model = window.startModel(base, info, () => open); if (layout) model.arrange(layout.model) }
+  script.onload = () => { model = window.startModel(base, info, () => open); if (layout) model.arrange(roomOf(layout)) }
   document.head.append(script)
 })
-on('event', ({ kind, user, text }) => {
+function chat({ kind, user, text }) {
   if (kind === 'mc') return // 游戏公屏只递给她，不混进弹幕
   const row = document.createElement('div')
   const who = document.createElement('b')
@@ -172,6 +225,28 @@ on('event', ({ kind, user, text }) => {
   row.append(who, text || { gift: '送了礼物', guard: '上舰了' }[kind] || '')
   $('chat').append(row)
   while ($('chat').children.length > 7) $('chat').firstChild.remove()
+}
+let samples = edit
+on('event', event => {
+  if (samples) $('chat').replaceChildren()
+  samples = false
+  chat(event)
 })
+if (edit) {
+  document.body.classList.add('edit')
+  for (const [user, text, kind = 'chat'] of [['小鱼干', '晚上好呀'], ['阿岚', '今天玩什么？'], ['夜猫子', '这个背景好好看，是新换的吗'], ['路过的云', '加油！', 'sc'], ['小鱼干', '哈哈哈哈']]) chat({ kind, user, text })
+  /** 控制台直接调这两个：摆位置，问每样东西现在占哪块（按 1920×1080 算） */
+  window.stage = {
+    arrange,
+    boxes() {
+      const out = {}
+      for (const [id, part] of [...Object.entries(PARTS), ...layout?.scene === 'game' ? [['window', 'window']] : []]) {
+        const r = $(id).getBoundingClientRect()
+        out[part] = { x: r.x / zoom(), y: r.y / zoom(), w: r.width / zoom(), h: r.height / zoom() }
+      }
+      return { ...out, ...document.body.classList.contains('modeled') && { model: model.box() } }
+    },
+  }
+}
 </script>
 </html>

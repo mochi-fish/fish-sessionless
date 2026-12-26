@@ -366,13 +366,31 @@ test('舞台页的位置：各调各的、存得住、乱填的不收', t => {
   const seen = []
   const show = createShow({}, {}, dir)
   show.join((type, data) => seen.push([type, data]), false)
-  show.arrange({ chat: { x: -10, y: 999, size: 'x' } })
+  assert.deepEqual([show.state().layout.scene, show.state().layout.backdrop], ['talk', { talk: false, game: true }])
+  show.arrange({ talk: { chat: { x: -10, y: 999, size: 'x' } } })
   const moved = { x: -10, y: 100, size: 1 }
   assert.deepEqual(seen.at(-1)[0], 'layout')
-  assert.deepEqual(seen.at(-1)[1].chat, moved)
-  show.arrange({ model: { size: 2 } })
+  assert.deepEqual(seen.at(-1)[1].talk.chat, moved)
+  show.arrange({ talk: { model: { size: 2 } } })
+  // 两套布局各记各的
+  show.arrange({ scene: 'game', backdrop: { talk: true }, game: { window: { x: 3 }, 乱写: { x: 1 } } })
   const { layout } = createShow({}, {}, dir).state()
-  assert.deepEqual(layout, { model: { x: 0, y: 0, size: 2 }, chat: moved, caption: { x: 0, y: 0, size: 1 } })
+  const home = { x: 0, y: 0, size: 1 }
+  assert.deepEqual(layout, {
+    scene: 'game', backdrop: { talk: true, game: true },
+    talk: { model: { ...home, size: 2 }, chat: moved, caption: home },
+    game: { model: home, chat: home, caption: home, window: { ...home, x: 3 } },
+  })
+  show.arrange({ scene: '没有这套', backdrop: { game: 1 } })
+  assert.deepEqual([show.state().layout.scene, show.state().layout.backdrop.game], ['talk', true])
+})
+
+test('舞台页的位置：以前存的照旧用，背景不会自己冒出来', t => {
+  const dir = temp(t)
+  const old = { model: { x: 5, y: -3, size: 1.4 }, chat: { x: 0, y: 0, size: 1 }, caption: { x: 0, y: 2, size: 0.8 } }
+  writeFileSync(join(dir, 'layout.json'), JSON.stringify(old))
+  const { layout } = createShow({}, {}, dir).state()
+  assert.deepEqual([layout.scene, layout.backdrop.talk, layout.talk], ['talk', false, old])
 })
 
 test('语音服务连不上就不开播', async t => {
@@ -499,6 +517,8 @@ test('整场走一遍：网页、开播、弹幕、闭嘴、收播', async t => 
 
   const room = base + '/fish-live/stage/' + show.key + '/'
   assert.equal((await fetch(room)).status, 200)
+  assert.match(await (await fetch(room + 'backdrop.js')).text(), /function startBackdrop/)
+  assert.equal((await fetch(room + 'show.mjs')).status, 404)
   const sse = await fetch(room + 'events')
   let events = ''
   ;(async () => { for await (const c of sse.body) events += Buffer.from(c) })().catch(() => {})

@@ -41,13 +41,23 @@ const cueRules = cues => cues.length
 /** 在主人已有的会话里开播时的头一条。规矩写在 live_say 的说明里，每次请求都带着，压缩了也丢不掉 */
 const attachedOpen = handoff => `【导播】开播了，这场在这条会话里播，要说出口的话都用 ${SAY} 念。${handoff && '\n这场要讲的：' + handoff}\n跟大家打个招呼。`
 
-/** 舞台页上能各自挪的三样：x、y 是挪开画面的百分之几（往右、往下为正），size 是倍数 */
-const PARTS = ['model', 'chat', 'caption']
+/**
+ * 舞台页有两套布局：talk 铺满整屏，game 给游戏画面留一块 16:9。各记各的位置，scene 是正在用的那套。
+ * backdrop 是要不要背景。x、y 是挪开画面的百分之几（往右、往下为正），size 是倍数。
+ */
+const SCENES = { talk: ['model', 'chat', 'caption'], game: ['model', 'chat', 'caption', 'window'] }
 const RANGE = { x: [-100, 100, 0], y: [-100, 100, 0], size: [0.2, 3, 1] }
-const layoutOf = raw => Object.fromEntries(PARTS.map(part => [part, Object.fromEntries(Object.entries(RANGE).map(([k, [min, max, usual]]) => {
-  const n = raw?.[part]?.[k]
+const spotOf = raw => Object.fromEntries(Object.entries(RANGE).map(([k, [min, max, usual]]) => {
+  const n = raw?.[k]
   return [k, Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : usual]
-}))]))
+}))
+const partsOf = (scene, raw) => Object.fromEntries(SCENES[scene].map(part => [part, spotOf(raw?.[part])]))
+/** 以前只有一套，直接写着 model、chat、caption：当成 talk 的，也照旧没有背景 */
+const layoutOf = raw => ({
+  scene: raw?.scene === 'game' ? 'game' : 'talk',
+  backdrop: { talk: raw?.backdrop?.talk === true, game: raw?.backdrop?.game !== false },
+  talk: partsOf('talk', raw?.talk ?? raw), game: partsOf('game', raw?.game),
+})
 
 export const systemOf = (persona, handoff, cues = []) => `${persona}\n\n${RULES}${cueRules(cues)}\n\n公开交接单（主人看过，可以公开讲）：\n${handoff}`
 
@@ -392,9 +402,9 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
-  /** 主人在控制台上挪舞台页的东西，马上生效，下次开播也还是这样 */
-  function arrange(value) {
-    layout = layoutOf({ ...layout, ...value })
+  /** 主人在控制台上换布局、挪舞台页的东西，马上生效，下次开播也还是这样。只写要改的 */
+  function arrange({ scene, backdrop, talk, game } = {}) {
+    layout = layoutOf({ scene: scene ?? layout.scene, backdrop: { ...layout.backdrop, ...backdrop }, talk: { ...layout.talk, ...talk }, game: { ...layout.game, ...game } })
     writeFileSync(layoutFile, JSON.stringify(layout), { mode: 0o600 })
     broadcast('layout', layout)
     return state()

@@ -6,7 +6,7 @@ function startModel(base, info, mouthOpen) {
   let now // 正画着的那个
   let mood
   let thinking = false
-  const at = { x: 0, y: 0, size: 1 } // 主人在控制台上挪的
+  const at = { x: 0, y: 0, size: 1, room: 1 } // 主人在控制台上挪的；room 是她占画面右下角多大一块
   keep().catch(err => console.error('Live2D 没加载：' + err.message))
   return {
     cue(name) {
@@ -16,6 +16,8 @@ function startModel(base, info, mouthOpen) {
     },
     think(on) { thinking = on; now?.think(on) },
     arrange(to) { Object.assign(at, to); now?.place() },
+    /** 她在画面上占的框，没画出来就没有 */
+    box: () => now?.box(),
   }
 
   // 显卡重置、浏览器刚启动时，画面会整个丢掉，引擎自己接不回来：扔了重画一个
@@ -58,7 +60,7 @@ async function loadLibs(base) {
 
 async function stand(base, info, mouthOpen, at) {
   const app = new PIXI.Application()
-  await app.init({ resizeTo: window, preference: 'webgl', backgroundAlpha: 0, antialias: true })
+  await app.init({ width: 1920, height: 1080, preference: 'webgl', backgroundAlpha: 0, antialias: true })
   let isLost = false
   const lost = new Promise(resolve => app.canvas.addEventListener('webglcontextlost', () => { isLost = true; resolve() }))
   let model
@@ -71,19 +73,18 @@ async function stand(base, info, mouthOpen, at) {
   }
   const inner = model.internalModel
   app.canvas.id = 'model'
-  document.body.prepend(app.canvas)
+  document.getElementById('backdrop').after(app.canvas)
   app.stage.addChild(model)
 
   // 站在右下，留出下面的字幕
   model.anchor.set(0.5, 1)
   const place = () => {
-    const [w, h] = [app.screen.width, app.screen.height]
+    const [w, h] = [1920 * at.room, 1080 * at.room]
     model.scale.set(1)
     model.scale.set(Math.min(h * 0.9 / model.height, w * 0.45 / model.width) * info.scale * at.size)
-    model.position.set(w * (0.76 + info.x + at.x / 100), h * (1 + info.y + at.y / 100))
+    model.position.set(1920 - w + w * (0.76 + info.x) + 19.2 * at.x, 1080 + h * info.y + 10.8 * at.y)
   }
   place()
-  app.renderer.on('resize', place)
 
   const ids = names => names.map(n => inner.getIdSafe(n))
   const [eyes, mouth] = [ids(info.eyes), ids(info.mouth)]
@@ -149,6 +150,7 @@ async function stand(base, info, mouthOpen, at) {
     /** 想事情的时候往上看 */
     think(on) { inner.focusController.focus(on ? 0.35 : 0, on ? 0.5 : 0) },
     place, lost,
+    box: () => ({ x: model.x - model.width / 2, y: model.y - model.height, w: model.width, h: model.height }),
     isLost: () => isLost,
     /** 贴图留着，重画时还要用 */
     destroy() { clearTimeout(release); app.destroy({ removeView: true }, { children: true }) },
