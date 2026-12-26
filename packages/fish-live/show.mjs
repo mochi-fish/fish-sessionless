@@ -17,7 +17,6 @@ export const DEFAULTS = {
   persona: '你叫大肥鱼，正在自己的直播间直播。性格轻松俏皮，像在和熟悉的朋友聊天。',
   blocked: [],
   minSentence: 12, // 凑够这么多字才切一句去合成
-  maxReply: 150, // 一轮最多说这么多字
   tts: { engine: 'beep' },
   pace: {},
   bili: {},
@@ -132,7 +131,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   const broadcast = (type, data) => { for (const s of stages) s.send(type, data) }
 
   /** 她这一次开口：切句、挡敏感词、排队。[游戏：…] 总不念；另开的会话没有工具，靠它派活 */
-  function speaker(priority, reply, max = c.maxReply) {
+  function speaker(priority, reply, max = c.maxReply ?? (desk ? 600 : 150)) {
     return splitter({ min: c.minSentence, max }, (sentence, marks) => {
       if (marks.includes(NEXT) && jumped !== reply) { jumped = reply; enter(rundown.next(), 'her') }
       if (blocked(sentence)) return record({ type: 'blocked' })
@@ -176,7 +175,14 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       if (phase !== 'live') return '现在没在直播。'
       const { push, end } = speaker(t !== undefined && thinking?.turn === t ? thinking.priority : 1, t ?? key)
       // 语音服务正出着错就告诉她，不然她以为观众听到了
-      return { push, end() { end(); return voice.stats.error } }
+      return {
+        push,
+        end() {
+          const rest = end()
+          if (rest) record({ type: 'lost', text: rest })
+          return { error: voice.stats.error, rest }
+        },
+      }
     },
     order(text) {
       if (phase === 'muted') return '没去做：主人按了闭嘴。'

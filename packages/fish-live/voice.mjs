@@ -110,7 +110,7 @@ export async function reachable(tts) {
  * keep(一句) 在它念完时叫一次，声音是完整的。
  * 没合成出来就隔一会儿再试，试满 retryMs 才放弃。没念成的都告诉 lost(文字)。隧道断了重连要几秒，后面的句子等着，先后不乱。
  */
-export function createVoice({ tts, emit, lost = () => {}, keep = () => {}, gapMs = 0, retryMs = 30_000, now = Date.now, max = 30, ttlMs = 180_000, synthMs = 60_000 }) {
+export function createVoice({ tts, emit, lost = () => {}, keep = () => {}, gapMs = 0, retryMs = 30_000, now = Date.now, max = 60, ttlMs = 180_000, synthMs = 60_000 }) {
   let queue = []
   let playing
   let working // 正在合成的那句。被挤掉的也算，等它真的收了尾才合成下一句

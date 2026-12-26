@@ -26,13 +26,14 @@ const TAIL = /[。！？!?…”’」』）)\s]/
 
 /**
  * 边生成边切句，emit(句子, [标记])。凑够 min 个字才切，太碎的话声音会一顿一顿；
- * 整轮最多 max 个字，到了就停在上一个完整的句子。order(内容) 收她写给游戏那面的话，说满了字数也照收。
+ * 整轮最多 max 个字，到了就停在上一个完整的句子，end() 返回后面没切出来的。order(内容) 收她写给游戏那面的话，说满了字数也照收。
  */
 export function splitter({ min, max }, emit, order = () => {}) {
   let raw = '' // 还没摘干净的
   let buffer = ''
   let used = 0
   let done = false
+  let rest = '' // 超了字数没念的
   let marks = []
   const put = raw => {
     raw = raw.replace(MARK, (_, name) => { marks.push(name.trim()); return '' })
@@ -44,6 +45,7 @@ export function splitter({ min, max }, emit, order = () => {}) {
     if (used + size > max) {
       // 第一句就超长：硬截，总不能一声不吭
       if (!used) emit([...text].slice(0, max).join(''), mine)
+      rest = used ? text : [...text].slice(max).join('')
       done = true
       return
     }
@@ -56,8 +58,8 @@ export function splitter({ min, max }, emit, order = () => {}) {
       const open = raw.search(ORDER_OPEN)
       const ready = open < 0 ? raw : raw.slice(0, open)
       raw = raw.slice(ready.length)
-      if (done) return
       buffer += ready
+      if (done) return
       for (let i = 0; i < buffer.length && !done; i++) {
         if (!END.test(buffer[i])) continue
         let j = i + 1
@@ -72,8 +74,10 @@ export function splitter({ min, max }, emit, order = () => {}) {
     },
     end() {
       if (!done && buffer.trim()) put(buffer)
+      else if (done) rest += clean(buffer.replace(MARK, ''), Infinity)
       buffer = ''
       done = true
+      return rest
     },
   }
 }
