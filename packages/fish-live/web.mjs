@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { browse } from './services.mjs'
 
@@ -13,7 +13,12 @@ const STAGE = {
   ...HTML,
   'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'",
 }
-const PRIVATE = { ...HTML, 'content-security-policy': HTML['content-security-policy'] + "; frame-ancestors 'none'" }
+const PRIVATE = {
+  ...HTML,
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+}
+/** 控制台自己的脚本和样式 */
+const ASSET = /^console\/([a-z]+)\.(js|css)$/
 
 function json(res, code, body) {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -93,7 +98,7 @@ export function relayHandler(show) {
   }
 }
 
-/** /fish-live/panel：只有登录了的主人能用。 */
+/** /fish-live/panel：只有登录了的主人能用。只读的几样用 GET，参数写在网址里。 */
 export function panelHandler(show, services, port) {
   const state = () => ({ ...show.state(), services: services?.state() })
   const actions = {
@@ -115,11 +120,29 @@ export function panelHandler(show, services, port) {
     order: body => show.order(String(body.text ?? '')),
     layout: body => show.arrange(body),
     demo: body => show.setDemo(body.on === true),
-    event: body => ({ taken: show.take(body) }),
+    event: body => ({ taken: show.take(body, true) }),
+    segment: body => show.segment(body.to),
+    rundown: body => show.saveRundown(body.list),
+    tell: body => show.tell(body.text),
+    speak: body => show.speak(body.text),
+    wrap: body => show.wrapUp(body.on === true),
+    price: body => show.setPrice(body),
+    rename: async body => { await show.archive.rename(body.show, body.title); return {} },
     'bili-save': body => { show.bili.save(body); return show.state() },
     'bili-clear': () => { show.bili.clear(); return show.state() },
     'bili-connect': () => { show.bili.connect(); return show.state() },
     'bili-disconnect': async () => { await show.bili.disconnect(); return show.state() },
+  }
+  const num = v => v === null ? undefined : Math.max(0, Math.floor(Number(v)) || 0)
+  const reads = {
+    state,
+    shows: () => show.archive.list(),
+    feed: q => show.archive.feed(q.get('show'), { after: num(q.get('after')), before: num(q.get('before')), around: num(q.get('around')), time: q.get('time') ?? undefined }),
+    find: q => show.archive.find(q.get('show'), q.get('q')),
+    review: q => show.archive.review(q.get('show')),
+    sounds: q => show.archive.sounds(q.get('show')),
+    viewers: () => show.archive.viewers(),
+    usage: () => show.archive.usage(),
   }
   return async (req, res, peer) => {
     if (!peer || peer.signal?.aborted !== false || peer.principal?.kind !== 'owner') return json(res, 403, { error: '仅 DSH 主人可用。' })
@@ -129,7 +152,20 @@ export function panelHandler(show, services, port) {
       res.writeHead(200, PRIVATE)
       return res.end(page('panel.html'))
     }
-    if (req.method === 'GET' && action === 'state') return json(res, 200, state())
+    if (req.method === 'GET' && Object.hasOwn(reads, action)) {
+      try { return json(res, 200, await reads[action](url.searchParams)) } catch (err) { return json(res, 400, { error: err.message }) }
+    }
+    if (req.method === 'GET' && action === 'sound') {
+      const body = await show.archive.sound(url.searchParams.get('show'), url.searchParams.get('n')).catch(() => undefined)
+      if (!body) return json(res, 404, { error: '这句没有录音。' })
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': body.length, 'cache-control': 'no-store' })
+      return res.end(body)
+    }
+    const [, name, ext] = ASSET.exec(action) ?? []
+    if (req.method === 'GET' && name && existsSync(new URL(`./ui/${action}`, import.meta.url))) {
+      res.writeHead(200, { 'content-type': (ext === 'js' ? 'text/javascript' : 'text/css') + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+      return res.end(page(action))
+    }
     if (req.method !== 'POST' || !Object.hasOwn(actions, action)) return json(res, 404, { error: '没有这个操作。' })
     const { origin, host } = req.headers
     if (origin && !['http://' + host, 'https://' + host].includes(origin)) return json(res, 403, { error: '只接受同源请求。' })

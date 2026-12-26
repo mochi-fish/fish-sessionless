@@ -26,7 +26,7 @@ export function normalize(raw, blocked = () => false) {
   const text = clean(raw?.text, urgent({ kind }) ? 200 : 100)
   if (!text && kind !== 'guard' && kind !== 'gift') return
   if (blocked(user) || blocked(text)) return
-  return { kind, user, text }
+  return { kind, user, text, ...raw.yuan > 0 && { yuan: raw.yuan } }
 }
 
 /**
@@ -158,6 +158,8 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     take, tick,
     /** 导播说一句。游戏开关这类，之前攒的游戏情况就作废了。 */
     direct(text) { forget(); line = text },
+    /** 导播再加一句，不动别的 */
+    tell(text) { line = line ? line + '\n' + text : text },
     note,
     clear() { pending = []; omitted = { live: 0, mc: 0 }; chatter = 0; forget() },
     get pending() { return pending.length }, count,
