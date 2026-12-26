@@ -254,6 +254,26 @@ test('不道别就直接下播；闭嘴时也行；OBS 没停成会写在控制�
   await a.until(() => /OBS 的推流没停：连不上/.test(show.state().error))
 })
 
+test('主人点「准备下播」：道完别收播，OBS 也停；直接收播不停', async t => {
+  const a = await onAir(t, { obs: true })
+  const { h, show } = a
+  show.wrapUp(true)
+  h.event('turn/start'); h.event('user/message', h.sent[0]); h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => h.sent.length === 2)
+  h.event('turn/start'); h.event('user/message', h.sent[1]); h.event('step/start')
+  await a.tool(SAY, { text: '拜拜。' }, 'a')
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => a.lines.length === 1)
+  assert.equal(show.state().phase, 'live')
+  a.finish()
+  await a.until(() => show.state().phase === 'off')
+  await a.until(() => a.obs === 1)
+  await show.start({ handoff: '' })
+  await show.stop()
+  await new Promise(r => setTimeout(r, 1600))
+  assert.equal(a.obs, 1)
+})
+
 test('没开 obs：只收播，不碰 OBS', async t => {
   const a = await onAir(t)
   a.h.event('turn/start'); a.h.event('user/message', a.h.sent[0]); a.h.event('step/start')

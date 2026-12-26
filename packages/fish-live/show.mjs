@@ -23,7 +23,7 @@ export const DEFAULTS = {
   pace: {},
   bili: {},
   minecraft: {},
-  obs: false, // 她自己下播时让本机的 OBS 也停推流
+  obs: false, // 她自己下播、「准备下播」道完别时，让本机的 OBS 也停推流
   keepSounds: 5, // 留最近几场的录音，0 是不留
 }
 
@@ -316,7 +316,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       if (phase !== 'live') return
       if (wrap?.turn !== undefined) {
         // 道过别就不再递新的，念完收播
-        if (!thinking && !voice.backlog) stop().catch(() => {})
+        if (!thinking && !voice.backlog) signOff()
         return
       }
       const late = wrap ? undefined : rundown.due()
@@ -328,15 +328,19 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
-  /** 她要下播：等她这次说的念完就收，再让 OBS 停推流 */
+  /** 她要下播：等她这次说的念完就收 */
   function depart() {
     const { turn: t, at } = leaving
     const waited = Date.now() - at
     // 同一次回复里的话可能晚一点点才排进来
     if (waited < 1000 || waited < 200_000 && (voice.backlog || t !== undefined && thinking?.turn === t)) return
+    signOff()
+  }
+  /** 道过别了：收播，再让 OBS 停推流 */
+  function signOff() {
     stop().catch(() => {})
     // 多等一下，最后一个字才推得出去
-    if (c.obs) setTimeout(() => { if (phase === 'off') stopObs().catch(err => { error = '她下播了，但 OBS 的推流没停：' + err.message }) }, 1500)
+    if (c.obs) setTimeout(() => { if (phase === 'off') stopObs().catch(err => { error = '下播了，但 OBS 的推流没停：' + err.message }) }, 1500)
   }
 
   /** 已经在收了就等那一次收完 */
