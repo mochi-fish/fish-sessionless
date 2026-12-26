@@ -41,6 +41,11 @@ test('切句：边来边切，短的并到下一句，总长停在整句', () =>
   assert.deepEqual(cut({ min: 2, max: 8 }, '一二三四。五六七八九。十'), ['一二三四。'])
   assert.deepEqual(cut({ min: 2, max: 4 }, '一二三四五六七'), ['一二三四'])
   assert.deepEqual(cut({ min: 2, max: 9 }, '……'), [])
+  // 超了字数没念的，收尾时交回来
+  const left = (max, ...parts) => { const s = splitter({ min: 2, max }, () => {}); for (const p of parts) s.push(p); return s.end() }
+  assert.equal(left(8, '一二三四。五六七八九。[开心]十', '一。十二'), '五六七八九。十一。十二')
+  assert.equal(left(4, '一二三四五六七'), '五六七')
+  assert.equal(left(99, '一二三四。五六'), '')
 })
 
 test('弹幕洗干净：控制字符、换行、超长、敏感词', () => {

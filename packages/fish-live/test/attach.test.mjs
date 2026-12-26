@@ -40,8 +40,9 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   const h = host()
   const heard = []
   const ends = []
+  let rest
   const a = attach(h.ctx, { sessionId: 's', cues: [], on: {
-    speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。') } }),
+    speak: (turn, key) => ({ push: t => heard.push([turn ?? key, t]), end() { heard.push('。'); return { rest } } }),
     end: (turn, why) => ends.push([turn, why]),
     type: async text => '打了：' + text,
     order: text => '去做：' + text,
@@ -115,6 +116,18 @@ test('接进已有的会话：边写边念、只认工具、弹幕那轮挡别�
   for (const name of ['im_send', 'compress', TYPE, DO]) assert.equal(h.guard(h.exec(name)), undefined, name)
   assert.equal(await h.tools.find(x => x.name === DO).execute({ task: '砍树' }, h.exec(DO)), '去做：砍树')
   delete globalThis[Symbol.for('fish-ledger/bridge-gate')]
+  h.event('turn/end', { reason: { kind: 'completed' } })
+
+  // 太长没念完：告诉她从哪起没念，不收工，让她接着说
+  h.concluded = false
+  await a.say(12, '讲个故事', { guest: true })
+  h.event('turn/start'); h.from(h.prompts.at(-1).requestId); h.event('step/start')
+  rest = '鱼说：你们这儿的夜，本来就该黑。'
+  assert.match(await tool.execute({ text: '很长' }, h.exec(SAY, 'long')), /从「鱼说：你们这儿的夜，本来就该黑。」起观众没听到/)
+  assert.ok(!h.concluded)
+  rest = ''
+  assert.equal(await tool.execute({ text: '鱼说' }, h.exec(SAY, 'more')), '念出去了。')
+  assert.ok(h.concluded)
   h.event('turn/end', { reason: { kind: 'completed' } })
 
   // 主人自己的那一轮：工具照用，也能让她念

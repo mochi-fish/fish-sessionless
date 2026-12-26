@@ -56,7 +56,7 @@ const typeTool = execute => ({
 
 /**
  * 接到 sessionId 那条会话上，插件开着就一直接着。
- * on.speak(turn, key)：她要出声，返回 { push, end }，end 返回语音正出着的错；没在播就返回一句为什么没出声。
+ * on.speak(turn, key)：她要出声，返回 { push, end }，end 返回 { error: 语音正出着的错, rest: 太长没念的 }；没在播就返回一句为什么没出声。
  *   turn 是我们递话时发的号，她在别的轮里出声时没有；key 每一轮不同。
  * on.order(要做的事)：她要在游戏里做事，返回交代下去没有。
  * on.type(文字)：她要在游戏公屏打字，返回打没打出去。
@@ -87,16 +87,20 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     if (!round || !mine(exec.agent)) return '没念出去：现在没在直播。'
     // 标记不念也不算派活，得让她知道，这时不收工
     const stray = OLD_ORDER.test(String(args.text ?? '')) ? `方括号里的没念，也没去做：要在游戏里做事，调用 ${DO}，话不用再说一遍。` : ''
-    // 直播递的那一轮，说完就完了，不再为一句「念出去了」多跑一次整条会话。同一次回复里的别的工具照样做完
-    if (round.turn !== undefined && !stray) exec.concludeTurn()
     // 上一次请求念到一半断了，重来的这份不从头再念
-    if (round.repeat) return '念出去了。' + stray
+    if (round.repeat) {
+      if (round.turn !== undefined && !stray) exec.concludeTurn()
+      return '念出去了。' + stray
+    }
     const call = round.calls.get(exec.callId) ?? { given: 0 }
     round.calls.set(exec.callId, call)
     feed(call, String(args.text ?? ''))
     round.spoke = true
-    const error = speak(call)?.end()
+    const { error, rest } = speak(call)?.end() ?? {}
+    // 直播递的那一轮，说完就完了，不再为一句「念出去了」多跑一次整条会话。同一次回复里的别的工具照样做完
+    if (round.turn !== undefined && !stray && !rest) exec.concludeTurn()
     if (typeof call.out === 'string') return '没念出去：' + call.out
+    if (rest) return `太长了，只念到一半，从「${[...rest].slice(0, 20).join('')}」起观众没听到。还想说就接着这里再念一次，前面的别重复。` + stray
     return error ? '排上了，但语音正出着错，在重试：' + error + ' 没念成会告诉你，先别重说。' + stray : '念出去了。' + stray
   })
   const doing = doTool(async (args, exec) => {
