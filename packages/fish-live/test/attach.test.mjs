@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { audienceOfMessage } from '../../audience/audience.mjs'
-import { attach, DO, END, partialText, SAY, TYPE } from '../attach.mjs'
+import { attach, DO, END, partialText, SAY, SHUT, TYPE } from '../attach.mjs'
 import { createShow } from '../show.mjs'
 import { serve } from '../web.mjs'
 import { mockMaicraft } from './mock-maicraft.mjs'
@@ -263,4 +263,40 @@ test('没开 obs：只收播，不碰 OBS', async t => {
   await a.until(() => a.show.state().phase === 'off')
   await new Promise(r => setTimeout(r, 1600))
   assert.equal(a.obs, 0)
+})
+
+test('屏蔽捣乱的人：她和舞台页都看不到，改名也认得，场记照记，能解除', async t => {
+  const a = await onAir(t, { pace: { quietMs: 300 } })
+  const { h, show } = a
+  const stage = []
+  show.join((type, d) => stage.push([type, d.user]), true)
+  const dm = (id, uname, open_id, msg) => show.relayed({ cmd: 'LIVE_OPEN_PLATFORM_DM', data: { msg_id: id, uname, open_id, msg } })
+  // 开场那一轮先答完
+  h.event('turn/start'); h.event('user/message', h.sent[0]); h.event('step/start')
+  assert.match(await a.tool(SHUT, { user: '坏人' }), /没见过/)
+  dm('1', '坏人', 'x1', '骂人的话')
+  dm('2', '好人', 'x2', '主播好')
+  assert.equal(h.guard(h.exec(SHUT)), undefined)
+  assert.match(await a.tool(SHUT, { user: '坏人', reason: '一直骂人' }), /^屏蔽了/)
+  assert.match(await a.tool(SHUT, { user: '坏人' }), /已经屏蔽/)
+  dm('3', '换了名字', 'x1', '接着骂')
+  dm('4', '坏人', 'x3', '我是同名的')
+  show.take({ kind: 'mc', user: '坏人', text: '公屏上的另一个人' })
+  h.event('turn/end', { reason: { kind: 'completed' } })
+  await a.until(() => h.prompts.length === 1)
+  const { text } = h.prompts[0].content[0]
+  assert.ok(!text.includes('骂') && !text.includes('换了名字'), text)
+  for (const x of ['主播好', '我是同名的', '公屏上的另一个人']) assert.ok(text.includes(x), x)
+  assert.ok(!text.includes('x2')) // 编号不递给她
+  assert.ok(stage.some(([type, user]) => type === 'hide' && user === '坏人'))
+  assert.ok(!stage.some(([, user]) => user === '换了名字'))
+  const { shut, recent } = show.state()
+  assert.deepEqual(shut, [{ user: '坏人', reason: '一直骂人' }])
+  assert.equal(recent.find(r => r.text === '接着骂').shut, true)
+  assert.ok(!JSON.stringify(recent).includes('x1'))
+  show.unblock('坏人')
+  assert.throws(() => show.unblock('坏人'), /没有屏蔽/)
+  dm('5', '坏人', 'x1', '我错了')
+  assert.ok(stage.filter(([type, user]) => type === 'event' && user === '坏人').length >= 2)
+  assert.match(await a.tool(SHUT, { user: '坏人', undo: true }), /没有屏蔽/)
 })

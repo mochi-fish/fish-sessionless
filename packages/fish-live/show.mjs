@@ -5,7 +5,7 @@ import { createArchive } from './archive.mjs'
 import { attach, SAY } from './attach.mjs'
 import { createBili, createIntake } from './bili.mjs'
 import { createGame, GAME_RULE } from './game.mjs'
-import { createDirector, OPEN_TEXT, PACE } from './director.mjs'
+import { createDirector, normalize, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
 import { stopStream } from './obs.mjs'
 import { createRundown, NEXT } from './rundown.mjs'
@@ -103,6 +103,8 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   let aside = [] // 主人直接让她念的，下次递话时告诉她
   let wrap // 准备下播：{ turn }，turn 是她道别的那一轮
   let leaving // 她自己要下播：{ turn, reply, at }，这次回复念完就收
+  let seen = [] // 这场说过话的人：{ side, user, id }，最近的在后面
+  let shut = [] // 这场屏蔽了的人，多一个 reason
   let spoken = 0
   let stopping // 正在收播的那一次
   let jumped // 她在哪一次回复里换过环节，一次回复只换一次
@@ -194,6 +196,20 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       record({ type: 'order', text })
       return '交代下去了，做完会告诉你。'
     },
+    shut(user, reason, undo) {
+      if (phase !== 'live' && phase !== 'muted') return '现在没在直播。'
+      user = nameOf(user)
+      if (undo) return unshut(user, 'her') ? '解除了。' : '没有屏蔽这个人。'
+      const found = ['live', 'mc'].map(side => seen.findLast(p => p.side === side && p.user === user)).filter(Boolean)
+      if (!found.length) return '没屏蔽：这场没见过叫这个名字的人，照弹幕里的名字原样再填一次。'
+      const fresh = found.filter(p => !hidden(p))
+      if (!fresh.length) return '已经屏蔽了。'
+      shut = [...shut, ...fresh.map(p => ({ ...p, reason: clean(reason, 200) }))]
+      director.drop(e => hidden(personOf(e)))
+      if (fresh.some(p => p.side === 'live')) broadcast('hide', { user })
+      record({ type: 'shut', user, text: clean(reason, 200) })
+      return '屏蔽了，这场不会再收到这个人的话。'
+    },
     leave(t, key, reason) {
       if (phase !== 'live' && phase !== 'muted') return '现在没在直播，不用下播。'
       if (leaving) return '已经在下播了。'
@@ -241,6 +257,8 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     aside = []
     wrap = undefined
     leaving = undefined
+    seen = []
+    shut = []
     spoken = 0
     crowd = { enters: 0, likes: 0 }
     try {
@@ -368,11 +386,36 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
+  const nameOf = user => clean(user, 20) || '观众'
+  const personOf = e => ({ side: e?.kind === 'mc' ? 'mc' : 'live', user: nameOf(e?.user), id: e?.id })
+  // 两边都有编号就按编号认：改了名还认得出，同名的别人不误伤
+  const hidden = p => shut.some(s => s.side === p.side && (s.id && p.id ? s.id === p.id : s.user === p.user))
+  function unshut(user, by) {
+    const left = shut.filter(p => p.user !== user)
+    if (left.length === shut.length) return false
+    shut = left
+    record({ type: 'unshut', user, by })
+    return true
+  }
+  /** 主人在控制台上解除 */
+  function unblock(user) {
+    if (!unshut(String(user), 'owner')) throw new Error('没有屏蔽这个人。')
+    return state()
+  }
+
   /** fake：控制台上发的假弹幕，不算进观众里 */
   function take(raw, fake) {
     if (phase !== 'live' || leaving) return false
+    const who = personOf(raw)
+    if (hidden(who)) {
+      // 她和舞台页都看不到，场记里照记，主人查得到
+      const event = normalize(raw, blocked)
+      if (event) record({ type: 'event', ...event, ...fake === true && { fake }, shut: true })
+      return false
+    }
     const event = director.take(raw)
     if (!event) return false
+    seen = [...seen.filter(p => p.side !== who.side || p.user !== who.user), who].slice(-500)
     record({ type: 'event', ...event, ...fake === true && { fake } })
     broadcast('event', event)
     return true
@@ -478,7 +521,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     const show = archive.live
     return {
       show: show && { id: show.id, title: show.title, total: show.total, stats: { ...show.stats, people: undefined, minutes: undefined, first: undefined, reply: undefined, goals: undefined, tools: undefined } },
-      now: new Date().toISOString(), rundown: rundown.state(), wrapping: wrap !== undefined, price, crowd,
+      now: new Date().toISOString(), rundown: rundown.state(), wrapping: wrap !== undefined, shut: [...new Map(shut.map(p => [p.user, { user: p.user, reason: p.reason }])).values()], price, crowd,
       phase, error, demo: demo !== undefined, key, relayKey, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
       layout, stage: live(), attached: desk !== undefined, sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
@@ -488,7 +531,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   }
 
   return {
-    key, relayKey, controlKey, archive, segment, tell, speak, wrapUp, setPrice,
+    key, relayKey, controlKey, archive, segment, tell, speak, wrapUp, unblock, setPrice,
     saveRundown(list) { rundown.save(list); return state() },
     state, start, stop, mute, resume, take, relayed, cue, arrange, setDemo, bili, play, order,
     async close() { await Promise.all([stop(), bili.disconnect()]); desk?.close(); trace.close() },

@@ -126,6 +126,7 @@ export function panelHandler(show, services, port) {
     tell: body => show.tell(body.text),
     speak: body => show.speak(body.text),
     wrap: body => show.wrapUp(body.on === true),
+    unblock: body => show.unblock(body.user),
     price: body => show.setPrice(body),
     rename: async body => { await show.archive.rename(body.show, body.title); return {} },
     'bili-save': body => { show.bili.save(body); return show.state() },
