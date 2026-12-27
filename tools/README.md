@@ -107,7 +107,7 @@ node tools/host-check.mjs --dsh next --plugin packages/fish-ledger
 ```
 
 - `--dsh`：版本号，或 npm 上的标签（`latest`、`next`、`alpha`）。
-- `--plugin`：目录、`.tgz` 或 npm 包，可以写多次。不写就是上面说的整套。目录会先跑它自己的 `prepack`，所以只填信得过的。
+- `--plugin`：目录、`.tgz` 或 npm 包，可以写多次。不写就是上面说的整套。目录会先跑它自己的 `prepack`，所以只填信得过的。 目录里的插件依赖自家的包时，版本号和仓库里一样就用仓库里的；要核对 npm 上装不装得到，写 `包名@latest`。
 - `--beyond-range`：插件没声明支持这个版本也照样加载，用来看放宽范围行不行。
 - `--host`：已经装好 DSH 的目录，省得每次下载。`--report` 把结果写成 JSON，`--keep` 留着临时目录。
 - 全部通过退 0，有一项没过退 1，参数不对退 2。
