@@ -36,6 +36,9 @@ test('场记：答应过的要对得上她念过的原话', () => {
   assert.match(text, /有人说「你答应过送显卡」/)
   assert.match(text, /- 房子没盖完$/)
   assert.ok(!/我送你|随便|没写原话/.test(text))
+  // 写「没有」不算对不上
+  for (const none of ['没有', '- 这场没新答应的。', '（无）', '- 没答应什么']) assert.equal(checkRecap('答应过的：\n' + none, said).dropped, 0, none)
+  for (const bad of ['- 没有显卡就送一张', '- 没有了 ←「送你一张显卡」']) assert.equal(checkRecap('答应过的：\n' + bad, said).dropped, 1, bad)
   assert.match(linesText(['一', '二']), /- 一\n- 二$/)
   assert.ok(linesText(Array.from({ length: 2000 }, (_, i) => '这是第' + i + '句话')).length < 6000)
 })
@@ -142,7 +145,7 @@ test('另开会话：她自己写开播单，播着问本体，下播把场记�
   assert.match(s.use('live_end', { reason: '播完了' }), /下播/)
   await until(() => show.state().phase === 'off' && !show.state().recapping, '收播，交回场记')
   const back = h.sent.at(-1)
-  assert.match(back, /彩排/)
+  assert.match(back, /彩排.*不算数/)
   assert.match(back, /- 唱歌/)
   assert.ok(!back.includes('送礼'))
   assert.match(back, /有 1 条/)
