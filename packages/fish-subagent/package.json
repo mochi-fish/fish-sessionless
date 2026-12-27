@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/fish-subagent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "让大肥鱼安全地用 DSH 自带的 subagent：分出去的只能看、不带她的身份，带回来的写明是转述，别人的话引起的那几轮派不了活。",
   "keywords": [
     "dsh",
