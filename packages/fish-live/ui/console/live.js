@@ -488,7 +488,8 @@ export function livePage(app, params) {
     words.focus()
   }
   const now = h('div.now')
-  const playButton = h('button', { type: 'button', onclick: () => app.act('play', { on: state.game.phase === 'off' }) })
+  const which = h('select', { 'aria-label': '玩哪个游戏' })
+  const playButton = h('button', { type: 'button', onclick: () => app.act('play', state.game.phase === 'off' ? { on: true, game: which.value } : { on: false }) })
   const dock = h('form.dock', { async onsubmit(e) {
     e.preventDefault()
     const text = words.value
@@ -496,7 +497,7 @@ export function livePage(app, params) {
     const done = await app.act(mode, mode === 'event' ? { kind: kind.value, user: user.value, text } : { text })
     if (done?.taken === false) return toast('这条没收：太短，或者碰到了敏感词。', true)
     if (done && words.value === text) words.value = ''
-  } }, now, h('div.row', {}, modes, kind, user, words, demo, send))
+  } }, h('div.now', {}, now, h('span.grow'), which, playButton), h('div.row', {}, modes, kind, user, words, demo, send))
   function drawDock() {
     const g = state.game
     const on = state.phase === 'live'
@@ -504,11 +505,16 @@ export function livePage(app, params) {
     send.disabled = words.disabled = !on || mode === 'order' && g.phase !== 'playing'
     demo.querySelector('input').checked = state.demo
     const game = { off: '没在玩', connecting: '正在连游戏…', held: '停着，等你点「恢复说话」', playing: g.world ? `在「${g.world}」里，${g.busy ? '正在想' : g.goals ? '手上有活' : '手上没活'}${g.queued.length ? `，排着 ${g.queued.length} 件` : ''}` : '角色还没进世界' }[g.phase]
+    if (which.options.length !== state.games.length) {
+      fill(which, state.games.map(x => h('option', { value: x.id }, x.name)))
+      which.value = g.kind
+    }
+    which.hidden = g.phase !== 'off'
     playButton.textContent = g.phase === 'off' ? '让她玩' : '别玩了'
     playButton.disabled = g.phase === 'off' && !on
     fill(now, h('span.dot' + (state.thinking ? '.busy' : '.ok'), {}, state.thinking ? '她正在想' : state.backlog ? `她正在念，还有 ${state.backlog} 句` : '她在等弹幕'), h('span', {}, `攒着 ${state.pending} 条弹幕`), state.tts?.firstMs !== undefined && h('span', { title: '最近一句从送去合成到出声' }, '首音 ' + secs(state.tts.firstMs)),
-      h('span.dot' + (g.phase === 'playing' && g.world ? '.ok' : ''), { title: g.queued.length ? '排着：' + g.queued.join('；') : undefined }, 'Minecraft：' + game),
-      g.doing && h('span.doing', { title: g.doing }, '刚才：' + g.doing), h('span.grow'), playButton)
+      h('span.dot' + (g.phase === 'playing' && g.world ? '.ok' : ''), { title: g.queued.length ? '排着：' + g.queued.join('；') : undefined }, `${g.name}：${game}`),
+      g.doing && h('span.doing', { title: g.doing }, '刚才：' + g.doing))
   }
 
   const dialog = startDialog(app, () => { chosen = undefined; showsAt = 0 })

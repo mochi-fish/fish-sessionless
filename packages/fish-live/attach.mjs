@@ -42,7 +42,7 @@ const sayTool = (cues, execute) => ({
 
 const doTool = execute => ({
   name: DO,
-  description: `玩 Minecraft 时让你的角色去做一件事，比如「砍几棵树，做一把木镐」。调用了才会真的去做，光说不算；一次一件，做完、卡住会告诉你。观众看不到这里写的，要边做边讲，就在同一次回复里和 ${SAY} 一起调用。在公屏打字用 ${TYPE}。没在玩就别用。`,
+  description: `玩游戏时让自己动手去做一件事。玩 Minecraft 是让你的角色去做，比如「砍几棵树，做一把木镐」；玩 RimWorld 是管整个殖民地，比如「先盖一间有床的屋子」。调用了才会真的去做，光说不算；一次一件，做完、卡住会告诉你。观众看不到这里写的，要边做边讲，就在同一次回复里和 ${SAY} 一起调用。在公屏打字用 ${TYPE}。没在玩就别用。`,
   parameters: { type: 'object', properties: { task: { type: 'string', description: '要做什么，一句大白话。急着换掉手上的事就写明「别做了，换这个」' } }, required: ['task'], additionalProperties: false },
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
   execute,
@@ -50,7 +50,7 @@ const doTool = execute => ({
 
 const typeTool = execute => ({
   name: TYPE,
-  description: '在你正在玩的 Minecraft 里打字，发到公屏，同一个服务器里的玩家都看得到。直播间的观众听不到，要说给他们听用 live_say。/ 开头的按游戏命令发。',
+  description: '玩 Minecraft 时在游戏里打字（RimWorld 没有公屏，用不了），发到公屏，同一个服务器里的玩家都看得到。直播间的观众听不到，要说给他们听用 live_say。/ 开头的按游戏命令发。',
   parameters: { type: 'object', properties: { text: { type: 'string', description: '要打的话，一句，别太长' } }, required: ['text'], additionalProperties: false },
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
   execute,

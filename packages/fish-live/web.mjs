@@ -116,7 +116,7 @@ export function panelHandler(show, services, port) {
     mute: () => show.mute(),
     resume: () => show.resume(),
     cue: body => show.cue(String(body.name)),
-    play: body => show.play(body.on === true),
+    play: body => show.play(body.on === true, body.game === undefined ? undefined : String(body.game)),
     order: body => show.order(String(body.text ?? '')),
     layout: body => show.arrange(body),
     demo: body => show.setDemo(body.on === true),
