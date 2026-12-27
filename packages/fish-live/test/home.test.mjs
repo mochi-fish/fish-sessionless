@@ -106,7 +106,7 @@ test('另开会话：她自己写开播单，播着问本体，下播把场记�
   assert.match(s.use(ASK, { question: '乙呢' }), /还在想/)
   await until(() => s.said.some(x => x.includes('【想起来了】')), '答案递回来')
   assert.match(s.said.find(x => x.includes('【想起来了】')), /甲喜欢什么颜色.*她喜欢蓝色/)
-  assert.match(await h.voice, /在另一条会话里播/)
+  assert.match(await h.voice, /直接把答案写出来/)
   assert.deepEqual(h.denied, [true, false, false, false])
   h.during = undefined
 
@@ -176,6 +176,29 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   assert.match(await archive.recall('Minecraft 那次下回分解留的是什么', 1), /灯为什么灭了/)
   // 两个英文词只隔一个空格，也各算各的
   assert.match(await archive.recall('abc Minecraft', 1), /Minecraft/)
+})
+
+test('主人在平时那条会话里交代的，传给台上；叫下播也先道别', async t => {
+  const h = host(answers)
+  const s = stage()
+  const show = build(t, h, s)
+  await show.start({ handoff: '' })
+  const use = (name, args) => h.tools.find(x => x.name === name).execute(args, { agent: h.agent, callId: 'x', concludeTurn() {} })
+  const turn = (rpcId, name, args) => {
+    const emit = (type, data) => { for (const f of h.hooks) f({ id: 's' }, { type, data }) }
+    emit('turn/start', {}); emit('user/message', { source: { kind: 'user', rpcId } })
+    const out = use(name, args)
+    emit('turn/end', { reason: { kind: 'completed' } })
+    return out
+  }
+  // 群里别人的话不替他们传
+  assert.match(await turn('im-qq-1-m', SAY, { text: '群里让说的' }), /不在直播里念/)
+  assert.match(await turn('im-qq-2-u', SAY, { text: '祝大家周末快乐' }), /已经传给台上/)
+  await until(() => s.said.some(x => x.includes('祝大家周末快乐')), '传到台上')
+  assert.ok(!s.said.some(x => x.includes('群里让说的')))
+  assert.match(await turn('im-qq-3-u', 'live_end', { reason: '主人说下播' }), /道完别就下播/)
+  await until(() => show.state().phase === 'off', '道完别收播')
+  assert.ok(s.said.some(x => x.includes('快下播了')))
 })
 
 test('本体也没想起来的，递回去时写明不能说成没有', () => {

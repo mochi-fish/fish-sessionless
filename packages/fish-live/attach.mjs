@@ -59,6 +59,9 @@ const typeTool = execute => ({
   execute,
 })
 
+/** 开播单、问本体、场记那几轮，里面有观众引出来的话，不能反过来指挥直播 */
+const HOME_TURN = '这一轮是直播那边来问你的，直接把答案写出来就行。'
+
 export const shutTool = execute => ({
   name: SHUT,
   description: '直播时屏蔽一个捣乱的人（辱骂、骚扰、刷屏），由你判断，不用等主人点头，哪一轮都能用。屏蔽以后，这场直播里你不再收到这个人的弹幕和游戏公屏的话，舞台页上也不显示；下一场自动解除。主人登录了主播号的话，B 站直播间里也会一起禁言到这场结束；禁成没有看返回的话，没说禁成就别跟大家说已经禁言了。只是意见不同、开玩笑、问得笨，不用屏蔽。',
@@ -84,6 +87,7 @@ export const endTool = (execute, say = `先用 ${SAY} 说`) => ({
  * 接到 sessionId 那条会话上，插件开着就一直接着。
  * on.speak(turn, key)：她要出声，返回 { push, end }，end 返回 { error: 语音正出着的错, rest: 太长没念的 }；没在播就返回一句为什么没出声。
  *   turn 是我们递话时发的号，她在别的轮里出声时没有；key 每一轮不同。
+ * on.relay(要说的话)：这场在另一条会话里播时，把话传给台上，返回传没传成；就在这条会话里播、没在播时什么都不返回。
  * on.order(要做的事)：她要在游戏里做事，返回交代下去没有。
  * on.type(文字)：她要在游戏公屏打字，返回打没打出去。
  * on.leave(turn, key, 为什么)：她要下播，返回收没收。
@@ -114,6 +118,10 @@ export function attach(ctx, { sessionId: id, cues, on }) {
 
   const tool = sayTool(cues, async (args, exec) => {
     if (!round || !mine(exec.agent)) return '没念出去：现在没在直播。'
+    if (round.home) return '没念出去：' + HOME_TURN
+    // 群里、来客的话引起的那一轮不传，下面 speak 会说明
+    const passed = round.others ? undefined : on.relay?.(String(args.text ?? ''))
+    if (passed) return passed
     // 标记不念也不算派活，得让她知道，这时不收工
     const stray = OLD_ORDER.test(String(args.text ?? '')) ? `方括号里的没念，也没去做：要在游戏里做事，调用 ${DO}，话不用再说一遍。` : ''
     // 上一次请求念到一半断了，重来的这份不从头再念
@@ -134,12 +142,14 @@ export function attach(ctx, { sessionId: id, cues, on }) {
   })
   const doing = doTool(async (args, exec) => {
     if (!mine(exec.agent)) return '没去做：这里不能用。'
+    if (round?.home) return '没去做：' + HOME_TURN
     return on.order(String(args.task ?? '').trim())
   })
   const typing = typeTool(async (args, exec) => mine(exec.agent) ? on.type(String(args.text ?? '')) : '没发出去：这里不能用。')
   const shutting = shutTool(async (args, exec) => mine(exec.agent) ? on.shut(String(args.user ?? ''), String(args.reason ?? ''), args.undo === true) : '没屏蔽：这里不能用。')
   const ending = endTool(async (args, exec) => {
     if (!round || !mine(exec.agent)) return '没下播：这里不能用。'
+    if (round.home) return '没下播：' + HOME_TURN
     const answer = on.leave(round.turn, round.key, String(args.reason ?? ''))
     if (round.turn !== undefined) exec.concludeTurn()
     return answer
