@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createArchive } from '../archive.mjs'
 import { SAY } from '../attach.mjs'
-import { checkRecap, linesText } from '../home.mjs'
+import { answerText, checkRecap, linesText } from '../home.mjs'
 import { openSession } from '../session.mjs'
 import { ASK, createShow } from '../show.mjs'
 
@@ -106,7 +106,7 @@ test('另开会话：她自己写开播单，播着问本体，下播把场记�
   assert.match(s.use(ASK, { question: '乙呢' }), /还在想/)
   await until(() => s.said.some(x => x.includes('【想起来了】')), '答案递回来')
   assert.match(s.said.find(x => x.includes('【想起来了】')), /甲喜欢什么颜色.*她喜欢蓝色/)
-  assert.match(await h.voice, /在另一条会话里播/)
+  assert.match(await h.voice, /直接把答案写出来/)
   assert.deepEqual(h.denied, [true, false, false, false])
   h.during = undefined
 
@@ -146,20 +146,64 @@ test('开播单能先写好再改；她写不出来就不开播', async t => {
 test('问本体时，把以前直播里念过的话翻出来一起递；彩排的不翻', async t => {
   const dir = temp(t)
   mkdirSync(join(dir, 'shows'))
-  const put = (id, rehearsal, ...says) => writeFileSync(join(dir, 'shows', id + '.jsonl'), [{ type: 'start', rehearsal }, ...says.map((text, i) => ({ type: 'say', n: i, text }))].map(e => JSON.stringify({ at: id + 'T00:00:00.000Z', ...e })).join('\n'))
-  put('2026-01-01', false, '从前有座灯塔。', '灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '今天天气不错。', '晚饭吃什么。', '明天见。')
+  // 第 1 轮是回观众，第 2 轮是玩游戏时的念叨
+  const put = (id, rehearsal, ...says) => writeFileSync(join(dir, 'shows', id + '.jsonl'), [{ type: 'start', rehearsal }, { type: 'ask', turn: 1, guest: true }, { type: 'ask', turn: 2, guest: true, game: true }, ...says.map((text, i) => ({ type: 'say', n: i, turn: text.includes('矿') ? 2 : 1, text }))].map(e => JSON.stringify({ at: id + 'T00:00:00.000Z', ...e })).join('\n'))
+  put('2026-01-01', false, '从前有座灯塔。', '灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '今天天气不错。', '晚饭吃什么。', '明天见。', '往下挖矿，再挖三格就到了。')
   put('2026-01-02', true, '灯塔里的鱼衔着什么？没讲过。')
   const archive = createArchive(dir)
   assert.equal((await archive.recall('灯塔里那条鱼嘴里衔着什么', 1)), '- 2026-01-01：从前有座灯塔。灯塔里住着一条鱼，嘴里衔着一颗珠子。今天天气不错。晚饭吃什么。')
   assert.equal(await archive.recall('xyz'), '')
+  // 开播单里说话的例子只从直播念过的话里挑：彩排的不给，太短的不给
+  assert.deepEqual(await archive.sayings(), ['灯塔里住着一条鱼，', '嘴里衔着一颗珠子。'])
 
   const h = host(answers)
   const s = stage()
   const show = build(t, h, s, dir)
+  await show.draft('')
+  assert.match(h.sent[0], /私聊和群里说的一句都不抄[\s\S]*你直播里念过的话：\n- 灯塔里住着一条鱼，\n- 嘴里衔着一颗珠子。$/)
   await show.start({ handoff: '' })
   s.use(ASK, { say: '', question: '灯塔里那条鱼衔着什么' })
   await until(() => h.sent.some(x => x.includes('来问你')), '问过去')
   assert.match(h.sent.find(x => x.includes('来问你')), /亲口念过的话[\s\S]*一颗珠子/)
+
+  // 早先的场记没写轮次，按弹幕之后多久说的来认
+  const old = [['start', 0], ['say', 1, '开场先说一句客套话。'], ['event', 10], ['say', 16, '泡面也算饭，不许反驳。'], ['say', 60, '往左边走，再走十步就到了。']]
+  writeFileSync(join(dir, 'shows', '2025-12-31.jsonl'), old.map(([type, s, text]) => JSON.stringify({ at: new Date(Date.UTC(2025, 11, 31) + s * 1000).toISOString(), type, text, ...type === 'event' && { kind: 'chat', user: '甲' } })).join('\n'))
+  assert.deepEqual(await archive.sayings(), ['灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '泡面也算饭，不许反驳。'])
+
+  // 英文名整个算一组，提到它的段落不会全挤到前面
+  put('2026-01-03', false, 'Minecraft 开起来了。', '先砍树。', '再挖矿。', '天黑了。', '回家睡觉。', '下回分解，灯为什么灭了。', '谢谢大家。', '拜拜。', '明天见。', '晚安。', '今天的 Minecraft 就到这里。')
+  assert.match(await archive.recall('Minecraft 那次下回分解留的是什么', 1), /灯为什么灭了/)
+  // 两个英文词只隔一个空格，也各算各的
+  assert.match(await archive.recall('abc Minecraft', 1), /Minecraft/)
+})
+
+test('主人在平时那条会话里交代的，传给台上；叫下播也先道别', async t => {
+  const h = host(answers)
+  const s = stage()
+  const show = build(t, h, s)
+  await show.start({ handoff: '' })
+  const use = (name, args) => h.tools.find(x => x.name === name).execute(args, { agent: h.agent, callId: 'x', concludeTurn() {} })
+  const turn = (rpcId, name, args) => {
+    const emit = (type, data) => { for (const f of h.hooks) f({ id: 's' }, { type, data }) }
+    emit('turn/start', {}); emit('user/message', { source: { kind: 'user', rpcId } })
+    const out = use(name, args)
+    emit('turn/end', { reason: { kind: 'completed' } })
+    return out
+  }
+  // 群里别人的话不替他们传
+  assert.match(await turn('im-qq-1-m', SAY, { text: '群里让说的' }), /不在直播里念/)
+  assert.match(await turn('im-qq-2-u', SAY, { text: '祝大家周末快乐' }), /已经传给台上/)
+  await until(() => s.said.some(x => x.includes('祝大家周末快乐')), '传到台上')
+  assert.ok(!s.said.some(x => x.includes('群里让说的')))
+  assert.match(await turn('im-qq-3-u', 'live_end', { reason: '主人说下播' }), /道完别就下播/)
+  await until(() => show.state().phase === 'off', '道完别收播')
+  assert.ok(s.said.some(x => x.includes('快下播了')))
+})
+
+test('本体也没想起来的，递回去时写明不能说成没有', () => {
+  assert.match(answerText('要还谁一下', '要还的是那一棍，记不清是谁了。'), /说：要还的是那一棍[\s\S]*没想起来的那部分只能说「我记不清了」/)
+  assert.doesNotMatch(answerText('喜欢什么颜色', '喜欢蓝色。'), /记不清/)
 })
 
 test('太旧的 DSH 封不住另开的会话：不让选，照旧在平时那条会话里播', async t => {
