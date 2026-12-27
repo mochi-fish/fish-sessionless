@@ -416,7 +416,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       mkdirSync(work, { recursive: true })
       await desk?.check()
       const opened = attached ? { id: desk.id, say: desk.say, cancel: desk.cancel, close: desk.cancel } : await open(ctx, {
-        dir: work, title: '直播 ' + new Date().toISOString().slice(0, 10),
+        dir: work, title: '直播 ' + new Date().toLocaleDateString('sv'),
         system: systemOf(c.persona, handoff, model?.cues, desk && sheet), on, ...desk && { tools: stageTools() },
       })
       if (phase !== 'starting') { await opened.close(); return state() }

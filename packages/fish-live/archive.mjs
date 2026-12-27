@@ -194,10 +194,20 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       const m = await metaOf(id)
       return { said: (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text), title: titleOf(id, m), rehearsal: brief(m.stats).rehearsal }
     },
-    /** 最近三场真直播里她念过的话，匀着挑一些。太短的「好呀」看不出是谁，不要 */
+    /** 最近的真直播里她回观众的话，匀着挑一些；凑够三场、够数就不往前翻。玩游戏时的念叨看不出脾气，太短的「好呀」看不出是谁，都不要 */
     async sayings(count = 60) {
-      const recent = (await saidShows()).slice(0, 3).flat().map(e => e.text.trim()).filter(t => [...t].length >= 8)
-      const all = [...new Set(recent)]
+      const found = new Set()
+      let used = 0
+      for (const id of ids()) {
+        if (used >= 3 && found.size >= count || used >= 10) break
+        const entries = await metaOf(id).then(m => id === live?.id || brief(m.stats).rehearsal ? [] : entriesOf(id)).catch(() => []) // 有一场坏了不耽误看别的
+        const replies = new Set(entries.filter(e => e.type === 'ask' && e.guest && !e.game).map(e => e.turn))
+        const lines = entries.filter(e => e.type === 'say' && e.by !== 'owner' && replies.has(e.turn)).map(e => e.text.trim()).filter(t => [...t].length >= 8)
+        if (!lines.length) continue
+        used++
+        for (const line of lines) found.add(line)
+      }
+      const all = [...found]
       return all.length <= count ? all : Array.from({ length: count }, (_, i) => all[Math.floor(i * all.length / count)])
     },
     /**
@@ -206,11 +216,10 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
      */
     async recall(question, places = 6) {
       // 两个字一组地比。一个英文词、一个数算一组：拆开的话，提到同一个长英文名的段落会全排到前面
-      const pairs = text => new Set((squash(text).match(/[a-z0-9]+|[^a-z0-9]+/g) ?? []).flatMap(run => {
-        if (/^[a-z0-9]/.test(run)) return [run]
-        const s = [...run]
-        return s.slice(1).map((c, i) => s[i] + c)
-      }))
+      const pairs = text => new Set([
+        ...text.normalize('NFKC').toLowerCase().match(/[a-z0-9]+/g) ?? [],
+        ...squash(text).split(/[a-z0-9]+/).flatMap(run => { const s = [...run]; return s.slice(1).map((c, i) => s[i] + c) }),
+      ])
       const want = pairs(question)
       const shows = await saidShows()
       const seen = new Map() // 一组字 → 在多少句里出现过

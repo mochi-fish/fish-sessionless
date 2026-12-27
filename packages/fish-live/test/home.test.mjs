@@ -146,8 +146,9 @@ test('开播单能先写好再改；她写不出来就不开播', async t => {
 test('问本体时，把以前直播里念过的话翻出来一起递；彩排的不翻', async t => {
   const dir = temp(t)
   mkdirSync(join(dir, 'shows'))
-  const put = (id, rehearsal, ...says) => writeFileSync(join(dir, 'shows', id + '.jsonl'), [{ type: 'start', rehearsal }, ...says.map((text, i) => ({ type: 'say', n: i, text }))].map(e => JSON.stringify({ at: id + 'T00:00:00.000Z', ...e })).join('\n'))
-  put('2026-01-01', false, '从前有座灯塔。', '灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '今天天气不错。', '晚饭吃什么。', '明天见。')
+  // 第 1 轮是回观众，第 2 轮是玩游戏时的念叨
+  const put = (id, rehearsal, ...says) => writeFileSync(join(dir, 'shows', id + '.jsonl'), [{ type: 'start', rehearsal }, { type: 'ask', turn: 1, guest: true }, { type: 'ask', turn: 2, guest: true, game: true }, ...says.map((text, i) => ({ type: 'say', n: i, turn: text.includes('矿') ? 2 : 1, text }))].map(e => JSON.stringify({ at: id + 'T00:00:00.000Z', ...e })).join('\n'))
+  put('2026-01-01', false, '从前有座灯塔。', '灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '今天天气不错。', '晚饭吃什么。', '明天见。', '往下挖矿，再挖三格就到了。')
   put('2026-01-02', true, '灯塔里的鱼衔着什么？没讲过。')
   const archive = createArchive(dir)
   assert.equal((await archive.recall('灯塔里那条鱼嘴里衔着什么', 1)), '- 2026-01-01：从前有座灯塔。灯塔里住着一条鱼，嘴里衔着一颗珠子。今天天气不错。晚饭吃什么。')
@@ -168,6 +169,8 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   // 英文名整个算一组，提到它的段落不会全挤到前面
   put('2026-01-03', false, 'Minecraft 开起来了。', '先砍树。', '再挖矿。', '天黑了。', '回家睡觉。', '下回分解，灯为什么灭了。', '谢谢大家。', '拜拜。', '明天见。', '晚安。', '今天的 Minecraft 就到这里。')
   assert.match(await archive.recall('Minecraft 那次下回分解留的是什么', 1), /灯为什么灭了/)
+  // 两个英文词只隔一个空格，也各算各的
+  assert.match(await archive.recall('abc Minecraft', 1), /Minecraft/)
 })
 
 test('本体也没想起来的，递回去时写明不能说成没有', () => {
