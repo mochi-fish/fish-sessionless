@@ -268,13 +268,20 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     /**
      * 另开会话播时：递一段给她，不念，等她答完，返回她写的正文。她在忙别的就排着等。
      * limited：里面可能有观众的话，那一轮只能翻记忆、记事情。
+     * late(答成没有)：等过头（抛的错带 expired）以后她才答完时叫一次。递进去的话收不回来，还排着。
      */
-    async think(text, { limited = false, ms = 180_000 } = {}) {
+    async think(text, { limited = false, ms = 180_000, late } = {}) {
       let timer
+      let expired = false
       try {
         return await new Promise((resolve, reject) => {
-          timer = setTimeout(() => reject(new Error('等太久了，她可能在忙别的。')), ms)
-          const done = (reason, wrote) => reason === 'completed' && wrote ? resolve(wrote) : reject(new Error('没答完：' + reason))
+          timer = setTimeout(() => { expired = true; reject(Object.assign(new Error('等太久了，她可能在忙别的。'), { expired })) }, ms)
+          const done = (reason, wrote) => {
+            const ok = reason === 'completed' && Boolean(wrote)
+            if (expired) late?.(ok)
+            else if (ok) resolve(wrote)
+            else reject(new Error('没答完：' + reason))
+          }
           follow('h' + ++thoughts, text, { home: { limited, done } }).catch(reject)
         })
       } finally { clearTimeout(timer) }

@@ -22,7 +22,7 @@ export const PLAY = {
 const TOOLS = ['observe', 'lookup', 'execute', 'goal'] // events 由这里读，不给她
 
 /** 说话的那一面要知道的。写在一直带着的地方，不跟着每条消息重复 */
-export const GAME_RULE = '【游戏】开头的是你自己在游戏里的新情况，接着讲一两句，没做成的别说成做成了，没告诉你的别编。观众的点子觉得好玩可以采纳。'
+export const GAME_RULE = '【游戏】开头的是你自己在游戏里的新情况，像边玩边跟朋友聊那样讲一两句：挑最有意思的说，说说你怎么想，别照着念，讲过的别换个说法再讲，情况和刚才说的不一样了就说变了。没做成的别说成做成了，没告诉你的别编。观众的点子觉得好玩可以采纳。'
 
 export const PLAYER = `你是大肥鱼，正在直播玩 Minecraft。你是动手的那一面：用工具操作游戏里的角色。说话的那一面也是你，她在直播间聊天，把想做的事写给你，你做完了告诉她。
 
@@ -118,9 +118,21 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
   const isOurs = g => same(ours.get(g.goal_id), g)
   function drop() { const n = queue.length; queue = []; return n }
 
+  /** 下了没等到回话：任务记录里多出来的、一样的那件就是它。找不到就还是不知道 */
+  async function claim(goal, before, err) {
+    if (!err.unsure || !goal) throw err
+    const list = await mod.call('goal', { operation: 'list' }, { ms: 5000 }).catch(() => {})
+    const found = list?.ok && list.data.goals.find(g => ['running', 'awaiting_answer'].includes(g.state) && !before.has(g.goal_id) && same(goal, g))
+    if (!found) throw err
+    return { ok: true, data: { goal_id: found.goal_id, ability: found.ability, state: found.state }, notes: ['回话断了，在任务记录里查到已经开始了，别再下一遍。'] }
+  }
+  /** 试算什么也不做，没等到回话就是没成 */
+  const rehearse = (args, signal) => mod.call('execute', { ...args, dry_run: true }, { signal }).catch(err => { err.unsure = false; throw err })
+
   async function launch(goal, args, signal) {
     over.clear() // 编号会重复，以前结束的不能拿来认这一件
-    const reply = await mod.call('execute', args, { signal })
+    const before = new Set([...ours.keys(), ...active.keys()])
+    const reply = await mod.call('execute', args, { signal }).catch(err => claim(goal, before, err))
     const id = reply.ok && reply.data.goal_id
     if (id > 0 && goal && !over.has(id)) ours.set(id, goal)
     // 几下就完的，结束的事可能先到
@@ -135,7 +147,7 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
     const raw = args.goal ?? plans.get(args.plan_id)
     const goal = raw?.ability && { ...raw, ability: full(raw.ability) }
     if (args.dry_run) {
-      const reply = await mod.call('execute', args, { signal })
+      const reply = await rehearse(args, signal)
       if (reply.ok && reply.data.plan_id) plans.set(reply.data.plan_id, raw)
       return reply
     }
@@ -147,7 +159,7 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
     }
     if (!busy() && !queue.length) return launch(goal, args, signal)
     if (queue.length >= p.maxQueue) return { ok: false, error: { code: 'queue_full', message: `已经排了 ${queue.length} 件，先等它们做完。` } }
-    const checked = await mod.call('execute', { goal: raw, dry_run: true }, { signal })
+    const checked = await rehearse({ goal: raw }, signal)
     if (!checked.ok) return checked
     queue.push(raw)
     return { ok: true, data: { queued: queue.length, ability: goal.ability }, notes: ['手上的事还没完，这件排在后面，轮到了自动开始。'] }
@@ -157,11 +169,12 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
     if (phase !== 'playing' || !world || busy() || !queue.length) return
     const goal = queue.shift()
     let why
+    let lost = false
     try {
       const reply = await launch({ ...goal, ability: full(goal.ability) }, { goal })
       if (!reply.ok) why = reply.error.message
-    } catch (err) { why = err.message }
-    events.push('- ' + (why ? `排着的「${about(goal)}」没下成：${why}` : `排着的「${about(goal)}」开始了。`))
+    } catch (err) { why = err.message; lost = err.unsure }
+    events.push('- ' + (lost ? `排着的「${about(goal)}」不知道开始没有：${why}先用 goal 的 list 看看，别直接重下。` : why ? `排着的「${about(goal)}」没下成：${why}` : `排着的「${about(goal)}」开始了。`))
     if (why) wake = true
   })
   /** 事件丢了的话，手上的事会一直算没完：隔一阵对一次 */
@@ -230,6 +243,7 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
       }
       return {
         name, description, parameters: inputSchema, ...more,
+        reads: args => ['observe', 'lookup'].includes(name) || name === 'goal' && ['list', 'get'].includes(args?.operation),
         run: (args, signal) => guarded(async () => {
           if (name === 'observe' && args?.what === 'picture') return '你看不了图，用 what=scene。'
           if (name === 'execute') return JSON.stringify(await execute(args ?? {}, signal))
@@ -249,6 +263,7 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
         name: 'skill',
         description: '读一篇 MaiCraft 的玩法说明，做没把握的事之前先读。有这些：\n' + skills.map(s => `- ${s.uri}：${s.description}`).join('\n'),
         parameters: { type: 'object', properties: { uri: { type: 'string', description: '上面列的地址，照抄' } }, required: ['uri'] },
+        reads: () => true,
         run: (args, signal) => guarded(() => mod.skill(String(args?.uri ?? ''), { signal })),
       })
     }
@@ -453,9 +468,11 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
       text = String(text ?? '').trim()
       if (!text) return '没发出去：没写要说什么。'
       if (phase === 'held') return '没发出去：主人按了闭嘴。'
+      let taken = false // 游戏收下了
       try {
         const { ok, data, error: refused } = await mod.call('execute', { goal: { ability: 'maicraft:chat', purpose: '在公屏说话', parameters: { message: text } } })
         if (!ok) return '没发出去：' + refused.message
+        taken = true
         // 一个字一个字打，长句要好几秒
         for (const until = now() + p.typeMs; now() < until;) {
           await new Promise(r => setTimeout(r, p.typePollMs))
@@ -463,7 +480,10 @@ export function createGame(ctx, { url = 'http://127.0.0.1:8766/mcp', dir, blocke
           if (ok && goal.result) return goal.result.status === 'done' ? '发出去了。' : '没确认发出去：' + (goal.result.problem?.message ?? goal.result.summary)
         }
         return '还在打，没等到结果，先别重发。'
-      } catch (err) { return '没发出去：' + err.message }
+      } catch (err) {
+        if (taken) return '游戏收下了，但没查到打完没有，先别重发。'
+        return err.unsure ? `不知道发没发出去：${err.message}先别重发。` : '没发出去：' + err.message
+      }
     },
 
     order(text) {

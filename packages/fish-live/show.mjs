@@ -410,13 +410,23 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     await handBack()
   }
   let handing = Promise.resolve()
+  const waiting = new Set() // 递进去了、等过头还没答的场记：还排在她那边，别再递一份
   /** 把攒着的场记一份一份交回本体。交不成的留着，下次写开播单、或者插件再起来时再交 */
   function handBack() {
     return handing = handing.catch(() => {}).then(async () => {
       for (const item of carry.list) {
-        if (item.id === archive.live?.id || quitting) continue
+        if (item.id === archive.live?.id || waiting.has(item.id) || quitting) continue
         const { said, title, rehearsal } = await archive.spoken(item.id).catch(() => ({ said: [] }))
-        if (said.length) await desk.think(carryText({ title, rehearsal, text: item.text || linesText(said), dropped: item.dropped, missed: item.missed }), { limited: true, ms: 600_000 })
+        if (said.length) {
+          const text = carryText({ title, rehearsal, text: item.text || linesText(said), dropped: item.dropped, missed: item.missed, handed: item.handed })
+          carry.put(item.id, { handed: true }) // 先记下递过，重启以后也知道
+          waiting.add(item.id)
+          await desk.think(text, {
+            limited: true, ms: c.carryMs ?? 600_000, // carryMs 只给测试用
+            late(ok) { waiting.delete(item.id); if (ok) carry.drop(item.id) },
+          }).catch(err => { if (!err.expired) waiting.delete(item.id); throw err })
+          waiting.delete(item.id)
+        }
         carry.drop(item.id)
       }
     })

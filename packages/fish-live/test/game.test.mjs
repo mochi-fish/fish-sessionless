@@ -160,6 +160,48 @@ test('在公屏打字：等到打完才算，没进游戏、闭嘴时说清楚',
   assert.match(await game.type('喂'), /闭嘴/)
 })
 
+test('连 MaiCraft：没连上是没做，发出去以后断了、超时了是不知道', async t => {
+  const mod = await mockMaicraft()
+  t.after(() => mod.close())
+  const client = createMaicraft({ url: mod.url })
+  mod.cut.add('execute')
+  await assert.rejects(client.call('execute', { goal: { ability: 'maicraft:obtain' } }), err => err.unsure === true)
+  await assert.rejects(client.call('events', { wait_ms: 5000, after_cursor: 99 }, { ms: 50 }), err => err.unsure === true && /太久没回话/.test(err.message))
+  mod.close()
+  await assert.rejects(createMaicraft({ url: mod.url }).call('observe', {}), err => !err.unsure && /连不上/.test(err.message))
+})
+
+test('回话断了：查得到就认领，查不到就说不知道，不说没做成', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  mod.cut.add('execute')
+  const reply = JSON.parse(await b.use('execute', { goal: { ability: 'maicraft:obtain', purpose: '砍树' } }))
+  assert.equal(reply.data.goal_id, 1)
+  assert.equal(game.state().goals, 1)
+  // 认领了就算手上有事，后面的排队，不把它顶掉
+  await b.use('execute', { goal: { ability: 'maicraft:obtain', purpose: '挖石头' } }).then(assert.fail, err => assert.ok(!err.unsure)) // 试算断了，什么也没做
+  mod.cut.clear()
+  assert.equal(JSON.parse(await b.use('execute', { goal: { ability: 'maicraft:obtain', purpose: '挖石头' } })).data.queued, 1)
+  b.end()
+  mod.cut.add('execute').add('goal')
+  mod.finish(1)
+  await until(() => b.said.length === 2, '做完叫醒')
+  if (!/挖石头/.test(b.said[1])) b.end()
+  await until(() => b.said.some(x => /「挖石头」不知道开始没有/.test(x)), '排着的也说不知道')
+  assert.ok(!b.said.some(x => /没下成/.test(x)))
+})
+
+test('公屏打字：收下以后查不到进度，不说没发出去', async t => {
+  const { mod, game } = await playing(t, { typePollMs: 5 })
+  mod.cut.add('goal:get')
+  assert.match(await game.type('大家好'), /先别重发/)
+  mod.cut = new Set(['execute'])
+  assert.match(await game.type('大家好'), /^不知道发没发出去：.*先别重发/)
+  mod.cut.clear()
+  mod.close()
+  assert.match(await game.type('大家好'), /^没发出去/)
+})
+
 test('玩一会儿：进世界、派活、做完叫醒、说一句给直播间', async t => {
   const { mod, b, notes, chats, game } = await playing(t)
   await until(() => b.said.length === 1, '进世界后第一轮')
