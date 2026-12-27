@@ -10,7 +10,7 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.7'
+export const AUDIENCE_VERSION = '1.4.8'
 // 1.4.5：补三行可选工具明行（缺省均未开，开了不再落 table-miss）：dsh-fish 1.3.0 的 her_archive（原文档案，群与来客轮挡）；
 //        fish-ledger 0.2.7 的 context_search、context_aggregate（工具内部已在只读 SQLite 层强制执行 readers ⊆ currentAudience
 //        与撤回墓碑遮罩、未知受众 Fail-Closed 返回 0 行，门放行让群轮也能安全查该群自身历史）。其余判定与 1.4.4 逐字相同。
@@ -375,7 +375,7 @@ const ownerPresentIn = (o) => Boolean(isObj(o) && (o.ownerPresent === true || o.
 // ---------------------------------------------------------------- 一条消息 → 受众记录（见 docs/zh/audience-gate.md「这一轮谁在听」）
 
 const IGNORE_KINDS = new Set([
-  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode', 'ptc-mode',
+  'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode', 'ptc-mode', 'compact-checkpoint',
   'bili-humanism-post-viewing-question', 'bili-humanism-personality-review', 'bili-humanism-shadow-review',
 ])
 const IM_RE = /^(?:sys-)?im-([a-z][a-z0-9]*)-\d+(?:-\d+)?(?:-([amx]))?$/
