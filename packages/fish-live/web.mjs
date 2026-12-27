@@ -112,7 +112,7 @@ export function panelHandler(show, services, port) {
       return {}
     },
     start: body => show.start(body),
-    draft: body => show.draft(body.handoff),
+    draft: body => show.draft(body.handoff, body.sheet),
     stop: () => show.stop(),
     mute: () => show.mute(),
     resume: () => show.resume(),

@@ -482,7 +482,7 @@ export function livePage(app, params) {
   function setMode(k) {
     mode = k
     for (const b of modes.children) b.setAttribute('aria-pressed', String(b.dataset.mode === k))
-    words.placeholder = MODES[k][1]
+    words.placeholder = k === 'speak' && state?.home && !state.attached ? '这场由她自己开口：她认了，会用自己的话说' : MODES[k][1]
     kind.hidden = user.hidden = demo.hidden = k !== 'event'
     if (state) drawDock()
     words.focus()
@@ -572,10 +572,15 @@ function startDialog(app, started) {
   // 两种播法：在大会话里，或者另开一条、带上她自己写的开播单
   const where = h('select', { onchange: () => paint() }, h('option', { value: 'home' }, '在她平时那条会话里播'), h('option', { value: 'apart' }, '另开一条会话播，带上开播单'))
   const whereBox = h('label', {}, '在哪播', where)
-  const sheet = h('textarea', { maxLength: 8000, rows: 10, placeholder: '空着的话，点「开播」时她会现写，要等一会儿', oninput: () => { touched = true } })
-  const draft = h('button', { type: 'button', async onclick() { touched = false; await app.act('draft', { handoff: handoff.value }) } }, '让她现在写')
+  const sheet = h('textarea', { maxLength: 8000, rows: 10, placeholder: '空着的话，点「开播」时她会现写，要等一会儿', oninput: () => { touched = true; paint() } })
+  const edited = () => sheet.value.trim() !== '' && sheet.value.trim() !== last.sheet.text.trim()
+  const draft = h('button', { type: 'button', async onclick() {
+    // 改过的先别丢：她落笔写成了才换上新的
+    const done = await app.act('draft', { handoff: handoff.value, ...edited() && { sheet: sheet.value } })
+    if (done) { touched = false; sheet.value = done.sheet.text; paint() }
+  } }, '让她现在写')
   const sheetNote = h('small')
-  const sheetBox = h('label', {}, '开播单（她自己写的，你可以改）', sheet, h('div.row', {}, draft, sheetNote))
+  const sheetBox = h('label', {}, '开播单（她自己写的。你可以改，改完由她落笔）', sheet, h('div.row', {}, draft, sheetNote))
   const planned = h('input', { type: 'checkbox', checked: true })
   const plannedBox = h('label.check', {}, planned, h('span'))
   const confirm = h('input', { type: 'checkbox' })
@@ -600,8 +605,12 @@ function startDialog(app, started) {
     help.textContent = !last.home ? '她在直播里只知道这里写的事。私事别写。'
       : apart ? '可以不写。写了会一起放进开播单里。' : '可以不写。在你平时和她说话的那条会话里播，她记得里面的事。'
     const { writing, error } = last.sheet
+    const changed = apart && edited()
     draft.disabled = writing || last.phase !== 'off'
-    sheetNote.textContent = writing ? '她在写，一般要一两分钟…' : error ?? '观众都听得到，私事别留在里面。'
+    draft.textContent = changed ? '让她看改动' : '让她现在写'
+    sheet.readOnly = writing
+    go.disabled = last.phase !== 'off' || changed || apart && writing
+    sheetNote.textContent = writing ? '她在写，一般要一两分钟…' : error ?? (changed ? '你改过了。她看过改动、自己落笔以后才能开播。' : '观众都听得到，私事别留在里面。')
   }
   return {
     el,
@@ -611,7 +620,6 @@ function startDialog(app, started) {
       if (!filled) { handoff.value = s.handoff; where.value = s.attached ? 'home' : 'apart'; filled = true }
       if (!touched && document.activeElement !== sheet) sheet.value = s.sheet.text
       paint()
-      go.disabled = s.phase !== 'off'
       const n = s.rundown.list.length
       plannedBox.hidden = !n
       plannedBox.lastChild.textContent = `按流程单走，一共 ${n} 个环节`
