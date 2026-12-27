@@ -670,7 +670,7 @@ function resolveSingleChatTargets(audience) {
     const raw = audience.chat.trim()
     targets.add(raw)
     if (Buffer.isBuffer(audience.hmacKey)) {
-      if (raw.startsWith('telegram:-')) {
+      if (raw.startsWith('telegram:-') || raw.startsWith('telegram:private:')) {
         const { principal } = readersOfChat(audience.hmacKey, { channel: 'telegram', chat: raw.slice('telegram:'.length) })
         if (principal) targets.add(principal)
       }

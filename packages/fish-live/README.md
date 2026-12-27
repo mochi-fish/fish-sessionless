@@ -51,8 +51,10 @@
 在 DSH 停着的时候：
 
 ```
-dsh plugin --profile web add <这个目录的路径>
+dsh plugin --profile web add @mochi-fish/fish-live
 ```
+
+从仓库装就把包名换成这个目录的路径。
 
 起来以后，登录着 DSH 的浏览器打开 `/fish-live/panel/`：
 

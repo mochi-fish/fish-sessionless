@@ -78,6 +78,12 @@ export function danmakuPage(app) {
   } }
 }
 
+const EXAMPLE = `services:
+  - id: obs
+    name: OBS
+    check: process:obs64.exe
+    command: ['C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe']
+    cwd: 'C:\\Program Files\\obs-studio\\bin\\64bit'`
 const SERVICE = { up: '开着', slow: '没答话，可能在忙', starting: '正在开…', retry: '没开成，过会儿再试', down: '没开', checking: '正在看…' }
 export function servicesPage(app) {
   const list = h('div.services')
@@ -94,6 +100,6 @@ export function servicesPage(app) {
     list.replaceChildren(...services?.error ? [h('p.badtext', { role: 'alert' }, services.error)] : [], ...items.map(i => h('div.service', {},
       h('span.dot' + (i.status === 'up' ? '.ok' : ['starting', 'slow', 'checking'].includes(i.status) ? '.busy' : '')), h('b', {}, i.name), h('span', {}, (SERVICE[i.status] ?? `等「${i.needs}」先开`) + (i.keep ? '，断了会自动重开' : '')), h('span.grow.badtext', {}, i.error),
       i.status === 'down' ? h('button', { type: 'button', 'aria-label': '打开' + i.name, onclick: () => app.act('service-start', { id: i.id }) }, '打开') : i.keep && i.status !== 'checking' && h('button', { type: 'button', 'aria-label': '关掉' + i.name, onclick: () => app.act('service-stop', { id: i.id }) }, '关掉'))),
-    ...items.length || services?.error ? [] : [h('p.empty', {}, '还没配。')])
+    ...items.length || services?.error ? [] : [h('section.box', {}, h('h2', {}, '还没配'), h('p.hint', {}, '在 cordis.patch.yml 里直播插件的 config 下面加这一段，保存后重启 DSH，这里就会多一行「打开」按钮。别的程序照样子往下加。'), h('pre.example', {}, EXAMPLE))])
   } }
 }

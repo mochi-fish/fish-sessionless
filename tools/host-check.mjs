@@ -172,8 +172,23 @@ async function show(get) {
 try {
   console.log(`DSH ${opt.dsh}，Node ${process.version}，${process.platform}`)
   // 目录先打成包（跑它自己的 prepack，桥的 dist 靠这一步生成）再装，和用户从 npm 装到的东西一样
-  const specs = plugins.map(p => existsSync(p) && !p.endsWith('.tgz')
-    ? join(work, JSON.parse(npm(p, 'pack', '--json', '--pack-destination', work).replace(/^[^]*?(?=^\[\s*\{)/m, ''))[0].filename) : p)
+  const pack = dir => join(work, JSON.parse(npm(dir, 'pack', '--json', '--pack-destination', work).replace(/^[^]*?(?=^\[\s*\{)/m, ''))[0].filename)
+  // 依赖里版本号和仓库里一样的自家包也用仓库里的：改版本号的 PR 合并前，npm 上还没有那个版本
+  const overrides = {}
+  const packOwn = manifest => {
+    for (const [name, version] of Object.entries(manifest?.dependencies ?? {})) {
+      const dir = join(TOOLS, '..', 'packages', name.split('/').at(-1))
+      const own = readJson(join(dir, 'package.json'))
+      if (overrides[name] || own?.name !== name || own.version !== version) continue
+      overrides[name] = 'file:' + pack(dir).replaceAll('\\', '/')
+      packOwn(own)
+    }
+  }
+  const specs = plugins.map(p => {
+    if (!existsSync(p) || p.endsWith('.tgz')) return p
+    packOwn(readJson(join(p, 'package.json')))
+    return pack(p)
+  })
   if (!opt.host) {
     writeFileSync(join(hostDir, 'package.json'), '{"private":true}')
     npm(hostDir, 'install', '--ignore-scripts', `@deepseek-ai/dsh@${opt.dsh}`)
@@ -182,7 +197,7 @@ try {
   if (!actual || (/^\d/.test(opt.dsh) && actual !== opt.dsh)) throw new Error(`装到的 DSH 是 ${actual}，不是 ${opt.dsh}`)
   if (actual !== opt.dsh) console.log(`${opt.dsh} 现在是 ${actual}`)
   report.dsh = actual
-  writeFileSync(join(profile, 'package.json'), '{"name":"host-check","private":true}')
+  writeFileSync(join(profile, 'package.json'), JSON.stringify({ name: 'host-check', private: true, overrides }))
   npm(profile, 'install', '--ignore-scripts', '--legacy-peer-deps', ...specs) // 插件的宿主依赖由宿主自己给
   const pkg = readJson(join(profile, 'package.json'))
   const exempt = {}

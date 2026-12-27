@@ -22,7 +22,7 @@
     name: IM_SEND,
     // 回复器没配地址时不提「润：」，所以说明是读的时候现算的
     get description () {
-      return (channels.has('telegram') ? 'Telegram 可用 telegram:owner、telegram:聊天ID 或 telegram:群ID:话题ID。' : '') + lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
+      return (channels.has('telegram') ? 'Telegram 可用 telegram:owner、telegram:private:用户ID、telegram:聊天ID 或 telegram:群ID:话题ID。' : '') + lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
         'text_ja_jp 和 text_zh_cn 都要填，是同一句话的日语和中文，先写日语那句；发出去的只有 text_zh_cn。' +
         'QQ 上 text_zh_cn 里换行的地方会拆成几条依次发，一段太长也会在句号后拆开。text_zh_cn 只写「[戳一戳]」且不带引用、转发时，回戳本聊天最近戳你的人。只认 QQ 戳一戳通知（私聊限主人），文字不算。' +
         (replierConfig() === null ? '' : 'text_zh_cn 开头写「润：」的那条会交给回复器帮你顺一句（它跑偏就还发原话）。') +

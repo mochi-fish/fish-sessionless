@@ -386,7 +386,13 @@
     const sessionId = mainSessionId()
     if (typeof sc?.prompt !== 'function' || sessionId === null) return false
     const canSteer = dikeCanSteer(sessionId, { channel, chat, role, others, inbox })
-    const mode = !inbox && channel !== 'sts' && busySessions.has(sessionId) && canSteer ? 'steer' : 'queue'
+    const chatScope = `${channel}:${chat}`
+    let mode = !inbox && channel !== 'sts' && busySessions.has(sessionId) && canSteer ? 'steer' : 'queue'
+    // 同一聊天有旧消息在等下一轮时，steer 会让后来的一句先被读到。
+    if (mode === 'steer' && channel === 'qq') {
+      const queued = ctx.get?.('agents')?.get(sessionId)?.inbox?.nextTurn
+      if (queued?.some((m) => AUD.audienceOfMessage(m, { ownerChat: GATE_OWNER_CHAT }).address === chatScope)) mode = 'queue'
+    }
     const wakeWait = mode === 'queue' && !inbox && channel !== 'sts' && busySessions.has(sessionId) // 第 69 条：她忙着、这条排到了下一轮
     const requestId = `sys-im-${channel}-${Date.now()}-${++routeSeq}-${role !== 'admin' ? 'm' : others ? 'x' : 'a'}`
     triggerRoles.set(requestId, role === 'admin' ? 'admin' : 'member')
@@ -399,7 +405,6 @@
       triggerRoles.delete(oldest)
       telegramOwnerPosts.delete(oldest)
     }
-    const chatScope = `${channel}:${chat}`
     const teachNotes = inbox ? [] : teachHook.take(chatScope, { role, others })
     const p4Card = cardsP4NoteFor({ channel, chat, text, role, others, inbox })
     const offerBlock = offerMaybePick({ channel, chat, text, role, others, inbox })
@@ -423,8 +428,9 @@
 
       routeMediaNote(requestId, channel, content[0].text)
       try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
-      if (channel === 'telegram') ctx.emit?.('dsh-fish/source', group
-        ? { rpcId: requestId, scene: 'group', guest: true, speakerId: group.speakerId, speakerName: group.speakerName }
+      const visitor = group ?? telegram?.guest
+      if (channel === 'telegram') ctx.emit?.('dsh-fish/source', visitor
+        ? { rpcId: requestId, scene: group ? 'group' : 'private', guest: true, speakerId: visitor.speakerId, speakerName: visitor.speakerName }
         : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
 
       await sc.prompt(
@@ -491,6 +497,11 @@
           text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
         })
       },
+      receiveGuest: (text, id, speakerName, context) => route({
+        channel: 'telegram', chat: 'private:' + id, role: 'member', label: 'Telegram 访客私聊 · 这条编号 ' + context.id,
+        text, others: !!context.foreign,
+        telegram: { ...context, guest: { speakerId: 'telegram:' + id, speakerName }, messageKey: adapter.messageKey },
+      }),
       recalled(chat, id) {
         try {
           const cfg = readFactSyncCfg()

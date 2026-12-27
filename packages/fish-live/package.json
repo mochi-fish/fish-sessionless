@@ -1,8 +1,20 @@
 {
   "name": "@mochi-fish/fish-live",
   "version": "0.1.0",
-  "private": true,
   "description": "让大肥鱼开直播（彩排版）：单独的直播会话、弹幕导演、语音队列、给 OBS 用的舞台页和本机控制台。",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-fish",
+    "live-streaming",
+    "bilibili",
+    "vtuber",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-live#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -46,7 +58,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": "0.2.1-rc.4 || >=0.2.2-rc.5 <0.4.0"
+    "dsh": "0.2.1-rc.4 || >=0.2.2-rc.5 <0.5.0"
   },
   "scripts": {
     "test": "node --test"
@@ -59,5 +71,8 @@
       "platform": "web",
       "inject": []
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

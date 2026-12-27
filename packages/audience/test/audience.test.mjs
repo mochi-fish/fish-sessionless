@@ -92,6 +92,8 @@ describe('T1-a audienceOfMessage', () => {
     assert.equal(kindOf(imMsg('telegram', 'owner', 'a')), 'owner')
     assert.equal(kindOf(imMsg('telegram', 'owner', 'x')), 'unknown')
     assert.equal(kindOf(imMsg('telegram', 'owner', 'm')), 'unknown')
+    assert.equal(kindOf(imMsg('telegram', 'private:10004', 'm')), 'guest')
+    assert.equal(kindOf(imMsg('telegram', 'private:10004', 'a')), 'unknown')
     assert.equal(kindOf(imMsg('telegram', '-10002:9', 'm')), 'group')
     assert.equal(kindOf(imMsg('telegram', '-10002:9', 'a')), 'unknown')
     assert.equal(kindOf(userMsg('（私聊 · telegram:owner）', 'sys-im-qq-1-2-a')), 'unknown')
@@ -212,6 +214,14 @@ describe('T1-b turnReduce / turnGate', () => {
     assert.equal(turn.gate().cls, 'gate')
     assert.equal(turn.gate().single, G1)
     assert.deepEqual(turn.gate().gatedBy, ['group'])
+  })
+  test('压缩卡片不算有别人在场，名单外的来源照旧按拿不准挡', () => {
+    const card = userMsg('checkpoint', undefined, { kind: 'compact-checkpoint', compactionId: 'c1' })
+    assert.equal(ownerTurn().user(card).gate().cls, 'open')
+    const turn = ownerTurn().user(qqGroup(10001)).user(card)
+    assert.equal(turn.gate().cls, 'gate')
+    assert.deepEqual(turn.gate().gatedBy, ['group'])
+    assert.equal(ownerTurn().user(userMsg('x', undefined, { kind: 'some-other-plugin' })).gate().cls, 'gate')
   })
   test('开头主人、中途 steer 进群：之前 open，之后 gate', () => {
     const s = ownerTurn()

@@ -106,6 +106,11 @@ ok(!t('learn_meme').description.includes('仅当') && !t('learn_meme').descripti
 ok(t('send_meme').description.includes('不发出去') && t('send_meme').description.includes('情绪字典: happy 开心。') && !t('send_meme').description.includes('主动发'), 'e4) send_meme 说清楚只找图')
 ok(t('read').description === '读文件' && toolList[0].description.includes('他回来会看到'), 'e5) 别的工具不动，也没改原对象')
 ok(sent.toolHistory.tools.find((x) => x.name === 'learn_meme').description.includes('收哪张你定') && sent.toolHistory.updates.length === 0, 'e5b) toolHistory 也换了（addition-only 发出去的是这份）')
+const incomingImage = { name: 'read_image', description: 'Read an image.', parameters: { type: 'object', properties: { file_path: { type: 'string' } } } }
+const withImage = llmHook({ ...opts, tools: [...toolList, incomingImage], toolHistory: { tools: toolList, updates: [{ messageId: 'm3', additions: [incomingImage] }] } }, () => ({ passed: true })).forwarded
+const imageHelp = withImage.tools.find((x) => x.name === 'read_image').description
+ok(imageHelp.startsWith(incomingImage.description) && imageHelp.includes('[图片:文件名]') && imageHelp.includes('[表情包:文件名]') && imageHelp.includes('file_path') &&
+  withImage.toolHistory.tools.find((x) => x.name === 'read_image').description === imageHelp, 'e5c) read_image 保留原说明，告诉她来图和表情包的文件名填在哪，中途新增也一样')
 const notHers = llmHook({ provider: 'x', messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }], tools: toolList }, () => ({ passed: true }))
 ok(notHers?.passed === true, 'e6) 别的会话的请求不动')
 const noTools = llmHook({ provider: 'deepseek-account', messages: talk }, () => ({ passed: true }))
