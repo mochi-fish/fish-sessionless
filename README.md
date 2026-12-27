@@ -103,6 +103,7 @@
 | [`packages/fish-bridge`](packages/fish-bridge/) | ✅ 已就绪 | npm [`@mochi-fish/fish-bridge`](packages/fish-bridge/package.json) · DSH 插件「桥」：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包；功能开关全部缺省关（她专属的那些连工具名一起藏）。源是片段，发的是拼好的单文件（[ADR 0014](docs/adr/0014-bridge-source-as-slices.md)） |
 | [`packages/fish-telegram`](packages/fish-telegram/) | ✅ 已就绪 | npm [`@mochi-fish/fish-telegram`](packages/fish-telegram/package.json) · Telegram 私聊与白名单群，支持话题、引用、照片和动态贴纸。在 DSH 的 Telegram 设置页配对。 |
 | [`packages/fish-live`](packages/fish-live/) | 🧪 彩排版 | npm [`@mochi-fish/fish-live`](packages/fish-live/package.json) · 直播：收 B 站弹幕、排队念出来、给 OBS 用的舞台页（可配 Live2D）、本机控制台，能一边播一边玩 Minecraft 或 RimWorld |
+| [`packages/fish-subagent`](packages/fish-subagent/) | 🧪 新做的 | npm [`@mochi-fish/fish-subagent`](packages/fish-subagent/package.json) · 让她安全地用 DSH 自带的 subagent：分出去的只能看，带回来的写明是转述，别人的话引起的那几轮派不了活 |
 | [`packages/fish-minecraft-bot`](packages/fish-minecraft-bot/) | ✅ 已就绪（不发 npm） | `v0.1.0` 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它；mineflayer 钉在 GitHub 的一个提交上，等它发了带这个提交的正式版再发 npm |
 | [`tools/privacy-scan`](tools/privacy-scan/) | ✅ 已就绪 | npm `@mochi-fish/privacy-scan`（命令 `privacy-scan`）· `v0.3.0` 发布前隐私与指纹扫描器：支持工作树 / Git 历史多视图扫描、路径用户名与私网地址拦截、虚构号白名单校验与本机私有指纹库挂接 |
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |

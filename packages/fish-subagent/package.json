@@ -1,0 +1,51 @@
+{
+  "name": "@mochi-fish/fish-subagent",
+  "version": "0.1.0",
+  "description": "让大肥鱼安全地用 DSH 自带的 subagent：分出去的只能看、不带她的身份，带回来的写明是转述，别人的话引起的那几轮派不了活。",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-fish",
+    "subagent",
+    "mochi-fish"
+  ],
+  "homepage": "https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-subagent#readme",
+  "bugs": {
+    "url": "https://github.com/mochi-fish/fish-sessionless/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mochi-fish/fish-sessionless.git",
+    "directory": "packages/fish-subagent"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.4.0-rc.1 <0.5.0"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@mochi-fish/audience": "1.4.8"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

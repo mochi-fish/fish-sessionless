@@ -1,0 +1,3 @@
+- insert:
+    - id: fish-subagent
+      name: '@mochi-fish/fish-subagent'
