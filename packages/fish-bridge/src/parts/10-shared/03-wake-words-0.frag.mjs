@@ -679,6 +679,12 @@ const withFishToolText = (tools, tally = null) => {
     // 第 42 条：说明里那半句、参数 text 的说明一起（fishLeaveTool）；都认不出照旧往下走
     if (t.name === 'her_leave') { const fixed = fishLeaveTool(t); if (fixed !== t) { changed = true; return fixed } }
     if (t.name === 'send_meme') { changed = true; return { ...t, description: fishSendMemeText(t.description) } }
+    if (t.name === 'read_image' && t.parameters?.properties?.file_path) {
+      const hint = ' QQ 收到的 [图片:文件名] 或 [表情包:文件名] 可直接看，file_path 填冒号后的文件名。'
+      if (t.description.endsWith(hint)) return t
+      changed = true
+      return { ...t, description: t.description + hint }
+    }
     if (t.name === 'learn_meme') {
       changed = true
       const props = t.parameters?.properties
