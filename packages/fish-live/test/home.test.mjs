@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createArchive } from '../archive.mjs'
 import { SAY } from '../attach.mjs'
-import { answerText, checkRecap, linesText } from '../home.mjs'
+import { answerText, carryText, checkRecap, guestsOf, linesText, recapText, sheetDiff } from '../home.mjs'
 import { openSession } from '../session.mjs'
 import { ASK, createShow } from '../show.mjs'
 
@@ -38,6 +38,15 @@ test('场记：答应过的要对得上她念过的原话', () => {
   assert.ok(!/我送你|随便|没写原话/.test(text))
   assert.match(linesText(['一', '二']), /- 一\n- 二$/)
   assert.ok(linesText(Array.from({ length: 2000 }, (_, i) => '这是第' + i + '句话')).length < 6000)
+})
+
+test('开播单动了哪儿，场记该提到谁', () => {
+  assert.equal(sheetDiff('一\n二\n三', '一\n二改\n\n三\n四'), '【删】二\n【加】二改\n【加】四')
+  assert.equal(sheetDiff('一\n二', '一 \n二'), '')
+  const e = (user, more) => ({ type: 'event', kind: 'chat', user, ...more })
+  assert.deepEqual(guestsOf([e('甲'), e('乙'), e('乙'), e('假的', { fake: true }), e('捣乱', { shut: true }), { type: 'say', text: '丙' }]), ['乙', '甲'])
+  assert.ok(!/说过话的人|听着像/.test(recapText([], ['今天天气好'])))
+  assert.ok(!carryText({ text: '好', missed: [] }).includes('程序数的'))
 })
 
 /** 本体那条大会话：递进去的话记下来，answer 决定她答什么；不答就返回 undefined */
@@ -72,7 +81,7 @@ function stage() {
     return {
       id: 'stage' + ++s.closed, async cancel() {}, async close() { s.over = true },
       async say(turn, text) { s.said.push(text); s.turn = turn; o.on.text(turn, '大家好，下次给你们唱歌。'); o.on.end(turn, 'completed') },
-      async write() { if (s.broken) throw new Error('断了'); return '做了什么：聊天\n答应过的：\n- 唱歌 ←「下次给你们唱歌」\n- 送礼 ←「送你们礼物」' },
+      async write(ask) { s.recap = ask; if (s.broken) throw new Error('断了'); return '做了什么：聊天\n答应过的：\n- 唱歌 ←「下次给你们唱歌」\n- 送礼 ←「送你们礼物」' },
     }
   }
   s.use = (name, args) => s.tools.find(x => x.name === name).run(args)
@@ -85,7 +94,7 @@ function build(t, h, s, dir = temp(t), config = {}) {
   show.join((type, d) => { if (type === 'line') setTimeout(() => show.ended(d.id), 5) }, false)
   return show
 }
-const answers = text => text.includes('写给那边的自己') ? '我是大肥鱼。上次答应唱歌。' : text.includes('来问你') ? '她喜欢蓝色。' : '记下了，玩得很开心。'
+const answers = text => text.includes('动了几处') ? '看过了，我是大肥鱼。' : text.includes('写给那边的自己') ? '我是大肥鱼。上次答应唱歌。' : text.includes('来问你') ? '她喜欢蓝色。' : '记下了，玩得很开心。'
 
 test('另开会话：她自己写开播单，播着问本体，下播把场记交回去', async t => {
   const h = host(answers)
@@ -120,6 +129,8 @@ test('另开会话：她自己写开播单，播着问本体，下播把场记�
   assert.match(back, /- 唱歌/)
   assert.ok(!back.includes('送礼'))
   assert.match(back, /有 1 条/)
+  assert.match(s.recap, /说过话的人.*"甲"[\s\S]*听着像答应了什么[\s\S]*- .*下次给你们唱歌/)
+  assert.match(back, /没提到、但说过话的还有 "甲"/)
   assert.ok(s.over)
   assert.equal(readFileSync(join(dir, 'carry.json'), 'utf8'), '[]')
 })
@@ -130,9 +141,19 @@ test('开播单能先写好再改；她写不出来就不开播', async t => {
   const s = stage()
   const show = build(t, h, s)
   assert.match((await show.draft('')).sheet.text, /我是大肥鱼/)
-  await show.start({ handoff: '', sheet: '主人改过的' })
-  assert.match(s.system, /主人改过的/)
-  assert.equal(h.sent.length, 1)
+  // 主人改过的不能直接上台：标出动了哪儿，由她重新落笔
+  await assert.rejects(show.start({ handoff: '', sheet: '主人改过的' }), /由她自己落笔/)
+  assert.equal(show.state().phase, 'off')
+  const { text } = (await show.draft('', '主人改过的')).sheet
+  assert.match(h.sent[1], /【删】我是大肥鱼。上次答应唱歌。\n【加】主人改过的/)
+  assert.equal(text, '看过了，我是大肥鱼。')
+  await show.start({ handoff: '', sheet: text + '\r\n' })
+  assert.match(s.system, /看过了，我是大肥鱼。/)
+  assert.ok(!s.system.includes('主人改过的'))
+  assert.equal(h.sent.length, 2)
+  // 照念也不代她开口，交给她自己说
+  show.speak('今天很开心。')
+  await until(() => s.said.some(x => x.includes('主人想请你说这句："今天很开心。"')), '交给她')
   await show.stop()
   await until(() => !show.state().recapping, '交回')
   silent = true

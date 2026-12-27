@@ -5,7 +5,7 @@ import { createArchive } from './archive.mjs'
 import { attach, endTool, SAY, shutTool } from './attach.mjs'
 import { createBili, createIntake } from './bili.mjs'
 import { createGame, GAME_RULE } from './game.mjs'
-import { answerText, askText, carryText, checkRecap, createCarry, linesText, RECAP_TEXT, sheetText } from './home.mjs'
+import { answerText, askText, carryText, checkRecap, createCarry, guestsOf, linesText, recapText, reviseText, sheetText } from './home.mjs'
 import { createRimworld } from './rimworld.mjs'
 import { createDirector, normalize, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
@@ -360,15 +360,18 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return '去问了，接着播，答案过一会儿递给你。'
   }
 
-  /** 请本体写开播单。写好存着，主人能看能改；正在写就等那一份 */
-  function draft(topic) {
+  /** 请本体写开播单。写好存着，主人能看能改；正在写就等那一份。edited：主人改过的，标出动了哪儿请她重新落笔 */
+  function draft(topic, edited) {
     if (!desk) throw new Error('没有配她平时那条会话，开播单要自己写。')
+    edited = tidy(edited)
+    const revising = edited !== '' && !signed(edited)
+    if (drafting && revising) throw new Error('她正在写，等她写完再改。')
     return drafting ??= (async () => {
       try {
         await desk.check()
         await recapping
         await handBack().catch(() => {}) // 上一场的先交回去，不然她写不出来；交不成也不耽误这场
-        const text = (await desk.think(sheetText(String(topic ?? '').trim(), await archive.sayings().catch(() => [])))).slice(0, 8000)
+        const text = (await desk.think(revising ? reviseText(sheetNow(), edited) : sheetText(String(topic ?? '').trim(), await archive.sayings().catch(() => [])))).slice(0, 8000)
         writeFileSync(sheetFile, text, { mode: 0o600 })
         sheetError = undefined
         return text
@@ -379,13 +382,20 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     })()
   }
   const sheetNow = () => existsSync(sheetFile) ? readFileSync(sheetFile, 'utf8') : ''
+  const tidy = text => String(text ?? '').replaceAll('\r\n', '\n').trim()
+  /** 是不是她自己落笔的那一份。盘上只存她写的 */
+  const signed = text => text === tidy(sheetNow())
 
   /** 下播以后：叫现场写场记，核对过再交回本体 */
   async function recap(stage, show) {
     const said = show.entries.filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text)
     try {
       if (!said.length) return carry.drop(show.id)
-      if (!stage.dirty) carry.put(show.id, checkRecap(await stage.write(RECAP_TEXT), said))
+      if (!stage.dirty) {
+        const guests = guestsOf(show.entries)
+        const wrote = checkRecap(await stage.write(recapText(guests, said), 180_000), said)
+        carry.put(show.id, { ...wrote, missed: guests.filter(name => !wrote.text.includes(name)) })
+      }
     } catch { /* 没写成：交的时候拿念过的话顶上 */ } finally { await stage.close() }
     await handBack()
   }
@@ -396,13 +406,13 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       for (const item of carry.list) {
         if (item.id === archive.live?.id || quitting) continue
         const { said, title, rehearsal } = await archive.spoken(item.id).catch(() => ({ said: [] }))
-        if (said.length) await desk.think(carryText({ title, rehearsal, text: item.text || linesText(said), dropped: item.dropped }), { limited: true, ms: 600_000 })
+        if (said.length) await desk.think(carryText({ title, rehearsal, text: item.text || linesText(said), dropped: item.dropped, missed: item.missed }), { limited: true, ms: 600_000 })
         carry.drop(item.id)
       }
     })
   }
 
-  /** apart：另开会话播，不写按配置。sheet：主人看过、改过的开播单，空着就现写 */
+  /** apart：另开会话播，不写按配置。sheet：她写好、主人看过的开播单，空着就现写 */
   async function start({ handoff, confirm, title, rundown: planned = true, apart, sheet }) {
     if (phase !== 'off') throw new Error('已经在播了。')
     handoff = String(handoff ?? '').trim()
@@ -410,9 +420,10 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     if (!desk && confirm !== true) throw new Error('交接单要主人看过、点过头才能开播。')
     const alone = !desk || (apart ?? (c.apart && sealable)) === true
     if (alone && !sealable) throw new Error('这个 DSH 太旧，另开的会话关不掉别的插件的工具，播不了。升到 0.3 以上，或者在她平时那条会话里播。')
+    sheet = tidy(sheet)
+    if (desk && alone && sheet && !signed(sheet)) throw new Error('开播单改过了。先点「让她看改动」，由她自己落笔再开播。')
     if (!live()) throw new Error('舞台页还没连上。先在 OBS 里打开它。')
     phase = 'starting'
-    sheet = String(sheet ?? '').trim()
     try {
       await reachable(c.tts)
       if (desk && alone && !sheet) sheet = await draft(handoff)
@@ -682,12 +693,17 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     director.tell('【导播】' + text)
     return state()
   }
-  /** 一字不差地念出来，不经过她想 */
+  /** 一字不差地念出来，不经过她想。另开会话播的时候不代她开口：交给她，她认了再用自己的话说 */
   function speak(text) {
     text = clean(text, 300)
     if (phase !== 'live') throw new Error('现在没在播。')
     if (!text) throw new Error('没写要念什么。')
     if (blocked(text)) throw new Error('碰到敏感词，没念。')
+    if (desk && !attached) {
+      record({ type: 'tell', text })
+      director.tell(`【导播】主人想请你说这句：${JSON.stringify(text)}。你认就用自己的话说出来，不认可以不说。`)
+      return state()
+    }
     const { push, end } = speaker(2, 'owner' + ++spoken, Infinity)
     push(text)
     end()
@@ -743,7 +759,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     key, relayKey, controlKey, archive, segment, tell, speak, wrapUp, unblock, setPrice,
     saveRundown(list) { rundown.save(list); return state() },
     state, start,
-    async draft(topic) { await draft(topic); return state() },
+    async draft(topic, edited) { await draft(topic, edited); return state() },
      stop, mute, resume, take, relayed, cue, arrange, setDemo, bili, silencer, play, order,
     async close() { quitting = true; clearTimeout(late); silencer.cancel(); await Promise.all([stop(), bili.disconnect()]); desk?.close(); trace.close() },
     join(send, preview) {
