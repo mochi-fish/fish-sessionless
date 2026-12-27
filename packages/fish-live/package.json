@@ -25,6 +25,7 @@
     "director.mjs",
     "bili.mjs",
     "game.mjs",
+    "home.mjs",
     "maicraft.mjs",
     "rimworld.mjs",
     "live2d.mjs",

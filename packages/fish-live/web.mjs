@@ -36,7 +36,7 @@ async function readJson(req, res) {
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 32_768) return json(res, 413, { error: '请求过长。' })
+    if (size > 65_536) return json(res, 413, { error: '请求过长。' })
     chunks.push(chunk)
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {} } catch { return json(res, 400, { error: '无法读取提交的数据。' }) }
@@ -112,6 +112,7 @@ export function panelHandler(show, services, port) {
       return {}
     },
     start: body => show.start(body),
+    draft: body => show.draft(body.handoff),
     stop: () => show.stop(),
     mute: () => show.mute(),
     resume: () => show.resume(),

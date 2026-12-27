@@ -357,14 +357,14 @@ test('没进世界就等着；连不上说清楚', async t => {
 test('游戏会话：只认我们给的工具和它们原样的结果', async () => {
   const handlers = {}
   let root
-  const agent = { session: {}, ctx: { systemPrompt: { section() {}, suppressRuntimeContext() {}, context() {} }, tools: { setRoot: r => { root = r } } } }
+  const agent = { session: {}, followup() {}, ctx: { systemPrompt: { section() {}, suppressRuntimeContext() {}, context() {} }, tools: { setRoot: r => { root = r } } } }
   let guard
   const ctx = {
     on(name, fn) { (handlers[name] ??= []).push(fn); return () => {} },
     tools: { guard: f => { guard = f; return () => {} } },
     get: k => ({
       workspaceRegistry: { create: async () => ({ id: 'w' }) },
-      sessionController: { async create({ sessionId }) { agent.session.id = sessionId; handlers['agent/created'].forEach(f => f({ agent })); return { sessionId } }, async rename() {}, async cancel() {}, async prompt() {} },
+      sessionController: { async create({ sessionId }) { agent.session.id = sessionId; handlers['agent/created'].forEach(f => f({ agent })); return { sessionId } }, async rename() {}, async cancel() {}, async resolveAgent() { return { agent } } },
     })[k],
   }
   const leaks = []
