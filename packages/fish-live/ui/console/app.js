@@ -24,7 +24,7 @@ const app = {
 const $ = id => document.getElementById(id)
 const links = {}
 for (const [title, names] of GROUPS) {
-  $('nav').append(h('div.group', {}, title), ...names.map(n => links[n] = h('a', { href: '#' + n }, icon(PAGES[n][1]), h('span', {}, PAGES[n][0]))))
+  $('nav').append(h('div.group', {}, title), ...names.map(n => links[n] = h('a', { href: '#' + n, title: PAGES[n][0], 'aria-label': PAGES[n][0] }, icon(PAGES[n][1]), h('span', {}, PAGES[n][0]))))
 }
 
 const THEMES = { auto: 'light dark', light: 'light', dark: 'dark' }
@@ -70,7 +70,7 @@ function draw(s) {
     [s.stage, s.stage ? '舞台页已连上' : '舞台页没连上'],
     [!s.tts?.error, s.engine === 'beep' ? '声音：嘟嘟声' : s.tts?.error ? '语音出错' : '真语音'],
     [s.relay.room || s.bili.status === 'on', s.relay.room || s.bili.status === 'on' ? '直播间已连上' : '直播间没连'],
-  ].map(([ok, text]) => h('span.dot' + (ok ? '.ok' : ''), {}, text)))
+  ].map(([ok, text]) => h('span.dot' + (ok ? '.ok' : ''), { title: text }, text)))
   mute.textContent = s.phase === 'muted' ? '恢复说话' : '闭嘴'
   mute.classList.toggle('on', s.phase === 'muted')
   mute.disabled = !['live', 'muted'].includes(s.phase)
