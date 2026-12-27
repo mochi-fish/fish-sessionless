@@ -35,10 +35,10 @@ export function saveAccount(token, account) {
 
 export function readAccount() {
   if (!existsSync(file)) return
-  const { dpapi, token, owner, bot, offset, username, images, groupImages, operations, paused } = JSON.parse(readFileSync(file, 'utf8'))
+  const { dpapi, token, owner, bot, offset, username, guests = [], images, groupImages, operations, paused } = JSON.parse(readFileSync(file, 'utf8'))
   if (![owner, bot, offset].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('配对记录不完整')
   return {
-    owner, bot, offset, username, images: images === true, groupImages: groupImages === true,
+    owner, bot, offset, username, guests, images: images === true, groupImages: groupImages === true,
     operations: operations === true, paused: paused === true,
     token: process.platform === 'win32' ? windowsSecret(dpapi, false) : token,
   }
@@ -47,6 +47,18 @@ export function readAccount() {
 export function updateOptions(options) {
   const account = JSON.parse(readFileSync(file, 'utf8'))
   save(file, { ...account, ...options })
+}
+
+export function setGuest(account, target, enabled) {
+  const id = Number(target)
+  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== target) throw new Error('请填写 Telegram 用户的正整数 ID。')
+  if (id === account.owner || id === account.bot) throw new Error('主人和机器人不能作为访客添加。')
+  const guests = new Set(account.guests)
+  if (enabled) guests.add(id)
+  else guests.delete(id)
+  const list = [...guests]
+  updateOptions({ guests: list })
+  account.guests = list
 }
 
 export function forgetAccount() {
