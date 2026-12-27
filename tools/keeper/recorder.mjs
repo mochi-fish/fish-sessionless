@@ -1,4 +1,5 @@
 // DSH 插件：每次启动，以及之后插件有增减、重装时，把实际加载了什么写进 <DSH 目录>/keeper/running.json，给 keeper status 读。
+// 配置里写了 check，启动后等该写的都该写过一次了，再自己验收一次，结果写进旁边的 check.json。
 // 只读别的插件的状态和文件，不注册工具，不影响对话。按路径加载，见 README.md。
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
@@ -25,10 +26,10 @@ function locate(ctx, specifier, base) {
   if (specifier.startsWith('file:') || specifier.startsWith('.') || isAbsolute(specifier)) {
     const file = isAbsolute(specifier) ? specifier : fileURLToPath(new URL(specifier, base))
     const pkg = readJson(join(dirname(file), 'package.json'))
-    return { path: pkg ? dirname(file) : file, package: pkg?.name, version: pkg?.version }
+    return { path: pkg ? dirname(file) : file, package: pkg?.name, version: pkg?.version, range: pkg?.engines?.dsh }
   }
   const found = ctx.get('pluginPackages')?.packageOf(specifier, base)
-  return found && { path: found.dir, package: found.name, version: found.version }
+  return found && { path: found.dir, package: found.name, version: found.version, range: readJson(join(found.dir, 'package.json'))?.engines?.dsh }
 }
 
 export function snapshot(ctx) {
@@ -99,5 +100,24 @@ export function apply(ctx, config = {}) {
   }
   const timer = setInterval(tick, config.interval ?? 5000)
   timer.unref?.()
-  ctx.effect(() => () => { stopped = true; clearInterval(timer) })
+  // 动态装进来：没配验收时，记录版本用不着 keeper.mjs
+  let later
+  const accept = async () => {
+    const save = r => writeFile(join(dirname(out), 'check.json'), JSON.stringify({ at: new Date().toISOString(), startedAt, ...r }, null, 1))
+    try {
+      const { inspect, loadConfig, notify } = await import('./keeper.mjs')
+      const settings = loadConfig(config.check.config)
+      const wait = config.check.after ?? 60e3 + 60e3 * Math.max(2, ...settings.beats.map(b => b.minutes))
+      await new Promise(r => { later = setTimeout(r, wait); later.unref?.() })
+      const r = await inspect(settings)
+      if (stopped) return
+      await save(r)
+      if (r.problems.length) await notify(settings, r.problems)
+    } catch (e) {
+      await save({ problems: [`验收自己没跑完：${e.message}`], notes: [] }).catch(() => {})
+      ctx.logger?.(name)?.warn?.(e)
+    }
+  }
+  if (config.check) accept()
+  ctx.effect(() => () => { stopped = true; clearInterval(timer); clearTimeout(later) })
 }

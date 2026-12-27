@@ -5,7 +5,7 @@
 要 Node 22.16 以上，没有别的依赖。送到另一台机器要用系统自带的 `ssh` 和 `tar`，对方要有 `sha256sum`。
 
 ```
-node keeper.mjs status --config keeper.json           # 现在跑的和清单一不一致，备份有没有停
+node keeper.mjs status --config keeper.json           # 验收：跑的和清单一不一致，该写的在不在写，备份有没有停
 node keeper.mjs lock --config keeper.json             # 把现在跑着的写成清单
 node keeper.mjs backup --config keeper.json           # 取一份，核对，再按 keep 清理旧的
 node keeper.mjs backup --send --config keeper.json    # 接着送到另一台机器
@@ -35,11 +35,28 @@ node keeper.mjs restore --to <空目录> --config keeper.json
 `status` 会说出：
 
 - 被 DSH 跳过的、没跑起来的插件；
+- 装着却停着的插件。DSH 遇到声明的版本范围不合的，会把那一条悄悄停用，不报错；
+- 该一直在写、这次启动以后却没再写的文件，写在配置的 `beats` 里；
 - 版本或内容和清单不同的插件，版本号没改、内容变了的也算；
 - 加载以后文件又被改过的插件；
 - 两天没有成功的备份，或最近一次备份失败。
 
-清单的位置写在配置的 `lock`。确认一切正常后用 `lock` 生成，更新插件以后再生成一次。清单里每个插件的 `source` 留给你手写它从哪来，重新生成时会保留。写清单时就没跑起来的插件也会记下，原因没变的话，以后 `status` 只提一句，不当成新问题。
+清单的位置写在配置的 `lock`。确认一切正常后用 `lock` 生成，更新插件以后先跑 `status`，看过没问题再生成一次。有插件上次在跑、这次没跑时，`lock` 不写，确实不要了才加 `--force`。清单里每个插件的 `source` 留给你手写它从哪来，重新生成时会保留。写清单时就没跑起来的插件也会记下，原因没变的话，以后 `status` 只提一句，不当成新问题。
+
+### 换版后自动验收
+
+给记录插件加上 `check`，DSH 每次启动后会自己跑一遍 `status`（等到 `beats` 里最慢的那个该写过一次，再加一分钟），结果写进 `<DSH 目录>/keeper/check.json`；有问题就跑配置里 `notify` 那条命令，问题从标准输入给它，一行一条。Windows 可以用现成的 `notify.ps1`，在右下角弹一条通知。
+
+```yaml
+- insert:
+    - id: fish-keeper-recorder
+      name: 'file:///D:/fish-keeper/keeper/recorder.mjs'
+      config:
+        check:
+          config: D:/fish-keeper/keeper.json
+```
+
+它看得出插件没加载、账没在写，看不出功能对不对。能不能开播、能不能收发消息，还要实际试。
 
 ## 备份
 

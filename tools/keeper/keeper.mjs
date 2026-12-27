@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { sha256 } from './fingerprint.mjs'
-import { compare, makeLock } from './status.mjs'
+import { compare, dropped, makeLock } from './status.mjs'
 
 const NAME = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/
 const MANIFEST = 'manifest.json'
@@ -37,7 +37,33 @@ export function loadConfig(file) {
     if (inside(dest, path) || inside(path, dest)) throw new Error(`备份目录和来源不能互相包含：${s.name}`)
     return { name: s.name, path, exclude: s.exclude ?? [], secrets: s.secrets ?? [], optional: s.optional === true }
   })
-  return { dest, sources, keep: { daily: 7, weekly: 4, monthly: 6, ...raw.keep }, send: raw.send, running: expand(raw.running ?? '~/.dsh/keeper/running.json'), lock: raw.lock && expand(raw.lock) }
+  const beats = (raw.beats ?? []).map(b => {
+    if (!b.name || !b.path) throw new Error('beats 里每一条要有 name 和 path')
+    return { name: b.name, path: expand(b.path), minutes: b.minutes ?? 10 }
+  })
+  return { dest, sources, beats, notify: raw.notify, keep: { daily: 7, weekly: 4, monthly: 6, ...raw.keep }, send: raw.send, running: expand(raw.running ?? '~/.dsh/keeper/running.json'), lock: raw.lock && expand(raw.lock) }
+}
+
+const readIf = file => file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
+
+/** 验收：该跑的都在跑吗，该写的都在写吗，备份停了没有 */
+export async function inspect(config) {
+  const running = readIf(config.running)
+  const beats = await Promise.all(config.beats.map(async b => ({ ...b, at: (await stat(b.path).catch(() => undefined))?.mtimeMs })))
+  return { running, ...await compare({ running, lock: readIf(config.lock), backup: readIf(join(config.dest, 'status.json')), beats }) }
+}
+
+/** 有问题时叫人：跑配置里的那条命令，问题从标准输入给它 */
+export async function notify(config, problems) {
+  if (!config.notify?.length) return
+  const [cmd, ...args] = config.notify
+  await new Promise((ok, fail) => {
+    const p = spawn(cmd, args, { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true })
+    p.on('error', fail)
+    p.on('close', code => code ? fail(new Error(`提醒的命令退出码 ${code}`)) : ok())
+    p.stdin.on('error', () => {})
+    p.stdin.end(problems.join('\n'))
+  })
 }
 
 async function* walk(root, exclude, dir = root) {
@@ -304,15 +330,15 @@ const HELP = `用法：node keeper.mjs <命令> --config <keeper.json>
   list                       列出快照
   verify [快照名]             核对校验值和数据库，默认最新一份
   restore [快照名] --to <目录> [--only <来源名>]   还原到一个空目录，不写回原位置
-  status                     现在跑的和清单、磁盘上的文件是否一致，备份有没有停；有问题退出码 1
-  lock                       把现在跑着的写成清单
+  status                     验收：现在跑的和清单、磁盘上的文件是否一致，该写的有没有在写，备份有没有停；有问题退出码 1
+  lock [--force]             把现在跑着的写成清单；有插件比上次少了就不写，除非加 --force
   send [快照名]               去掉密钥文件，送到 send 里写的机器`
 
 async function main(argv) {
   const { values: o, positionals: [command, given] } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { config: { type: 'string' }, to: { type: 'string' }, only: { type: 'string' }, send: { type: 'boolean' }, help: { type: 'boolean' } },
+    options: { config: { type: 'string' }, to: { type: 'string' }, only: { type: 'string' }, send: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean' } },
   })
   if (o.help || !command) { console.log(HELP); return o.help ? 0 : 2 }
   if (!['backup', 'list', 'verify', 'restore', 'send', 'status', 'lock'].includes(command)) { console.error(HELP); return 2 }
@@ -326,10 +352,8 @@ async function main(argv) {
     return join(config.dest, name)
   }
 
-  const readIf = file => file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
   if (command === 'status') {
-    const running = readIf(config.running)
-    const { problems, notes } = await compare({ running, lock: readIf(config.lock), backup: readIf(join(config.dest, 'status.json')) })
+    const { running, problems, notes } = await inspect(config)
     if (running) console.log(`DSH ${running.dsh}，${running.plugins.filter(p => p.state === 'active').length} 条插件在跑，记录于 ${running.recordedAt}`)
     for (const n of notes) console.log(n)
     for (const p of problems) console.log(`✗ ${p}`)
@@ -340,7 +364,10 @@ async function main(argv) {
     if (!config.lock) throw new Error('配置里没有 lock')
     const running = readIf(config.running)
     if (!running) throw new Error('还没有运行记录')
-    const lock = makeLock(running, readIf(config.lock))
+    const old = readIf(config.lock)
+    const lock = makeLock(running, old)
+    const gone = dropped(old, lock)
+    if (gone.length && !o.force) throw new Error(`这些以前在跑，现在没跑：${gone.join('、')}。没写清单；确实不要了就加 --force`)
     await writeFile(config.lock, JSON.stringify(lock, null, 1) + '\n')
     console.log(`写好清单：DSH ${lock.dsh}，${lock.plugins.length} 个插件`)
     return 0
