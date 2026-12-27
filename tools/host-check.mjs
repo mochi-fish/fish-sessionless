@@ -172,6 +172,13 @@ async function show(get, apart) {
   const { key } = await state()
   const stage = await get(`/fish-live/stage/${key}/events`) // 开着不读，就算舞台页连上了
   const started = await get('/fish-live/panel/start', { apart })
+  if (apart && /^0\.2\./.test(report.dsh)) {
+    // 0.2 没有封会话要的接口，应该一开始就说清楚
+    const { error = '' } = started.status === 200 ? {} : await started.json()
+    check(at('旧 DSH 封不住，开播前就拒绝'), error.includes('太旧'), error)
+    await get('/fish-live/panel/stop', {})
+    return stage.body.cancel()
+  }
   check(at('开播'), started.status === 200, started.status === 200 ? '' : (await started.json()).error)
   check(at('导播的话递给了她，她出了声'), await said(LINES['【导播】']))
   await get('/fish-live/panel/event', { user: '观众', text: '检查一下弹幕' })

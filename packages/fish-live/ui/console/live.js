@@ -595,7 +595,7 @@ function startDialog(app, started) {
   function paint() {
     const apart = last.home && where.value === 'apart'
     confirmBox.hidden = last.home
-    whereBox.hidden = !last.home
+    whereBox.hidden = !last.home || !last.sealable
     sheetBox.hidden = !apart
     help.textContent = !last.home ? '她在直播里只知道这里写的事。私事别写。'
       : apart ? '可以不写。写了会一起放进开播单里。' : '可以不写。在你平时和她说话的那条会话里播，她记得里面的事。'

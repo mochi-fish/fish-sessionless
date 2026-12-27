@@ -293,7 +293,9 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
 
   // 配了 session 就在那条会话里播，她在那里一直有 live_say，工具清单不会开播一次变一次
   const desk = c.session ? attach(ctx, { sessionId: c.session, cues: model?.cues ?? [], on }) : undefined
-  attached = desk !== undefined && c.apart !== true
+  // 0.2 的 DSH 不能给一条会话单独换工具总表，封不住，就不让另开
+  const sealable = !ctx.tools || typeof ctx.tools.setRoot === 'function'
+  attached = desk !== undefined && (c.apart !== true || !sealable)
   // 上次没交回去的场记，等宿主起稳了再交
   const late = desk && carry.list.length ? setTimeout(() => { if (phase === 'off' && !recapping) handBack().catch(() => {}) }, 60_000) : undefined
   late?.unref()
@@ -376,9 +378,10 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     handoff = String(handoff ?? '').trim()
     if (!desk && !handoff) throw new Error('先写公开交接单。')
     if (!desk && confirm !== true) throw new Error('交接单要主人看过、点过头才能开播。')
+    const alone = !desk || (apart ?? (c.apart && sealable)) === true
+    if (alone && !sealable) throw new Error('这个 DSH 太旧，另开的会话关不掉别的插件的工具，播不了。升到 0.3 以上，或者在她平时那条会话里播。')
     if (!live()) throw new Error('舞台页还没连上。先在 OBS 里打开它。')
     phase = 'starting'
-    const alone = !desk || (apart ?? c.apart) === true
     sheet = String(sheet ?? '').trim()
     try {
       await reachable(c.tts)
@@ -699,7 +702,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       show: show && { id: show.id, title: show.title, total: show.total, stats: { ...show.stats, people: undefined, minutes: undefined, first: undefined, reply: undefined, goals: undefined, tools: undefined } },
       now: new Date().toISOString(), rundown: rundown.state(), wrapping: wrap !== undefined, shut: [...new Map(shut.map(p => [p.user, { user: p.user, reason: p.reason, ...p.uid && { silenced: true } }])).values()], price, crowd,
       phase, error, demo: demo !== undefined, key, relayKey, engine: c.tts.engine === 'beep' ? 'beep' : c.tts.url,
-      layout, stage: live(), attached, home: desk !== undefined, sheet: { text: sheetNow(), writing: drafting !== undefined, error: sheetError }, recapping: recapping !== undefined, wondering, sessionId: session?.id, thinking: thinking !== undefined,
+      layout, stage: live(), attached, home: desk !== undefined, sealable, sheet: { text: sheetNow(), writing: drafting !== undefined, error: sheetError }, recapping: recapping !== undefined, wondering, sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
       pending: director?.pending ?? 0, backlog: voice?.backlog ?? 0,
       count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), silencer: silencer.state(), relay, game: { ...game.state(), kind: playing, name: GAMES[playing].name }, games: Object.entries(GAMES).map(([id, { name }]) => ({ id, name })), model: { cues: model?.cues ?? [], error: modelError },

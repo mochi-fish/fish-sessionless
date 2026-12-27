@@ -59,7 +59,7 @@ function host(answer) {
   }
   h.agent = agent
   const services = { sessionController: { async list() { return { items: [{ sessionId: 's' }] } }, async resolveAgent() { return { agent } }, async cancel() {} }, agents: { get: () => agent } }
-  h.ctx = { get: n => services[n], on(n, f) { if (n === 'session/event') h.hooks.push(f); return () => {} }, emit() {}, tools: { guard(f) { h.guard = f } } }
+  h.ctx = { get: n => services[n], on(n, f) { if (n === 'session/event') h.hooks.push(f); return () => {} }, emit() {}, tools: { guard(f) { h.guard = f }, setRoot() {} } }
   return h
 }
 
@@ -140,6 +140,16 @@ test('开播单能先写好再改；她写不出来就不开播', async t => {
   // 这一场改回在平时那条会话里播
   await show.start({ handoff: '', apart: false })
   assert.equal(show.state().attached, true)
+})
+
+test('太旧的 DSH 封不住另开的会话：不让选，照旧在平时那条会话里播', async t => {
+  const h = host(answers)
+  delete h.ctx.tools.setRoot
+  const show = build(t, h, stage())
+  assert.deepEqual([show.state().sealable, show.state().attached], [false, true])
+  await assert.rejects(show.start({ handoff: '', apart: true }), /太旧/)
+  assert.equal(h.sent.length, 0) // 没白叫她写开播单
+  assert.equal((await show.start({ handoff: '' })).attached, true)
 })
 
 test('场记没写成、没交成：留在盘上，下次写开播单之前拿念过的话补交', async t => {
