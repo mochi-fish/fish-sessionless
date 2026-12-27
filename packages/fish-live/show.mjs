@@ -5,7 +5,7 @@ import { createArchive } from './archive.mjs'
 import { attach, endTool, SAY, shutTool } from './attach.mjs'
 import { createBili, createIntake } from './bili.mjs'
 import { createGame, GAME_RULE } from './game.mjs'
-import { askText, carryText, checkRecap, createCarry, linesText, RECAP_TEXT, sheetText } from './home.mjs'
+import { answerText, askText, carryText, checkRecap, createCarry, linesText, RECAP_TEXT, sheetText } from './home.mjs'
 import { createRimworld } from './rimworld.mjs'
 import { createDirector, normalize, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
@@ -330,8 +330,8 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     wondering = question
     const asking = session
     archive.recall(question).catch(() => '').then(lines => desk.think(askText(question, lines), { limited: true, ms: 120_000 })).then(
-      answer => `【想起来了】你问自己${JSON.stringify(question)}，平时的你说：${clean(answer, 600)}`,
-      err => `【导播】你问自己的${JSON.stringify(question)}没问到（${err.message}），就说记不清了。`,
+      answer => answerText(question, clean(answer, 600)),
+      err => `【导播】你问自己的${JSON.stringify(question)}没问到（${err.message}），只能说记不清了，不要说没有这回事。`,
     ).then(text => {
       if (session !== asking) return
       wondering = undefined

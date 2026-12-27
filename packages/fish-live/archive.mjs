@@ -204,11 +204,16 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
      * 按字面翻以前的场：她念过的话里，和问题相同的字最多、又最少见的几处，连前后两句一起。彩排不翻，那里面多是试出来的话。
      * 返回写好的几行，没有就是空的
      */
-    async recall(question, places = 4) {
-      const pairs = text => { const s = [...squash(text)]; return new Set(s.slice(1).map((c, i) => s[i] + c)) }
+    async recall(question, places = 6) {
+      // 两个字一组地比。一个英文词、一个数算一组：拆开的话，提到同一个长英文名的段落会全排到前面
+      const pairs = text => new Set((squash(text).match(/[a-z0-9]+|[^a-z0-9]+/g) ?? []).flatMap(run => {
+        if (/^[a-z0-9]/.test(run)) return [run]
+        const s = [...run]
+        return s.slice(1).map((c, i) => s[i] + c)
+      }))
       const want = pairs(question)
       const shows = await saidShows()
-      const seen = new Map() // 两个字 → 在多少句里出现过
+      const seen = new Map() // 一组字 → 在多少句里出现过
       const all = shows.flatMap((lines, show) => lines.map((e, i) => {
         const hit = [...pairs(e.text)].filter(p => want.has(p))
         for (const p of hit) seen.set(p, (seen.get(p) ?? 0) + 1)

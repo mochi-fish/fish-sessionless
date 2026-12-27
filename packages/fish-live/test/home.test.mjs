@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createArchive } from '../archive.mjs'
 import { SAY } from '../attach.mjs'
-import { checkRecap, linesText } from '../home.mjs'
+import { answerText, checkRecap, linesText } from '../home.mjs'
 import { openSession } from '../session.mjs'
 import { ASK, createShow } from '../show.mjs'
 
@@ -152,7 +152,6 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   const archive = createArchive(dir)
   assert.equal((await archive.recall('灯塔里那条鱼嘴里衔着什么', 1)), '- 2026-01-01：从前有座灯塔。灯塔里住着一条鱼，嘴里衔着一颗珠子。今天天气不错。晚饭吃什么。')
   assert.equal(await archive.recall('xyz'), '')
-
   // 开播单里说话的例子只从直播念过的话里挑：彩排的不给，太短的不给
   assert.deepEqual(await archive.sayings(), ['灯塔里住着一条鱼，', '嘴里衔着一颗珠子。'])
 
@@ -165,6 +164,15 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   s.use(ASK, { say: '', question: '灯塔里那条鱼衔着什么' })
   await until(() => h.sent.some(x => x.includes('来问你')), '问过去')
   assert.match(h.sent.find(x => x.includes('来问你')), /亲口念过的话[\s\S]*一颗珠子/)
+
+  // 英文名整个算一组，提到它的段落不会全挤到前面
+  put('2026-01-03', false, 'Minecraft 开起来了。', '先砍树。', '再挖矿。', '天黑了。', '回家睡觉。', '下回分解，灯为什么灭了。', '谢谢大家。', '拜拜。', '明天见。', '晚安。', '今天的 Minecraft 就到这里。')
+  assert.match(await archive.recall('Minecraft 那次下回分解留的是什么', 1), /灯为什么灭了/)
+})
+
+test('本体也没想起来的，递回去时写明不能说成没有', () => {
+  assert.match(answerText('要还谁一下', '要还的是那一棍，记不清是谁了。'), /说：要还的是那一棍[\s\S]*没想起来的那部分只能说「我记不清了」/)
+  assert.doesNotMatch(answerText('喜欢什么颜色', '喜欢蓝色。'), /记不清/)
 })
 
 test('太旧的 DSH 封不住另开的会话：不让选，照旧在平时那条会话里播', async t => {
