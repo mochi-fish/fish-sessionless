@@ -1,6 +1,6 @@
 {
  "bridge": "fish-bridge.mjs",
- "sha256": "5f34b7ba3a3cb7bb38111d606380700f236a64ed42ea481a3f0df1732db60fbf",
+ "sha256": "c538bf33c20a14929ccb28a27207c357599eb4bdfc9da924fe21fcb42d83c8c9",
  "identity": {
   "ok": true,
   "why": null
@@ -11973,11 +11973,11 @@
      "blocks": [
       {
        "type": "text",
-       "text": "（QQ 私聊 · 兔 · qq:private:10001）\n<user_message qq=\"10001\">之前那个插件的事你还有记忆吗</user_message>"
+       "text": "Nowledge Mem recall for this DSH turn.\n1. 编的回忆：主人说过的一件事"
       },
       {
        "type": "text",
-       "text": "Nowledge Mem recall for this DSH turn.\n1. 编的回忆：主人说过的一件事"
+       "text": "（QQ 私聊 · 兔 · qq:private:10001）\n<user_message qq=\"10001\">之前那个插件的事你还有记忆吗</user_message>"
       }
      ]
     }
@@ -13140,11 +13140,11 @@
      "blocks": [
       {
        "type": "text",
-       "text": "（QQ 私聊 · 兔 · qq:private:10001）\n<user_message qq=\"10001\">之前那个插件的事你还有记忆吗</user_message>"
+       "text": "Nowledge Mem recall for this DSH turn.\n1. 编的回忆：主人说过的一件事"
       },
       {
        "type": "text",
-       "text": "Nowledge Mem recall for this DSH turn.\n1. 编的回忆：主人说过的一件事"
+       "text": "（QQ 私聊 · 兔 · qq:private:10001）\n<user_message qq=\"10001\">之前那个插件的事你还有记忆吗</user_message>"
       }
      ]
     }
