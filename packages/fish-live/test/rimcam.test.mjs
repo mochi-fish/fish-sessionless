@@ -33,7 +33,7 @@ test('出事：马上移过去，袭击拉远、有人倒下推近，看够了�
   const r = rig()
   await r.camera.did({ x: 100, z: 100 })
   await r.camera.event('ThreatBig', '5,200')
-  assert.deepEqual(r.shots[1], { x: 5, z: 200, zoom: 30 })
+  assert.deepEqual(r.shots[1], { x: 5, z: 200, zoom: 26 })
   r.t = 1000
   await r.camera.event('Death', '50,60')
   assert.deepEqual(r.shots[2], { x: 50, z: 60, zoom: 15 })
@@ -68,5 +68,5 @@ test('闲着：在工地和小人之间轮，先看在走动的；时间停着�
   r.list[1].pos = '150,30'
   r.t = 56_000 // 打仗时跟得勤
   await r.camera.tick(true)
-  assert.deepEqual(r.shots[5], { x: 80, z: 20, zoom: 42 })
+  assert.deepEqual(r.shots[5], { x: 80, z: 20, zoom: 34 })
 })

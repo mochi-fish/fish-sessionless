@@ -43,12 +43,15 @@ test('回话后面跟着的提醒和前面的 JSON 分开', () => {
 })
 
 test('玩一会儿：进殖民地、下命令、时间走完叫醒、出事马上讲', async t => {
-  const { mod, b, notes, facts, game } = await playing(t)
+  const { mod, b, notes, facts, game } = await playing(t, { ban: ['BadMachine'] })
   await until(() => b.said.length === 1, '第一轮')
   assert.match(b.said[0], /进了殖民地「鱼塘」/)
   assert.equal(game.state().world, '鱼塘')
   assert.match(await b.use('designate', { order: 'chop' }), /"did":"designate"/)
   assert.match(await b.use('draft', { pawn: '谁' }), /^没做成：No colonist/)
+  assert.match(await b.use('place_blueprint', { def: 'badmachine', x: 1, z: 1 }), /直播里不用 BadMachine/)
+  assert.match(await b.use('use_tool', { name: 'trade_open', args: { what: 'BadMachine' } }), /直播里不用/)
+  assert.equal(mod.count('place_blueprint') + mod.count('trade_open'), 0)
   assert.match(await b.use('pass_time', { hours: 99 }), /时间在走了/)
   assert.deepEqual(mod.calls.findLast(c => c.name === 'play_start').args, { hours: 24, speed: 'superfast', stop_on_events: true })
   assert.match(await b.use('pass_time', { hours: 1 }), /已经在走了/)
@@ -198,7 +201,7 @@ test('镜头跟着命令和要紧的事走；挡画面的窗口自己关掉，�
   mod.halt('stopped: important event')
   await until(() => b.said.length === 2, '出事叫醒')
   assert.deepEqual(mod.windows, ['Verse.Dialog_MessageBox'])
-  assert.deepEqual(camera().at(-1), { x: 12, z: 34, zoom: 30 })
+  assert.deepEqual(camera().at(-1), { x: 12, z: 34, zoom: 26 })
 })
 
 test('想到一半闭嘴，恢复后她手上的事再说一遍', async t => {

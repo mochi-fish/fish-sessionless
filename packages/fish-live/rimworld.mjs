@@ -18,6 +18,7 @@ export const RIM = {
   autoHours: 1, // 她这一轮忘了让时间走，就替她走这么久
   maxHours: 24, // 一次最多走多久
   speed: 'superfast', // 观众看得清，又不太慢
+  ban: [], // 直播里不许碰的东西，写游戏里的英文名；命令里带着它就不发出去
   maxCalls: 40, // 一轮最多调几次工具
   maxResult: 16_000, // 一次结果最多给她看多少字
   maxChars: 240_000, // 一条会话递过这么多字就换一条新的
@@ -229,6 +230,8 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     const obj = (properties, required) => ({ type: 'object', properties, ...required && { required } })
     const str = description => ({ type: 'string', description })
     const forward = async (name, args, signal) => {
+      const banned = p.ban.find(x => JSON.stringify(args ?? {}).toLowerCase().includes(String(x).toLowerCase()))
+      if (banned) return `没做成：直播里不用 ${banned}，换别的。`
       const { ok, text } = await mod.call(name, args ?? {}, { signal })
       if (ok && SHOWN.has(name)) await film(() => camera.did(args ?? {}))
       return (ok ? '' : '没做成：') + text
