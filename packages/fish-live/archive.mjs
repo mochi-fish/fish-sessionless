@@ -155,6 +155,8 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
     }
     return out
   }
+  /** 真直播里她念过的话，一场一组，新的在前。彩排的、正在播的、主人代说的不算 */
+  const saidShows = async () => (await each(async (id, m) => brief(m.stats).rehearsal || id === live?.id ? [] : (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner'))).filter(s => s.length)
 
   return {
     get live() { return live && { id: live.id, title: titleOf(live.id, { title: live.title, stats: live.tally.stats }), stats: live.tally.stats, total: live.entries.length, entries: live.entries } },
@@ -192,15 +194,39 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       const m = await metaOf(id)
       return { said: (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text), title: titleOf(id, m), rehearsal: brief(m.stats).rehearsal }
     },
+    /** 最近的真直播里她回观众的话，匀着挑一些；凑够三场、够数就不往前翻。玩游戏时的念叨看不出脾气，太短的「好呀」看不出是谁，都不要 */
+    async sayings(count = 60) {
+      const found = new Set()
+      let used = 0
+      for (const id of ids()) {
+        if (used >= 3 && found.size >= count || used >= 10) break
+        const entries = await metaOf(id).then(m => id === live?.id || brief(m.stats).rehearsal ? [] : entriesOf(id)).catch(() => []) // 有一场坏了不耽误看别的
+        const replies = new Set(entries.filter(e => e.type === 'ask' && e.guest && !e.game).map(e => e.turn))
+        // 早先的场记没写是哪一轮：弹幕来了以后几秒到二十几秒里说的，多半是在回它
+        const asked = entries.some(e => e.guest)
+        const chats = asked ? [] : entries.filter(e => e.type === 'event' && e.kind !== 'mc' && !e.fake).map(e => Date.parse(e.at))
+        const soon = e => { const at = Date.parse(e.at); return chats.some(c => at - c >= 4_000 && at - c <= 22_000) }
+        const lines = entries.filter(e => e.type === 'say' && e.by !== 'owner' && (asked ? replies.has(e.turn) : soon(e))).map(e => e.text.trim()).filter(t => [...t].length >= 8)
+        if (!lines.length) continue
+        used++
+        for (const line of lines) found.add(line)
+      }
+      const all = [...found]
+      return all.length <= count ? all : Array.from({ length: count }, (_, i) => all[Math.floor(i * all.length / count)])
+    },
     /**
      * 按字面翻以前的场：她念过的话里，和问题相同的字最多、又最少见的几处，连前后两句一起。彩排不翻，那里面多是试出来的话。
      * 返回写好的几行，没有就是空的
      */
-    async recall(question, places = 4) {
-      const pairs = text => { const s = [...squash(text)]; return new Set(s.slice(1).map((c, i) => s[i] + c)) }
+    async recall(question, places = 6) {
+      // 两个字一组地比。一个英文词、一个数算一组：拆开的话，提到同一个长英文名的段落会全排到前面
+      const pairs = text => new Set([
+        ...text.normalize('NFKC').toLowerCase().match(/[a-z0-9]+/g) ?? [],
+        ...squash(text).split(/[a-z0-9]+/).flatMap(run => { const s = [...run]; return s.slice(1).map((c, i) => s[i] + c) }),
+      ])
       const want = pairs(question)
-      const shows = (await each(async (id, m) => brief(m.stats).rehearsal || id === live?.id ? [] : (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner'))).filter(s => s.length)
-      const seen = new Map() // 两个字 → 在多少句里出现过
+      const shows = await saidShows()
+      const seen = new Map() // 一组字 → 在多少句里出现过
       const all = shows.flatMap((lines, show) => lines.map((e, i) => {
         const hit = [...pairs(e.text)].filter(p => want.has(p))
         for (const p of hit) seen.set(p, (seen.get(p) ?? 0) + 1)
