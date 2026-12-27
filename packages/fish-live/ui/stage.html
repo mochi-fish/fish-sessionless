@@ -235,7 +235,7 @@ on('event', event => {
 })
 if (edit) {
   document.body.classList.add('edit')
-  for (const [user, text, kind = 'chat'] of [['小鱼干', '晚上好呀'], ['阿岚', '今天玩什么？'], ['夜猫子', '这个背景好好看，是新换的吗'], ['路过的云', '加油！', 'sc'], ['小鱼干', '哈哈哈哈']]) chat({ kind, user, text })
+  for (const [user, text, kind = 'chat'] of [['小鱼干', '晚上好呀'], ['阿岚', '今天玩什么？'], ['晚风', '这个背景好好看，是新换的吗'], ['路过的云', '加油！', 'sc'], ['小鱼干', '哈哈哈哈']]) chat({ kind, user, text })
   /** 控制台直接调这两个：摆位置，问每样东西现在占哪块（按 1920×1080 算） */
   window.stage = {
     arrange,
