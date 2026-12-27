@@ -10,7 +10,7 @@ import { fingerprint } from './fingerprint.mjs'
 export const name = 'fish-keeper-recorder'
 
 const STATES = ['pending', 'loading', 'active', 'failed', 'disposed', 'unloading']
-const OFFICIAL = /^@deepseek-ai\//
+export const OFFICIAL = /^@deepseek-ai\//
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return undefined } }
 
 function stateOf(entry) {
@@ -42,7 +42,8 @@ export function snapshot(ctx) {
     // 官方插件跟着 DSH 一个版本走，只在出问题时才记
     if (OFFICIAL.test(specifier) && row.state !== 'failed') continue
     if (e.fiber?._error) row.error = String(e.fiber._error?.message ?? e.fiber._error).slice(0, 300)
-    try { Object.assign(row, locate(ctx, specifier, e.parent.tree.ctx.baseUrl ?? profileURL)) } catch { /* 找不到就只留名字 */ }
+    // 官方插件不记位置：桌面版把它们装在 app.asar 里，keeper 用普通 Node 跑，看不到里面
+    if (!OFFICIAL.test(specifier)) try { Object.assign(row, locate(ctx, specifier, e.parent.tree.ctx.baseUrl ?? profileURL)) } catch { /* 找不到就只留名字 */ }
     plugins.push(row)
   }
   const wanted = profile ? readJson(join(profile.dir, 'package.json'))?.dsh?.profile?.bundles ?? [] : []
