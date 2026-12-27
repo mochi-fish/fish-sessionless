@@ -30,6 +30,8 @@
     "live2d-setup.mjs",
     "voice.mjs",
     "obs.mjs",
+    "silence.mjs",
+    "qr.mjs",
     "services.mjs",
     "text.mjs",
     "trace.mjs",
