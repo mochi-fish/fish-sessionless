@@ -112,6 +112,26 @@ ${text}${dropped ? `\n（有 ${dropped} 条「答应过的」和你说出口的�
 （程序数的，不是你写的：场记里没提到、但说过话的还有 ${missed.map(name => JSON.stringify(name)).join('、')}。）` : ''}
 要记的就记下，答应过的事按你平时的办法记好。最后用两三句话写写这场的感受就行，不用再播。`
 
+const ago = ms => ms < 5000 ? '刚刚' : ms < 60_000 ? Math.round(ms / 1000) + ' 秒前' : Math.round(ms / 60_000) + ' 分钟前'
+
+/** 平时的她看一眼台上。entries：这场的场记；主人那几轮不限工具，所以观众的原话不带，只数句数 */
+export function peekText({ phase, title, apart, wrapping, segment, game, wondering, entries }, now = Date.now()) {
+  const started = entries.find(e => e.type === 'start')
+  const said = entries.filter(e => e.type === 'say').slice(-6)
+  const heard = entries.filter(e => e.type === 'event' && e.user && !e.shut && e.kind !== 'mc')
+  const when = e => ago(Math.max(0, now - Date.parse(e.at)))
+  return [
+    `正在直播${title ? `，这场叫${JSON.stringify(title)}` : ''}${started ? `，播了 ${Math.round((now - Date.parse(started.at)) / 60_000)} 分钟` : ''}，${apart ? '在另一条会话里，台上的也是你' : '就在这条会话里'}。`,
+    phase === 'muted' && '主人按了闭嘴，现在不出声。',
+    wrapping && '正在道别，说完就下播。',
+    segment && `现在的环节：${segment}`,
+    game && `在玩 ${game.name}${game.doing ? `，手上在做：${game.doing}` : ''}${game.queued?.length ? `，后面排着：${game.queued.join('、')}` : ''}。`,
+    wondering && `台上的你有件事想不起来，正在问你：${JSON.stringify(wondering)}`,
+    said.length ? '台上刚说过的：\n' + said.map(e => `- ${when(e)}${e.by === 'owner' ? '（主人让念的）' : ''}：${e.text}`).join('\n') : '台上还没开口。',
+    heard.length ? `观众说了 ${heard.length} 句，最近一句是${when(heard.at(-1))}。` : '还没有观众说话。',
+  ].filter(Boolean).join('\n')
+}
+
 /** 还没交回去的场记。写在盘上，中途断电也丢不了 */
 export function createCarry(file) {
   let list = []

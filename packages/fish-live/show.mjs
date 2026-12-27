@@ -5,7 +5,7 @@ import { createArchive } from './archive.mjs'
 import { attach, endTool, SAY, shutTool } from './attach.mjs'
 import { createBili, createIntake } from './bili.mjs'
 import { createGame, GAME_RULE } from './game.mjs'
-import { answerText, askText, carryText, checkRecap, createCarry, guestsOf, linesText, recapText, reviseText, sheetText } from './home.mjs'
+import { answerText, askText, carryText, checkRecap, createCarry, guestsOf, linesText, peekText, recapText, reviseText, sheetText } from './home.mjs'
 import { createRimworld } from './rimworld.mjs'
 import { createDirector, normalize, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
@@ -247,7 +247,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       record({ type: 'order', text })
       if (attached) return '交代下去了，做完会告诉你。'
       director.tell(`【平时的你】刚派了活：${JSON.stringify(text)}。已经在做了，别再派一遍，跟观众说一声。`)
-      return '交代下去了，也跟台上的你说了。做得怎么样只告诉台上，这边看不到。'
+      return '交代下去了，也跟台上的你说了。做得怎么样只告诉台上，想知道就用 live_peek 看一眼。'
     },
     async shut(user, reason, undo) {
       if (phase !== 'live' && phase !== 'muted') return '现在没在直播。'
@@ -288,6 +288,16 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       director.clear()
       record({ type: 'leave', text: clean(reason, 200) })
       return '好，这次要说的念完就下播。'
+    },
+    peek() {
+      const show = archive.live
+      if (!show || phase === 'off' || phase === 'starting') return phase === 'starting' ? '正要开播，还没开始。' : recapping ? '刚下播，台上的你在写场记，写完就交给你。' : '现在没在直播。'
+      const { running, at } = rundown.state()
+      const { phase: playState, doing, queued } = game.state()
+      return peekText({
+        phase, title: show.title, apart: !attached, wrapping: wrap !== undefined || leaving !== undefined, segment: rundown.active && running[at]?.title,
+        game: playState !== 'off' && { name: GAMES[playing].name, doing, queued }, wondering, entries: show.entries,
+      })
     },
     async type(text) {
       if (phase === 'muted') return '没发出去：主人按了闭嘴。'

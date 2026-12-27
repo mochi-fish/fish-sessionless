@@ -10,6 +10,7 @@ export const DO = 'mc_do'
 export const TYPE = 'mc_chat'
 export const END = 'live_end'
 export const SHUT = 'live_block'
+export const PEEK = 'live_peek'
 // 哪一轮都不拦的。compress 只收拾她自己的上下文；直播时几乎每轮都有别人的话，拦了就整场都压不了
 const FREE = new Set([SAY, DO, TYPE, END, SHUT, 'im_send', 'compress'])
 const GATE = Symbol.for('fish-ledger/bridge-gate')
@@ -74,6 +75,14 @@ export const shutTool = execute => ({
   execute,
 })
 
+const peekTool = execute => ({
+  name: PEEK,
+  description: '看一眼自己的直播间现在怎么样：在不在播、播了多久、讲到哪个环节、在玩什么、台上刚说过什么、观众说了多少句。直播可能在另一条会话里，这里看不到，想知道就调用它。只是看，不出声，也不打扰台上。观众的原话这里没有，下播后看场记。',
+  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+  execute,
+})
+
 /** say：怎么道别 */
 export const endTool = (execute, say = `先用 ${SAY} 说`) => ({
   name: END,
@@ -92,6 +101,7 @@ export const endTool = (execute, say = `先用 ${SAY} 说`) => ({
  * on.type(文字)：她要在游戏公屏打字，返回打没打出去。
  * on.leave(turn, key, 为什么)：她要下播，返回收没收。
  * on.shut(名字, 为什么, 是不是解除)：她要屏蔽一个人，返回成没成。
+ * on.peek()：她想看一眼台上现在怎么样，返回一段文字。
  * on.end(turn, 原因)：我们递的那一轮完了。
  */
 export function attach(ctx, { sessionId: id, cues, on }) {
@@ -154,9 +164,10 @@ export function attach(ctx, { sessionId: id, cues, on }) {
     if (round.turn !== undefined) exec.concludeTurn()
     return answer
   })
+  const peeking = peekTool(async (_args, exec) => mine(exec.agent) ? on.peek() : '看不到：这里不能用。')
   function register(agent) {
     if (!mine(agent)) return
-    const offs = [tool, doing, typing, shutting, ending].map(x => agent.ctx.tools.register(x))
+    const offs = [tool, doing, typing, shutting, ending, peeking].map(x => agent.ctx.tools.register(x))
     unregister = () => { for (const off of offs) off() }
   }
   const now = ctx.get('agents')?.get(id)
