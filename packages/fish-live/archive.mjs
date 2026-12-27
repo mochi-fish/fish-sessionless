@@ -202,7 +202,11 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
         if (used >= 3 && found.size >= count || used >= 10) break
         const entries = await metaOf(id).then(m => id === live?.id || brief(m.stats).rehearsal ? [] : entriesOf(id)).catch(() => []) // 有一场坏了不耽误看别的
         const replies = new Set(entries.filter(e => e.type === 'ask' && e.guest && !e.game).map(e => e.turn))
-        const lines = entries.filter(e => e.type === 'say' && e.by !== 'owner' && replies.has(e.turn)).map(e => e.text.trim()).filter(t => [...t].length >= 8)
+        // 早先的场记没写是哪一轮：弹幕来了以后几秒到二十几秒里说的，多半是在回它
+        const asked = entries.some(e => e.guest)
+        const chats = asked ? [] : entries.filter(e => e.type === 'event' && e.kind !== 'mc' && !e.fake).map(e => Date.parse(e.at))
+        const soon = e => { const at = Date.parse(e.at); return chats.some(c => at - c >= 4_000 && at - c <= 22_000) }
+        const lines = entries.filter(e => e.type === 'say' && e.by !== 'owner' && (asked ? replies.has(e.turn) : soon(e))).map(e => e.text.trim()).filter(t => [...t].length >= 8)
         if (!lines.length) continue
         used++
         for (const line of lines) found.add(line)

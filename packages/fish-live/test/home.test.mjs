@@ -166,6 +166,11 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   await until(() => h.sent.some(x => x.includes('来问你')), '问过去')
   assert.match(h.sent.find(x => x.includes('来问你')), /亲口念过的话[\s\S]*一颗珠子/)
 
+  // 早先的场记没写轮次，按弹幕之后多久说的来认
+  const old = [['start', 0], ['say', 1, '开场先说一句客套话。'], ['event', 10], ['say', 16, '泡面也算饭，不许反驳。'], ['say', 60, '往左边走，再走十步就到了。']]
+  writeFileSync(join(dir, 'shows', '2025-12-31.jsonl'), old.map(([type, s, text]) => JSON.stringify({ at: new Date(Date.UTC(2025, 11, 31) + s * 1000).toISOString(), type, text, ...type === 'event' && { kind: 'chat', user: '甲' } })).join('\n'))
+  assert.deepEqual(await archive.sayings(), ['灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '泡面也算饭，不许反驳。'])
+
   // 英文名整个算一组，提到它的段落不会全挤到前面
   put('2026-01-03', false, 'Minecraft 开起来了。', '先砍树。', '再挖矿。', '天黑了。', '回家睡觉。', '下回分解，灯为什么灭了。', '谢谢大家。', '拜拜。', '明天见。', '晚安。', '今天的 Minecraft 就到这里。')
   assert.match(await archive.recall('Minecraft 那次下回分解留的是什么', 1), /灯为什么灭了/)
