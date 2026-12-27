@@ -225,7 +225,7 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
 test('主人在平时那条会话里交代的，传给台上；叫下播也先道别', async t => {
   const h = host(answers)
   const s = stage()
-  const show = build(t, h, s)
+  const show = build(t, h, s, temp(t), { pace: { quietMs: 0, replyGapMs: 0 } })
   await show.start({ handoff: '' })
   const use = (name, args) => h.tools.find(x => x.name === name).execute(args, { agent: h.agent, callId: 'x', concludeTurn() {} })
   const turn = (rpcId, name, args) => {
@@ -252,6 +252,7 @@ test('主人在平时那条会话里交代的，传给台上；叫下播也先�
   await until(() => show.state().phase === 'off', '道完别收播')
   assert.match(await turn('im-qq-4-u', 'live_peek', {}), /写场记|没在直播/)
   assert.ok(s.said.some(x => x.includes('快下播了')))
+  await until(() => !show.state().recapping, '场记交回') // 不然删临时目录时它还在写
 })
 
 test('本体也没想起来的，递回去时写明不能说成没有', () => {
