@@ -44,9 +44,9 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
       # 桥把 subagent 藏着，所以单独装一遍来试
-      - name: 分活给 subagent
+      - name: 分活给 subagent，自己写技能
         if: matrix.dsh == 'next' && !cancelled()
-        run: node tools/host-check.mjs --dsh next --plugin @ssamurias/dsh-fish@latest --plugin packages/fish-subagent
+        run: node tools/host-check.mjs --dsh next --plugin @ssamurias/dsh-fish@latest --plugin packages/fish-subagent --plugin packages/fish-skills
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}

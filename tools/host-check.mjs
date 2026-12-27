@@ -15,12 +15,14 @@ const FISH = '@ssamurias/dsh-fish'
 const TC = '@mochi-fish/trillion-context'
 const LIVE = '@mochi-fish/fish-live' // 在自己的仓库 mochi-fish/fish-live，那边的 CI 也用这个脚本
 const SUB = '@mochi-fish/fish-subagent'
+const SKILLS = '@mochi-fish/fish-skills'
 // 桥和 Telegram 没有 bundle 补丁或要晚于 bundle 加载，在 profile 的补丁里手动插
 const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fish/fish-telegram', 'fish-telegram']])
 const NOTE = 'host-check-note'
 const ASK = 'host-check-ask'
 const SEND = 'host-check-subagent' // 看见这句就一次派两个跑腿的，各读一个文件
 const PAGE = 'host-check-page'
+const CRAFT = 'host-check-craft' // 技能的名字：草稿一份，直接放进 DSH 技能文件夹一份
 const LINES = { '【导播】': '大家好，开播检查。', '【直播间】': '看到弹幕了，检查。' }
 // 另开会话播时，两条会话之间递的：现场去问、问到的答案、本体收到的问题和场记
 const APART = { '【导播】已经下播': '做了什么：检查。', '【想起来了】': '想起来了，检查。', ...LINES }
@@ -113,6 +115,7 @@ const model = createServer(async (req, res) => {
   const body = JSON.parse(text || '{}')
   const has = (role, s) => (body.messages ?? []).some(m => m.role === role && JSON.stringify(m.content).includes(s))
   const tools = (body.tools ?? []).map(t => t.function?.name)
+  seen.catalog = JSON.stringify((body.messages ?? []).findLast(m => m.role === 'user' && JSON.stringify(m.content).includes('<available_skills>')) ?? '')
   const asked = has('user', ASK)
   const back = has('tool', NOTE)
   // 工具报错时回来的不是便条原文；留着它，检查不过时好知道为什么
@@ -339,6 +342,20 @@ export function apply(ctx) {
     check('交回来的写明是转述', seen.reports.size && seen.marked)
     const extra = [...new Set(seen.children.flatMap(c => c.tools))].filter(n => !['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch'].includes(n))
     check('分出去的只有看的工具，没带上她的身份', seen.children.length && !extra.length && seen.children.every(c => c.words.includes('你是一个跑腿的') && !c.words.includes('大肥鱼')), extra.join('、').slice(0, 600))
+  }
+  if (report.plugins[SKILLS] && report.plugins[FISH]) {
+    const put = (dir, text) => { mkdirSync(join(dir, CRAFT), { recursive: true }); writeFileSync(join(dir, CRAFT, 'SKILL.md'), `---\nname: ${CRAFT}\ndescription: ${text}\n---\n${text}\n`) }
+    put(join(dshHome, 'skills'), 'planted')
+    put(join(fishRoot, 'home', 'skill-drafts'), 'draft')
+    // 每说一句，她这一步看到的技能清单就是最新的
+    const listed = async () => { seen.catalog = ''; await get('/dsh-fish/say', { text: '看看技能' }); await until('技能清单', () => seen.catalog, 15_000).catch(() => {}); return seen.catalog.includes(CRAFT) }
+    await sleep(1000) // 等 DSH 发现新文件夹
+    check('没点头的技能，她看不见', !await listed() && seen.catalog.includes('my-skills'))
+    const page = async (action, body) => (await get('/fish-skills/' + action, body)).json()
+    const { hash } = (await page('state')).skills.find(s => s.name === CRAFT) ?? {}
+    // 她这一轮没完时点不了，等她停下来
+    const nod = await until('点头', async () => { const r = await page('approve', { name: CRAFT, hash }); return !r.error && r }, 15_000).catch(e => ({ error: e.message }))
+    check('点了头的，她马上看得见，内容是草稿那份', !nod.error && await listed() && /draft/.test(seen.catalog) && !/planted/.test(seen.catalog), nod.error)
   }
   const session = readJson(join(fishRoot, 'home.json'))?.sessionId
   await stop()
