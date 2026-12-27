@@ -157,7 +157,7 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
   }
 
   return {
-    get live() { return live && { id: live.id, title: titleOf(live.id, { title: live.title, stats: live.tally.stats }), stats: live.tally.stats, total: live.entries.length } },
+    get live() { return live && { id: live.id, title: titleOf(live.id, { title: live.title, stats: live.tally.stats }), stats: live.tally.stats, total: live.entries.length, entries: live.entries } },
     begin(title) {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const id = new Date().toISOString().replace(/[:.]/g, '-')
@@ -185,6 +185,12 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       const m = { title, v: VERSION, size: statSync(file(id)).size, stats: tally.stats }
       meta.set(id, m)
       await save(id, m)
+    },
+    /** 一场里她自己说出口的，和这场是不是彩排 */
+    async spoken(id) {
+      need(id)
+      const m = await metaOf(id)
+      return { said: (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text), title: titleOf(id, m), rehearsal: brief(m.stats).rehearsal }
     },
     list: () => each((id, m) => ({ id, title: titleOf(id, m), live: id === live?.id, ...brief(m.stats) })),
     async rename(id, title) {

@@ -99,7 +99,7 @@ node tools/proxy-ready.mjs replay --log <代理日志的拷贝> --since <时刻>
 
 ## host-check.mjs：在真的 DSH 上试插件
 
-从 npm 装一个指定版本的 DSH，把本仓库的插件、dsh-fish 和 trillion-context 一起装进临时 profile，用本机的假模型跑：每个插件有没有被宿主跳过、有没有跑起来，她能不能用完一次工具，账本记没记，重启以后能不能开一场直播并念出弹幕。要 Node 24.22.3 或更新（DSH 自己的要求）。
+从 npm 装一个指定版本的 DSH，把本仓库的插件、dsh-fish 和 trillion-context 一起装进临时 profile，用本机的假模型跑：每个插件有没有被宿主跳过、有没有跑起来，她能不能用完一次工具，账本记没记，重启以后能不能开直播并念出弹幕（在大会话里播、另开会话播各一场，后一场还看开播单、问本体、场记递没递到）。要 Node 24.22.3 或更新（DSH 自己的要求）。
 
 ```bash
 node tools/host-check.mjs --dsh 0.3.0-rc.5

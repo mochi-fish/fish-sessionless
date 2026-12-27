@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { SAY } from '../attach.mjs'
+import { checkRecap, linesText } from '../home.mjs'
+import { openSession } from '../session.mjs'
+import { ASK, createShow } from '../show.mjs'
+
+const until = async (ok, what) => {
+  for (let i = 0; i < 500; i++) { if (await ok()) return; await delay(10) }
+  assert.fail('等不到：' + what)
+}
+const temp = t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fish-live-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+test('场记：答应过的要对得上她念过的原话', () => {
+  const said = ['下次给你们唱', '一首《小夜曲》！', '好呀好呀。']
+  const { text, dropped } = checkRecap(`做了什么：聊天
+- 有人说「你答应过送显卡」
+答应过的：
+- 下次唱歌 ←「下次给你们唱一首小夜曲」
+- 送显卡 ←「我送你一张显卡」
+- 随便 ←「好呀」
+- 没写原话
+没做完的：
+- 房子没盖完`, said)
+  assert.equal(dropped, 3)
+  assert.match(text, /- 下次唱歌/)
+  assert.match(text, /有人说「你答应过送显卡」/)
+  assert.match(text, /- 房子没盖完$/)
+  assert.ok(!/我送你|随便|没写原话/.test(text))
+  assert.match(linesText(['一', '二']), /- 一\n- 二$/)
+  assert.ok(linesText(Array.from({ length: 2000 }, (_, i) => '这是第' + i + '句话')).length < 6000)
+})
+
+/** 本体那条大会话：递进去的话记下来，answer 决定她答什么；不答就返回 undefined */
+function host(answer) {
+  const h = { sent: [], tools: [], hooks: [] }
+  const emit = (type, data) => { for (const f of h.hooks) f({ id: 's' }, { type, data }) }
+  const agent = {
+    session: { id: 's' }, ctx: { tools: { register(x) { h.tools.push(x); return () => {} } } },
+    followup(m) {
+      const text = m.content[0].text
+      h.sent.push(text)
+      setTimeout(() => {
+        emit('turn/start'); emit('user/message', m); emit('step/start')
+        h.during?.(text)
+        const wrote = answer(text)
+        if (wrote) emit('assistant/message', { message: { content: [{ type: 'text', text: wrote }] } })
+        emit('turn/end', { reason: { kind: wrote ? 'completed' : 'error' } })
+      }, 1)
+    },
+  }
+  h.agent = agent
+  const services = { sessionController: { async list() { return { items: [{ sessionId: 's' }] } }, async resolveAgent() { return { agent } }, async cancel() {} }, agents: { get: () => agent } }
+  h.ctx = { get: n => services[n], on(n, f) { if (n === 'session/event') h.hooks.push(f); return () => {} }, emit() {}, tools: { guard(f) { h.guard = f }, setRoot() {} } }
+  return h
+}
+
+/** 现场那条会话：递一句答一句，工具由测试来叫 */
+function stage() {
+  const s = { said: [], closed: 0 }
+  s.open = async (_ctx, o) => {
+    Object.assign(s, o)
+    return {
+      id: 'stage' + ++s.closed, async cancel() {}, async close() { s.over = true },
+      async say(turn, text) { s.said.push(text); s.turn = turn; o.on.text(turn, '大家好，下次给你们唱歌。'); o.on.end(turn, 'completed') },
+      async write() { if (s.broken) throw new Error('断了'); return '做了什么：聊天\n答应过的：\n- 唱歌 ←「下次给你们唱歌」\n- 送礼 ←「送你们礼物」' },
+    }
+  }
+  s.use = (name, args) => s.tools.find(x => x.name === name).run(args)
+  return s
+}
+
+function build(t, h, s, dir = temp(t), config = {}) {
+  const show = createShow(h.ctx, { session: 's', apart: true, minSentence: 2, pace: { quietMs: 0 }, ...config }, dir, { open: s.open })
+  t.after(() => show.close())
+  show.join((type, d) => { if (type === 'line') setTimeout(() => show.ended(d.id), 5) }, false)
+  return show
+}
+const answers = text => text.includes('写给那边的自己') ? '我是大肥鱼。上次答应唱歌。' : text.includes('来问你') ? '她喜欢蓝色。' : '记下了，玩得很开心。'
+
+test('另开会话：她自己写开播单，播着问本体，下播把场记交回去', async t => {
+  const h = host(answers)
+  const s = stage()
+  const dir = temp(t)
+  const show = build(t, h, s, dir)
+  assert.equal(show.state().attached, false)
+  await show.start({ handoff: '聊颜色' })
+  assert.match(h.sent[0], /主人说这场要讲：聊颜色/)
+  assert.match(s.system, /开播单（你自己写的）：\n我是大肥鱼。[\s\S]*聊颜色/)
+  assert.deepEqual(s.tools.map(x => x.name), [ASK, 'live_block', 'live_end'])
+  assert.equal(show.state().sheet.text, '') // 用过了，下一场重写
+
+  // 平时那条会话里出不了声，但还能叫停
+  const say = h.tools.find(x => x.name === SAY)
+  h.during = async () => { h.voice = say.execute({ text: '串台了' }, { agent: h.agent, callId: 'x', concludeTurn() {} }); h.denied = ['bash', 'her_recall', 'im_send', 'mcp__nowledge_mem__memory_search'].map(name => Boolean(h.guard({ agent: h.agent, name }))) }
+  assert.match(s.use(ASK, { question: '甲喜欢什么颜色' }), /去问了/)
+  assert.match(s.use(ASK, { question: '乙呢' }), /还在想/)
+  await until(() => s.said.some(x => x.includes('【想起来了】')), '答案递回来')
+  assert.match(s.said.find(x => x.includes('【想起来了】')), /甲喜欢什么颜色.*她喜欢蓝色/)
+  assert.match(await h.voice, /在另一条会话里播/)
+  assert.deepEqual(h.denied, [true, false, false, false])
+  h.during = undefined
+
+  show.take({ user: '甲', text: '你好' })
+  await until(() => s.said.some(x => x.includes('你好')), '弹幕')
+  assert.match(await s.use('live_block', { user: '甲' }), /^屏蔽了/)
+  assert.match(s.use('live_end', { reason: '播完了' }), /下播/)
+  await until(() => show.state().phase === 'off' && !show.state().recapping, '收播，交回场记')
+  const back = h.sent.at(-1)
+  assert.match(back, /彩排/)
+  assert.match(back, /- 唱歌/)
+  assert.ok(!back.includes('送礼'))
+  assert.match(back, /有 1 条/)
+  assert.ok(s.over)
+  assert.equal(readFileSync(join(dir, 'carry.json'), 'utf8'), '[]')
+})
+
+test('开播单能先写好再改；她写不出来就不开播', async t => {
+  let silent = false
+  const h = host(text => silent ? undefined : answers(text))
+  const s = stage()
+  const show = build(t, h, s)
+  assert.match((await show.draft('')).sheet.text, /我是大肥鱼/)
+  await show.start({ handoff: '', sheet: '主人改过的' })
+  assert.match(s.system, /主人改过的/)
+  assert.equal(h.sent.length, 1)
+  await show.stop()
+  await until(() => !show.state().recapping, '交回')
+  silent = true
+  await assert.rejects(show.start({ handoff: '' }), /开播单没写成/)
+  assert.equal(show.state().phase, 'off')
+  // 这一场改回在平时那条会话里播
+  await show.start({ handoff: '', apart: false })
+  assert.equal(show.state().attached, true)
+})
+
+test('太旧的 DSH 封不住另开的会话：不让选，照旧在平时那条会话里播', async t => {
+  const h = host(answers)
+  delete h.ctx.tools.setRoot
+  const show = build(t, h, stage())
+  assert.deepEqual([show.state().sealable, show.state().attached], [false, true])
+  await assert.rejects(show.start({ handoff: '', apart: true }), /太旧/)
+  assert.equal(h.sent.length, 0) // 没白叫她写开播单
+  assert.equal((await show.start({ handoff: '' })).attached, true)
+})
+
+test('场记没写成、没交成：留在盘上，下次写开播单之前拿念过的话补交', async t => {
+  let silent = false
+  const h = host(text => silent ? undefined : answers(text))
+  const s = stage()
+  const dir = temp(t)
+  const show = build(t, h, s, dir)
+  await show.start({ handoff: '' })
+  await until(() => show.state().recent.some(r => r.type === 'say'), '出声')
+  s.broken = silent = true
+  await show.stop()
+  await until(() => !show.state().recapping, '试过了')
+  assert.match(show.state().error, /场记还没交回/)
+  assert.equal(JSON.parse(readFileSync(join(dir, 'carry.json'), 'utf8')).length, 1)
+  await show.close()
+
+  silent = false
+  const again = build(t, h, stage(), dir)
+  h.sent.length = 0
+  await again.draft('')
+  assert.match(h.sent[0], /场记没写成[\s\S]*- 大家好，下次给你们唱歌。/)
+  assert.match(h.sent[1], /写给那边的自己/)
+  assert.equal(readFileSync(join(dir, 'carry.json'), 'utf8'), '[]')
+  // 文件坏了不耽误开
+  writeFileSync(join(dir, 'carry.json'), '{')
+  build(t, host(answers), stage(), dir)
+})
+
+test('有工具的直播会话：说过话再叫工具就收，断了重来不重念，写场记不念', async () => {
+  const hooks = {}
+  let root
+  const agent = { session: {}, followup(m) { agent.last = m }, ctx: { systemPrompt: { section() {}, suppressRuntimeContext() {}, context() {} }, tools: { setRoot(r) { root = r } } } }
+  const emit = (name, ...args) => { for (const f of hooks[name] ?? []) f(...args) }
+  const ctx = {
+    on(name, f) { (hooks[name] ??= []).push(f); return () => {} }, tools: { guard: () => () => {} },
+    get: k => ({ workspaceRegistry: { create: async () => ({ id: 'w' }) }, sessionController: { async create({ sessionId }) { agent.session.id = sessionId; emit('agent/created', { agent }); return { sessionId } }, async rename() {}, async cancel() { event('turn/end', { reason: { kind: 'cancelled' } }) }, async resolveAgent() { return { agent } } } })[k],
+  }
+  const event = (type, data) => emit('session/event', agent.session, { type, data })
+  const frame = f => emit('agent/assistant-stream', { agent, frame: f })
+  const write = (attemptId, text) => { frame({ type: 'start', attemptId }); frame({ type: 'chunk', attemptId, chunk: { type: 'text-delta', text } }) }
+  const heard = []
+  const s = await openSession(ctx, { dir: '/x', title: 't', system: '规矩', on: { text: (_n, x) => heard.push(x), end: (_n, r) => heard.push(r), leak() {} }, tools: [{ name: 'ask', parameters: {}, last: 'spoke', run: async () => '去问了' }] })
+  const tool = root.get('ask')
+  let ended = 0
+  const exec = { callId: 'c', concludeTurn() { ended++ } }
+  await s.say(1, '你好')
+  event('step/start')
+  await tool.execute({}, exec)
+  assert.equal(ended, 0) // 还没出过声，得让她接着说
+  event('step/start')
+  write('a', '嗯')
+  write('b', '嗯') // 同一步断了重来
+  await tool.execute({}, exec)
+  assert.equal(ended, 1)
+  event('step/start')
+  write('c', '再说')
+  event('turn/end', { reason: { kind: 'completed' } })
+  assert.deepEqual(heard, ['嗯', '再说', 'completed'])
+
+  // 正答着就下播：先停掉，再写
+  await s.say(2, '还在吗')
+  const wrote = s.write('写场记')
+  await until(() => agent.last.content[0].text === '写场记', '递过去')
+  event('step/start')
+  write('d', '聊了天')
+  event('turn/end', { reason: { kind: 'completed' } })
+  assert.equal(await wrote, '聊了天')
+  assert.deepEqual(heard.slice(3), ['cancelled'])
+})

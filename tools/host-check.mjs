@@ -19,6 +19,9 @@ const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fis
 const NOTE = 'host-check-note'
 const ASK = 'host-check-ask'
 const LINES = { '【导播】': '大家好，开播检查。', '【直播间】': '看到弹幕了，检查。' }
+// 另开会话播时，两条会话之间递的：现场去问、问到的答案、本体收到的问题和场记
+const APART = { '【导播】已经下播': '做了什么：检查。', '【想起来了】': '想起来了，检查。', ...LINES }
+const HOME = { '写给那边的自己': '开播单检查。', '来问你': '答案检查。', '下面是场记': '场记收到了。' }
 
 const { values: opt } = parseArgs({ options: {
   dsh: { type: 'string' }, plugin: { type: 'string', multiple: true }, 'beyond-range': { type: 'boolean' },
@@ -78,7 +81,7 @@ function npm(cwd, ...args) {
 
 // 假模型：看见问句就先叫她记一张便条，便条的结果回来以后再答一句；直播递来的话就叫她念一句
 let calls = 0
-const seen = { asked: false, toolBack: false, tools: [], lastTool: '' }
+const seen = { home: new Set(), sheet: false, asked: false, toolBack: false, tools: [], lastTool: '' }
 const model = createServer(async (req, res) => {
   let text = ''
   for await (const c of req) text += c
@@ -93,11 +96,18 @@ const model = createServer(async (req, res) => {
   // 宿主会在末尾再补一条时间提醒，所以看的是她上次说话以后的全部，不只最后一条
   const since = (body.messages ?? []).slice((body.messages ?? []).findLastIndex(m => m.role === 'assistant') + 1)
   const live = tools.includes('live_say') && Object.keys(LINES).find(k => since.some(m => m.role === 'user' && JSON.stringify(m.content).includes(k)))
-  const call = live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
+  const pick = lines => Object.keys(lines).find(k => since.some(m => m.role === 'user' && JSON.stringify(m.content).includes(k)))
+  const stage = tools.includes('ask_myself') ? pick(APART) : undefined
+  const home = tools.includes('ask_myself') ? undefined : pick(HOME)
+  if (home) seen.home.add(home)
+  if (stage) seen.sheet ||= has('system', HOME['写给那边的自己'])
+  const say = stage ? APART[stage] : home ? HOME[home] : '好。'
+  const call = home ? undefined : stage === '【直播间】' ? ['ask_myself', { question: '检查' }] : live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
   const chunk = (delta, finish_reason = null) => ({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'mock', choices: [{ index: 0, delta, finish_reason }] })
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   for (const e of [chunk({ role: 'assistant' }),
-    chunk(call ? { tool_calls: [{ index: 0, id: 'call-' + ++calls, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: '好。' }),
+    ...stage && call ? [chunk({ content: say })] : [],
+    chunk(call ? { tool_calls: [{ index: 0, id: 'call-' + ++calls, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: say }),
     { ...chunk({}, call ? 'tool_calls' : 'stop'), usage: { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 } }]) {
     res.write('data: ' + JSON.stringify(e) + '\n\n')
   }
@@ -151,22 +161,35 @@ async function boot(label) {
   return get
 }
 
-/** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。 */
-async function show(get) {
+/** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。apart：另开会话播，再看开播单、问本体、场记都递到了。 */
+async function show(get, apart) {
+  const at = name => (apart ? '另开会话播：' : '') + name
   const page = await get('/fish-live/panel/')
-  check('直播控制台打得开', page.status === 200, String(page.status))
+  check(at('直播控制台打得开'), page.status === 200, String(page.status))
   if (page.status !== 200) return
   const state = async () => (await get('/fish-live/panel/state')).json()
   const said = line => until('念出来', async () => (await state()).recent.some(r => r.type === 'say' && line.startsWith(r.text)), 40_000).then(() => true, () => false)
   const { key } = await state()
   const stage = await get(`/fish-live/stage/${key}/events`) // 开着不读，就算舞台页连上了
-  const started = await get('/fish-live/panel/start', {})
-  check('开播', started.status === 200, started.status === 200 ? '' : (await started.json()).error)
-  check('导播的话递给了她，她出了声', await said(LINES['【导播】']))
+  const started = await get('/fish-live/panel/start', { apart })
+  if (apart && /^0\.2\./.test(report.dsh)) {
+    // 0.2 没有封会话要的接口，应该一开始就说清楚
+    const { error = '' } = started.status === 200 ? {} : await started.json()
+    check(at('旧 DSH 封不住，开播前就拒绝'), error.includes('太旧'), error)
+    await get('/fish-live/panel/stop', {})
+    return stage.body.cancel()
+  }
+  check(at('开播'), started.status === 200, started.status === 200 ? '' : (await started.json()).error)
+  check(at('导播的话递给了她，她出了声'), await said(LINES['【导播】']))
   await get('/fish-live/panel/event', { user: '观众', text: '检查一下弹幕' })
-  check('弹幕递给了她，她出了声', await said(LINES['【直播间】']), (await state()).error ?? '')
+  check(at('弹幕递给了她，她出了声'), await said(LINES['【直播间】']), (await state()).error ?? '')
+  if (apart) check(at('问本体，答案递回来，她接着说'), await said(APART['【想起来了】']), (await state()).error ?? '')
   await get('/fish-live/panel/stop', {})
   await stage.body.cancel()
+  if (!apart) return
+  await until('场记交回去', async () => !(await state()).recapping).catch(() => {})
+  check(at('开播单带进了直播那条会话'), seen.sheet)
+  check(at('开播单、问题、场记都到了本体'), seen.home.size === 3, [...seen.home].join('、') + ((await state()).error ?? ''))
 }
 
 try {
@@ -285,7 +308,7 @@ export function apply(ctx) {
   if (report.plugins[LIVE] && session) patch.push({ id: 'fish-live', config: { session } })
   writeFileSync(patchFile, JSON.stringify(patch))
   const again = await boot('重启')
-  if (report.plugins[LIVE] && session) await show(again)
+  if (report.plugins[LIVE] && session) { await show(again, false); await show(again, true) }
   report.ok = report.checks.every(c => c.ok)
 } catch (err) {
   check('跑完整套检查', false, err.message)

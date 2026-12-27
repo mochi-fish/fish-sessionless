@@ -569,6 +569,13 @@ function startDialog(app, started) {
   const name = h('input', { maxLength: 40, placeholder: '不写就用要讲的第一句' })
   const handoff = h('textarea', { maxLength: 6000, rows: 6 })
   const help = h('small')
+  // 两种播法：在大会话里，或者另开一条、带上她自己写的开播单
+  const where = h('select', { onchange: () => paint() }, h('option', { value: 'home' }, '在她平时那条会话里播'), h('option', { value: 'apart' }, '另开一条会话播，带上开播单'))
+  const whereBox = h('label', {}, '在哪播', where)
+  const sheet = h('textarea', { maxLength: 8000, rows: 10, placeholder: '空着的话，点「开播」时她会现写，要等一会儿', oninput: () => { touched = true } })
+  const draft = h('button', { type: 'button', async onclick() { touched = false; await app.act('draft', { handoff: handoff.value }) } }, '让她现在写')
+  const sheetNote = h('small')
+  const sheetBox = h('label', {}, '开播单（她自己写的，你可以改）', sheet, h('div.row', {}, draft, sheetNote))
   const planned = h('input', { type: 'checkbox', checked: true })
   const plannedBox = h('label.check', {}, planned, h('span'))
   const confirm = h('input', { type: 'checkbox' })
@@ -576,20 +583,35 @@ function startDialog(app, started) {
   const checks = h('ul.checks')
   const go = h('button.primary', {}, '开播')
   let filled = false
+  let touched = false // 主人改过开播单，别拿她写的盖掉
+  let last
   const el = h('dialog', {}, h('form', { method: 'dialog', async onsubmit(e) {
     e.preventDefault()
     go.disabled = true
-    if (await app.act('start', { title: name.value, handoff: handoff.value, confirm: confirm.checked, rundown: planned.checked })) { el.close(); name.value = ''; started() }
-  } }, h('h2', {}, '开播'), checks, h('label', {}, '这场叫什么', name), h('label', {}, '这场要讲什么', handoff), help, plannedBox, confirmBox,
+    if (await app.act('start', { title: name.value, handoff: handoff.value, confirm: confirm.checked, rundown: planned.checked, ...last?.home && { apart: where.value === 'apart', sheet: where.value === 'apart' ? sheet.value : '' } })) { el.close(); name.value = ''; sheet.value = ''; touched = false; started() }
+    else go.disabled = false
+  } }, h('h2', {}, '开播'), checks, whereBox, h('label', {}, '这场叫什么', name), h('label', {}, '这场要讲什么', handoff), help, sheetBox, plannedBox, confirmBox,
   h('div.row', {}, h('span.grow'), h('button', { type: 'button', onclick: () => el.close() }, '取消'), go)))
+  function paint() {
+    const apart = last.home && where.value === 'apart'
+    confirmBox.hidden = last.home
+    whereBox.hidden = !last.home || !last.sealable
+    sheetBox.hidden = !apart
+    help.textContent = !last.home ? '她在直播里只知道这里写的事。私事别写。'
+      : apart ? '可以不写。写了会一起放进开播单里。' : '可以不写。在你平时和她说话的那条会话里播，她记得里面的事。'
+    const { writing, error } = last.sheet
+    draft.disabled = writing || last.phase !== 'off'
+    sheetNote.textContent = writing ? '她在写，一般要一两分钟…' : error ?? '观众都听得到，私事别留在里面。'
+  }
   return {
     el,
     open() { el.showModal(); name.focus() },
     update(s) {
-      if (!filled) { handoff.value = s.handoff; filled = true }
+      last = s
+      if (!filled) { handoff.value = s.handoff; where.value = s.attached ? 'home' : 'apart'; filled = true }
+      if (!touched && document.activeElement !== sheet) sheet.value = s.sheet.text
+      paint()
       go.disabled = s.phase !== 'off'
-      confirmBox.hidden = s.attached
-      help.textContent = s.attached ? '可以不写。在你平时和她说话的那条会话里播，她记得里面的事。' : '她在直播里只知道这里写的事。私事别写。'
       const n = s.rundown.list.length
       plannedBox.hidden = !n
       plannedBox.lastChild.textContent = `按流程单走，一共 ${n} 个环节`

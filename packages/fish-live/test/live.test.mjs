@@ -147,6 +147,7 @@ function host() {
   }
   const agent = {
     session: {},
+    followup(m) { h.prompted.push(m) },
     ctx: {
       on: h.on,
       systemPrompt: { section: s => h.sections.push(s), suppressRuntimeContext() {}, context: c => h.contexts.push(c) },
@@ -161,7 +162,7 @@ function host() {
       async create({ sessionId }) { agent.session.id = sessionId; h.emit('agent/created', { agent }); return { sessionId } },
       async rename() {},
       cancel() { h.cancelled++ },
-      async prompt(p) { h.prompted.push(p) },
+      async resolveAgent() { return { agent } },
     },
   }
   h.get = k => services[k]
@@ -184,6 +185,7 @@ test('直播会话：只放行直播自己的东西', async () => {
   assert.equal(h.guard({ agent: { session: { id: '别的' } } }), undefined)
 
   await s.say(1, '【导播】开播')
+  assert.notEqual(h.prompted[0].source.kind, 'user') // 不然每轮都要先等 nowledge-mem 翻记忆
   // 别的插件塞的消息在这里拿掉
   const decision = await h.fall('agent/pre-step', [{ agent: h.agent }], async () => ({ kind: 'enter', messages: [user('【导播】开播'), user('主人的私聊')] }))
   assert.equal(decision.messages.length, 1)

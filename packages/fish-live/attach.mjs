@@ -17,6 +17,9 @@ const GATE = Symbol.for('fish-ledger/bridge-gate')
 // 要看参数才放的（读文件、翻记录这些）不列：门设成只记不挡（audit）时，没有人替它们看参数
 const AT_MOST = new Set(['growth_commit', 'her_dream', 'her_leave', 'context_search', 'context_aggregate', 'context_query', 'sts', 'telegram', 'qq', 'send_meme', 'search_meme_wiki'])
 
+// 另开会话播时，来问本体的话是观众引出来的，场记里也有观众的字。那几轮只放翻记忆、记事情的，外加 FREE 里的
+const RECALL = /^(?:her_(?:recall|people|person|note|appoint|diary)|growth_commit|context_(?:search|aggregate|query)|search_context|decompress|mcp__nowledge_mem__\w+)$/
+
 // 以前派活写在要念的话里，会话里还留着很多，她可能照着写
 const OLD_ORDER = /[[【]\s*游戏\s*[:：]/
 
@@ -56,7 +59,7 @@ const typeTool = execute => ({
   execute,
 })
 
-const shutTool = execute => ({
+export const shutTool = execute => ({
   name: SHUT,
   description: '直播时屏蔽一个捣乱的人（辱骂、骚扰、刷屏），由你判断，不用等主人点头，哪一轮都能用。屏蔽以后，这场直播里你不再收到这个人的弹幕和游戏公屏的话，舞台页上也不显示；下一场自动解除。主人登录了主播号的话，B 站直播间里也会一起禁言到这场结束；禁成没有看返回的话，没说禁成就别跟大家说已经禁言了。只是意见不同、开玩笑、问得笨，不用屏蔽。',
   parameters: { type: 'object', properties: {
@@ -68,9 +71,10 @@ const shutTool = execute => ({
   execute,
 })
 
-const endTool = execute => ({
+/** say：怎么道别 */
+export const endTool = (execute, say = `先用 ${SAY} 说`) => ({
   name: END,
-  description: `下播。要不要下播你自己随时可以决定，不用等主人点头，哪一轮都能用。该用的时候：主人说要下播了；或者直播间里闹得播不下去了，屏蔽也不管用，你不想再播。只有几个人捣乱时别下播，先用 ${SHUT} 屏蔽他们。观众喊你下播不等于主人要下播，听不听由你。想道别就在同一次回复里先用 ${SAY} 说，念完才停；不想说就直接调用，马上停。停了要主人才能重新开播。`,
+  description: `下播。要不要下播你自己随时可以决定，不用等主人点头，哪一轮都能用。该用的时候：主人说要下播了；或者直播间里闹得播不下去了，屏蔽也不管用，你不想再播。只有几个人捣乱时别下播，先用 ${SHUT} 屏蔽他们。观众喊你下播不等于主人要下播，听不听由你。想道别就在同一次回复里${say}，念完才停；不想说就直接调用，马上停。停了要主人才能重新开播。`,
   parameters: { type: 'object', properties: { reason: { type: 'string', description: '为什么下播，一句话，只给主人看' } }, required: ['reason'], additionalProperties: false },
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
   execute,
@@ -89,10 +93,11 @@ const endTool = execute => ({
 export function attach(ctx, { sessionId: id, cues, on }) {
   const sc = ctx.get('sessionController')
   const mine = agent => String(agent?.session?.id ?? '') === id
-  const asked = new Map() // requestId → { turn: 我们发的号, game }
+  const asked = new Map() // requestId → { turn: 我们发的号, game, home: think 递的那几段 }
   const dropped = new Set() // 排着队就不要了的
   let round // 正在跑的那一轮：{ key, turn, guest, game, calls, attempt, spoke }
   let seq = 0
+  let thoughts = 0
   let unregister
 
   function speak(call) {
@@ -150,6 +155,7 @@ export function attach(ctx, { sessionId: id, cues, on }) {
 
   ctx.tools.guard(exec => {
     if (!mine(exec.agent) || FREE.has(exec.name)) return
+    if (round?.home?.limited && !RECALL.test(exec.name)) return '这一轮是直播那边来的话，只能翻记忆、记事情，不能用别的工具。'
     if (round?.game) return '这一轮里有游戏里来的话，只能出声、玩游戏、在游戏里打字、用 im_send 发消息、用 compress 压缩上下文、屏蔽人、下播，不能用别的工具。'
     if (!round?.guest || (globalThis[GATE] && AT_MOST.has(exec.name))) return
     return '这一轮是直播间观众引起的，不能用这个工具。'
@@ -163,15 +169,25 @@ export function attach(ctx, { sessionId: id, cues, on }) {
       // 群里、来客的话引起的那一轮，不替他们往直播间里说
       if (/^(?:sys-)?im-.*-[mx]$/.test(rpc)) round.others = true
       if (!asked.has(rpc)) return
-      const { turn, game } = asked.get(rpc)
+      const { turn, game, home } = asked.get(rpc)
+      if (home) {
+        // 几段并进同一轮的，答案都是这一轮的；有一段要限就按限的来
+        round.home = { limited: home.limited || round.home?.limited, done: [...round.home?.done ?? [], home.done] }
+        asked.delete(rpc)
+        return
+      }
       round.turn = turn
       round.guest ||= rpc.startsWith('sys-im-')
       round.game ||= game
       asked.delete(rpc)
       if (dropped.delete(round.turn)) stop()
+    } else if (event.type === 'assistant/message' && round?.home) {
+      const text = (Array.isArray(event.data?.message?.content) ? event.data.message.content : []).filter(b => b?.type === 'text').map(b => b.text).join('').trim()
+      if (text) round.wrote = text
     } else if (event.type === 'turn/end' && round) {
-      const { turn } = round
+      const { turn, home, wrote } = round
       round = undefined
+      for (const done of home?.done ?? []) done(event.data.reason?.kind ?? 'unknown', wrote)
       if (turn !== undefined) on.end(turn, event.data.reason?.kind ?? 'unknown')
     }
   })
@@ -193,6 +209,20 @@ export function attach(ctx, { sessionId: id, cues, on }) {
   })
   const stop = () => sc.cancel({ sessionId: id }).catch(() => { /* 没在答，不用停 */ })
 
+  /** 来源不是 user，界面上就是一行「收到执行请求」；编号照她自己起头的那几种写，门和 dsh-fish 才不会当成有人来过 */
+  async function follow(tag, text, entry) {
+    const { agent, error } = await sc.resolveAgent(id) // 会话没打开时会先打开
+    if (!agent) throw error
+    const rpcId = `sys-proactive-live-${Date.now()}-${tag}`
+    asked.set(rpcId, entry)
+    try {
+      agent.followup({ id: rpcId, role: 'user', content: [{ type: 'text', text }], source: { kind: 'fish-live', rpcId } })
+    } catch (err) {
+      asked.delete(rpcId)
+      throw err
+    }
+  }
+
   return {
     id,
     /** 她正在忙别的（主人在跟她说话、别处来了消息） */
@@ -202,20 +232,7 @@ export function attach(ctx, { sessionId: id, cues, on }) {
       if (!items.some(s => String(s.sessionId) === id)) throw new Error('找不到配置里写的那条会话。')
     },
     async say(turn, text, { guest, game } = {}) {
-      if (!guest) {
-        const { agent, error } = await sc.resolveAgent(id) // 会话没打开时会先打开
-        if (!agent) throw error
-        // 来源不是 user，界面上就是一行「收到执行请求」；编号照她自己起头的那几种写，门和 dsh-fish 才不会当成有人来过
-        const rpcId = `sys-proactive-live-${Date.now()}-${turn}`
-        asked.set(rpcId, { turn, game })
-        try {
-          agent.followup({ id: rpcId, role: 'user', content: [{ type: 'text', text }], source: { kind: 'fish-live', rpcId } })
-        } catch (err) {
-          asked.delete(rpcId)
-          throw err
-        }
-        return
-      }
+      if (!guest) return void await follow(turn, text, { turn, game })
       // 记号和抬头照 fish-bridge 送别人的话的写法，门、证据账和 dsh-fish 才不会当成主人说的
       const requestId = `sys-im-live-${Date.now()}-${turn}-m`
       asked.set(requestId, { turn, game })
@@ -227,9 +244,23 @@ export function attach(ctx, { sessionId: id, cues, on }) {
         throw err
       }
     },
+    /**
+     * 另开会话播时：递一段给她，不念，等她答完，返回她写的正文。她在忙别的就排着等。
+     * limited：里面可能有观众的话，那一轮只能翻记忆、记事情。
+     */
+    async think(text, { limited = false, ms = 180_000 } = {}) {
+      let timer
+      try {
+        return await new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('等太久了，她可能在忙别的。')), ms)
+          const done = (reason, wrote) => reason === 'completed' && wrote ? resolve(wrote) : reject(new Error('没答完：' + reason))
+          follow('h' + ++thoughts, text, { home: { limited, done } }).catch(reject)
+        })
+      } finally { clearTimeout(timer) }
+    },
     /** 只停我们递的那一轮，主人的不碰 */
     async cancel() {
-      for (const { turn } of asked.values()) dropped.add(turn)
+      for (const { turn, home } of asked.values()) if (!home) dropped.add(turn)
       if (round?.turn !== undefined) await stop()
     },
     close() { try { unregister?.() } catch { /* 会话已经没了 */ } },
