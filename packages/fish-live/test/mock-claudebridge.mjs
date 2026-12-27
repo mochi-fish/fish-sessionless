@@ -11,7 +11,7 @@ const NAMES = ['get_colony_overview', 'list_colonists', 'get_colonist', 'get_hea
   'trade_open', 'focus_camera', 'list_windows', 'quit_game', 'spawn_thing', 'macro_run', 'manage_save']
 
 export async function mockClaudeBridge({ port = 0, where = 'colony' } = {}) {
-  const m = { calls: [], where, seq: 3, events: [], run: undefined, paused: true, dialogs: [], windows: [], warn: '', saves: [], names: NAMES }
+  const m = { calls: [], where, seq: 3, events: [], run: undefined, paused: true, dialogs: [], windows: [], people: [], warn: '', saves: [], names: NAMES }
   m.event = (label, { important = false, kind = 'NeutralEvent', text = label } = {}) => m.events.push({ seq: ++m.seq, tick: 1, date: '春季第 3 天', kind, important, label, text, where: '12,34' })
   /** 时间停下：state 照 play_status 的写法 */
   m.halt = (state = 'finished') => { m.run.state = state; m.paused = true }
@@ -35,6 +35,7 @@ export async function mockClaudeBridge({ port = 0, where = 'colony' } = {}) {
     if (name === 'save_game') { m.saves.push(args.name); return `Saving as '${args.name}'` }
     if (name === 'load_game') { m.where = 'colony'; return 'Loading' }
     if (name === 'go_to_main_menu') { m.where = 'menu'; return 'Going to the main menu.' }
+    if (name === 'list_colonists') return JSON.stringify(m.people)
     if (name === 'list_windows') return JSON.stringify(m.windows.map((type, index) => ({ index, type })))
     if (name === 'close_dialog') { m.windows.splice(args.index, 1); return 'Closed' }
     if (name === 'draft' && args.pawn !== '小鱼') throw new Error('No colonist named ' + args.pawn)

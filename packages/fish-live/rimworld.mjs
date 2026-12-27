@@ -1,4 +1,5 @@
 import { openSession } from './session.mjs'
+import { createCamera } from './rimcam.mjs'
 import { clean } from './text.mjs'
 
 // 她玩 RimWorld 的那一面。游戏里装 ClaudeBridge（只听本机的 MCP 服务），和 Minecraft 一样另开一条封好的会话。
@@ -13,7 +14,6 @@ export const RIM = {
   retryMs: 10_000, // 一轮出错以后隔多久再来
   pollMs: 1500, // 时间在走时，隔多久看一次
   restMs: 5000, // 时间停着时，隔多久看一次
-  cameraMs: 4000, // 镜头跟着命令走，两次之间至少隔这么久
   heldMs: 20_000, // 存档之类会把时钟占住一小会儿，超过这么久才算真停了
   autoHours: 1, // 她这一轮忘了让时间走，就替她走这么久
   maxHours: 24, // 一次最多走多久
@@ -151,7 +151,6 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
   let retryAt = 0
   let waitTill = 0
   let doing = ''
-  let shownAt = -Infinity // 上次动镜头是什么时候
 
   const limit = text => text.length <= p.maxResult ? text : text.slice(0, p.maxResult) + `\n（太长，只给了前 ${p.maxResult} 字，共 ${text.length} 字。范围小一点、limit 小一点再看。）`
   const tell = text => { events = [...events, '- ' + clean(text, 600)].slice(-30) }
@@ -198,12 +197,16 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     return (ok ? '' : '没做成：') + text
   }
 
-  /** 把镜头移到那一格。只是给观众看的，没成也不管；别一直跳 */
-  async function show(x, z, signal) {
-    if (stage !== 'colony' || now() - shownAt < p.cameraMs || !catalog.some(t => t.name === 'focus_camera')) return
-    shownAt = now()
-    await mod.call('focus_camera', { x, z }, { signal, ms: 5000 }).catch(() => {})
-  }
+  // 镜头只是给观众看的，没动成也不管
+  const film = work => stage === 'colony' && p.camera !== false && catalog.some(t => t.name === 'focus_camera') ? work().catch(() => {}) : undefined
+  const camera = createCamera({
+    ...p.camera, now,
+    shoot: shot => mod.call('focus_camera', shot, { signal: run.signal, ms: 5000 }),
+    async people() {
+      const { data } = parseReply((await mod.call('list_colonists', {}, { signal: run.signal, ms: 5000 })).text)
+      return Array.isArray(data) ? data : []
+    },
+  })
   /** 关掉挡画面的窗口。她正在动手时不关：窗口的编号会变，怕关错 */
   async function tidy(signal) {
     if (turn) return
@@ -226,10 +229,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     const str = description => ({ type: 'string', description })
     const forward = async (name, args, signal) => {
       const { ok, text } = await mod.call(name, args ?? {}, { signal })
-      if (ok && SHOWN.has(name) && Number.isInteger(args?.x) && Number.isInteger(args?.z)) {
-        const middle = (a, b) => Number.isInteger(b) ? Math.round((a + b) / 2) : a
-        await show(middle(args.x, args.x2), middle(args.z, args.z2), signal)
-      }
+      if (ok && SHOWN.has(name)) await film(() => camera.did(args ?? {}))
       return (ok ? '' : '没做成：') + text
     }
     const box = TOOLS.map(name => {
@@ -278,8 +278,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     for (const e of fresh) {
       seen = e.seq
       if (e.kind === 'Macro') continue
-      const at = e.important && /^(\d+),(\d+)$/.exec(e.where ?? '')
-      if (at) { shownAt = -Infinity; show(Number(at[1]), Number(at[2]), run.signal) }
+      if (e.important) film(() => camera.event(e.kind, e.where))
       tell([e.important && '要紧：', e.label, e.text && e.text !== e.label && '。' + e.text, e.where && `（在 ${e.where}）`].filter(Boolean).join(''))
       if (e.kind === 'TimeControl') continue
       const label = plain(e.label ?? '')
@@ -302,6 +301,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
       if (stage === 'colony') {
         seen = data.latest_event_seq ?? 0
         saved = false // 换了一个殖民地，上一个存过不算
+        camera.reset()
         tell(`你进了殖民地「${data.map}」，${data.date}，有 ${data.colonists} 个殖民者。先看看情况。`)
         wake = true
         on.note('进了殖民地。', false)
@@ -339,6 +339,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
       if (now() - mine.heldAt < p.heldMs) return
     }
     clock = undefined
+    camera.rest()
     last = now()
     const why = state === 'finished' ? '走完了' : /important event/.test(state) ? '出事了，自动停下来了' : /blocked_by_dialog/.test(state) ? '被弹窗挡住了' : '停住了：' + state.replace(/^stopped: /, '')
     danger = /important event/.test(state)
@@ -354,7 +355,8 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
   function look() {
     if (looking || now() < lookAt) return
     const { signal } = run
-    looking = (clock ? lookClock(signal) : lookState(signal)).then(() => {
+    looking = (clock ? lookClock(signal) : lookState(signal)).then(async () => {
+      await film(() => camera.tick(clock !== undefined))
       if (!fails) error = undefined
     }, err => {
       if (signal.aborted) return

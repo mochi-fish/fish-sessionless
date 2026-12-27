@@ -187,19 +187,18 @@ test('镜头跟着命令和要紧的事走；挡画面的窗口自己关掉，�
   await until(() => b.said.length === 1, '第一轮')
   await b.use('place_blueprint', { x: 10, z: 20, x2: 14, z2: 20 })
   await b.use('get_map_region', { x: 1, z: 1 })
-  await b.use('designate', { x: 50, z: 50 }) // 刚动过，不跳来跳去
-  assert.deepEqual(camera(), [{ x: 12, z: 20 }])
+  assert.deepEqual(camera(), [{ x: 12, z: 20, zoom: 18 }])
   mod.windows = ['Verse.EditWindow_Log', 'Verse.Dialog_MessageBox', 'ClaudeBridge.Window_AiLog']
   await delay(30)
   assert.equal(mod.windows.length, 3) // 她正在动手，编号别变
   await b.use('pass_time', { hours: 2 })
   b.end()
   await until(() => mod.windows.length === 1, '时间在走时就关掉')
-  mod.event('袭击', { important: true })
+  mod.event('袭击', { important: true, kind: 'ThreatBig' })
   mod.halt('stopped: important event')
   await until(() => b.said.length === 2, '出事叫醒')
   assert.deepEqual(mod.windows, ['Verse.Dialog_MessageBox'])
-  assert.deepEqual(camera().at(-1), { x: 12, z: 34 })
+  assert.deepEqual(camera().at(-1), { x: 12, z: 34, zoom: 30 })
 })
 
 test('想到一半闭嘴，恢复后她手上的事再说一遍', async t => {

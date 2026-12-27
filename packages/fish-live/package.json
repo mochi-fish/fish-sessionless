@@ -39,6 +39,7 @@
     "game.mjs",
     "home.mjs",
     "maicraft.mjs",
+    "rimcam.mjs",
     "rimworld.mjs",
     "live2d.mjs",
     "live2d-setup.mjs",
