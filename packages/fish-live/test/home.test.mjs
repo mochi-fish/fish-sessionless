@@ -58,13 +58,16 @@ function host(answer) {
     followup(m) {
       const text = m.content[0].text
       h.sent.push(text)
-      setTimeout(() => {
+      const answerNow = () => {
         emit('turn/start'); emit('user/message', m); emit('step/start')
         h.during?.(text)
         const wrote = answer(text)
         if (wrote) emit('assistant/message', { message: { content: [{ type: 'text', text: wrote }] } })
         emit('turn/end', { reason: { kind: wrote ? 'completed' : 'error' } })
-      }, 1)
+      }
+      // hold 挑中的先压着，release 才答
+      if (h.hold?.(text)) h.release = answerNow
+      else setTimeout(answerNow, 1)
     },
   }
   h.agent = agent
@@ -262,6 +265,38 @@ test('场记没写成、没交成：留在盘上，下次写开播单之前拿�
   // 文件坏了不耽误开
   writeFileSync(join(dir, 'carry.json'), '{')
   build(t, host(answers), stage(), dir)
+})
+
+test('场记递了没等到答：不再递第二份，晚到的答案也算收下；重启后补交时写明可能交过', async t => {
+  const h = host(answers)
+  const s = stage()
+  const dir = temp(t)
+  const file = join(dir, 'carry.json')
+  const recaps = () => h.sent.filter(x => /下面是场记/.test(x))
+  h.hold = text => /下面是场记/.test(text)
+  let show = build(t, h, s, dir, { carryMs: 30 })
+  await show.start({ handoff: '聊颜色' })
+  await until(() => show.state().recent.some(r => r.type === 'say'), '出声')
+  await show.stop()
+  await until(() => recaps().length === 1 && !show.state().recapping, '等过头了')
+  await show.draft('')
+  assert.equal(recaps().length, 1) // 那一份还排着，没再递
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).length, 1)
+  h.release()
+  await until(() => readFileSync(file, 'utf8') === '[]', '晚到的答案也算')
+
+  await show.start({ handoff: '聊颜色' })
+  await until(() => show.state().recent.some(r => r.type === 'say'), '第二场出声')
+  await show.stop()
+  await until(() => recaps().length === 2 && !show.state().recapping, '又等过头了')
+  await show.close()
+  h.hold = undefined
+  show = build(t, h, s, dir)
+  await show.draft('')
+  assert.equal(recaps().length, 3)
+  assert.match(recaps()[2], /可能交过一次/)
+  assert.doesNotMatch(recaps()[1], /可能交过一次/)
+  assert.equal(readFileSync(file, 'utf8'), '[]')
 })
 
 test('有工具的直播会话：说过话再叫工具就收，断了重来不重念，写场记不念', async () => {

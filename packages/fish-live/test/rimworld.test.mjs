@@ -297,3 +297,26 @@ test('整场：选 RimWorld 开玩，她派的活到得了，换不了正在玩�
   await show.play(false)
   await until(() => heard.some(x => x.includes('RimWorld 关了')), '说一声')
 })
+
+test('回话断了：命令说不知道做没做；时间在走就接着盯，查不到就停住', async t => {
+  const { mod, b } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  mod.cut.add('designate')
+  await assert.rejects(b.use('designate', { order: 'chop' }), err => err.unsure === true)
+  assert.equal(b.tools.designate.reads({}), false)
+  assert.equal(b.tools.get_health.reads({}), true)
+  assert.equal(b.tools.use_tool.reads({ name: 'trade_open' }), false)
+
+  // 时间已经走起来了，只是没听到回话
+  mod.cut = new Set(['play_start'])
+  assert.match(await b.use('pass_time', { hours: 2 }), /时间在走了/)
+  b.end()
+  mod.halt()
+  await until(() => b.said.length === 2, '照样盯着，走完叫醒')
+  assert.match(b.said[1], /走完了/)
+
+  // 走没走也问不到：先停住，再告诉她
+  mod.cut = new Set(['play_start', 'play_status'])
+  assert.match(await b.use('pass_time', { hours: 2 }), /^没做成：.*时间先停着/)
+  assert.equal(mod.paused, true)
+})

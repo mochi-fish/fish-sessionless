@@ -14,7 +14,8 @@ export const TOOLS = [
 ]
 
 export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试世界' }, goalMs } = {}) {
-  const m = { calls: [], goals: [], world, sessions: new Set(), tools: TOOLS }
+  // cut：这些工具照做，但回话之前断线。写「goal」或「goal:get」
+  const m = { calls: [], goals: [], world, sessions: new Set(), tools: TOOLS, cut: new Set() }
   const streams = {}
   const waiting = new Set()
   const wake = () => { for (const w of [...waiting]) w() }
@@ -103,6 +104,7 @@ export async function mockMaicraft({ port = 0, world = { id: 'w1', name: '测试
     }
     if (method !== 'tools/call') return reply({ error: { code: -32601, message: 'Method not found' } })
     const data = await tool(params.name, params.arguments, res)
+    if (m.cut.has(params.name) || m.cut.has(`${params.name}:${params.arguments.operation}`)) return req.socket.destroy()
     const out = data.error ? { ok: false, ...data } : { ok: true, data }
     reply({ result: { content: [{ type: 'text', text: JSON.stringify(out) }], isError: !out.ok } })
   })
