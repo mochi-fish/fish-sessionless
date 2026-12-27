@@ -5,6 +5,7 @@ import { createArchive } from './archive.mjs'
 import { attach, SAY } from './attach.mjs'
 import { createBili, createIntake } from './bili.mjs'
 import { createGame, GAME_RULE } from './game.mjs'
+import { createRimworld } from './rimworld.mjs'
 import { createDirector, normalize, OPEN_TEXT, PACE } from './director.mjs'
 import { LIBS, loadModel } from './live2d.mjs'
 import { stopStream } from './obs.mjs'
@@ -62,8 +63,12 @@ const layoutOf = raw => ({
 
 export const systemOf = (persona, handoff, cues = []) => `${persona}\n\n${RULES}${cueRules(cues)}\n\n公开交接单（主人看过，可以公开讲）：\n${handoff}`
 
-const GAME_ON = '【导播】Minecraft 开了，你一边直播一边玩，角色由你自己操作。先跟大家说一声要开始玩了，再定第一件事。'
-const GAME_OFF = '【导播】Minecraft 关了。'
+const GAMES = {
+  minecraft: { name: 'Minecraft', create: createGame, on: '角色由你自己操作' },
+  rimworld: { name: 'RimWorld', create: createRimworld, on: '一整个殖民地由你自己管，里面的小人听你安排' },
+}
+const gameOn = g => `【导播】${g.name} 开了，你一边直播一边玩，${g.on}。先跟大家说一声要开始玩了，再定第一件事。`
+const gameOff = g => `【导播】${g.name} 关了。`
 const WRAP = '【导播】快下播了。说说这场做了什么，跟大家道个别，说完就下播。'
 
 /** 后台的细节，不进控制台首页那几行 */
@@ -128,8 +133,8 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
   const silencer = createSilencer({ directory, ...c.silence })
   const relay = { room: 0, received: 0, at: undefined } // 弹幕姬插件转来的
 
-  const game = createGame(ctx, {
-    ...c.minecraft, blocked, dir: join(directory, 'workspace'),
+  const games = Object.fromEntries(Object.entries(GAMES).map(([kind, { create }]) => [kind, create(ctx, {
+    ...c[kind], blocked, dir: join(directory, 'workspace'),
     async open(...args) { const s = await openGame(...args); trace.watch(s.id, 'game'); return s },
     on: {
       note(text, talk) { if (phase === 'live') { record({ type: 'game', text }); director.note(text, talk) } },
@@ -137,7 +142,9 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       fact(entry) { if (phase === 'live') record(entry) },
       leak: leaked,
     },
-  })
+  })]))
+  let playing = 'minecraft' // 在玩、或上次玩的哪一个
+  let game = games[playing]
   const trace = createTrace(ctx, entry => record(entry.lane === 'talk' && thinking ? { ...entry, turn: thinking.turn } : entry))
 
   function record(entry) {
@@ -204,7 +211,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     },
     order(text) {
       if (phase === 'muted') return '没去做：主人按了闭嘴。'
-      if (phase !== 'live' || !game.order(text)) return '没去做：现在没在玩 Minecraft，或者没写要做什么。'
+      if (phase !== 'live' || !game.order(text)) return '没去做：现在没在玩游戏，或者没写要做什么。'
       record({ type: 'order', text })
       return '交代下去了，做完会告诉你。'
     },
@@ -394,14 +401,18 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
     return state()
   }
 
-  async function play(value) {
+  async function play(value, kind = playing) {
     if (value === true) {
       if (phase !== 'live') throw new Error('先开播，再让她玩。')
+      if (!Object.hasOwn(GAMES, kind)) throw new Error('没有这个游戏。')
+      if (game.state().phase !== 'off') throw new Error('已经在玩了。')
+      playing = kind
+      game = games[kind]
       await game.start()
-      if (phase === 'live' && game.playing) director.direct(GAME_ON)
+      if (phase === 'live' && game.playing) director.direct(gameOn(GAMES[kind]))
     } else {
       await game.stop()
-      if (phase === 'live') director.direct(GAME_OFF + '跟大家说一声不玩了。')
+      if (phase === 'live') director.direct(gameOff(GAMES[playing]) + '跟大家说一声不玩了。')
     }
     return state()
   }
@@ -569,7 +580,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
       layout, stage: live(), attached: desk !== undefined, sessionId: session?.id, thinking: thinking !== undefined,
       handoff: existsSync(handoffFile) ? readFileSync(handoffFile, 'utf8') : '',
       pending: director?.pending ?? 0, backlog: voice?.backlog ?? 0,
-      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), silencer: silencer.state(), relay, game: game.state(), model: { cues: model?.cues ?? [], error: modelError },
+      count: { ...director?.count, ...voice?.count }, tts: voice?.stats, recent, bili: bili.state(), silencer: silencer.state(), relay, game: { ...game.state(), kind: playing, name: GAMES[playing].name }, games: Object.entries(GAMES).map(([id, { name }]) => ({ id, name })), model: { cues: model?.cues ?? [], error: modelError },
     }
   }
 
