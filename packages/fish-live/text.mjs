@@ -6,9 +6,11 @@ export function clean(text, max) {
   return [...line].slice(0, max).join('')
 }
 
+/** 只留字：去掉空白和标点，大小写、全半角算一样 */
+export const squash = s => String(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}]/gu, '')
+
 /** 敏感词表 → 命中判断。比较前去掉空白和标点，免得「敏 感 词」绕过去。 */
 export function blocker(words) {
-  const squash = s => String(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}]/gu, '')
   const list = words.map(squash).filter(Boolean)
   return text => {
     const flat = squash(text)

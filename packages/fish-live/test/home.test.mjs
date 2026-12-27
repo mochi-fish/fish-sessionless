@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { createArchive } from '../archive.mjs'
 import { SAY } from '../attach.mjs'
 import { checkRecap, linesText } from '../home.mjs'
 import { openSession } from '../session.mjs'
@@ -101,7 +102,7 @@ test('另开会话：她自己写开播单，播着问本体，下播把场记�
   // 平时那条会话里出不了声，但还能叫停
   const say = h.tools.find(x => x.name === SAY)
   h.during = async () => { h.voice = say.execute({ text: '串台了' }, { agent: h.agent, callId: 'x', concludeTurn() {} }); h.denied = ['bash', 'her_recall', 'im_send', 'mcp__nowledge_mem__memory_search'].map(name => Boolean(h.guard({ agent: h.agent, name }))) }
-  assert.match(s.use(ASK, { question: '甲喜欢什么颜色' }), /去问了/)
+  assert.match(s.use(ASK, { say: '等下我翻翻。', question: '甲喜欢什么颜色' }), /去问了/)
   assert.match(s.use(ASK, { question: '乙呢' }), /还在想/)
   await until(() => s.said.some(x => x.includes('【想起来了】')), '答案递回来')
   assert.match(s.said.find(x => x.includes('【想起来了】')), /甲喜欢什么颜色.*她喜欢蓝色/)
@@ -140,6 +141,25 @@ test('开播单能先写好再改；她写不出来就不开播', async t => {
   // 这一场改回在平时那条会话里播
   await show.start({ handoff: '', apart: false })
   assert.equal(show.state().attached, true)
+})
+
+test('问本体时，把以前直播里念过的话翻出来一起递；彩排的不翻', async t => {
+  const dir = temp(t)
+  mkdirSync(join(dir, 'shows'))
+  const put = (id, rehearsal, ...says) => writeFileSync(join(dir, 'shows', id + '.jsonl'), [{ type: 'start', rehearsal }, ...says.map((text, i) => ({ type: 'say', n: i, text }))].map(e => JSON.stringify({ at: id + 'T00:00:00.000Z', ...e })).join('\n'))
+  put('2026-01-01', false, '从前有座灯塔。', '灯塔里住着一条鱼，', '嘴里衔着一颗珠子。', '今天天气不错。', '晚饭吃什么。', '明天见。')
+  put('2026-01-02', true, '灯塔里的鱼衔着什么？没讲过。')
+  const archive = createArchive(dir)
+  assert.equal((await archive.recall('灯塔里那条鱼嘴里衔着什么', 1)), '- 2026-01-01：从前有座灯塔。灯塔里住着一条鱼，嘴里衔着一颗珠子。今天天气不错。晚饭吃什么。')
+  assert.equal(await archive.recall('xyz'), '')
+
+  const h = host(answers)
+  const s = stage()
+  const show = build(t, h, s, dir)
+  await show.start({ handoff: '' })
+  s.use(ASK, { say: '', question: '灯塔里那条鱼衔着什么' })
+  await until(() => h.sent.some(x => x.includes('来问你')), '问过去')
+  assert.match(h.sent.find(x => x.includes('来问你')), /亲口念过的话[\s\S]*一颗珠子/)
 })
 
 test('太旧的 DSH 封不住另开的会话：不让选，照旧在平时那条会话里播', async t => {

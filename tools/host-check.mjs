@@ -102,7 +102,7 @@ const model = createServer(async (req, res) => {
   if (home) seen.home.add(home)
   if (stage) seen.sheet ||= has('system', HOME['写给那边的自己'])
   const say = stage ? APART[stage] : home ? HOME[home] : '好。'
-  const call = home ? undefined : stage === '【直播间】' ? ['ask_myself', { question: '检查' }] : live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
+  const call = home ? undefined : stage === '【直播间】' ? ['ask_myself', { say: '', question: '检查' }] : live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
   const chunk = (delta, finish_reason = null) => ({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'mock', choices: [{ index: 0, delta, finish_reason }] })
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   for (const e of [chunk({ role: 'assistant' }),

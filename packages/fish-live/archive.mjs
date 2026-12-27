@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { clean } from './text.mjs'
+import { clean, squash } from './text.mjs'
 
 // 每一场的场记：一行一条，放在 shows/ 里。控制台的场次列表、回看、搜索、复盘、观众都从这里来。
 // 录音在同名的文件夹里，一句一个 WAV，只留最近几场。
@@ -191,6 +191,31 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       need(id)
       const m = await metaOf(id)
       return { said: (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text), title: titleOf(id, m), rehearsal: brief(m.stats).rehearsal }
+    },
+    /**
+     * 按字面翻以前的场：她念过的话里，和问题相同的字最多、又最少见的几处，连前后两句一起。彩排不翻，那里面多是试出来的话。
+     * 返回写好的几行，没有就是空的
+     */
+    async recall(question, places = 4) {
+      const pairs = text => { const s = [...squash(text)]; return new Set(s.slice(1).map((c, i) => s[i] + c)) }
+      const want = pairs(question)
+      const shows = (await each(async (id, m) => brief(m.stats).rehearsal || id === live?.id ? [] : (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner'))).filter(s => s.length)
+      const seen = new Map() // 两个字 → 在多少句里出现过
+      const all = shows.flatMap((lines, show) => lines.map((e, i) => {
+        const hit = [...pairs(e.text)].filter(p => want.has(p))
+        for (const p of hit) seen.set(p, (seen.get(p) ?? 0) + 1)
+        return { show, i, hit }
+      }))
+      const best = all.filter(x => x.hit.length).map(x => ({ ...x, score: x.hit.reduce((n, p) => n + Math.log(all.length / seen.get(p) + 1), 0) })).sort((a, b) => b.score - a.score)
+      const picked = []
+      for (const x of best) {
+        if (picked.length === places) break
+        if (!picked.some(p => p.show === x.show && Math.abs(p.i - x.i) <= 4)) picked.push(x)
+      }
+      return picked.map(({ show, i }) => {
+        const part = shows[show].slice(Math.max(0, i - 2), i + 3)
+        return `- ${part[0].at.slice(0, 10)}：${part.map(e => e.text).join('')}`
+      }).join('\n')
     },
     list: () => each((id, m) => ({ id, title: titleOf(id, m), live: id === live?.id, ...brief(m.stats) })),
     async rename(id, title) {
