@@ -348,7 +348,7 @@ export function createShow(ctx, config, directory, { open = openSession, openGam
         await desk.check()
         await recapping
         await handBack().catch(() => {}) // 上一场的先交回去，不然她写不出来；交不成也不耽误这场
-        const text = (await desk.think(sheetText(String(topic ?? '').trim()))).slice(0, 8000)
+        const text = (await desk.think(sheetText(String(topic ?? '').trim(), await archive.sayings().catch(() => [])))).slice(0, 8000)
         writeFileSync(sheetFile, text, { mode: 0o600 })
         sheetError = undefined
         return text

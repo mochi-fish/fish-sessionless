@@ -155,6 +155,8 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
     }
     return out
   }
+  /** 真直播里她念过的话，一场一组，新的在前。彩排的、正在播的、主人代说的不算 */
+  const saidShows = async () => (await each(async (id, m) => brief(m.stats).rehearsal || id === live?.id ? [] : (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner'))).filter(s => s.length)
 
   return {
     get live() { return live && { id: live.id, title: titleOf(live.id, { title: live.title, stats: live.tally.stats }), stats: live.tally.stats, total: live.entries.length, entries: live.entries } },
@@ -192,6 +194,12 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
       const m = await metaOf(id)
       return { said: (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner').map(e => e.text), title: titleOf(id, m), rehearsal: brief(m.stats).rehearsal }
     },
+    /** 最近三场真直播里她念过的话，匀着挑一些。太短的「好呀」看不出是谁，不要 */
+    async sayings(count = 60) {
+      const recent = (await saidShows()).slice(0, 3).flat().map(e => e.text.trim()).filter(t => [...t].length >= 8)
+      const all = [...new Set(recent)]
+      return all.length <= count ? all : Array.from({ length: count }, (_, i) => all[Math.floor(i * all.length / count)])
+    },
     /**
      * 按字面翻以前的场：她念过的话里，和问题相同的字最多、又最少见的几处，连前后两句一起。彩排不翻，那里面多是试出来的话。
      * 返回写好的几行，没有就是空的
@@ -199,7 +207,7 @@ export function createArchive(directory, { keepSounds = 5 } = {}) {
     async recall(question, places = 4) {
       const pairs = text => { const s = [...squash(text)]; return new Set(s.slice(1).map((c, i) => s[i] + c)) }
       const want = pairs(question)
-      const shows = (await each(async (id, m) => brief(m.stats).rehearsal || id === live?.id ? [] : (await entriesOf(id)).filter(e => e.type === 'say' && e.by !== 'owner'))).filter(s => s.length)
+      const shows = await saidShows()
       const seen = new Map() // 两个字 → 在多少句里出现过
       const all = shows.flatMap((lines, show) => lines.map((e, i) => {
         const hit = [...pairs(e.text)].filter(p => want.has(p))

@@ -153,9 +153,14 @@ test('问本体时，把以前直播里念过的话翻出来一起递；彩排�
   assert.equal((await archive.recall('灯塔里那条鱼嘴里衔着什么', 1)), '- 2026-01-01：从前有座灯塔。灯塔里住着一条鱼，嘴里衔着一颗珠子。今天天气不错。晚饭吃什么。')
   assert.equal(await archive.recall('xyz'), '')
 
+  // 开播单里说话的例子只从直播念过的话里挑：彩排的不给，太短的不给
+  assert.deepEqual(await archive.sayings(), ['灯塔里住着一条鱼，', '嘴里衔着一颗珠子。'])
+
   const h = host(answers)
   const s = stage()
   const show = build(t, h, s, dir)
+  await show.draft('')
+  assert.match(h.sent[0], /私聊和群里说的一句都不抄[\s\S]*你直播里念过的话：\n- 灯塔里住着一条鱼，\n- 嘴里衔着一颗珠子。$/)
   await show.start({ handoff: '' })
   s.use(ASK, { say: '', question: '灯塔里那条鱼衔着什么' })
   await until(() => h.sent.some(x => x.includes('来问你')), '问过去')
