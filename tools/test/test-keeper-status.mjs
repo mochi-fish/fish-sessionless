@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { apply } from '../keeper/recorder.mjs'
-import { compare, makeLock } from '../keeper/status.mjs'
+import { compare, dropped, makeLock } from '../keeper/status.mjs'
 
-const wait = async fn => { for (let i = 0; i < 200; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 10)) } assert.fail('等太久') }
+const wait = async fn => { for (let i = 0; i < 500; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 10)) } assert.fail('等太久') }
 const ok = { lastSuccess: new Date().toISOString() }
 
 /** 假的宿主：一个装好的包、一个按路径加载的单文件、一个官方插件，另有一个包被跳过 */
@@ -94,4 +94,57 @@ test('备份停了、失败了会提醒；DSH 没在跑只是提一句；重写�
   assert.match(r.notes[0], /没在跑/)
   lock.plugins[0].source = 'npm'
   assert.equal(makeLock(running, lock).plugins[0].source, 'npm')
+})
+
+test('DSH 嫌版本不合悄悄停用的，说得出来；人手关着的不算；清单不会把少掉的插件当成正常', async t => {
+  const h = host(t)
+  writeFileSync(join(h.pkg, 'package.json'), '{"name":"good","version":"1.0.0","engines":{"dsh":"<0.3.1-0"}}')
+  const running = { ...await wait(h.read), skipped: [] }
+  const lock = makeLock(running)
+  h.entries[0].disabled = true
+  const stopped = { ...await wait(() => h.read().plugins[0].state === 'disabled' && h.read()), skipped: [], dsh: '0.4.0-rc.1' }
+  const want = { ...lock, dsh: '0.4.0-rc.1' }
+  const line = '停着：good 1.0.0，它声明的 DSH 版本是 <0.3.1-0，现在是 0.4.0-rc.1'
+  assert.deepEqual((await compare({ running: stopped, lock: want, backup: ok })).problems, [line])
+  const { off, ...older } = want
+  assert.deepEqual((await compare({ running: stopped, lock: older, backup: ok })).problems, [line], '旧格式的清单也认得')
+  assert.deepEqual(await compare({ running: stopped, backup: ok, lock: undefined }).then(r => [r.problems, r.notes[0]]), [[], line])
+  const after = makeLock(stopped, want)
+  assert.deepEqual(dropped(want, after), ['good 1.0.0'])
+  assert.deepEqual(dropped(after, makeLock(running)), [])
+  assert.deepEqual(dropped({ plugins: [{ id: 'chat', name: '@deepseek-ai/dsh-chat' }] }, after), [], '旧清单记着的官方插件不算少了')
+  assert.deepEqual(await compare({ running: stopped, lock: after, backup: ok }), { problems: [], notes: [] })
+})
+
+test('该写的没在写：这次启动以后没动过、停了、没有这个文件；刚启动先等等，DSH 没在跑不查', async t => {
+  const now = Date.now()
+  const min = 60e3
+  const running = { schema: 1, pid: 1, dsh: '1', startedAt: new Date(now - 30 * min).toISOString(), skipped: [], plugins: [] }
+  const say = async (at, r = running, alive = () => true) => {
+    const { problems, notes } = await compare({ running: r, backup: ok, now, alive, beats: [{ name: '账', at, minutes: 5 }] })
+    return [problems.join('\n'), notes.join('\n')]
+  }
+  assert.equal((await say(now - min))[0], '')
+  assert.match((await say(now - 40 * min))[0], /^账：这次启动以后没再写过/)
+  assert.match((await say(now - 10 * min))[0], /^账：停在 .*最多隔 5 分钟$/)
+  assert.equal((await say(undefined))[0], '账：没有这个文件')
+  assert.equal((await say(undefined, running, () => false))[0], '')
+  const fresh = await say(now - 40 * min, { ...running, startedAt: new Date(now - min).toISOString() })
+  assert.equal(fresh[0], '')
+  assert.match(fresh[1], /刚启动/)
+})
+
+test('启动以后自己验收：写 check.json，有问题就跑提醒的命令', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'keeper-check-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = n => join(root, n)
+  const json = n => { try { return JSON.parse(readFileSync(file(n), 'utf8')) } catch { return undefined } }
+  writeFileSync(file('say.mjs'), `import { readFileSync, writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(file('said.txt'))}, readFileSync(0))`)
+  writeFileSync(file('keeper.json'), JSON.stringify({ schema: 1, dest: file('backup'), sources: [{ name: 'a', path: file('a') }], running: file('running.json'), notify: [process.execPath, file('say.mjs')] }))
+  const offs = []
+  t.after(() => offs.forEach(off => off()))
+  apply({ get: () => undefined, loader: { entries: () => [] }, effect: fn => offs.push(fn()) }, { file: file('running.json'), interval: 5, check: { config: file('keeper.json'), after: 300 } })
+  const r = await wait(() => json('check.json'))
+  assert.deepEqual(r.problems, ['还没有成功的备份'])
+  await wait(() => { try { return readFileSync(file('said.txt'), 'utf8') === '还没有成功的备份' } catch { return false } })
 })

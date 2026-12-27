@@ -2,6 +2,10 @@
   "schema": 1,
   "lock": "D:/fish-keeper/desktop.lock.json",
   "dest": "D:/fish-backup",
+  "beats": [
+    { "name": "插件的账本", "path": "~/.dsh-fish-ledger/plugin/heartbeat.json", "minutes": 5 }
+  ],
+  "notify": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "D:/fish-keeper/keeper/notify.ps1"],
   "keep": { "daily": 7, "weekly": 4, "monthly": 6 },
   "sources": [
     { "name": "dsh-fish", "path": "~/.dsh-fish", "exclude": ["backups"], "secrets": ["secrets.json"] },
