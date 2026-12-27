@@ -46,6 +46,7 @@ export async function mockClaudeBridge({ port = 0, where = 'colony' } = {}) {
     if (method === 'tools/list') result = { tools: m.names.map(name => ({ name, description: name === 'spawn_thing' ? 'DEBUG: spawn items' : 'Do ' + name, inputSchema: { type: 'object', properties: {} } })) }
     else {
       m.calls.push({ name: params.name, args: params.arguments })
+      await m.slow?.[params.name]
       try { result = { content: [{ type: 'text', text: tool(params.name, params.arguments) }], isError: false } } catch (err) { result = { content: [{ type: 'text', text: err.message }], isError: true } }
     }
     res.writeHead(200, { 'content-type': 'application/json' })

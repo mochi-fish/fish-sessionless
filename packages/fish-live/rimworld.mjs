@@ -24,10 +24,13 @@ export const RIM = {
 
 /** 存档都带这个开头，免得盖掉、读到主人自己的 */
 const SAVE = '大肥鱼'
+const NOT_IN_NAME = /[\\/:*?"<>|.]/g
 const saveName = name => {
-  name = clean(name, 40).replace(/[\\/:*?"<>|.]/g, '')
+  name = clean(name, 40).replace(NOT_IN_NAME, '')
   return name.startsWith(SAVE) ? name : SAVE + (name && '-' + name)
 }
+// 光看开头不够，「大肥鱼/../别的」会读到别处去
+const ownSave = name => String(name).startsWith(SAVE) && String(name).search(NOT_IN_NAME) < 0
 
 // 直接摆在她面前的。ClaudeBridge 一共 195 个工具，全给光说明就占 12 万字节；别的用 find_tools 找
 const TOOLS = [
@@ -129,6 +132,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
   let events = []
   let wake = false
   let clock // 时间在走：{ hours, heldAt }
+  let starting = false // 正在叫时间走，游戏还没回话
   let danger = false // 上一次是出了事才停的
   let seen = 0 // 看到第几件事了
   let looking // 正在看游戏的那一次
@@ -155,14 +159,21 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
   /** 让时间走。返回给她看的话 */
   async function pass(hours, signal) {
     if (stage !== 'colony') return '没做成：还没进殖民地，时间走不了。'
-    if (clock) return '时间已经在走了，停下来会叫你。结束这一轮吧。'
+    if (clock || starting) return '时间已经在走了，停下来会叫你。结束这一轮吧。'
     hours = Math.min(p.maxHours, Math.max(0.1, Number(hours) || p.autoHours))
-    const { ok, text } = await mod.call('play_start', { hours, speed: p.speed, stop_on_events: true }, { signal })
-    if (!ok) return '没做成：' + text
+    const mine = run
+    starting = true
+    saved = false
+    let reply
+    try {
+      reply = await mod.call('play_start', { hours, speed: p.speed, stop_on_events: true }, { signal: AbortSignal.any([mine.signal, signal].filter(Boolean)) })
+    } finally { if (run === mine) starting = false }
+    // 等回话时收播又重开了，这次的结果和新的一场无关
+    if (run !== mine) return '现在停手了，先别动。'
+    if (!reply.ok) return '没做成：' + reply.text
     // 正好这时闭嘴、收播了，别让时间自己走下去
     if (phase !== 'playing') { await freeze().catch(() => {}); return '现在停手了，先别动。' }
     clock = { hours }
-    saved = false
     lookAt = now() + p.pollMs
     return '时间在走了，停下来会叫你。现在结束这一轮。'
   }
@@ -200,17 +211,18 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
       const { ok, text } = await mod.call('list_saves', { limit: 200 }, { signal })
       const { data } = parseReply(text)
       if (!ok || !Array.isArray(data)) return '没做成：' + text
-      const mine = data.filter(s => String(s.name).startsWith(SAVE))
+      const mine = data.filter(s => ownSave(s.name))
       return mine.length ? JSON.stringify(mine) : '你还没有存档。'
     })
     own('load_game', '在主菜单读一个你自己的存档。', obj({ name: str('存档名，照 list_saves 写的') }, ['name']), async ({ name }, signal) => {
       if (stage !== 'menu') return '没做成：只能在主菜单读档。'
-      if (!String(name).startsWith(SAVE)) return '没做成：只能读你自己的存档，用 list_saves 看。'
+      if (!ownSave(name)) return '没做成：只能读你自己的存档，用 list_saves 看。'
       return forward('load_game', { name }, signal)
     })
     own('save_game', `存档。名字会自动加上「${SAVE}」开头，同名的会盖掉。`, obj({ name: str('存档名，比如殖民地的名字') }, ['name']), ({ name }) => save(name))
     own('go_to_main_menu', '回主菜单，要开新局时用。先存档。', obj({}), async (_args, signal) => {
       if (stage === 'colony' && !saved) return '没做成：先用 save_game 存一次，再回主菜单。'
+      turn.passed = true // 正要离开殖民地，别再替她让时间走
       if (clock) await freeze()
       return forward('go_to_main_menu', { confirm_unsaved: true }, signal)
     })
@@ -254,6 +266,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
       last = now()
       if (stage === 'colony') {
         seen = data.latest_event_seq ?? 0
+        saved = false // 换了一个殖民地，上一个存过不算
         tell(`你进了殖民地「${data.map}」，${data.date}，有 ${data.colonists} 个殖民者。先看看情况。`)
         wake = true
         on.note('进了殖民地。', false)
@@ -358,7 +371,8 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     fails = 0
     // 忘了让时间走，观众就只能看着暂停的画面
     if (!passed && !clock && stage === 'colony' && phase === 'playing') {
-      pass(danger ? 0.3 : p.autoHours).then(r => { if (/^没做成/.test(r)) throw new Error(r) }).catch(err => { error = err.message; tell(err.message); wake = true; retryAt = now() + p.retryMs })
+      const { signal } = run
+      pass(danger ? 0.3 : p.autoHours).then(r => { if (/^没做成/.test(r)) throw new Error(r) }).catch(err => { if (signal.aborted) return; error = err.message; tell(err.message); wake = true; retryAt = now() + p.retryMs })
     }
     const line = plain(text)
     if (!line || /^[（(「]?无[」)）。]*$/.test(line) || blocked(line)) return
@@ -392,7 +406,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
       const parts = [before]
       if (o.length) parts.push('【直播间那面的你】想做：\n' + o.map(x => '- ' + JSON.stringify(x)).join('\n'))
       if (e.length) parts.push('【游戏里发生的事】\n' + e.join('\n'))
-      if (clock) parts.push('【提醒】时间还在走，不用再调 pass_time。')
+      if (clock || starting) parts.push('【提醒】时间还在走，不用再调 pass_time。')
       else if (!o.length && !e.length) parts.push('【提醒】游戏停着没动。接着刚才的方向，自己定下一步。')
       const text = parts.filter(Boolean).join('\n')
       chars += text.length
@@ -425,6 +439,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
         throw err
       }
       stage = map = clock = undefined
+      starting = false
       danger = false
       orders = []; events = []; said = []; doing = ''
       wake = false

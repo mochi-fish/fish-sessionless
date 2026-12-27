@@ -121,6 +121,7 @@ test('只看得到、读得到自己的存档；作弊和退游戏的工具找�
   assert.match(listed, /大肥鱼-鱼塘/)
   assert.doesNotMatch(listed, /主人的/)
   assert.match(await b.use('load_game', { name: '主人的殖民地' }), /只能读你自己的/)
+  for (const name of ['大肥鱼/../主人的殖民地', '大肥鱼\\..\\主人的殖民地', '大肥鱼..']) assert.match(await b.use('load_game', { name }), /只能读你自己的/)
   assert.equal(mod.count('load_game'), 0)
   for (const name of ['quit_game', 'spawn_thing', 'macro_run', 'manage_save', 'save_game', 'play_for']) {
     assert.match(await b.use('use_tool', { name }), /没有这个工具/)
@@ -139,6 +140,45 @@ test('只看得到、读得到自己的存档；作弊和退游戏的工具找�
   await b.use('save_game', { name: '../鱼塘' })
   assert.equal(mod.saves.at(-1), '大肥鱼-鱼塘')
   assert.match(await b.use('go_to_main_menu'), /Going/)
+  b.end()
+
+  // 换到另一个殖民地，上一个存过不算
+  await until(() => b.said.length === 3, '回到主菜单')
+  await b.use('load_game', { name: '大肥鱼-鱼塘' })
+  b.end()
+  await until(() => b.said.length === 4, '进了另一个')
+  assert.match(await b.use('go_to_main_menu'), /先用 save_game/)
+  assert.equal(mod.count('go_to_main_menu'), 1)
+})
+
+test('叫时间走还没回话：再叫不重复发；这时收播重开，旧的不影响新的一场', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  let go
+  mod.slow = { play_start: new Promise(r => { go = r }) }
+  const first = b.use('pass_time', { hours: 2 })
+  await until(() => mod.count('play_start') === 1, '发出去了')
+  assert.match(await b.use('pass_time', { hours: 2 }), /已经在走了/)
+  assert.equal(mod.count('play_start'), 1)
+  go()
+  assert.match(await first, /时间在走了/)
+  b.end()
+  mod.halt()
+  await until(() => b.said.length === 2, '走完')
+
+  mod.slow = { play_start: new Promise(r => { go = r }) }
+  b.end() // 忘了让时间走，插件替她走
+  await until(() => mod.count('play_start') === 2, '替她走')
+  await game.stop()
+  await game.start()
+  await until(() => b.said.length === 3, '新的一场')
+  go()
+  await delay(50)
+  assert.equal(game.state().goals, 0)
+  assert.equal(game.state().error, undefined)
+  mod.slow = undefined
+  assert.match(await b.use('pass_time', { hours: 1 }), /时间在走了/)
+  assert.equal(game.state().goals, 1)
 })
 
 test('闭嘴时游戏暂停，恢复后接着；收播停下来再存一份', async t => {
