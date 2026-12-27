@@ -77,6 +77,9 @@ export function toEvent({ cmd, data }) {
   }
 }
 
+/** 改名也认得出的用户编号。开放平台不给 uid，只给这个 */
+const openId = ({ data }) => data?.open_id || data?.user_info?.open_id || undefined
+
 /** 直接连的和弹幕姬转来的都从这里进：去重，翻译，交给导演。收下了返回 true。进房和点赞不递给她，只告诉 onCrowd 有几个。 */
 export function createIntake(onEvent, onCrowd = () => {}) {
   let seen = []
@@ -89,7 +92,8 @@ export function createIntake(onEvent, onCrowd = () => {}) {
     if (!event && !crowd) return false
     if (id) seen = [...seen, id].slice(-500)
     if (crowd) { onCrowd(crowd); return false }
-    onEvent(event)
+    const who = openId(message)
+    onEvent(who ? { ...event, id: who } : event)
     return true
   }
 }

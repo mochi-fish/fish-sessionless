@@ -216,6 +216,7 @@ on('hello', ({ model: info, layout: saved }) => {
   script.onload = () => { model = window.startModel(base, info, () => open); if (layout) model.arrange(roomOf(layout)) }
   document.head.append(script)
 })
+on('hide', ({ user }) => { for (const row of [...$('chat').children]) if (row.firstChild.textContent === user) row.remove() })
 function chat({ kind, user, text }) {
   if (kind === 'mc') return // 游戏公屏只递给她，不混进弹幕
   const row = document.createElement('div')

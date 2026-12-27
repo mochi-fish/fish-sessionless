@@ -162,6 +162,8 @@ export function createDirector({ ask, busy, backlog, blocked, now = Date.now, pa
     tell(text) { line = line ? line + '\n' + text : text },
     note,
     clear() { pending = []; omitted = { live: 0, mc: 0 }; chatter = 0; forget() },
+    /** 攒着的里面，这些不递了 */
+    drop(match) { pending = pending.filter(e => !match(e)) },
     get pending() { return pending.length }, count,
   }
 }

@@ -101,6 +101,15 @@ export function livePage(app, params) {
   const showList = h('div.shows')
   const startButton = h('button.primary', { type: 'button', onclick: () => dialog.open() }, '开播')
   const wrapButton = h('button', { type: 'button', title: '让她道个别，说完自己收播', onclick: () => app.act('wrap', { on: !state.wrapping }) }, '准备下播')
+  const shutList = h('div.actions', { hidden: true })
+  let shutKey
+  function drawShut(list) {
+    const key = JSON.stringify(list)
+    if (key === shutKey) return
+    shutKey = key
+    shutList.hidden = !list.length
+    fill(shutList, h('small', {}, '她屏蔽了：'), list.map(p => h('button', { type: 'button', title: (p.reason ? '她说：' + p.reason + '。' : '') + '点一下解除', onclick: () => app.act('unblock', { user: p.user }) }, p.user + (p.silenced ? '（B 站已禁言）' : '') + ' ✕')))
+  }
   const stopButton = h('button', { type: 'button', onclick: () => stopTwice() }, '下播')
   let armed
   function stopTwice() {
@@ -212,7 +221,7 @@ export function livePage(app, params) {
 
   function visible(e) {
     if (!Object.hasOwn(CARDS, e.type)) return false
-    return view === 'audience' ? AUDIENCE.has(e.type) && !(e.type === 'event' && e.kind === 'mc') : !hidden(e)
+    return view === 'audience' ? AUDIENCE.has(e.type) && !(e.type === 'event' && (e.kind === 'mc' || e.shut)) : !hidden(e)
   }
   /** 按流程单的环节分段。没有流程单就是一整段 */
   function sections(list) {
@@ -504,7 +513,7 @@ export function livePage(app, params) {
 
   const dialog = startDialog(app, () => { chosen = undefined; showsAt = 0 })
   const el = h('div.console', {},
-    h('aside', {}, h('div.actions', {}, startButton, wrapButton, stopButton), search, kinds, showList),
+    h('aside', {}, h('div.actions', {}, startButton, wrapButton, stopButton), shutList, search, kinds, showList),
     h('div.main', {}, pills, banner,
       h('div.panel', {}, h('div.bar1', {}, heading, rename, h('span.grow'), joinBox, viewSeg, review, back),
         h('div.bar2', {}, icon('search'), query, h('label.check', {}, onward, '重听时连着放'), hits), body, jump), dock),
@@ -526,6 +535,7 @@ export function livePage(app, params) {
       const before = state?.show?.id
       state = s
       startButton.disabled = s.phase !== 'off'
+      drawShut(s.phase === 'off' ? [] : s.shut)
       wrapButton.disabled = s.phase !== 'live'
       wrapButton.textContent = s.wrapping ? '先不下播' : '准备下播'
       wrapButton.classList.toggle('on', s.wrapping)
