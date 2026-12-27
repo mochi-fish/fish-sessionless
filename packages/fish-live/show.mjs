@@ -76,7 +76,7 @@ const GAMES = {
   minecraft: { name: 'Minecraft', create: createGame, on: '角色由你自己操作' },
   rimworld: { name: 'RimWorld', create: createRimworld, on: '一整个殖民地由你自己管，里面的小人听你安排' },
 }
-const gameOn = g => `【导播】${g.name} 开了，你一边直播一边玩，${g.on}。先跟大家说一声要开始玩了，再定第一件事。`
+const gameOn = g => `【导播】${g.name} 开了，这一场边播边玩，${g.on}。开玩前告诉观众一声，然后决定从哪件事做起。`
 const gameOff = g => `【导播】${g.name} 关了。`
 const WRAP = '【导播】快下播了。说说这场做了什么，跟大家道个别，说完就下播。'
 

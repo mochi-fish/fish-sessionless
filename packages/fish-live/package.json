@@ -62,7 +62,7 @@
     "dsh": "0.2.1-rc.4 || >=0.2.2-rc.5 <0.5.0"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test \"test/*.test.mjs\""
   },
   "dsh": {
     "bundle": {
