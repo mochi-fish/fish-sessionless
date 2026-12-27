@@ -13,7 +13,7 @@ const REPO = resolve(TOOLS, '..')
 const win = process.platform === 'win32'
 const FISH = '@ssamurias/dsh-fish'
 const TC = '@mochi-fish/trillion-context'
-const LIVE = '@mochi-fish/fish-live'
+const LIVE = '@mochi-fish/fish-live' // 在自己的仓库 mochi-fish/fish-live，那边的 CI 也用这个脚本
 const SUB = '@mochi-fish/fish-subagent'
 // 桥和 Telegram 没有 bundle 补丁或要晚于 bundle 加载，在 profile 的补丁里手动插
 const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fish/fish-telegram', 'fish-telegram']])
@@ -35,8 +35,8 @@ if (opt.help || !opt.dsh) {
   process.exit(opt.help ? 0 : 2)
 }
 const plugins = opt.plugin ?? [
-  `${FISH}@latest`, `${TC}@latest`,
-  ...['fish-bridge', 'fish-ledger', 'fish-live', 'fish-telegram'].map(n => join(REPO, 'packages', n)),
+  `${FISH}@latest`, `${TC}@latest`, `${LIVE}@latest`,
+  ...['fish-bridge', 'fish-ledger', 'fish-telegram'].map(n => join(REPO, 'packages', n)),
 ]
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'fish-host-check-')))
