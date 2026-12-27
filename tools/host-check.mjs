@@ -191,7 +191,7 @@ async function boot(label) {
 }
 
 /** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。apart：另开会话播，再看开播单、问本体、场记都递到了。 */
-async function show(get, apart) {
+async function show(get, apart = false) { // 缺省是另开会话，要写明白
   const at = name => (apart ? '另开会话播：' : '') + name
   const page = await get('/fish-live/panel/')
   check(at('直播控制台打得开'), page.status === 200, String(page.status))
