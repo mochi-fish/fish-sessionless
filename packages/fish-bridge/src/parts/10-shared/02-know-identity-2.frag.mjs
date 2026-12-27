@@ -443,7 +443,10 @@ const memSwitchesFrom = (text) => {
   }
   const pattern = Object.hasOwn(config, 'promptRecallPattern')
   if (disabled === true) return { recall: false, sync: false, pattern }
-  return { recall: flag(config.recallOnPrompt ?? ''), sync: flag(config.syncOnTurnEnd ?? ''), pattern }
+  // 我们自己打包的 nowledge（0.2.10-local.2 起）可以写 captureTools：她用这几样工具说出口的话也存。没写就不带这一项
+  const captured = /^(['"]?)([A-Za-z0-9_, ]*)\1$/.exec(config.captureTools ?? '')?.[2].split(/[, ]+/) ?? []
+  const speech = ['im_send', 'live_say', 'mc_chat'].filter((n) => captured.includes(n))
+  return { recall: flag(config.recallOnPrompt ?? ''), sync: flag(config.syncOnTurnEnd ?? ''), pattern, ...(speech.length > 0 ? { speech } : {}) }
 }
 
 // 第 43 条：Mem 里存着的对话原文到哪天为止（那天起没自动存）。哪天开过自动同步、补过一次，这句就要改或去掉。
@@ -480,7 +483,13 @@ const memorySplitParagraph = (visible, hasHumanism, mem = {}) => {
   // 她用 im_send 发出去的话是工具调用，不单独存；但群里叫到她时附来的「群里前面这几句」（kind user）里标「你」的那几行，跟着那条消息整条存
   const save = []
   // 第 43 条：只有附来的那几句里带着的才存（不附、不存），所以带上条件说
-  if (mem?.sync === true) save.push('每一轮结束，这一轮收到的话，和你在桌面这个对话里直接写的回话（那一步没调工具的），会自动存进 Mem；你用 im_send 发出去的话不单独存，不过群里叫到你时附来的「群里前面这几句」里要是带着你说过的话（标「你」的那几行），会跟着那条消息一起存进去。')
+  // speech 是 captureTools 里认得的那几样，写了哪样才说哪样
+  const said = { im_send: 'im_send 发的', live_say: '直播里念的', mc_chat: 'Minecraft 公屏上打的' }
+  if (mem?.sync === true && mem.speech !== undefined) {
+    save.push(`每一轮结束，这一轮收到的话，和你说出去的话（${['桌面这个对话里直接写的', ...mem.speech.map((n) => said[n])].join('、')}）会自动存进 Mem。`)
+    if (!mem.speech.includes('im_send')) save.push('你用 im_send 发出去的话不单独存。')
+  }
+  else if (mem?.sync === true) save.push('每一轮结束，这一轮收到的话，和你在桌面这个对话里直接写的回话（那一步没调工具的），会自动存进 Mem；你用 im_send 发出去的话不单独存，不过群里叫到你时附来的「群里前面这几句」里要是带着你说过的话（标「你」的那几行），会跟着那条消息一起存进去。')
   else if (mem?.sync === false) save.push('聊天记录现在不会自动存进 Mem。')
   if (has('memory_add')) {
     save.push('memory_add 记你想留下的事实' + (has('memory_update') ? '；记过的事有了变化，用 memory_update 改原来那条，别再加一条新的。' : '。'))
@@ -488,7 +497,7 @@ const memorySplitParagraph = (visible, hasHumanism, mem = {}) => {
   if (save.length > 0) lines.push('- ' + save.join(''))
   // 自动回忆（recallOnPrompt）：nmem m search 从已经记下的东西里搜，桥只让它在那一轮的请求里跟着（第 5 条续、第 9 条）
   if (mem?.recall === true) {
-    lines.push('- 有时候这一轮收到的话后面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。')
+    lines.push('- 有时候这一轮收到的话前面会附上几条记录（英文开头 Nowledge Mem recall）：是 Mem 按这一轮收到的话，从已经记下的东西里搜出来的。这一轮结束它们就不在上下文里了，记下的东西本身还在 Mem 里。')
   }
   return lines.join('\n')
 }

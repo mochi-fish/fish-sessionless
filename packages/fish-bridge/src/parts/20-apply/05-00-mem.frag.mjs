@@ -72,7 +72,8 @@
   // 那条会话这一轮结束：这一轮记着的回忆清掉（第 19 条那个 session/event 的 turn/end 里调；不另挂监听，免得挪动别的监听的先后）。
   // 失败的那一轮也走这里：「失败后继续」那一轮不再带（见上）
   const memRecallTurnEnd = (id) => { memRecalls.delete(id) }
-  /** 第 9 条用：这次请求里有绑着回忆的那句话，就在它的 content 末尾接上回忆的字（新对象，会话记录不动）*/
+  /** 第 9 条用：这次请求里有绑着回忆的那句话，就在它的 content 前面接上回忆的字（新对象，会话记录不动）。
+   * 放前面不放末尾：trillion-context 把一条消息的每块字当成单独一条，折叠时原样留下最后那块；放末尾的话，这一轮里一压缩，留下的是回忆，她收到的原话反而被折掉*/
   const withMemRecall = (messages, sessionId) => {
     if (memRecalls.size === 0) return messages
     const now = Date.now()
@@ -94,7 +95,7 @@
       if (recs === undefined || m?.role !== 'user' || !Array.isArray(m.content)) return m
       added += recs.length
       for (const r of recs) r.used = now
-      return { ...m, content: [...m.content, ...recs.map((r) => ({ type: 'text', text: r.text }))] }
+      return { ...m, content: [...recs.map((r) => ({ type: 'text', text: r.text })), ...m.content] }
     })
     if (added === 0) return messages
     status.memRecallInjected = (status.memRecallInjected ?? 0) + added

@@ -64,7 +64,10 @@ const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
     'const t0 = Date.now(); const hits = []',
     'const per = []',
     'inputs.forEach((x, n) => { const s0 = Date.now(); if (helperPluginCommand(x, x, x.slice(0, 3000))) hits.push(n); per.push(Date.now() - s0) })',
-    "console.log(JSON.stringify({ ms: Date.now() - t0, hits, cap: HELPER_CMD_CAP, per }))",
+    'const ms = Date.now() - t0',
+    // 只掐一次表，机器正忙时会把别人占的时间也算进来；多量几次取最快的。正则真慢的话每次都慢
+    'for (let k = 0; k < 4; k++) { const x = inputs[9]; const s0 = Date.now(); helperPluginCommand(x, x, x.slice(0, 3000)); per[9] = Math.min(per[9], Date.now() - s0) }',
+    "console.log(JSON.stringify({ ms, hits, cap: HELPER_CMD_CAP, per }))",
   ].join('\n'))
   const r = spawnSync(process.execPath, [probe], { encoding: 'utf8', timeout: 8000 })
   let o = null
