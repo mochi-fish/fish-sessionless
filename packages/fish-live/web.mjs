@@ -15,7 +15,7 @@ const STAGE = {
 }
 const PRIVATE = {
   ...HTML,
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
 /** 控制台自己的脚本和样式 */
 const ASSET = /^console\/([a-z]+)\.(js|css)$/
@@ -52,10 +52,10 @@ export function stageHandler(show) {
       res.writeHead(200, STAGE)
       return res.end(page('stage.html'))
     }
-    if (req.method === 'GET' && ['live2d.js', 'lib', 'model'].includes(what)) {
+    if (req.method === 'GET' && ['live2d.js', 'backdrop.js', 'lib', 'model'].includes(what)) {
       let path
       try { path = decodeURIComponent([id, ...more].join('/')) } catch { /* 当没有 */ }
-      const found = what === 'live2d.js' ? { type: 'text/javascript; charset=utf-8', body: page('live2d.js') } : what === 'lib' ? show.lib(path) : path && show.asset(path)
+      const found = what.endsWith('.js') ? { type: 'text/javascript; charset=utf-8', body: page(what) } : what === 'lib' ? show.lib(path) : path && show.asset(path)
       if (!found) return json(res, 404, { error: '没有这个文件。' })
       res.writeHead(200, { 'content-type': found.type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
       return res.end(found.body)
