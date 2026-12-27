@@ -31,10 +31,13 @@ function alive(pid) {
 
 /** 正在跑的程序名，小写 */
 async function running() {
-  const { stdout } = WIN
-    ? await run('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 1 << 24, timeout: 20_000 })
-    : await run('ps', ['-axo', 'comm='], { maxBuffer: 1 << 24 })
-  return new Set(stdout.split(/\r?\n/).map(l => basename(WIN ? l.split('"')[1] ?? '' : l.trim()).toLowerCase()))
+  const maxBuffer = 1 << 24
+  const names = WIN
+    ? (await run('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer, timeout: 20_000 })).stdout.split(/\r?\n/).map(l => l.split('"')[1] ?? '')
+    // comm 程序自己改得了，Linux 上 Node 24 就写成 MainThread，所以启动命令的第一段也算
+    : [...(await run('ps', ['-axo', 'comm='], { maxBuffer })).stdout.split('\n').map(l => l.trim()),
+        ...(await run('ps', ['-axo', 'args='], { maxBuffer })).stdout.split('\n').map(l => l.trim().split(/\s/)[0])]
+  return new Set(names.map(n => basename(n).toLowerCase()))
 }
 
 const listening = port => new Promise(done => {
