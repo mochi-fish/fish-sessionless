@@ -19,6 +19,7 @@
 | `fish-bridge-v` | `packages/fish-bridge` | `@mochi-fish/fish-bridge` | DSH 插件「桥」（依赖 `config`、`audience`、`reldate`、`ledger-core`；`prepack` 现构建 `dist/fish-bridge.mjs`，并核清单里的 sha256） |
 | `fish-telegram-v` | `packages/fish-telegram` | `@mochi-fish/fish-telegram` | Telegram 渠道插件（在 DSH 中配合 fish-bridge 0.2.9 起使用） |
 | `fish-live-v` | `packages/fish-live` | `@mochi-fish/fish-live` | 直播插件，彩排版（弹幕、语音、舞台页、控制台、玩游戏） |
+| `fish-subagent-v` | `packages/fish-subagent` | `@mochi-fish/fish-subagent` | 让她安全地用 DSH 的 subagent（依赖 `audience`） |
 
 每个包的 `package.json` 都写了 `publishConfig.access: public`、`repository`（带 `directory`）、`files`。`repository.url` 必须一字不差是 `git+https://github.com/mochi-fish/fish-sessionless.git`：可信发布和出处证明都拿它和真正发包的仓库比，大小写不同也不认。
 

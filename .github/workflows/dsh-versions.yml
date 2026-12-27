@@ -43,6 +43,13 @@ jobs:
         env: # Windows 的机器上，缺省的临时目录在慢的 C 盘，光装包就要十分钟
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+      # 桥把 subagent 藏着，所以单独装一遍来试
+      - name: 分活给 subagent
+        if: matrix.dsh == 'next' && !cancelled()
+        run: node tools/host-check.mjs --dsh next --plugin @ssamurias/dsh-fish@latest --plugin packages/fish-subagent
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       # ci.yml 只在 Linux 上跑 tools 的测试，备份工具用在 Windows 上，这里补一遍
       - name: 备份工具的测试
         if: startsWith(matrix.os, 'windows') && !cancelled()

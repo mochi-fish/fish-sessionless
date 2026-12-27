@@ -15,6 +15,7 @@
 #   fish-bridge-v*      packages/fish-bridge       @mochi-fish/fish-bridge
 #   fish-telegram-v*    packages/fish-telegram     @mochi-fish/fish-telegram
 #   fish-live-v*        packages/fish-live         @mochi-fish/fish-live
+#   fish-subagent-v*    packages/fish-subagent     @mochi-fish/fish-subagent
 # 标签里的版本要和那个目录 package.json 的 version 一字不差；标签指的提交要在 main 上。
 #
 # 钉住的版本（和 ci.yml 一样，用 gh api 只读查的）：
@@ -37,6 +38,7 @@ on:
       - 'fish-bridge-v*'
       - 'fish-telegram-v*'
       - 'fish-live-v*'
+      - 'fish-subagent-v*'
 
 permissions: {}
 
@@ -77,7 +79,7 @@ jobs:
           short="${TAG%-v*}"
           version="${TAG#"$short"-v}"
           case "$short" in
-            config|ledger-core|audience|reldate|fish-ledger|fish-pack-zh|fish-bridge|fish-telegram|fish-live) dir="packages/$short" ;;
+            config|ledger-core|audience|reldate|fish-ledger|fish-pack-zh|fish-bridge|fish-telegram|fish-live|fish-subagent) dir="packages/$short" ;;
             privacy-scan) dir="tools/privacy-scan" ;;
             onebot-recorder) dir="recorder" ;;
             *) echo "认不出的标签：$TAG"; exit 1 ;;
