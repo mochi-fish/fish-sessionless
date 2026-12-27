@@ -203,7 +203,10 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
   const film = work => stage === 'colony' && p.camera !== false && catalog.some(t => t.name === 'focus_camera') ? work().catch(() => {}) : undefined
   const camera = createCamera({
     ...p.camera, now,
-    shoot: shot => mod.call('focus_camera', shot, { signal: run.signal, ms: 5000 }),
+    async shoot(shot) {
+      const { ok, text } = await mod.call('focus_camera', shot, { signal: run.signal, ms: 5000 })
+      if (!ok) throw new Error(text)
+    },
     async people() {
       const { data } = parseReply((await mod.call('list_colonists', {}, { signal: run.signal, ms: 5000 })).text)
       return Array.isArray(data) ? data : []
@@ -215,8 +218,8 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     const { ok, text } = await mod.call('list_windows', {}, { signal })
     const { data } = parseReply(text)
     if (!ok || !Array.isArray(data)) return
-    // 从后往前关，前面的编号不变
-    for (const w of data.filter(w => CLUTTER.test(w.type)).reverse()) {
+    // 从大编号往小关，前面的编号不变
+    for (const w of data.filter(w => CLUTTER.test(w.type)).sort((a, b) => b.index - a.index)) {
       if (turn) return
       await mod.call('close_dialog', { index: w.index }, { signal })
     }
@@ -230,7 +233,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     const obj = (properties, required) => ({ type: 'object', properties, ...required && { required } })
     const str = description => ({ type: 'string', description })
     const forward = async (name, args, signal) => {
-      const banned = p.ban.find(x => JSON.stringify(args ?? {}).toLowerCase().includes(String(x).toLowerCase()))
+      const banned = p.ban.find(x => x && JSON.stringify(args ?? {}).toLowerCase().includes(String(x).toLowerCase()))
       if (banned) return `没做成：直播里不用 ${banned}，换别的。`
       const { ok, text } = await mod.call(name, args ?? {}, { signal })
       if (ok && SHOWN.has(name)) await film(() => camera.did(args ?? {}))

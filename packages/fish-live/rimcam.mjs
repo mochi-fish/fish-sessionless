@@ -43,10 +43,14 @@ export function createCamera({ shoot, people, now = Date.now, ...rest }) {
   // 差不多的画面就不动，免得一直晃
   const alike = s => shot && Math.abs(s.x - shot.x) < shot.zoom * 0.4 * ASPECT && Math.abs(s.z - shot.z) < shot.zoom * 0.4 && s.zoom < shot.zoom * 1.2 && s.zoom > shot.zoom * 0.7
   async function take(s, always) {
-    at = now()
     if (!always && alike(s)) return
+    at = now()
     shot = s
-    await shoot(s)
+    try { await shoot(s) } catch (e) {
+      // 没动成就不知道画面在哪，下次照样移
+      if (shot === s) shot = undefined
+      throw e
+    }
   }
   const free = () => now() >= held && now() - at >= c.gapMs
 

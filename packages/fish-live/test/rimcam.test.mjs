@@ -70,3 +70,22 @@ test('闲着：在工地和小人之间轮，先看在走动的；时间停着�
   await r.camera.tick(true)
   assert.deepEqual(r.shots[5], { x: 80, z: 20, zoom: 34 })
 })
+
+test('没动成下次照样移；画面差不多没动时不重新计时', async () => {
+  const r = rig()
+  const shots = []
+  let fail = true
+  const camera = createCamera({ now: () => r.t, people: async () => [], shoot: async s => { shots.push(s); if (fail) throw new Error('超时') } })
+  await assert.rejects(camera.did({ x: 100, z: 100 }))
+  fail = false
+  r.t = 5000
+  await camera.did({ x: 100, z: 100 })
+  assert.equal(shots.length, 2)
+  r.t = 10_000
+  await camera.did({ x: 101, z: 100 }) // 差不多，不动
+  assert.equal(shots.length, 2)
+  r.t = 11_000
+  camera.rest()
+  await camera.did({ x: 10, z: 10 }) // 不用再等 4 秒
+  assert.equal(shots.length, 3)
+})
