@@ -112,6 +112,7 @@ test('DSH 嫌版本不合悄悄停用的，说得出来；人手关着的不算�
   const after = makeLock(stopped, want)
   assert.deepEqual(dropped(want, after), ['good 1.0.0'])
   assert.deepEqual(dropped(after, makeLock(running)), [])
+  assert.deepEqual(dropped({ plugins: [{ id: 'chat', name: '@deepseek-ai/dsh-chat' }] }, after), [], '旧清单记着的官方插件不算少了')
   assert.deepEqual(await compare({ running: stopped, lock: after, backup: ok }), { problems: [], notes: [] })
 })
 

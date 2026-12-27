@@ -42,7 +42,7 @@ export function makeLock(running, old) {
 /** 重写清单会丢掉哪些：以前在跑，现在没有了。不说出来，坏的现状就悄悄成了标准 */
 export function dropped(old, lock) {
   const have = new Set(lock.plugins.map(keyOf))
-  return (old?.plugins ?? []).filter(p => !have.has(keyOf(p))).map(label)
+  return (old?.plugins ?? []).filter(p => !OFFICIAL.test(p.name) && !have.has(keyOf(p))).map(label) // 旧清单里还记着官方插件
 }
 
 /** beats：该一直在写的文件，{ name, at: 最后写入的毫秒数，没有就是 undefined, minutes: 最多隔多久 } */
