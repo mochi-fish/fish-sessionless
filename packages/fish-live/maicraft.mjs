@@ -1,6 +1,8 @@
 // 连 MaiCraftMod：它在游戏进程里开着一个只听本机的 MCP 服务（Streamable HTTP，每次回一个 JSON）。
 // 这里只管传话，不认识具体玩法。
 
+import { notSent, unsure } from './text.mjs'
+
 const PROTOCOL = '2025-11-25'
 
 export function createMaicraft({ url }) {
@@ -28,7 +30,8 @@ export function createMaicraft({ url }) {
       return { result: reply.result, id: res.headers.get('mcp-session-id') }
     } catch (err) {
       if (signal?.aborted) throw signal.reason
-      if (timeout.aborted) throw new Error('MaiCraft 太久没回话。')
+      if (timeout.aborted) throw unsure('MaiCraft 太久没回话。')
+      if (err instanceof TypeError && !notSent(err)) throw unsure('没等到回话就连不上 MaiCraft 了。')
       if (err instanceof TypeError) throw new Error('连不上 MaiCraft。游戏开了吗，装了 MaiCraftMod 吗？')
       throw err
     }
@@ -44,7 +47,10 @@ export function createMaicraft({ url }) {
     await post(session, { method: 'notifications/initialized' })
     return session
   }
-  const open = () => opening ??= handshake().catch(err => { opening = undefined; throw err })
+  const open = () => opening ??= handshake().catch(err => {
+    opening = undefined
+    throw new Error(err.message) // 握手没成，要做的事还没发出去，不算「不知道」
+  })
 
   async function rpc(method, params, options) {
     for (let again = false; ; again = true) {

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { failText } from './text.mjs'
 
 // 直播用的会话。它和主会话是分开的，而且只许带三样东西进模型：
 // 直播的系统提示（含公开交接单）、本场我们自己递的话、她自己说过的话。
@@ -47,6 +48,7 @@ export function checkRequest(options, { system, sent, allowed = new Set() }) {
  * 开一条直播会话。
  * on.text(turn, 增量)；on.end(turn, 原因)；on.leak(说明)。turn 是我们递话时发的号。
  * tools 缺省一个也没有。给了就只有这几个：{ name, description, parameters, run(参数, signal) → 文字, last }。
+ * reads(参数) 回答这次是不是只看不动：没等到回话时，只看的不用提醒她「可能已经做了」。
  * last 是「调完这个工具，这一轮就可以完了」：'spoke' 要她这一轮说过话才算，不然再走一步，免得一声不吭；true 是一定完。
  * 有工具时一轮会走好几步。给了 on.step 的，每一步（重试也算）开始叫一次 on.step(turn)，前面写的由外面作废。
  */
@@ -62,12 +64,12 @@ export async function openSession(ctx, { dir, title, system, on, tools: given = 
   const shadowed = new Set()
   const allowed = new Set(given.map(t => t.name))
   const results = new Map()
-  const defs = given.map(({ name, description, parameters, run, last }) => ({
+  const defs = given.map(({ name, description, parameters, run, last, reads }) => ({
     name, description, parameters, host: 'independent',
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     async execute(args, exec) {
       let text
-      try { text = await run(args, exec.signal) } catch (err) { text = '没做成：' + err.message }
+      try { text = await run(args, exec.signal) } catch (err) { text = reads?.(args) ? '没查成：' + err.message : failText(err) }
       results.set(exec.callId, text)
       if (last === true || last && current?.said) exec.concludeTurn()
       return text

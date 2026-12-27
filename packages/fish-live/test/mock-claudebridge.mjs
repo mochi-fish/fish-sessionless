@@ -11,7 +11,7 @@ const NAMES = ['get_colony_overview', 'list_colonists', 'get_colonist', 'get_hea
   'trade_open', 'quit_game', 'spawn_thing', 'macro_run', 'manage_save']
 
 export async function mockClaudeBridge({ port = 0, where = 'colony' } = {}) {
-  const m = { calls: [], where, seq: 3, events: [], run: undefined, paused: true, dialogs: [], warn: '', saves: [], names: NAMES }
+  const m = { calls: [], where, seq: 3, events: [], run: undefined, paused: true, dialogs: [], warn: '', saves: [], names: NAMES, cut: new Set() } // cut：照做，但回话之前断线
   m.event = (label, { important = false, kind = 'NeutralEvent', text = label } = {}) => m.events.push({ seq: ++m.seq, tick: 1, date: '春季第 3 天', kind, important, label, text, where: '12,34' })
   /** 时间停下：state 照 play_status 的写法 */
   m.halt = (state = 'finished') => { m.run.state = state; m.paused = true }
@@ -48,6 +48,7 @@ export async function mockClaudeBridge({ port = 0, where = 'colony' } = {}) {
       m.calls.push({ name: params.name, args: params.arguments })
       await m.slow?.[params.name]
       try { result = { content: [{ type: 'text', text: tool(params.name, params.arguments) }], isError: false } } catch (err) { result = { content: [{ type: 'text', text: err.message }], isError: true } }
+      if (m.cut.has(params.name)) return req.socket.destroy()
     }
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ jsonrpc: '2.0', id, result }))

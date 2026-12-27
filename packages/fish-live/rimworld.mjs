@@ -1,5 +1,5 @@
 import { openSession } from './session.mjs'
-import { clean } from './text.mjs'
+import { clean, failText, notSent, unsure } from './text.mjs'
 
 // 她玩 RimWorld 的那一面。游戏里装 ClaudeBridge（只听本机的 MCP 服务），和 Minecraft 一样另开一条封好的会话。
 // 对外的样子和 game.mjs 的 createGame 相同，show.mjs 不用管在玩哪一个。
@@ -43,6 +43,9 @@ const TOOLS = [
 ]
 // 找也找不到、调也调不了的：时间归 pass_time 管；存档归下面几个管；改设置、作弊、退游戏不该在直播里做；宏会绕过这里
 const DENY = /^(?:play_|set_time$|get_events$|save_game$|load_game$|list_saves$|manage_save$|go_to_main_menu$|quit_game$|quick_start_game$|set_option$|open_mod_settings$|[gs]et_mod_settings?$|set_storyteller$|get_log$|macro_|combat_test_|spawn_thing$|trigger_incident$|heal_pawn$|set_need$|give_quest$|destroy_things$|screenshot$|focus_camera$)/
+
+// 只看不动的：没等到回话也没改什么，再看一次就行
+const READS = /^(?:get|list|find|query|check|read|inspect|search)_|^(?:food_forecast|blueprint_status)$/
 
 export const RIM_PLAYER = `你是大肥鱼，正在直播玩 RimWorld（环世界）。你是动手的那一面：用工具管一个殖民地。说话的那一面也是你，她在直播间聊天，把想做的事写给你，你做完了告诉她。
 
@@ -97,7 +100,8 @@ function createBridge(url) {
       return result
     } catch (err) {
       if (signal?.aborted) throw signal.reason
-      if (timeout.aborted) throw new Error('RimWorld 太久没回话。')
+      if (timeout.aborted) throw unsure('RimWorld 太久没回话。')
+      if (err instanceof TypeError && !notSent(err)) throw unsure('没等到回话就连不上 RimWorld 了。')
       if (err instanceof TypeError) throw new Error('连不上 RimWorld。游戏开了吗，启用了 ClaudeBridge 吗？')
       throw err
     }
@@ -167,6 +171,9 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     let reply
     try {
       reply = await mod.call('play_start', { hours, speed: p.speed, stop_on_events: true }, { signal: AbortSignal.any([mine.signal, signal].filter(Boolean)) })
+    } catch (err) {
+      if (!err.unsure) throw err
+      reply = await settle(err, mine)
     } finally { if (run === mine) starting = false }
     // 等回话时收播又重开了，这次的结果和新的一场无关
     if (run !== mine) return '现在停手了，先别动。'
@@ -176,6 +183,13 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     clock = { hours }
     lookAt = now() + p.pollMs
     return '时间在走了，停下来会叫你。现在结束这一轮。'
+  }
+  /** 叫时间走，没等到回话：在走就接着盯，问不到就停住，免得没人看着它走 */
+  async function settle(err, mine) {
+    const asked = await mod.call('play_status', {}, { signal: mine.signal, ms: 8000 }).catch(() => {})
+    if (asked?.ok && parseReply(asked.text).data?.state === 'running') return { ok: true }
+    if (run === mine) await freeze().catch(() => { throw err })
+    return { ok: false, text: err.message + '时间先停着，要走就再调一次 pass_time。' }
   }
   async function freeze() {
     clock = undefined
@@ -201,9 +215,9 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     }
     const box = TOOLS.map(name => {
       const { description, inputSchema } = catalog.find(t => t.name === name)
-      return { name, description, parameters: inputSchema, run: (args, signal) => guarded(() => forward(name, args, signal)) }
+      return { name, description, parameters: inputSchema, reads: () => READS.test(name), run: (args, signal) => guarded(() => forward(name, args, signal)) }
     })
-    const own = (name, description, parameters, work) => box.push({ name, description, parameters, run: (args, signal) => guarded(() => work(args ?? {}, signal)) })
+    const own = (name, description, parameters, work) => box.push({ name, description, parameters, reads: args => READS.test(name === 'use_tool' ? args?.name : name), run: (args, signal) => guarded(() => work(args ?? {}, signal)) })
     own('pass_time', '让游戏时间往前走，命令才会有人去做。走完、出事或弹窗时自动停下来叫你。这是一轮里最后调的工具。',
       obj({ hours: { type: 'number', description: `游戏里的几小时，0.1 到 ${p.maxHours}` } }, ['hours']),
       async ({ hours }, signal) => { turn.passed = true; return pass(hours, signal) })
@@ -372,7 +386,7 @@ export function createRimworld(ctx, { url = 'http://127.0.0.1:9790/mcp', dir, bl
     // 忘了让时间走，观众就只能看着暂停的画面
     if (!passed && !clock && stage === 'colony' && phase === 'playing') {
       const { signal } = run
-      pass(danger ? 0.3 : p.autoHours).then(r => { if (/^没做成/.test(r)) throw new Error(r) }).catch(err => { if (signal.aborted) return; error = err.message; tell(err.message); wake = true; retryAt = now() + p.retryMs })
+      pass(danger ? 0.3 : p.autoHours).then(r => { if (/^没做成/.test(r)) throw new Error(r) }).catch(err => { if (signal.aborted) return; error = err.message; tell(err.unsure ? failText(err) : err.message); wake = true; retryAt = now() + p.retryMs })
     }
     const line = plain(text)
     if (!line || /^[（(「]?无[」)）。]*$/.test(line) || blocked(line)) return

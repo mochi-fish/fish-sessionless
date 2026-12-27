@@ -6,6 +6,17 @@ export function clean(text, max) {
   return [...line].slice(0, max).join('')
 }
 
+// 连不上，请求根本没发出去的那几种
+const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'UND_ERR_CONNECT_TIMEOUT'])
+/** fetch 抛的 TypeError：请求是不是肯定没发出去 */
+export const notSent = err => NOT_SENT.has(err.cause?.code)
+/** 请求发出去了，没等到回话：对方可能已经照做了 */
+export const unsure = message => Object.assign(new Error(message), { unsure: true })
+/** 工具抛的错怎么跟她说 */
+export const failText = err => err.unsure
+  ? `不知道做没做成：${err.message}可能已经做了，先查清楚现在的情况再决定，别直接重来，也别说成没做成。`
+  : '没做成：' + err.message
+
 /** 只留字：去掉空白和标点，大小写、全半角算一样 */
 export const squash = s => String(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}]/gu, '')
 
