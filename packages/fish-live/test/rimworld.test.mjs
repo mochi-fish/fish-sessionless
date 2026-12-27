@@ -43,12 +43,15 @@ test('回话后面跟着的提醒和前面的 JSON 分开', () => {
 })
 
 test('玩一会儿：进殖民地、下命令、时间走完叫醒、出事马上讲', async t => {
-  const { mod, b, notes, facts, game } = await playing(t)
+  const { mod, b, notes, facts, game } = await playing(t, { ban: ['BadMachine'] })
   await until(() => b.said.length === 1, '第一轮')
   assert.match(b.said[0], /进了殖民地「鱼塘」/)
   assert.equal(game.state().world, '鱼塘')
   assert.match(await b.use('designate', { order: 'chop' }), /"did":"designate"/)
   assert.match(await b.use('draft', { pawn: '谁' }), /^没做成：No colonist/)
+  assert.match(await b.use('place_blueprint', { def: 'badmachine', x: 1, z: 1 }), /直播里不用 BadMachine/)
+  assert.match(await b.use('use_tool', { name: 'trade_open', args: { what: 'BadMachine' } }), /直播里不用/)
+  assert.equal(mod.count('place_blueprint') + mod.count('trade_open'), 0)
   assert.match(await b.use('pass_time', { hours: 99 }), /时间在走了/)
   assert.deepEqual(mod.calls.findLast(c => c.name === 'play_start').args, { hours: 24, speed: 'superfast', stop_on_events: true })
   assert.match(await b.use('pass_time', { hours: 1 }), /已经在走了/)
@@ -127,7 +130,7 @@ test('只看得到、读得到自己的存档；作弊和退游戏的工具找�
     assert.match(await b.use('use_tool', { name }), /没有这个工具/)
     assert.equal(mod.count(name), 0)
   }
-  assert.equal(await b.use('find_tools', {}), 'get_game_state、trade_open')
+  assert.equal(await b.use('find_tools', {}), 'get_game_state、trade_open、list_windows')
   assert.match(await b.use('find_tools', { query: 'trade' }), /"name":"trade_open"/)
   assert.match(await b.use('use_tool', { name: 'trade_open', args: {} }), /trade_open/)
 
@@ -179,6 +182,55 @@ test('叫时间走还没回话：再叫不重复发；这时收播重开，旧�
   mod.slow = undefined
   assert.match(await b.use('pass_time', { hours: 1 }), /时间在走了/)
   assert.equal(game.state().goals, 1)
+})
+
+test('镜头跟着命令和要紧的事走；挡画面的窗口自己关掉，别的窗口不动', async t => {
+  const { mod, b } = await playing(t)
+  const camera = () => mod.calls.filter(c => c.name === 'focus_camera').map(c => c.args)
+  await until(() => b.said.length === 1, '第一轮')
+  await b.use('place_blueprint', { x: 10, z: 20, x2: 14, z2: 20 })
+  await b.use('get_map_region', { x: 1, z: 1 })
+  assert.deepEqual(camera(), [{ x: 12, z: 20, zoom: 18 }])
+  mod.windows = ['Verse.EditWindow_Log', 'Verse.Dialog_MessageBox', 'ClaudeBridge.Window_AiLog']
+  await delay(30)
+  assert.equal(mod.windows.length, 3) // 她正在动手，编号别变
+  await b.use('pass_time', { hours: 2 })
+  b.end()
+  await until(() => mod.windows.length === 1, '时间在走时就关掉')
+  mod.event('袭击', { important: true, kind: 'ThreatBig' })
+  mod.halt('stopped: important event')
+  await until(() => b.said.length === 2, '出事叫醒')
+  assert.deepEqual(mod.windows, ['Verse.Dialog_MessageBox'])
+  assert.deepEqual(camera().at(-1), { x: 12, z: 34, zoom: 26 })
+})
+
+test('想到一半闭嘴，恢复后她手上的事再说一遍', async t => {
+  const { mod, b, game } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  await b.use('pass_time', { hours: 2 })
+  b.end()
+  mod.event('访客倒地流血', { important: true })
+  mod.halt('stopped: important event')
+  await until(() => b.said.length === 2, '出事叫醒')
+  await game.hold()
+  await game.resume()
+  await until(() => b.said.length === 3, '接着玩')
+  assert.match(b.said[2], /访客倒地流血[\s\S]*接着玩/)
+})
+
+test('想的时候那一段走完了、她又让时间走：不为「走完了」再叫一次', async t => {
+  const { mod, b } = await playing(t)
+  await until(() => b.said.length === 1, '第一轮')
+  await b.use('pass_time', { hours: 2 })
+  mod.halt()
+  await until(async () => /时间在走了/.test(await b.use('pass_time', { hours: 3 })), '又走了')
+  b.end()
+  await delay(50)
+  assert.equal(b.said.length, 1)
+  mod.halt()
+  await until(() => b.said.length === 2, '走完叫醒')
+  assert.equal(b.said[1].match(/走完了/g).length, 2)
+  assert.doesNotMatch(b.said[1], /时间又接着走了/)
 })
 
 test('闭嘴时游戏暂停，恢复后接着；收播停下来再存一份', async t => {

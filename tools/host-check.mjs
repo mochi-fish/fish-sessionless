@@ -14,10 +14,13 @@ const win = process.platform === 'win32'
 const FISH = '@ssamurias/dsh-fish'
 const TC = '@mochi-fish/trillion-context'
 const LIVE = '@mochi-fish/fish-live'
+const SUB = '@mochi-fish/fish-subagent'
 // 桥和 Telegram 没有 bundle 补丁或要晚于 bundle 加载，在 profile 的补丁里手动插
 const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fish/fish-telegram', 'fish-telegram']])
 const NOTE = 'host-check-note'
 const ASK = 'host-check-ask'
+const SEND = 'host-check-subagent' // 看见这句就一次派两个跑腿的，各读一个文件
+const PAGE = 'host-check-page'
 const LINES = { '【导播】': '大家好，开播检查。', '【直播间】': '看到弹幕了，检查。' }
 // 另开会话播时，两条会话之间递的：现场去问、问到的答案、本体收到的问题和场记
 const APART = { '【导播】已经下播': '做了什么：检查。', '【想起来了】': '想起来了，检查。', ...LINES }
@@ -81,7 +84,29 @@ function npm(cwd, ...args) {
 
 // 假模型：看见问句就先叫她记一张便条，便条的结果回来以后再答一句；直播递来的话就叫她念一句
 let calls = 0
-const seen = { home: new Set(), sheet: false, asked: false, toolBack: false, tools: [], lastTool: '' }
+/** 分活那一套：她派两个，分出去的各读一个文件，再把结果交回来。不是这一套的返回 undefined */
+function delegate(body, tools, has, since) {
+  const words = JSON.stringify(body.messages ?? [])
+  const page = new RegExp(`读 ${PAGE}-(\\d)`).exec(words)?.[1]
+  if (page && !words.includes(SEND)) {
+    const back = (body.messages ?? []).findLast(m => m.role === 'tool')
+    if (!back) {
+      seen.children.push({ tools, words })
+      return { call: [['read', { file_path: join(fishRoot, 'home', `${PAGE}-${page}.txt`) }]] }
+    }
+    if (!has('tool', 'line of page')) seen.childError = JSON.stringify(back.content).slice(0, 300)
+    return { say: seen.childError ? '没读成' : `第 ${page} 份读完了` }
+  }
+  const last = JSON.stringify(since)
+  for (const m of last.matchAll(/第 (\d) 份读完了/g)) {
+    seen.reports.add(m[1])
+    seen.marked &&= last.includes('转述给你听的')
+  }
+  if (tools.includes('subagent') && last.includes(SEND) && !last.includes('started subagent')) {
+    return { call: [1, 2].map(n => ['subagent', { description: '读第 ' + n + ' 份', prompt: `读 ${PAGE}-${n}` }]) }
+  }
+}
+const seen = { children: [], reports: new Set(), marked: true, home: new Set(), sheet: false, asked: false, toolBack: false, tools: [], lastTool: '' }
 const model = createServer(async (req, res) => {
   let text = ''
   for await (const c of req) text += c
@@ -101,13 +126,14 @@ const model = createServer(async (req, res) => {
   const home = tools.includes('ask_myself') ? undefined : pick(HOME)
   if (home) seen.home.add(home)
   if (stage) seen.sheet ||= has('system', HOME['写给那边的自己'])
-  const say = stage ? APART[stage] : home ? HOME[home] : '好。'
-  const call = home ? undefined : stage === '【直播间】' ? ['ask_myself', { say: '', question: '检查' }] : live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
+  const job = delegate(body, tools, has, since)
+  const say = job?.say ?? (stage ? APART[stage] : home ? HOME[home] : '好。')
+  const call = job ? job.call : home ? undefined : stage === '【直播间】' ? ['ask_myself', { say: '', question: '检查' }] : live ? ['live_say', { text: LINES[live] }] : asked && !back && tools.includes('her_note') ? ['her_note', { action: 'add', text: NOTE }] : undefined
   const chunk = (delta, finish_reason = null) => ({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'mock', choices: [{ index: 0, delta, finish_reason }] })
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   for (const e of [chunk({ role: 'assistant' }),
     ...stage && call ? [chunk({ content: say })] : [],
-    chunk(call ? { tool_calls: [{ index: 0, id: 'call-' + ++calls, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content: say }),
+    chunk(call ? { tool_calls: (job ? call : [call]).map(([name, args], index) => ({ index, id: 'call-' + ++calls, type: 'function', function: { name, arguments: JSON.stringify(args) } })) } : { content: say }),
     { ...chunk({}, call ? 'tool_calls' : 'stop'), usage: { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 } }]) {
     res.write('data: ' + JSON.stringify(e) + '\n\n')
   }
@@ -264,7 +290,7 @@ export function apply(ctx) {
 `)
   writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
     cloud: { enabled: false }, comment: { enabled: false }, at: { enabled: false }, proactive: { enabled: false },
-    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
+    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'subagent_fork'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
   const identity = readJson(join(REPO, 'packages', 'config', 'example.identity.json'))
   Object.assign(identity, { mainSession: { by: 'fish-home', file: join(fishRoot, 'home.json') }, ledgerRoot })
   identity.bridge.profile = 'host-check'
@@ -302,6 +328,18 @@ export function apply(ctx) {
   const unrecorded = names.filter(n => !recorded(n))
   check('版本记录和装的一致', running?.dsh === actual && !running.skipped.length && !unrecorded.length,
     !running ? '没写出来' : `DSH ${running.dsh}${unrecorded.length ? '，没记对：' + unrecorded.join('、') : ''}`)
+  // 要试就用 --plugin 点名（只支持 DSH 0.4 起，缺省不装）。公开的桥把 subagent 藏着；门设成 enforce 时，fish-ledger 认不出分出去的会话，会挡它看东西。
+  // 所以和这两个一起装时不试
+  if (report.plugins[SUB] && !report.plugins['@mochi-fish/fish-ledger'] && seen.tools.includes('subagent')) {
+    mkdirSync(join(fishRoot, 'home'), { recursive: true })
+    for (const n of [1, 2]) writeFileSync(join(fishRoot, 'home', `${PAGE}-${n}.txt`), 'line of page ' + n)
+    await get('/dsh-fish/say', { text: SEND })
+    await until('两份都交回来', () => seen.reports.size === 2, 60_000).catch(() => {})
+    check('一次派两个，各读一份，都交回来了', seen.reports.size === 2, `派了 ${seen.children.length}，回来 ${seen.reports.size} ${seen.childError ?? ''}`)
+    check('交回来的写明是转述', seen.reports.size && seen.marked)
+    const extra = [...new Set(seen.children.flatMap(c => c.tools))].filter(n => !['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch'].includes(n))
+    check('分出去的只有看的工具，没带上她的身份', seen.children.length && !extra.length && seen.children.every(c => c.words.includes('你是一个跑腿的') && !c.words.includes('大肥鱼')), extra.join('、').slice(0, 600))
+  }
   const session = readJson(join(fishRoot, 'home.json'))?.sessionId
   await stop()
   // 直播接在她自己的会话里播，要先知道那条会话的编号，所以放在重启以后查
