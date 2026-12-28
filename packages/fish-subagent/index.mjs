@@ -62,12 +62,16 @@ export function apply(ctx, config = {}) {
 
   ctx.on('agent/created', ({ agent }) => {
     if (!sent(agent) || sealed.has(agent)) return
-    const defs = agent.ctx.tools.getAll(agent).filter(d => allowed.has(d.name))
-    const none = () => {}
     // complete：别的插件按工作目录认人，会往里加她的身份，加的都不算
     agent.ctx.systemPrompt.section({ name: 'fish-subagent', order: 0, text: SYSTEM, interpolate: false, complete: true })
     // 有的插件把工具挂在会话自己那层，restrict 管不到，所以换掉整张表
-    agent.ctx.tools.setRoot({ register: () => none, include: () => none, get: n => defs.find(d => d.name === n), getAll: () => defs })
+    // 每次现查：上网的两个工具要等 DSH 查过能不能用才出现，那时这里已经跑完了
+    let all
+    agent.ctx.tools.setRoot({
+      include(registrations) { all = registrations; return () => {} },
+      get: n => allowed.has(n) ? all.get(n, agent) : undefined,
+      getAll: () => all.getAll(agent).filter(d => allowed.has(d.name)),
+    })
     sealed.add(agent)
   })
 

@@ -10,8 +10,9 @@ function host(config) {
   let n = 0
   const agent = (id, header = {}) => {
     const a = { session: { id, header }, sections: [], root: undefined }
-    const all = ['read', 'web_search', 'bash', 'im_send', 'subagent'].map(name => ({ name }))
-    a.ctx = { tools: { getAll: () => all, setRoot(r) { a.root = r } }, systemPrompt: { section(s) { a.sections.push(s) } } }
+    a.all = ['read', 'bash', 'im_send', 'subagent'].map(name => ({ name }))
+    const registrations = { get: n => a.all.find(t => t.name === n), getAll: () => a.all }
+    a.ctx = { tools: { setRoot(r) { r.include(registrations); a.root = r } }, systemPrompt: { section(s) { a.sections.push(s) } } }
     return a
   }
   const main = agent('s')
@@ -76,7 +77,11 @@ test('分出去的只有看的工具和自己的说明', () => {
   const child = h.agent('c', { origin: 'subagent', parentSession: 's' })
   assert.ok(h.use('read', child)) // 还没收住的，什么都不让用
   h.create(child)
+  assert.deepEqual(child.root.getAll().map(t => t.name), ['read'])
+  child.all.push({ name: 'web_search' }, { name: 'her_note' }) // 开起来以后才出现的
   assert.deepEqual(child.root.getAll().map(t => t.name), ['read', 'web_search'])
+  assert.equal(child.root.get('web_search')?.name, 'web_search')
+  for (const name of ['bash', 'her_note']) assert.equal(child.root.get(name), undefined)
   assert.deepEqual(child.sections.map(s => [s.text, s.complete]), [[SYSTEM, true]])
   assert.equal(h.use('read', child), undefined)
   for (const name of ['bash', 'im_send', 'subagent']) assert.ok(h.use(name, child))

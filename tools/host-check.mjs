@@ -191,7 +191,7 @@ async function boot(label) {
 }
 
 /** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。apart：另开会话播，再看开播单、问本体、场记都递到了。 */
-async function show(get, apart) {
+async function show(get, apart = false) { // 缺省是另开会话，要写明白
   const at = name => (apart ? '另开会话播：' : '') + name
   const page = await get('/fish-live/panel/')
   check(at('直播控制台打得开'), page.status === 200, String(page.status))
@@ -293,7 +293,7 @@ export function apply(ctx) {
 `)
   writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
     cloud: { enabled: false }, comment: { enabled: false }, at: { enabled: false }, proactive: { enabled: false },
-    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'subagent_fork'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
+    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'subagent_fork', 'web_search', 'web_fetch'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
   const identity = readJson(join(REPO, 'packages', 'config', 'example.identity.json'))
   Object.assign(identity, { mainSession: { by: 'fish-home', file: join(fishRoot, 'home.json') }, ledgerRoot })
   identity.bridge.profile = 'host-check'
@@ -340,7 +340,11 @@ export function apply(ctx) {
     await until('两份都交回来', () => seen.reports.size === 2, 60_000).catch(() => {})
     check('一次派两个，各读一份，都交回来了', seen.reports.size === 2, `派了 ${seen.children.length}，回来 ${seen.reports.size} ${seen.childError ?? ''}`)
     check('交回来的写明是转述', seen.reports.size && seen.marked)
-    const extra = [...new Set(seen.children.flatMap(c => c.tools))].filter(n => !['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch'].includes(n))
+    const LOOK = ['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch']
+    const extra = [...new Set(seen.children.flatMap(c => c.tools))].filter(n => !LOOK.includes(n))
+    // 上网那两个要等 DSH 查过能不能用才给出来，比别的工具晚
+    const lost = LOOK.filter(n => seen.tools.includes(n) && !seen.children.every(c => c.tools.includes(n)))
+    check('她有的看的工具，分出去的都有', seen.children.length && !lost.length, lost.length ? '少了 ' + lost.join('、') : seen.children[0]?.tools.join('、'))
     check('分出去的只有看的工具，没带上她的身份', seen.children.length && !extra.length && seen.children.every(c => c.words.includes('你是一个跑腿的') && !c.words.includes('大肥鱼')), extra.join('、').slice(0, 600))
   }
   if (report.plugins[SKILLS] && report.plugins[FISH]) {
