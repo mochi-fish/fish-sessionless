@@ -61,6 +61,8 @@ node evals/whole-exam/run.mjs --key-env DEEPSEEK_API_KEY --model deepseek-flash 
 | `full-cjk` | 397 | $0.23 | $1.01 |
 | 合计 | 1303 | $0.71 | $3.09 |
 
+这是 `dev` 那一半。`held` 差不多，合计 1305 次，$0.74、$3.21。
+
 真模型话多话少、翻几次都说不准，按 0.6 到 2 倍留余地。世界时工作日 1–4 点、6–10 点价钱翻倍，v4-pro 最好避开。避开的话，顶设 flash 3 美元、v4-pro 7 美元就够。要多久也没量过，按每次十秒算，两个小时上下。
 
 ## 参数
