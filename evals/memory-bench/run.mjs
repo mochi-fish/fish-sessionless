@@ -84,7 +84,7 @@ async function measure(name, worlds, engine, build) {
     } finally { index.close() }
     if (performance.now() - t0 > 20_000) console.error(`${name} ${engine} ${wi + 1}/${worlds.length}，${((performance.now() - t0) / 1000).toFixed(0)} 秒`)
   }
-  if (samples.length === 0) return
+  if (samples.length === 0) throw new Error('一道题都没量到')
   if (empty > 0) notes.push(`${engine} 在 ${name} 上有 ${empty} / ${samples.length} 题一条都没给`)
   if (left > 0) notes.push(`${engine} 有 ${left} 条不收`)
   for (const h of ['dev', 'held', 'both']) {
@@ -101,7 +101,7 @@ for (const name of setNames) {
   if (!`${name}.`.startsWith(o.only) && !o.only.startsWith(`${name}.`)) continue
   let worlds
   try { worlds = SETS[name].load(o.data) } catch (e) { broken.push(`${name} 的题读不了：${e.message}`); continue }
-  const gone = dropGone(worlds)
+  const gone = dropGone(worlds, SETS[name].bySession)
   if (gone > 0) notes.push(`${name} 有 ${gone} 处答案指到库里没有的条目，没算`)
   worlds = worlds.filter((w) => !o.half || w.half === o.half)
   for (const engine of engineNames) {

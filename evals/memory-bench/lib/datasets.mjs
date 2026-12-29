@@ -119,11 +119,11 @@ export const SETS = {
   'longmemeval-turns': { title: 'LongMemEval S，按句存', k: 5, need: LME, bySession: true, load: (d) => longmemeval(d, true) },
 }
 
-/** 把指到库里没有的条目的答案去掉，数一数去了几个 */
-export function dropGone(worlds) {
+/** 把指到库里没有的条目的答案去掉，数一数去了几个。bySession：答案写的是哪一段，不是哪一句 */
+export function dropGone(worlds, bySession = false) {
   let gone = 0
   for (const w of worlds) {
-    const have = new Set(w.docs.map((d) => d.id))
+    const have = new Set(w.docs.map((d) => (bySession ? d.sess : d.id)))
     for (const q of w.qs) {
       const kept = q.gold.filter((g) => have.has(g))
       gone += q.gold.length - kept.length

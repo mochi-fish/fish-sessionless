@@ -179,4 +179,10 @@ test('读 LongMemEval：没答案的题跳过，整段存只放主人的话', ()
   assert.deepEqual(lines[0].docs.map((d) => [d.id, d.role, d.sess]), [['s1#0', 'user', 's1'], ['s1#1', 'assistant', 's1'], ['s2#0', 'user', 's2'], ['s2#1', 'assistant', 's2']])
   // 答案只在助手话里的题：整段存时和官方一样跳过，按句存时两边的话都在，照样算
   assert.deepEqual(lines.map((w) => w.id), ['1', '3', '4'])
+  // 从头到尾跑一遍：答案写的是段，存的是句，不能因为编号对不上就当成没有
+  const out = join(dir, 'lme.json')
+  const r = run('--data', dir, '--sets', 'longmemeval-turns', '--json', out)
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.doesNotMatch(r.stdout, /库里没有的条目/)
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')).results.find((x) => x.id === 'longmemeval-turns.any' && x.params.half === 'both').n, 3)
 })
