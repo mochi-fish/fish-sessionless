@@ -2,7 +2,7 @@
 
 **简体中文** ｜ [English](./README_en.md)
 
-要用 Telegram，请安装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme)，然后在 DSH 设置里配对。可以只接 Telegram，也可以同时接 QQ。
+要用 Telegram，请安装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme)，然后在 DSH 侧栏的「大肥鱼 → Telegram」里配对。可以只接 Telegram，也可以同时接 QQ。
 
 陪伴体「大肥鱼」用的 DSH 插件：把她在各处收到的话送进**同一条会话**，给每条话标上是谁说的，在她用工具之前替门把一道关，把她说的话按原样发回去，并且在请求发给模型之前做几处必要的改写。
 

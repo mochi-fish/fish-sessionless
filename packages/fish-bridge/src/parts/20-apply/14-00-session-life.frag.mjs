@@ -80,5 +80,5 @@
     status.fishTools = { missing }
     writeStatus()
     const why = asks ? 'dsh-fish 设置里「插件报上来的工具自动放行」关着' : `dsh-fish${version === '' ? '' : ` ${version}`} 太老，不会自己来问桥有哪些工具`
-    tell(`她回不了 QQ、Telegram 的话：${why}，它的名单里又没有 ${IM_SEND}。${asks ? '打开它' : '更新 dsh-fish'}；或者到「设置 → 大肥鱼 → 插件」的「她能用的工具」加上：${missing.join('、')}`)
+    tell(`她回不了 QQ、Telegram 的话：${why}，它的名单里又没有 ${IM_SEND}。${asks ? '打开它' : '更新 dsh-fish'}；或者到${asks ? '侧栏「大肥鱼 → 插件」' : '「设置 → 大肥鱼 → 插件」'}的「她能用的工具」加上：${missing.join('、')}`)
   }

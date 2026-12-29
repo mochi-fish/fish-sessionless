@@ -1,5 +1,9 @@
 # 改动记录
 
+## 未发布
+
+- 名单里缺 `im_send` 时的那句告警，照 dsh-fish 的新旧说对去哪儿加：新的在侧栏「大肥鱼」里，1.4.6 和更早的在「设置」里。
+
 ## 0.3.0
 
 **以前装了但没启用的人，升级后会自动启用；不想要就写 `disabled: true`**（在 profile 的 `cordis.patch.yml` 里加一条 `- { id: fish-bridge, disabled: true }`）。
