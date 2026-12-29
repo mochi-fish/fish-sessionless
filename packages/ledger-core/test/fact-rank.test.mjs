@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { ingestFacts, openFactStore, searchFacts } from '../fact-store.mjs'
 import { wordForms } from '../en-forms.mjs'
 import { addContext, planQuestion } from '../fact-rank.mjs'
+import { scanStateDrift } from '../drift-scanner.mjs'
 
 const T0 = Date.UTC(2026, 10, 1)
 const MIN = 60_000
@@ -164,4 +165,48 @@ test('候选超过细算的条数时，后面的仍接在下面、不重不漏',
     }
   }
   assert.equal(seen.size, 700)
+})
+
+test('提问翻到一半，那条被改成主人私聊里的话：群里看不到新的正文', () => {
+  const group = { mode: 'single', chat: GROUP }
+  const open = { channel: GROUP, readers: ['fish', 'owner', GROUP] }
+  const db = store([[0, '昨天去公园钓鱼了', open]])
+  assert.deepEqual(bodies(find(db, '昨天谁去公园钓鱼了', { audience: group })), ['昨天去公园钓鱼了'])
+  // 别的进程正好在取正文之前写进来
+  const prepare = db.prepare.bind(db)
+  let wrote = false
+  db.prepare = (sql) => {
+    if (!wrote && sql.includes('json_each')) {
+      wrote = true
+      ingestFacts(db, [{ factId: 'f0', seq: 1, refId: 'r0', ts: T0, channel: 'claude:desk', speaker: 'owner', role: 'user', kind: 'utterance', topic: '', body: '昨天去公园钓鱼了，这句只跟你说', readers: ['fish', 'owner'] }])
+    }
+    return prepare(sql)
+  }
+  const got = find(db, '昨天谁去公园钓鱼了', { audience: group })
+  assert.ok(wrote)
+  assert.deepEqual(got.items, [])
+})
+
+test('提问带排除词：带标点也排得掉，排掉的再多也不占名额', () => {
+  const db = store([[0, '小红周五晚上煮了番茄汤'], [10, '小红周五晚上煮了香菇汤']])
+  for (const not of ['-香菇', '-香菇？', '-「香菇」']) assert.deepEqual(bodies(find(db, `小红周五晚上煮了什么汤 ${not}`)), ['小红周五晚上煮了番茄汤'], not)
+  const many = store([[0, '阳台浇花 第一次'], ...Array.from({ length: 1100 }, (_, i) => [i + 1, `阳台浇花 下雨 ${i}`])])
+  assert.deepEqual(bodies(find(many, '阳台浇花是哪天？ -下雨')), ['阳台浇花 第一次'])
+})
+
+test('只剩一个常用字的问句照关键词查', () => {
+  const db = store([[0, '你去了吗'], [9000, '有吗，那个充电头'], [18000, '今天天气好']])
+  assert.deepEqual(bodies(find(db, '去了吗')), ['你去了吗'])
+  assert.deepEqual(bodies(find(db, '有吗？')), ['有吗，那个充电头'])
+})
+
+test('便条里带「谁」「哪」不算在提问：办完了照样认得出，不列成搁置', () => {
+  const filler = Array.from({ length: 60 }, (_, i) => [i * 60, `今天第${i}件小事`])
+  const db = store([...filler, [10 * 1440, '修水管已经搞定了']])
+  const scan = (text) => scanStateDrift({ db, notes: [{ id: 'n1', status: 'open', text, created: new Date(T0).toISOString() }], audience: owner, nowMs: T0 + 40 * DAY })
+  for (const text of ['修水管，谁会', '修水管，哪种好']) {
+    const got = scan(text)
+    assert.deepEqual(got.signals.map((s) => s.kind), ['note-resolved'], text)
+    assert.deepEqual(got.dormantCandidates, [], text)
+  }
 })
