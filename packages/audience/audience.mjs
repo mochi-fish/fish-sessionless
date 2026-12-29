@@ -182,7 +182,7 @@ export const GATE_TABLE = Object.freeze([
   exactRow('vrc', 'local-bridge', 'args', { check: 'vrc-args' }), // 1.4.4：第 33 条（借主人开着的 VRChat）
   exactRow('sts', 'local-bridge', 'allow'),
   exactRow('telegram', 'local-bridge', 'allow'), // 代理工具按当前回合区分群内表态和完整操作。
-  exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
+  exactRow('qq', 'local-bridge', 'args', { check: 'qq-files' }), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放；1.5.0：带本机文件的照 qqbot_send_file 查
   // fish-live（6，1.5.0）：直播时出声、屏蔽捣乱的人、下播、在游戏里动手和打字。只在这一轮的话全是弹幕（可以掺主人和她自己的）时放：
   // 群友、来客、游戏公屏、认不清的混进来就挡，不然他们能让她在直播里说话、下播、派游戏活。
   // live_peek 是她看自己直播间的情况，fish-live 自己在弹幕那几轮也不放：别人引起的轮都挡
@@ -965,6 +965,62 @@ function memeHit(p, g, c) {
   })
 }
 
+/**
+ * 「qq」的参数里，哪些键装的是什么。正文（只看里面的 CQ 码）；人写的短字（名片、标题、理由，斜杠是平常字）；群文件里的目录；
+ * 装文件的键（协议端会照着去读，所以只认网址、base64、光一个文件名，其余都当本机文件）。别的键带斜杠就当本机文件。
+ */
+const QQ_TEXT_KEYS = new Set(['text', 'content', 'message', 'raw_message'])
+const QQ_LABEL_KEYS = new Set(['name', 'title', 'card', 'nickname', 'group_name', 'special_title', 'reason', 'comment', 'remark', 'summary', 'prompt', 'source', 'desc'])
+const QQ_FOLDER_KEYS = new Set(['folder', 'folder_id', 'parent_id', 'parent_directory', 'target_directory', 'current_parent_directory'])
+const QQ_FILE_KEY = /^(?:files?|url|uri|src|images?|img|pics?|picture|paths?|file_?path|thumb|cover|video|audio|record|voice|avatar|icon)$/
+const cqPlain = (s) => s.replace(/&#91;/g, '[').replace(/&#93;/g, ']').replace(/&#44;/g, ',').replace(/&amp;/g, '&')
+/** 网上的、写在参数里的（base64）。大小写、前后空白都要正好：协议端认不出来就会当本机路径 */
+const QQ_REMOTE = /^(?:https?:\/\/[^\\/.\s]|base64:\/\/)/
+/** 一看就是本机文件：file: 地址、盘符、/ \ ~ 开头、任何一段是 .. */
+const localLike = (s) => /^(?:file:|[a-z]:|[\\/]|~)/i.test(s) || /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/.test(s)
+/**
+ * 「qq」的参数里提到的本机文件，一个不漏地收出来；太深、太多、不是对象时回 null（当成查不了，挡）。
+ * 能按 JSON 解开的字符串解开再看：协议端收到字符串的消息段数组也会解。
+ * 上传类的动作（upload_ 开头）里，光一个文件名也算：协议端按自己的工作目录去找。
+ */
+function qqLocalFiles(a) {
+  const params = argsOf(a.params)
+  if (params === null) return null
+  const upload = isStr(a.action) && /^[._]*(?:nc_)?upload_/i.test(a.action.trim())
+  const out = []
+  let seen = 0
+  const isLocal = (v, key) => {
+    if (QQ_REMOTE.test(v) || v.trim() === '') return false
+    const s = v.trim()
+    if (QQ_FILE_KEY.test(key)) return upload || /[\\/:%~]/.test(s) || localLike(s)
+    if (key === 'file_id' && /^\/?[\w-]{8,}$/.test(s)) return false // 群文件的编号常以 / 开头
+    return localLike(s) || (!QQ_LABEL_KEYS.has(key) && /[\\/]/.test(s))
+  }
+  const visit = (v, key, depth) => {
+    if (depth > 32) return false
+    if (isStr(v)) {
+      if ((seen += 1) > 4096) return false
+      if (/^\s*[[{"]/.test(v)) {
+        let inner
+        try { inner = JSON.parse(v) } catch { /* 不是 JSON，照平常的字看 */ }
+        if (inner !== undefined) return visit(inner, key, depth + 1)
+      }
+      for (const m of v.matchAll(/\[CQ:[^\],]*((?:,[^\]]*)?)\]/gi)) {
+        for (const pair of m[1].split(',')) {
+          const eq = pair.indexOf('=')
+          if (eq > 0 && !visit(cqPlain(pair.slice(eq + 1)), pair.slice(0, eq).trim().toLowerCase(), depth + 1)) return false
+        }
+      }
+      if (!QQ_TEXT_KEYS.has(key) && !QQ_FOLDER_KEYS.has(key) && isLocal(v, key)) out.push(v)
+      return true
+    }
+    if (Array.isArray(v)) return v.every((x) => visit(x, key, depth + 1))
+    if (v !== null && typeof v === 'object') return Object.entries(v).every(([k, x]) => visit(x, k.trim().toLowerCase(), depth + 1))
+    return true
+  }
+  return visit(params, '', 0) ? out : null
+}
+
 const ok = (why) => ({ ok: true, why })
 const no = (why) => ({ ok: false, why })
 const NOTE_ACTIONS = new Set(['add', 'list', 'update', 'log', 'drop', 'done'])
@@ -1343,6 +1399,17 @@ const CHECKS = Object.freeze({
     if (memeHit(a.file_path, g, c)) return ok('media:meme-this-turn')
     const why = mediaWhy(a.file_path, g, c, ['mediaDir', 'doubaoDir'])
     return why === null ? ok('media:this-chat') : no('media:' + why)
+  },
+  // QQ 操作里带着本机文件的（传群文件、图片消息）：和 qqbot_send_file 同一把尺子，这个聊天自己的图、这一轮的表情包才放。不带文件的照放
+  'qq-files': (a, given, g, c) => {
+    const files = qqLocalFiles(a)
+    if (files === null) return no('args-bad')
+    for (const f of files) {
+      if (memeHit(f, g, c)) continue
+      const why = mediaWhy(f, g, c, ['mediaDir', 'doubaoDir'])
+      if (why !== null) return no('file:' + why)
+    }
+    return ok(files.length === 0 ? 'no-files' : 'files-this-chat')
   },
   'doubao-refs': (a, given, g, c) => {
     const refs = a.ref_images

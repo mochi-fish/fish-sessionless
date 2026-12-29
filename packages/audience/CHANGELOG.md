@@ -12,6 +12,7 @@
 - 宿主写明不是主人递的话（`source.principal`，`LiveShare` 的看客）按认不清挡。以前这样的话带着时区，会当成主人在桌面上打的字。
 - 工具表补 `dsh-fish` 漏写的十行，都是挡：`bili_look`、`bili_watch`、`bili_speak`、`her_scene`、`her_say`、`her_make`、`her_soul`、`her_stance`、`her_work`、`her_shelf`。判定没变，只是不再算表外的名字。
 - 宿主的 `subagent`、`send_message`、`interrupt_agent`、`list_agents`、`skill` 写明挡。判定没变，只是不再算表外的名字。
+- `qq` 从「放行」改成「按参数」：别人引起的那几轮，参数里带着本机文件时照 `qqbot_send_file` 查，这个聊天自己的图、这一轮的表情包才放。参数里写成 JSON 字符串的、CQ 码里的一样查；认不准是不是本机文件的，当成是。不带文件的动作和主人的轮不变。
 - `selfTest` 多核弹幕那一轮、弹幕和群消息混在一起的那一轮。
 - 给她看的字和别的判定与 1.4.8 相同。配合它用的 `fish-bridge`、`fish-ledger` 要一起升：两边版本不一样时，弹幕那几轮按严的算，`live_say` 会被挡。
 
