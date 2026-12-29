@@ -2,14 +2,14 @@
 export const FLOORS = {
   'ledger-core': {
     'zh-state': {
-      dev: { history: 84, current: 76, stale: 76, bare: 76, negation: 100, unsaid: 100 },
+      dev: { history: 86, current: 76, stale: 76, bare: 76, negation: 100, unsaid: 100 },
       held: { history: 65, current: 59, stale: 59, bare: 56, negation: 100, unsaid: 100 },
-      both: { history: 74, current: 68, stale: 68, bare: 66, negation: 100, unsaid: 100 },
+      both: { history: 75, current: 68, stale: 68, bare: 66, negation: 100, unsaid: 100 },
     },
     locomo: {
-      dev: { any: 68, frac: 63, all: 58 },
-      held: { any: 67, frac: 61, all: 57 },
-      both: { any: 68, frac: 62, all: 58 },
+      dev: { any: 69, frac: 63, all: 59 },
+      held: { any: 68, frac: 63, all: 58 },
+      both: { any: 69, frac: 63, all: 59 },
     },
     'locomo-session': {
       dev: { any: 90, frac: 86, all: 82 },
