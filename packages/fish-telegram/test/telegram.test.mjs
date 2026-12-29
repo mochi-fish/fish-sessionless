@@ -308,6 +308,10 @@ test('长的拆成几条：按 UTF-16 数，先在空行、换行、句末断，
   assert.deepEqual(check('字'.repeat(4097)).map(p => p.length), [4096, 1])
   assert.deepEqual(check('😺'.repeat(2049)).map(p => p.length), [4096, 2]) // 2049 个字，4098 个单位
   assert.deepEqual(check('a' + '😺'.repeat(2048)).map(p => p.length), [4095, 2])
+  for (const one of ['👨‍👩‍👧', '🇯🇵', 'e\u0301']) { // 组合表情、国旗、带附加符号的字也不切开
+    const parts = check('x' + one.repeat(2048))
+    assert.ok(parts.length > 1 && parts.every((p, i) => p === (i ? '' : 'x') + one.repeat(Math.floor(p.length / one.length))))
+  }
   const a = '甲。'.repeat(1200), b = '乙。'.repeat(700), c = '丙。'.repeat(700)
   assert.deepEqual(check(a + '\n\n' + b + '\n' + c), [a, b + '\n' + c]) // 空行比更靠后的换行、句末先
   assert.deepEqual(check(a + '\n' + b + c), [a, b + c])

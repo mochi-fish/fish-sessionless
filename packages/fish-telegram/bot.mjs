@@ -20,6 +20,7 @@ const BREAKS = [
   /(?<=[。！？…][」”』）》】]*)(?![。！？…」”』）》】])|(?<=[.!?]["')\]]*)(?=\s)/g,
   /(?=\s)/g,
 ]
+const LETTERS = new Intl.Segmenter()
 
 /** 超长的拆成几条，第一条最多 first，后面每条最多 4096。Telegram 按 UTF-16 数，和 length 一样；放得下的一个字不动 */
 export function splitText(text, first = TEXT_MAX) {
@@ -27,8 +28,10 @@ export function splitText(text, first = TEXT_MAX) {
   let rest = text, max = first
   while (rest.length > max) {
     const near = rest.slice(0, max + 2)
-    // 太靠前的不算，免得拆得太碎。后半截里一处都没有才硬切，硬切也不把一个字切成两半
-    const at = BREAKS.map(re => [...near.matchAll(re)].findLast(m => m.index <= max && m.index > max / 2)?.index).find(Boolean) ??
+    // 太靠前的不算，免得拆得太碎
+    const last = spots => [...spots].findLast(m => m.index <= max && m.index > max / 2)?.index
+    // 后半截里一处都没有才硬切，切在两个字之间，组合表情和带附加符号的字也算一个。一个字就占了大半条的，只保证编码不坏
+    const at = BREAKS.map(re => last(near.matchAll(re))).find(Boolean) ?? last(LETTERS.segment(near)) ??
       (/[\ud800-\udbff]/.test(rest[max - 1]) ? max - 1 : max)
     const head = rest.slice(0, at).trimEnd()
     if (head) { parts.push(head); max = TEXT_MAX }
