@@ -27,6 +27,7 @@ for (const bad of [path.join(REAL_HOME, '.dsh-fish-ledger'), path.join(REAL_HOME
 const C = await import(pathToFileURL(CORE_PATH).href)
 const FS = await import(pathToFileURL(FACT_PATH).href)
 const A = await import(pathToFileURL(AUD_PATH).href)
+const { fishHomeDir } = await import('../../config/index.mjs')
 
 const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i + 3) & 0xff))
 const SALT_HEX = KEY.toString('hex')
@@ -68,7 +69,7 @@ async function waitUntil(pred, timeoutMs = 5000, label = 'condition') {
 }
 
 let envIdx = 0
-async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup, pluginConfig } = {}) {
+async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup, pluginConfig, log, services, early } = {}) {
   const base = path.join(TMP, `case-${++envIdx}`)
   const dshHome = path.join(base, 'dsh')
   const fishRoot = path.join(base, 'fish')
@@ -124,10 +125,11 @@ async function bootHarness({ gateJson = { schema: 1, mode: 'enforce' }, lookup, 
   const toolsView = new Map(
     ['her_recall', 'her_diary', 'her_people', 'her_note', 'qq_history', 'im_send', 'web_fetch', 'qq', 'read_image', 'vrc'].map((n) => [n, { name: n }]),
   )
-  const ctx = createMiniContext({ toolsView })
+  const ctx = createMiniContext({ toolsView, log, services })
   const mod = await import(`${PLUGIN_URL}?case=${envIdx}`)
   mod.apply(ctx, pluginConfig)
   cleanups.push(() => ctx.dispose())
+  early?.({ ctx, fishHome }) // 受众判定还没载完时就到的事件
 
   await waitUntil(() => peekApi !== null && peekApi.status().state !== 'starting' && fs.existsSync(path.join(ledgerRoot, 'plugin', 'heartbeat.json')), 5000, 'plugin ready')
 
@@ -169,6 +171,25 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
         h.peekApi.rootOf({ env, selfFile, liveFile, home }),
         C.ledgerRoot({ env, selfFile, liveFile, home }),
       )
+    }
+    h.ctx.dispose()
+  })
+
+  test('0.3.0：她的家和 @mochi-fish/config 的 fishHomeDir 逐格一致', async () => {
+    const h = await bootHarness()
+    const base = path.join(TMP, 'home-parity')
+    const home = path.join(base, 'home')
+    fs.mkdirSync(home, { recursive: true })
+    const at = path.join(home, '.dsh-fish-location.json')
+    const other = path.join(base, 'other.json')
+    fs.writeFileSync(other, JSON.stringify({ root: path.join(base, 'other') }))
+    const good = JSON.stringify({ root: path.join(base, 'moved') })
+    for (const file of [null, good, '\ufeff' + good, '{', '[]', '"x"', '{"root":5}', '{"root":""}', '{"root":"rel/dir"}', JSON.stringify({ root: ` ${base} ` }), good + ' '.repeat(70_000)]) {
+      if (file === null) fs.rmSync(at, { force: true })
+      else fs.writeFileSync(at, file)
+      for (const env of [{}, { DSH_FISH_HOME: path.join(base, 'env') }, { DSH_FISH_HOME: '' }, { DSH_FISH_LOCATION: other }, { DSH_FISH_LOCATION: path.join(base, 'none.json') }, { DSH_FISH_LOCATION: '' }, { DSH_FISH_LOCATION: base }]) {
+        assert.equal(h.peekApi.homeOf(undefined, env, home).dir, path.join(fishHomeDir({ env, home }), 'home'), JSON.stringify([file?.slice(0, 40), env]))
+      }
     }
     h.ctx.dispose()
   })
@@ -297,7 +318,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(dPub.kind, 'allow')
 
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.8')
+    assert.equal(st.audience.version, '1.5.0')
     assert.equal(st.identity, null, '没给身份配置：老路')
     assert.equal(st.selfTest, 'ok')
     assert.equal(st.urlResolve.asked, 2)
@@ -366,7 +387,7 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     for (const a of ['free', 'join', 'do', 'look']) assert.equal(await kind(a), 'allow', '只有 vrc 的轮：' + a)
     assert.equal(await kind('jump'), 'deny', '别的 action 拒')
     const st = h.peekApi.status()
-    assert.equal(st.audience.version, '1.4.8')
+    assert.equal(st.audience.version, '1.5.0')
     assert.ok(Object.hasOwn(st.byKind, 'vrc'), 'byKind 里有 vrc')
     assert.ok(st.byKind.vrc >= 1)
     h.ctx.dispose()
@@ -392,6 +413,131 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(st.effective, 'enforce+uncertain-only')
     assert.equal(st.misblockOneSided, 1)
     h.ctx.dispose()
+  })
+
+  test('0.3.0：门自己退了一步，日志里说一次放松了什么、怎么收回来；照着写真的收得回来', async () => {
+    const log = []
+    const h = await bootHarness({ gateJson: { schema: 1, mode: 'enforce' }, log })
+    const mixed = async (turn) => {
+      h.emit('turn/start', { turn })
+      h.emit('user/message', { id: `msg-o-${turn}`, content: [{ type: 'text', text: `（QQ 私聊 · 主人 · qq:private:${OWNER_QQ}）\n${SENTINEL_SECRET}` }], source: { kind: 'user', rpcId: `sys-im-qq-${1700000000000 + turn}-1-a` } })
+      h.emit('user/message', { id: `msg-u-${turn}`, content: [{ type: 'text', text: '别处来的' }], source: { kind: 'brand-new-source' } })
+      const d = await h.ctx.runPreExecute(h.makeExec('her_recall', { query: '约定' }))
+      h.emit('turn/end', { turn, reason: { kind: 'completed' } })
+      return d.kind
+    }
+    assert.equal(await mixed(40), 'allow')
+    assert.equal(await mixed(41), 'allow')
+    const down = log.filter((l) => l.text.includes('门自己退了一步'))
+    assert.equal(down.length, 1, '退过以后不再说')
+    assert.equal(down[0].level, 'warn')
+    assert.ok(down[0].text.includes('认不清是谁引起的那几轮只记不挡') && down[0].text.includes('照挡') && down[0].text.includes('gate.json'))
+    assert.ok(!down[0].text.includes(OWNER_QQ) && !down[0].text.includes(SENTINEL_SECRET), '不写号、不写原话')
+    const rearm = /"rearm": "([^"]+)"/.exec(down[0].text)[1]
+    fs.writeFileSync(path.join(h.ledgerRoot, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', rearm }))
+    assert.equal(h.peekApi.status().effective, 'enforce')
+    h.ctx.dispose()
+  })
+
+  test('0.3.0：退回的那一档重启以后还在，起来时再说一次；gate.json 没有时给整份的写法', async () => {
+    const log = []
+    const h = await bootHarness({ gateJson: { schema: 1, mode: 'enforce' }, log })
+    assert.ok(!log.some((l) => l.text.includes('退过一步')))
+    fs.writeFileSync(path.join(h.ledgerRoot, 'plugin', 'gate-state.json'), JSON.stringify({ schema: 1, writer: 'plugin', downgradedAt: '2026-11-27T04:00:00.000Z', downgradeLevel: 'uncertain-only' }))
+    const identityFile = path.join(h.dshHome, 'identity.json')
+    fs.writeFileSync(identityFile, JSON.stringify({ schema: 2, owner: { ids: { qq: [OWNER_QQ] } } }))
+    const boot = async (config) => {
+      const again = []
+      const ctx = createMiniContext({ log: again })
+      const mod = await import(`${PLUGIN_URL}?again=${config === undefined}`)
+      mod.apply(ctx, config)
+      cleanups.push(() => ctx.dispose())
+      await waitUntil(() => again.some((l) => l.text.includes('退过一步')), 5000, '退回提示')
+      ctx.dispose()
+      return again.find((l) => l.text.includes('退过一步')).text
+    }
+    assert.ok((await boot()).includes('里加上 "rearm": "2026-11-27T04:00:00.000Z"'))
+    fs.rmSync(path.join(h.ledgerRoot, 'gate.json'))
+    const whole = JSON.parse(/写 (\{.*?\})/.exec(await boot({ identityFile }))[1])
+    assert.deepEqual(whole, { schema: 1, mode: 'enforce', rearm: '2026-11-27T04:00:00.000Z' })
+    h.ctx.dispose()
+  })
+
+  test('0.3.0：和桥的 audience 版本不一样，第一次看到时说一行，写两边的版本；一样就不说', async () => {
+    const run = async (audienceVersion) => {
+      const log = []
+      const h = await bootHarness({ log })
+      if (audienceVersion !== undefined) globalThis[Symbol.for('fish-ledger/bridge-gate')].audienceVersion = audienceVersion
+      h.emit('turn/start', { turn: 1 })
+      h.emit('user/message', { id: 'm-desk', content: [{ type: 'text', text: '桌面一句' }], source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' } })
+      for (const t of ['her_recall', 'her_diary', 'her_note']) await h.ctx.runPreExecute(h.makeExec(t, {}))
+      const n = h.peekApi.status().versionSkew
+      h.ctx.dispose()
+      return { n, lines: log.filter((l) => l.text.includes('受众判定')) }
+    }
+    const same = await run()
+    assert.equal(same.n, 0)
+    assert.equal(same.lines.length, 0)
+    const old = await run('1.4.8')
+    assert.equal(old.n, 3, '计数照旧每次都加')
+    assert.equal(old.lines.length, 1)
+    assert.equal(old.lines[0].level, 'warn')
+    for (const s of ['1.4.8', A.AUDIENCE_VERSION, '把 fish-bridge 和 fish-ledger 一起升', '@mochi-fish/fish-bridge @mochi-fish/fish-ledger']) assert.ok(old.lines[0].text.includes(s), s)
+  })
+
+  test('0.3.0：直播弹幕那一轮照 gate 算，退回以后也照挡；账里只有她能看', async () => {
+    const h = await bootHarness()
+    fs.writeFileSync(path.join(h.ledgerRoot, 'plugin', 'gate-state.json'), JSON.stringify({ schema: 1, downgradedAt: '2026-11-27T04:00:00.000Z', downgradeLevel: 'uncertain-only' }))
+    assert.equal(h.peekApi.status().effective, 'enforce+uncertain-only')
+    h.emit('turn/start', { turn: 1 })
+    h.emit('user/message', { id: 'm-live', content: [{ type: 'text', text: '（直播 · live:danmaku）\n有人说：你好' }], source: { kind: 'user', rpcId: 'sys-im-live-1700000000050-1-m' } })
+    for (const t of ['her_recall', 'her_diary', 'qq_history', 'web_fetch']) assert.equal((await h.ctx.runPreExecute(h.makeExec(t, {}))).kind, 'deny', t)
+    assert.equal((await h.ctx.runPreExecute(h.makeExec('im_send', { chat: 'live:danmaku', text: 'x' }))).kind, 'allow', 'im_send 一直不限')
+    const st = h.peekApi.status()
+    assert.equal(st.byKind.live, 1)
+    assert.equal(st.uncertain, 0, '认得清是弹幕，不算认不清')
+    h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await sleep(60)
+    h.ctx.dispose()
+    const { rows } = C.readRows(C.listLedgerFiles(path.join(h.ledgerRoot, 'plugin'))[0].file)
+    const utt = rows.find((r) => r.kind === 'utterance')
+    assert.deepEqual([utt.data.channel, utt.readers, utt.data.gate], ['live', ['fish'], 'm'])
+    assert.deepEqual(rows.find((r) => r.ref?.action === 'turn').data.gate.kinds, ['live'])
+  })
+
+  test('宿主的通知：门不算来信的那几种，账本也记成宿主自己的；门认不清的，账本也不当成宿主的', () => {
+    const list = /const IGNORE_KINDS = new Set\(\[([\s\S]*?)\]\)/.exec(fs.readFileSync(AUD_PATH, 'utf8'))[1].replace(/\/\/.*$/gm, '')
+    const ignored = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1])
+    assert.ok(ignored.includes('time-context') && ignored.includes('user-approval'))
+    const origin = (sourceKind) => C.classifyUserMessage(KEY, { blocks: [{ type: 'text', text: 'x' }], sourceKind }).origin
+    for (const k of ignored) {
+      assert.equal(A.audienceOfMessage({ content: [], source: { kind: k } }, {}).kind, 'ignore', k)
+      // 看视频插件写的那几种不是宿主的，账里照最严的记
+      assert.equal(origin(k), k.startsWith('bili-humanism-') ? 'unknown' : 'host', k)
+    }
+    for (const k of ['agent-message', 'subagent-settled', 'session-auto-resume', 'user-question-reply', 'brand-new-source']) {
+      assert.equal(A.audienceOfMessage({ content: [], source: { kind: k } }, {}).kind, 'unknown', k)
+      assert.equal(origin(k), 'unknown', k)
+    }
+  })
+
+  test('0.3.0：context_query 的说明照库里存的时区写；旧库是 UTC+9，库还没建就用本机的', async () => {
+    const desc = async (dbFile) => {
+      const h = await bootHarness({ pluginConfig: { factDb: dbFile } })
+      await waitUntil(() => Boolean(h.ctx.tools.get('context_query')), 5000, 'context_query')
+      const text = h.ctx.tools.get('context_query').description
+      h.ctx.dispose()
+      return /day_key 遵循 (.+?) 凌晨/.exec(text)[1]
+    }
+    const west = path.join(TMP, 'tz-west', 'fact.db')
+    FS.openFactStore(west, { tzOffsetMin: -210 }).close()
+    assert.equal(await desc(west), 'UTC-3:30')
+    const old = path.join(TMP, 'tz-old', 'fact.db')
+    const db = FS.openFactStore(old, { tzOffsetMin: 0 })
+    db.exec("DELETE FROM meta WHERE k = 'tz_offset_min'")
+    db.close()
+    assert.equal(await desc(old), 'UTC+9', '0.2.6 以前建的')
+    assert.equal(await desc(path.join(TMP, 'tz-none', 'fact.db')), FS.tzLabel(FS.localTzOffsetMin()))
   })
 
   test('0.2.3 内生受众过滤与单调墓碑：即使 gate=audit，群轮仍按 readers <= currentAudience 过滤，主人轮仍遮罩撤回墓碑', async () => {
@@ -678,5 +824,345 @@ describe('fish-ledger 0.2.3：P0 证据账、P1 受众门与 D-02 内生/墓碑�
     assert.equal(legAgg.summary.total, 0)
     hLegacy.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
     hLegacy.ctx.dispose()
+  })
+})
+
+describe('fish-ledger 0.3.0：她派出去跑腿的子会话', () => {
+  const LOOK = ['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch']
+  const OWNER_SAYS = { id: 'say-1', content: [{ type: 'text', text: '去查一下' }], source: { kind: 'user', clientTimeZone: 'Asia/Tokyo' } }
+  const HERSELF = { id: 'wake-1', content: [], source: { kind: 'schedule' } }
+  const GROUP_SAYS = { id: 'grp-1', content: [{ type: 'text', text: `（群 · qq:group:${GROUP_G1}）\n去查一下` }], source: { kind: 'user', rpcId: 'sys-im-qq-1700000000501-1-m' } }
+
+  /** 主会话一轮（say 是这一轮的来话，null 是没有在跑的轮），递一条消息给子会话。次序照真宿主：进收件箱时主会话还停在派活的工具里，子会话读到时主会话那一轮已经完了 */
+  async function errand({ say = OWNER_SAYS, gateJson, header, sender = 'session-main', tools = LOOK, view = true, agent = true, pluginConfig, bridge, before, between, inbox = true, first = 1, kind = 'agent-message' } = {}) {
+    const agents = new Map()
+    const h = await bootHarness({ gateJson, pluginConfig, services: { agents } })
+    for (const name of [...LOOK, 'her_diary']) h.ctx.tools.register({ name }) // 看不到的名字门不管，要看得到才判
+    const child = { id: 'child-1', header: { cwd: h.fishHome, origin: 'subagent', parentSession: 'session-main', ...header } }
+    const made = { ctx: { tools: view ? { view: () => ({ visible: new Map(tools.map((n) => [n, {}])) }) } : { getAll: () => tools.map((name) => ({ name })) } } }
+    let seq = 0
+    const at = (type, data) => h.ctx.emitSessionEvent(child, { type, seq: ++seq, time: 1, data })
+    const message = (id) => ({ id, content: [{ type: 'text', text: 'Agent root sent a message: 读一份' }], source: { kind, form: 'relay', senderSessionId: sender } })
+    const handIn = (m) => at('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [m] })
+    const turns = globalThis[Symbol.for('fish-ledger/bridge-gate')].bySession
+    if (agent) agents.set('child-1', made)
+    before?.({ h, handIn, message, agents, made })
+    if (say !== null) { h.emit('turn/start', { turn: 1 }); h.emit('user/message', say) }
+    if (bridge) turns.set('session-main', bridge(h.peekApi.table().sessions.get('session-main')?.turn))
+    const m = message('task-1')
+    if (inbox) handIn(m)
+    turns.delete('session-main')
+    if (say !== null) h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    between?.({ h, handIn, m, agents, made })
+    at('turn/start', { turn: first })
+    at('user/message', m)
+    const use = async (name, args = {}) => (await h.ctx.runPreExecute({ callId: `c-${++seq}`, name, arguments: args, agent: { session: child } })).kind
+    return { h, child, agents, at, message, handIn, use, turn: () => h.peekApi.table().sessions.get('child-1').turn, end: () => h.ctx.dispose() }
+  }
+  const read = { file_path: 'x.txt' }
+
+  test('主人让她派的、她自己起的轮派的：算她自己的话，看的工具能用；会话编号带不带 session-、两种工具表都行', async () => {
+    for (const o of [{}, { say: HERSELF }, { header: { parentSession: 'main' } }, { view: false }, { bridge: (t) => ({ ...t, kinds: ['owner', 'self'] }) }]) {
+      const r = await errand(o)
+      assert.deepEqual(r.turn().kinds, ['self'])
+      assert.equal(await r.use('read', read), 'allow')
+      assert.equal(await r.use('web_search', { query: 'x' }), 'allow')
+      r.end()
+    }
+  })
+
+  test('差一样就照旧按认不清挡', async () => {
+    const wide = { schema: 1, mode: 'enforce', allowTools: ['subagent', 'send_message'] }
+    const otherOpen = ({ h }) => {
+      const other = { id: 'session-other', header: { cwd: h.fishHome } }
+      h.ctx.emitSessionEvent(other, { type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } })
+      h.ctx.emitSessionEvent(other, { type: 'user/message', seq: 2, time: 1, data: OWNER_SAYS })
+    }
+    const ownerTurn = A.turnOf(A.turnReduce(A.turnReduce(A.newState(), 's', { type: 'turn/start', seq: 1, data: { turn: 1 } }), 's', { type: 'user/message', seq: 2, data: OWNER_SAYS }), 's')
+    const cases = {
+      '别的会话递的': { sender: 'session-other', before: otherOpen },
+      '不是交代的话': { kind: 'subagent-settled' },
+      '不是主会话开的': { header: { parentSession: 'session-other' } },
+      '不是分出来的会话': { header: { origin: undefined } },
+      '手上还有别的工具': { tools: [...LOOK, 'im_send'] },
+      '一样工具都没有': { tools: [] },
+      '拿不到工具表': { between: ({ agents }) => agents.clear() },
+      '群友的话引起的轮': { say: GROUP_SAYS },
+      '群友的轮，allowTools 放宽过': { say: GROUP_SAYS, gateJson: wide },
+      '群友的轮，classes 放宽过': { say: GROUP_SAYS, gateJson: { ...wide, classes: { group: 'open' } } },
+      '主人的轮里混进了群友的话': { before: ({ h }) => h.emit('user/message', GROUP_SAYS), gateJson: wide },
+      '桥说这一轮有群友的话': { bridge: (t) => ({ ...t, kinds: ['group', 'owner'] }) },
+      '桥和这边说的不是同一轮': { bridge: (t) => ({ ...t, startSeq: t.startSeq + 100 }) },
+      '主会话没有在跑的轮': { say: null },
+      '主会话的轮只有桥看见了': { say: null, bridge: () => ownerTurn },
+      '没看见它进收件箱': { inbox: false },
+      '宿主写明是别人递的': { between: ({ m }) => { m.source.principal = { kind: 'guest' } } },
+    }
+    for (const [what, o] of Object.entries(cases)) {
+      const r = await errand(o)
+      assert.deepEqual(r.turn().kinds, ['unknown'], what)
+      assert.equal(await r.use('read', read), 'deny', what)
+      r.end()
+    }
+  })
+
+  test('晚到的话按递的那一刻算：群友的轮递的，读到时主会话换成主人的轮也不算；主人的轮递的，读到时换成群友的轮照样算', async () => {
+    const wide = { schema: 1, mode: 'enforce', allowTools: ['subagent', 'send_message'] }
+    const next = (say) => ({ h }) => { h.emit('turn/start', { turn: 2 }); h.emit('user/message', { ...say, id: 'later' }) }
+    const late = await errand({ say: GROUP_SAYS, gateJson: wide, between: next(OWNER_SAYS) })
+    assert.deepEqual(late.turn().kinds, ['unknown'])
+    late.end()
+    const early = await errand({ gateJson: wide, between: next(GROUP_SAYS) })
+    assert.deepEqual(early.turn().kinds, ['self'])
+    // 正忙着的时候，群友的轮又递来一句：从这一句起，这一轮按认不清
+    const more = early.message('task-2')
+    early.handIn(more)
+    assert.equal(await early.use('read', read), 'allow')
+    early.at('user/message', more)
+    assert.deepEqual(early.turn().kinds, ['self', 'unknown'])
+    assert.equal(await early.use('read', read), 'deny')
+    early.end()
+  })
+
+  test('没办完又塞回收件箱的旧话：按头一次算；重启以后会话还没登记就塞回来的，不算现在派的', async () => {
+    const wide = { schema: 1, mode: 'enforce', allowTools: ['subagent'] }
+    const again = await errand({ say: GROUP_SAYS, gateJson: wide, between: ({ h, handIn, m }) => { h.emit('turn/start', { turn: 2 }); h.emit('user/message', OWNER_SAYS); handIn(m) } })
+    assert.deepEqual(again.turn().kinds, ['unknown'])
+    again.end()
+    const restored = await errand({ agent: false, between: ({ h, handIn, m, agents, made }) => { agents.set('child-1', made); h.emit('turn/start', { turn: 2 }); h.emit('user/message', OWNER_SAYS); handIn(m) } })
+    assert.deepEqual(restored.turn().kinds, ['unknown'])
+    restored.end()
+  })
+
+  test('插件还在载入时到的也一样：已经登记的照算，没登记就塞回来的旧话不算', async () => {
+    for (const [live, kinds] of [[true, ['self']], [false, ['unknown']]]) {
+      const made = { ctx: { tools: { getAll: () => LOOK.map((name) => ({ name })) } } }
+      const agents = new Map(live ? [['child-1', made]] : [])
+      const early = ({ ctx, fishHome }) => {
+        const main = { id: 'session-main', header: { cwd: fishHome } }
+        const child = { id: 'child-1', header: { cwd: fishHome, origin: 'subagent', parentSession: 'session-main' } }
+        const m = { id: 'task-1', content: [], source: { kind: 'agent-message', form: 'relay', senderSessionId: 'session-main' } }
+        const events = [[main, 'turn/start', { turn: 1 }], [main, 'user/message', OWNER_SAYS], [child, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [m] }], null, [child, 'turn/start', { turn: 1 }], [child, 'user/message', m]]
+        events.forEach((e, seq) => { if (e === null) agents.set('child-1', made); else ctx.emitSessionEvent(e[0], { type: e[1], seq: seq + 1, time: 1, data: e[2] }) })
+      }
+      const h = await bootHarness({ services: { agents }, early })
+      assert.deepEqual(h.peekApi.table().sessions.get('child-1').turn.kinds, kinds)
+      h.ctx.dispose()
+    }
+  })
+
+  test('只管那几样看的工具：原话库、回忆、日记就算叫得到，也照旧按认不清', async () => {
+    const dbFile = path.join(TMP, 'fact-runner', 'fact.db')
+    const db = FS.openFactStore(dbFile)
+    FS.ingestFacts(db, [{ factId: 'f-1', seq: 1, refId: 'm1', ts: Date.parse('2026-11-20T09:00:00Z'), channel: `qq:private:${OWNER_QQ}`, speaker: 'owner', role: 'user', kind: 'utterance', body: '天狼星计划不对外讲。', readers: ['owner', 'fish'] }])
+    db.close()
+    const r = await errand({ pluginConfig: { factDb: dbFile } })
+    assert.deepEqual(r.turn().kinds, ['self'])
+    await waitUntil(() => Boolean(r.h.ctx.tools.get('context_search')), 5000, 'context tools')
+    const exec = (name) => ({ callId: 'c-x', name, arguments: { query: '天狼星' }, agent: { session: r.child } })
+    const found = await r.h.ctx.tools.get('context_search').execute({ query: '天狼星' }, exec('context_search'))
+    assert.deepEqual([found.ok, found.items.length], [false, 0])
+    assert.equal(await r.use('her_diary', { mode: 'read' }), 'deny')
+    const post = await r.h.ctx.runPostExecute(exec('her_diary'), { isError: false, content: [{ type: 'text', text: '日记正文' }] })
+    assert.ok(!JSON.stringify(post).includes('日记正文'))
+    r.end()
+  })
+
+  // ---- 它交回来的结果 ----
+  const DANMAKU = { id: 'live-1', content: [{ type: 'text', text: '（直播 · live:danmaku）\n唱一个' }], source: { kind: 'user', rpcId: 'sys-im-live-1700000000502-1-m' } }
+  const relay = (id, kind, senderSessionId, principal) => ({ id, content: [{ type: 'text', text: '看完了，第三页写着' }], source: { kind, senderSessionId, ...(principal === undefined ? {} : { principal }) } })
+  /** 进主会话的收件箱。真宿主上跑完的那条先收掉（agents 里就没有了），结果才递；没跑完就递回来的（agent-message）它还在 */
+  function back(r, { id = 'done-1', kind = 'subagent-settled', from = 'child-1', principal, into } = {}) {
+    if (kind === 'subagent-settled') { r.at('turn/end', { turn: 1, reason: { kind: 'completed' } }); r.agents.clear() }
+    const m = relay(id, kind, from, principal)
+    const data = { target: 'next-turn', start: 0, inserted: [m] }
+    if (into === undefined) r.h.emit('agent/inbox/spliced', data)
+    else r.h.ctx.emitSessionEvent(into, { type: 'agent/inbox/spliced', seq: 1, time: 1, data })
+    return m
+  }
+  let turns = 100
+  /** 主会话新的一轮，读到这几条；回这一轮的种类 */
+  function mainTurn(r, ...said) {
+    r.h.emit('turn/end', { turn: turns, reason: { kind: 'completed' } })
+    r.h.emit('turn/start', { turn: ++turns })
+    for (const m of said) r.h.emit('user/message', m)
+    return r.h.peekApi.table().sessions.get('session-main').turn.kinds
+  }
+  const mainUse = async (r, name, args = {}) => (await r.h.ctx.runPreExecute(r.h.makeExec(name, args))).kind
+  const heard = (r, m) => { r.at('user/message', m) }
+
+  test('交回来的结果：从头到尾只听过她自己的话，就按她自己的算；单独引起一轮时翻得了日记，接着派的活也算她自己的', async () => {
+    const more = (r) => {
+      for (const kind of ['agent-instructions', 'time-context']) heard(r, { id: kind, content: [], source: { kind } }) // 宿主自己写的，不是谁说的话
+      r.h.emit('turn/start', { turn: 2 })
+      r.h.emit('user/message', { ...HERSELF, id: 'wake-2' })
+      const m = r.message('task-2')
+      r.handIn(m)
+      heard(r, m)
+    }
+    for (const [o, b, then] of [[{}, {}], [{ say: HERSELF }, {}], [{ header: { parentSession: 'main' } }, { from: 'session-child-1' }], [{}, { kind: 'agent-message' }], [{}, {}, more]]) {
+      const r = await errand(o)
+      then?.(r)
+      r.h.ctx.tools.register({ name: 'subagent' })
+      assert.deepEqual(mainTurn(r, back(r, b)), ['self'])
+      assert.equal(await mainUse(r, 'her_diary', { mode: 'read' }), 'allow')
+      assert.equal(await mainUse(r, 'subagent', { prompt: '再看一页' }), 'allow')
+      // 在这一轮里接着派一个
+      const next = { id: 'child-2', header: { ...r.child.header } }
+      const say = (type, data) => r.h.ctx.emitSessionEvent(next, { type, seq: 1, time: 1, data })
+      const m = r.message('task-9')
+      r.agents.set('child-2', { ctx: { tools: { getAll: () => LOOK.map((name) => ({ name })) } } })
+      say('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [m] })
+      say('turn/start', { turn: 1 })
+      say('user/message', m)
+      assert.deepEqual(r.h.peekApi.table().sessions.get('child-2').turn.kinds, ['self'])
+      r.end()
+    }
+  })
+
+  test('交回来的结果：差一样就照旧按认不清挡', async () => {
+    const wide = { schema: 1, mode: 'enforce', allowTools: ['subagent', 'send_message'] }
+    const other = (r) => ({ id: 'session-other', header: { cwd: r.h.fishHome } })
+    const again = (r) => {
+      r.h.emit('turn/start', { turn: 2 })
+      r.h.emit('user/message', { ...OWNER_SAYS, id: 'say-2' })
+      const m = r.message('task-2')
+      r.handIn(m)
+      heard(r, m)
+    }
+    const cases = {
+      '别的会话递来的话': [{}, { kind: 'agent-message', from: 'session-other' }],
+      '群友的轮派出去的': [{ say: GROUP_SAYS, gateJson: wide }, {}],
+      '没从头看着的（重启以后接着跑的、带着别处记录分出来的）': [{ first: 2 }, {}],
+      '中间听过主人在那边直接说的一句': [{}, {}, (r) => heard(r, OWNER_SAYS)],
+      '中间听过群友的一句': [{}, {}, (r) => heard(r, GROUP_SAYS)],
+      '中间听过认不清的一句': [{}, {}, (r) => heard(r, { id: 'odd', content: [], source: { kind: 'brand-new-source' } })],
+      '中间听过别的会话递的一句': [{}, {}, (r) => { const m = relay('x-1', 'agent-message', 'session-other'); r.handIn(m); heard(r, m) }],
+      '中间有人点了「继续」': [{}, {}, (r) => heard(r, { id: 'again', content: [], source: { kind: 'retry' } })],
+      '听过别的以后，又换她派了一句': [{}, {}, (r) => { heard(r, GROUP_SAYS); again(r) }],
+      '听过别的以后，下一轮又换她派了一句': [{}, {}, (r) => {
+        heard(r, GROUP_SAYS)
+        r.at('turn/end', { turn: 1, reason: { kind: 'completed' } })
+        r.at('turn/start', { turn: 2 })
+        again(r)
+        assert.deepEqual(r.turn().kinds, ['self'], '那一轮照样是她自己的')
+      }],
+      '它的事件漏了一条': [{}, {}, (r) => {
+        const hook = globalThis[Symbol.for('fish-ledger/test')]
+        hook.throwAt = new Set(['gateReduce'])
+        r.at('assistant/message', {})
+        delete hook.throwAt
+      }],
+      '还没开头就漏了一条': [{ between: ({ h }) => {
+        const hook = globalThis[Symbol.for('fish-ledger/test')]
+        hook.throwAt = new Set(['gateReduce'])
+        h.ctx.emitSessionEvent({ id: 'child-1', header: { cwd: h.fishHome, origin: 'subagent', parentSession: 'session-main' } }, { type: 'user/message', seq: 1, time: 1, data: GROUP_SAYS })
+        delete hook.throwAt
+      } }, {}],
+      '没跑完就递回来，手上多了别的工具': [{}, { kind: 'agent-message' }, (r) => r.agents.set('child-1', { ctx: { tools: { getAll: () => [...LOOK, 'im_send'].map((name) => ({ name })) } } })],
+      '宿主写明是别人递的': [{}, { principal: { kind: 'guest' } }],
+    }
+    for (const [what, [o, b, between]] of Object.entries(cases)) {
+      const r = await errand(o)
+      between?.(r)
+      assert.deepEqual(mainTurn(r, back(r, b)), ['unknown'], what)
+      assert.equal(await mainUse(r, 'her_diary', { mode: 'read' }), 'deny', what)
+      r.end()
+    }
+    // 只递给派它的主会话才算
+    const r = await errand()
+    const side = other(r)
+    const m = back(r, { into: side })
+    r.h.ctx.emitSessionEvent(side, { type: 'turn/start', seq: 2, time: 1, data: { turn: 1 } })
+    r.h.ctx.emitSessionEvent(side, { type: 'user/message', seq: 3, time: 1, data: m })
+    assert.deepEqual(r.h.peekApi.table().sessions.get('session-other').turn.kinds, ['unknown'], '别的会话收到的')
+    // 主会话换成了那一条：它不是派活的那条，照样不算
+    fs.writeFileSync(path.join(r.h.fishHome, '..', 'home.json'), JSON.stringify({ sessionId: 'session-other', v: 2 }))
+    await sleep(1100)
+    const m2 = back(r, { id: 'done-2', into: side })
+    r.h.ctx.emitSessionEvent(side, { type: 'turn/start', seq: 4, time: 1, data: { turn: 2 } })
+    r.h.ctx.emitSessionEvent(side, { type: 'user/message', seq: 5, time: 1, data: m2 })
+    assert.deepEqual(r.h.peekApi.table().sessions.get('session-other').turn.kinds, ['unknown'], '换了主会话')
+    assert.deepEqual(mainTurn(r, back(r, { id: 'done-3' })), ['unknown'], '派活的那条不再是主会话了')
+    r.end()
+  })
+
+  test('交回来的结果：按进收件箱的那一刻算，塞回来几次都按头一次；之后它听了别人的，只管后来的那份', async () => {
+    const r = await errand()
+    const m = back(r, { kind: 'agent-message' })
+    heard(r, GROUP_SAYS)
+    r.h.emit('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [m] })
+    assert.deepEqual(mainTurn(r, m), ['self'])
+    const later = back(r, { id: 'done-2' })
+    assert.deepEqual(mainTurn(r, later), ['unknown'])
+    assert.deepEqual(mainTurn(r, m, later), ['self', 'unknown'])
+    r.end()
+    // 头一次就不算的（重启以前的旧结果），后来同一条会话又派上了活，也不翻案
+    const old = relay('done-0', 'subagent-settled', 'child-1')
+    const again = await errand({ before: ({ h }) => h.emit('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [old] }) })
+    again.h.emit('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [old] })
+    assert.deepEqual(mainTurn(again, old), ['unknown'])
+    assert.deepEqual(mainTurn(again, back(again)), ['self'])
+    // 没看见它进收件箱的
+    assert.deepEqual(mainTurn(again, relay('done-3', 'subagent-settled', 'child-1')), ['unknown'])
+    again.end()
+  })
+
+  test('交回来的结果和群友、弹幕的话排进同一轮：照挡；插进主人的轮：照放', async () => {
+    const r = await errand()
+    const m = back(r)
+    for (const said of [GROUP_SAYS, DANMAKU]) {
+      const kinds = mainTurn(r, m, said)
+      assert.ok(kinds.includes('self') && kinds.length === 2)
+      assert.equal(await mainUse(r, 'her_diary', { mode: 'read' }), 'deny')
+    }
+    assert.deepEqual(mainTurn(r, { ...OWNER_SAYS, id: 'say-3' }, m), ['owner', 'self'])
+    assert.equal(await mainUse(r, 'her_diary', { mode: 'read' }), 'allow')
+    assert.equal(r.h.peekApi.status().effective, 'enforce')
+    r.end()
+  })
+
+  test('主人的轮里，认不清的来路都看得见（会话之间递的、看分享的人、经 /say 递的）：照挡，门不退步；还有别的认不清的、判定自己出错的，照旧退', async () => {
+    const odd = (kind, principal) => ({ id: `odd-${kind}`, content: [{ type: 'text', text: '一句' }], source: { kind, ...(principal === undefined ? {} : { principal }) } })
+    const RELAYED = ['agent-message', 'subagent-settled', 'team-message', 'session-auto-resume']
+    const run = async (said, brokenJudge) => {
+      const r = await errand()
+      const kinds = mainTurn(r, { ...OWNER_SAYS, id: 'say-4' }, ...said)
+      assert.deepEqual(kinds, ['owner', 'unknown'])
+      const exec = r.h.makeExec('her_recall', { query: '约定' })
+      const hook = globalThis[Symbol.for('fish-ledger/test')]
+      if (brokenJudge) { globalThis[Symbol.for('fish-ledger/bridge-gate')].bySession.set('session-main', r.h.peekApi.table().sessions.get('session-main').turn); hook.throwAt = new Set(['gateJudge']) }
+      const got = [(await r.h.ctx.runPreExecute(exec)).kind, await mainUse(r, 'her_diary', { mode: 'read' })]
+      delete hook.throwAt
+      const st = r.h.peekApi.status()
+      const verdict = globalThis[Symbol.for('fish-ledger/gate-verdicts')].get(exec)
+      const down = fs.existsSync(path.join(r.h.ledgerRoot, 'plugin', 'gate-state.json'))
+      r.end()
+      return { got, down, effective: st.effective, blocked: st.ownerPresentBlocked, misblocked: st.ownerMisblock + st.misblockOneSided, uncertainKinds: verdict.uncertainKinds }
+    }
+    for (const said of [...RELAYED.map((k) => [odd(k)]), RELAYED.map((k) => odd(k))]) {
+      assert.deepEqual(await run(said), { got: ['deny', 'deny'], down: false, effective: 'enforce', blocked: 2, misblocked: 0, uncertainKinds: said.map((m) => `kind|${m.source.kind}`).sort() })
+    }
+    // 别人在主人的轮里插一句，门不能因此放松
+    const viewer = { id: 'odd-viewer', content: [{ type: 'text', text: '一句' }], source: { kind: 'user', clientTimeZone: 'UTC', principal: { kind: 'guest' } } }
+    const sayGuest = { id: 'odd-say', content: [{ type: 'text', text: '一句' }], source: { kind: 'user', rpcId: 'say-2026-11-16-1-1' } }
+    for (const [said, uncertainKinds] of [[[viewer], ['principal|user']], [[sayGuest], ['say|user']], [[odd('agent-message', { kind: 'guest' }), sayGuest, odd('subagent-settled')], ['kind|subagent-settled', 'principal|agent-message', 'say|user']]]) {
+      assert.deepEqual(await run(said), { got: ['deny', 'deny'], down: false, effective: 'enforce', blocked: 2, misblocked: 0, uncertainKinds })
+    }
+    const slipped = { got: ['allow', 'allow'], down: true, effective: 'enforce+uncertain-only', blocked: 0, misblocked: 1 }
+    for (const said of [[odd('user-question-reply')], [odd('subagent-settled'), odd('brand-new-source')], [viewer, odd('brand-new-source')]]) {
+      const { uncertainKinds, ...rest } = await run(said)
+      assert.deepEqual(rest, slipped, uncertainKinds.join())
+    }
+    const { uncertainKinds, ...rest } = await run([odd('subagent-settled')], true)
+    assert.deepEqual(rest, slipped, '判定自己出错')
+    // 桥说有认不清的、没说是哪种：说不准，照旧退
+    const r = await errand()
+    mainTurn(r, { ...OWNER_SAYS, id: 'say-5' })
+    const own = r.h.peekApi.table().sessions.get('session-main').turn
+    globalThis[Symbol.for('fish-ledger/bridge-gate')].bySession.set('session-main', { ...own, kinds: ['owner', 'unknown'] })
+    assert.equal(await mainUse(r, 'her_recall', { query: '约定' }), 'allow')
+    assert.equal(r.h.peekApi.status().effective, 'enforce+uncertain-only')
+    r.end()
   })
 })
