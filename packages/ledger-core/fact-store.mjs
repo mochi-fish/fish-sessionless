@@ -19,7 +19,7 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
-import { addContext, bestSpot, judge, nameParts, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, weighUnits, without } from './fact-rank.mjs'
+import { addContext, bestSpot, cutNames, judge, liftLatest, MENTIONED, nameParts, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, weighUnits, without } from './fact-rank.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
 export const DEFAULT_TZ_OFFSET_MIN = 540 // 0.2.6 以前建的库都按 UTC+9；新库按建库那台机器，存在库里（见 factTzOffsetMin）
@@ -538,6 +538,7 @@ export function parseFactQuery(rawQuery) {
 
   const cleaned = stripQuestionNoise(posSegments.join(' '))
   const positiveRuns = []
+  const lone = [] // 「小林的猫」里的猫：关键词查询不看，整句提问要找的常常就是它
   const termGroups = []
 
   const segs = cleaned ? cleaned.split(/\s+/).filter(Boolean) : []
@@ -573,6 +574,8 @@ export function parseFactQuery(rawQuery) {
             const ch = contentChars[0]
             positiveRuns.push(ch)
             termGroups.push(`u${ch.charCodeAt(0).toString(16)}`)
+          } else if (contentChars.length === 1) {
+            lone.push(contentChars[0])
           }
         }
         i = j
@@ -625,7 +628,7 @@ export function parseFactQuery(rawQuery) {
     ftsQuery = `${ftsQuery} NOT ${nt}`
   }
 
-  return { empty: false, ftsQuery, positiveRuns, negativeTerms, asked: posSegments.join(' ') }
+  return { empty: false, ftsQuery, positiveRuns, lone, negativeTerms, asked: posSegments.join(' ') }
 }
 
 export function normalizeReadersList(readers) {
@@ -2347,6 +2350,9 @@ function rankKeywords(rows, parsed) {
   return ranked
 }
 
+/** 数一个人说过多少行，最多数到这么多：每一行都要判一次受众，主人说过几万句时全数一遍要一百多毫秒。 */
+const SPOKEN_COUNT_CAP = 5000
+
 /**
  * 整句提问（算法见 fact-rank.mjs）。一条原话几乎不可能含有大半个问句，所以只看对上的词有多少分量，不按比例拦掉。
  *
@@ -2354,7 +2360,7 @@ function rankKeywords(rows, parsed) {
  * 词频要是按整张表数，群里的人问一句，翻出来的条数会随着别人私聊里有没有那个词变。
  */
 function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker }) {
-  const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
+  const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts, f.speaker AS speaker FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
   const containing = db.prepare(ftsUsesRowid(db)
     ? 'SELECT rowid AS n FROM facts_fts WHERE facts_fts MATCH ?'
     : `SELECT f.rowid AS n FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ?`)
@@ -2364,7 +2370,7 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const collect = (more) => {
     if (more.length === 0) return
     for (const r of visible.all(more.map(unitFts).join(' OR '), ...params)) {
-      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), has: [] })
+      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), speaker: String(r.speaker), has: [] })
     }
     for (const unit of more) {
       const i = units.push(unit) - 1
@@ -2379,62 +2385,63 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   collect(uncovered(plan, new Map(units.map((u, i) => [u.key, df[i]]))))
 
   const total = Number(db.prepare('SELECT max(rowid) AS n FROM facts').get()?.n ?? 0)
-  let weights = weighUnits(units, df, total)
-  const candidates = []
-  for (const hit of found.values()) {
+  const candidates = [...found.values()]
+  // 问的是谁的事，要在挑出 fetchCap 条之前认：库一大，光是别人说的就能把名额占满，他自己说的一条都进不来
+  const subject = subjectOf(parsed.asked, candidates.map((hit) => hit.speaker), asker)
+  const names = subject?.names ?? []
+  const nameIn = (row) => subject?.who.get(row.speaker) ?? ''
+  const topicRuns = cutNames(plan.runs, names)
+  const parts = nameParts(units, topicRuns, names)
+  // 存的原话里没有说话人的名字，名字在 speaker 那一栏：这个人说的每一行都算写着自己的名字。
+  // 他一共说过多少行：不多就真数；数到上限还没完，就拿翻到的里面他占几成来估（库大时翻到的也多，估得准）
+  const countSpoken = db.prepare(`SELECT count(*) AS n FROM (SELECT 1 FROM facts f WHERE f.speaker = ? AND ${whereSql} LIMIT ${SPOKEN_COUNT_CAP})`)
+  const counts = [...(subject?.who ?? [])].map(([speaker, name]) => (name ? Number(countSpoken.get(speaker, ...params).n) : 0))
+  const spoken = Math.max(counts.reduce((a, n) => a + n, 0), counts.includes(SPOKEN_COUNT_CAP) ? total * candidates.filter(nameIn).length / candidates.length : 0)
+  const weights = without(weighUnits(units, df.map((d, i) => (parts[i] === 'name' ? d + spoken : d)), total), parts.map((p) => p === 'edge'))
+  // 对没对上要看问的那件事：光对上名字不算
+  const topic = without(weights, parts.map(Boolean))
+  // 每个名字由哪几个单位拼成，一行里全有就算提到了他。这时还没取正文，不能直接在正文里找
+  const nameUnits = names
+    .map((name) => units.flatMap((u, i) => (parts[i] === 'name' && u.key.length > 1 && name.includes(u.key) ? [i] : [])))
+    .filter((at) => at.length > 0)
+  for (const hit of candidates) {
     hit.has = units.map((_, i) => hit.has[i] === true)
-    Object.assign(hit, judge(hit.has, weights))
-    candidates.push(hit)
+    Object.assign(hit, judge(hit.has, topic), { about: 1 })
+    if (!subject) continue
+    const mentioned = nameUnits.some((at) => at.every((i) => hit.has[i]))
+    if (!subject.who.has(hit.speaker)) hit.about = names.length === 0 ? NOT_ASKER : mentioned ? MENTIONED : NOT_NAMED
+    const name = nameIn(hit)
+    hit.share = hit.about * judge(hit.has.map((yes, i) => yes || (parts[i] === 'name' && name.includes(units[i].key))), weights).share
+    // 只提到名字的也列出来，标成只对上一部分：问「小林去哪了」，答的可能是「小林出差了」
+    hit.relevant ||= mentioned
+    // 说「我」的不在这里降：她照抄主人的问句时，「我」是主人，那句对全了就是对全了
+    hit.whole &&= hit.about !== NOT_NAMED
   }
   candidates.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
   const picked = new Map(candidates.slice(0, fetchCap).map((hit) => [hit.n, hit]))
   const loaded = new Map()
   const rowStmt = db.prepare(`SELECT ${select}, 0.0 AS bm25_raw FROM facts f WHERE f.rowid IN (SELECT value FROM json_each(?))`)
   for (const row of rowStmt.all(JSON.stringify([...picked.keys()]))) loaded.set(row.row_no, row)
-
-  // 问的是谁的事。说话人只看翻到的这些行里的，都是看得见的
-  const subject = subjectOf(parsed.asked, [...loaded.values()].map((row) => String(row.speaker)), asker)
-  const nameIn = (row) => subject?.who.get(String(row.speaker)) ?? ''
-  if (subject) {
-    // 存的原话里没有说话人的名字，名字在 speaker 那一栏：这个人说的每一行都算写着自己的名字
-    const parts = nameParts(units, plan.runs, subject.names)
-    const by = db.prepare(`SELECT count(*) AS n FROM facts f WHERE f.speaker = ? AND ${whereSql}`)
-    const spoken = [...subject.who].reduce((a, [speaker, name]) => a + (name ? Number(by.get(speaker, ...params).n) : 0), 0)
-    weights = without(weighUnits(units, df.map((d, i) => (parts[i] === 'name' ? d + spoken : d)), total), parts.map((p) => p === 'edge'))
-    // 对没对上要看问的那件事：光对上名字不算
-    const topic = without(weights, parts.map(Boolean))
-    const other = subject.names.length > 0 ? NOT_NAMED : NOT_ASKER
-    for (const [n, hit] of picked) {
-      const row = loaded.get(n)
-      if (!row) continue
-      const { relevant, whole } = judge(hit.has, topic)
-      const name = nameIn(row)
-      hit.about = subject.who.has(String(row.speaker)) || subject.names.some((x) => String(row.body).toLowerCase().includes(x)) ? 1 : other
-      const { share } = judge(hit.has.map((yes, i) => yes || (parts[i] === 'name' && name.includes(units[i].key))), weights)
-      Object.assign(hit, { share: share * hit.about, relevant, whole: whole && hit.about === 1 })
-    }
-  }
-  const order = [...picked.values()]
-  if (subject) order.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
-  const rows = dedupeCrossSourceMirrors(order.map((hit) => loaded.get(hit.n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
+  const rows = dedupeCrossSourceMirrors([...picked.keys()].map((n) => loaded.get(n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
 
   const near = rows.slice(0, RANK_ROWS)
   const own = scoreOwn(near.map((row) => (nameIn(row) ? { ...row, body: `${nameIn(row)} ${row.body}` } : row)), weights)
   const entries = near.map((row, i) => {
     const hit = picked.get(row.row_no)
-    const check = scoreRunIntegrity(textOf(row), plan.runs, [], { strict: false })
+    const check = scoreRunIntegrity(textOf(row), topicRuns, [], { strict: false })
     return {
       row, id: Number(row.row_no), channel: String(row.channel), ts: hit.ts, tf: own[i].tf,
-      base: own[i].own * (1 + 0.5 * check.exactRatio) * (subject?.names.length === 0 ? hit.about : 1),
+      // 问「我」的：别人的长回答不光自己打折，给前后句子加的分也要跟着少
+      base: own[i].own * (1 + 0.5 * check.exactRatio) * (hit.about === NOT_ASKER ? NOT_ASKER : 1),
       share: hit.share, relevant: hit.relevant, whole: hit.whole,
     }
   })
   const nextStmt = db.prepare('SELECT rowid AS n FROM facts WHERE channel = ? AND ts >= ? AND tombstoned = 0 AND NOT (ts = ? AND rowid <= ?) ORDER BY ts ASC, rowid ASC LIMIT 1')
   addContext(entries, weights, (a, b) => Number(nextStmt.get(a.channel, a.ts, a.ts, a.id)?.n) === b.id)
-  if (subject) for (const e of entries) e.score *= picked.get(e.id).about
   const out = ({ row, ts, share, whole }, score) => ({ row, ts, share, score, coverage: Math.round(share * 100), partial: !whole })
-  const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score))
-  if (plan.latest || (plan.still && subject)) preferLatest(ranked)
+  const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score * picked.get(e.id).about))
+  if (plan.latest) preferLatest(ranked)
+  else if (plan.still && subject) liftLatest(ranked, (r) => subject.who.has(String(r.row.speaker)))
   // 没细算的尾巴接在后面，彼此按对上的分量排，一样的新的在前
   const floor = ranked.reduce((m, r) => Math.min(m, r.score), 1)
   const tail = rows.slice(RANK_ROWS).map((row) => ({ ...picked.get(row.row_no), row })).filter((hit) => hit.relevant)
@@ -2579,7 +2586,7 @@ export function searchFacts(db, opts = {}) {
     const select = `f.rowid AS row_no, f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
                f.role, f.kind, f.topic, f.body, f.unfolded, f.meta_json,
                ${normSel}, ${strippedSel}`
-    const plan = parsed.empty ? null : planQuestion(parsed.asked, parsed.positiveRuns)
+    const plan = parsed.empty ? null : planQuestion(parsed.asked, parsed.positiveRuns, parsed.lone)
     let scored
     let truncated
     let weights = null
