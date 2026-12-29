@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // 跑分的入口，用法见 README.md。只用编的数据，只连本机，自己开一个临时的家，跑完删掉。
 import { fork } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compare, compareTable, makeReport, table, validate, verdict } from './lib.mjs'
 
@@ -31,6 +31,7 @@ function options() {
   if (values.smoke && values.full) fail('--smoke 和 --full 只能选一个')
   // 残缺的基线以后拿来比，会有一堆条目悄悄没比到
   if (values['write-baseline'] && (values.only || values.smoke)) fail('基线要整份、用平常的大小跑，别带 --only 或 --smoke')
+  if (values.json && !existsSync(dirname(resolve(values.json)))) fail(`要存到的目录不在：${dirname(resolve(values.json))}`)
   return { ...values, mode: values.smoke ? 'smoke' : values.full ? 'full' : 'default' }
 }
 
@@ -47,9 +48,11 @@ function sandboxEnv(tmp) {
   }
 }
 
+let child
+let stopped = false
 const runArea = (area, opts, env) => new Promise((done, broke) => {
   let results
-  const child = fork(join(HERE, 'child.mjs'), [JSON.stringify({ area, ...opts })], { env, execArgv: ['--no-warnings'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
+  child = fork(join(HERE, 'child.mjs'), [JSON.stringify({ area, ...opts })], { env, execArgv: ['--no-warnings'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
   child.on('message', (r) => { results = r })
   child.on('error', broke)
   child.on('exit', (code, signal) => (code === 0 && results ? done(results) : broke(new Error(`${area} 这一区没跑完（${signal ?? code}）`))))
@@ -63,13 +66,14 @@ if (opts.compare) {
   if (bad.length > 0) fail(`要比的那份不对：${bad.join('；')}`)
 }
 
-// 按 Ctrl+C：子进程先停，这边接着走完，把临时目录删掉
-process.on('SIGINT', () => {})
+// 按 Ctrl+C 或被人停掉：先停子进程，这边接着走完，把临时目录删掉
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child?.kill() })
 const results = []
 const tmp = mkdtempSync(join(tmpdir(), 'fish-speed-'))
 try {
   const env = sandboxEnv(tmp)
   for (const [area, prefixes] of Object.entries(AREAS)) {
+    if (stopped) throw new Error('中途停了')
     if (!prefixes.some((p) => `${p}.`.startsWith(opts.only) || opts.only.startsWith(`${p}.`))) continue
     const t0 = performance.now()
     results.push(...await runArea(area, { mode: opts.mode, only: opts.only, dshFish: opts['dsh-fish'] }, env))

@@ -109,7 +109,7 @@ const REL = 0.3
 const NOISE = { ms: 1, 次: 2 }
 export const main = (r) => r.value ?? r.p50
 
-/** 和存着的那份比。speed 要相对、绝对两样都超了才算慢；quality 低一点就算 */
+/** 和存着的那份比。quality 低一点就算变差；speed 要相对、绝对两样都超了才算 */
 export function compare(base, now, { margin = REL } = {}) {
   const envDiff = Object.keys(now.env).filter((k) => now.env[k] !== base.env?.[k])
   const old = new Map(base.results.map((r) => [keyOf(r), r]))
@@ -118,9 +118,15 @@ export function compare(base, now, { margin = REL } = {}) {
     const b = old.get(keyOf(r))
     old.delete(keyOf(r))
     if (!b) { rows.push({ r, state: 'new' }); continue }
-    const worse = r.better === 'lower' ? main(r) - main(b) : main(b) - main(r)
-    const bad = r.kind === 'quality' ? worse > 0 : worse > margin * Math.abs(main(b)) && worse > (NOISE[r.unit] ?? 0)
-    rows.push({ r, b, state: bad ? 'worse' : -worse > margin * Math.abs(main(b)) ? 'better' : 'same' })
+    const moved = (was, is) => {
+      const worse = r.better === 'lower' ? is - was : was - is
+      const far = r.kind === 'quality' ? worse !== 0 : Math.abs(worse) > margin * Math.abs(was) && Math.abs(worse) > (NOISE[r.unit] ?? 0)
+      return !far ? 'same' : worse > 0 ? 'worse' : 'better'
+    }
+    let state = moved(main(b), main(r))
+    // 别的活抢 CPU 时，中间那次会慢，最快那次不大动；代码真慢了，两个都动
+    if (r.min !== undefined && b.min !== undefined && moved(b.min, r.min) !== state) state = 'same'
+    rows.push({ r, b, state })
   }
   return { envDiff, rows, gone: [...old.values()] }
 }

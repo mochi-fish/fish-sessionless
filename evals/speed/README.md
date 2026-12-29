@@ -20,7 +20,7 @@ node evals/speed/run.mjs --full     # 二十万条原话、三万条消息，几
 | `--json <文件>` | 把结果存下来 |
 | `--compare <文件>` | 和存过的一份比 |
 | `--write-baseline` | 存成 `evals/speed/baseline.json`，以后拿它比 |
-| `--strict-speed` | 比的时候，变慢也算不过 |
+| `--strict-speed` | 比的时候，变慢也算不过（得是同一种机器、同一个 Node） |
 | `--dsh-fish <目录>` | 顺便跑 [recall-eval](../recall-eval/README.md)，要给一份 dsh-fish 的包目录 |
 
 ## 怎么比
@@ -30,7 +30,7 @@ node evals/speed/run.mjs --json before.json      # 改之前
 node evals/speed/run.mjs --compare before.json   # 改之后
 ```
 
-id 和条件都一样的才放在一起比。快慢要比以前差三成、又差出一毫秒，才标「变差」；只提醒，不算失败，除非带了 `--strict-speed`。换了机器或 Node 版本会先说一声，这时快慢只能当参考。对不对的那些低一点就算变差。
+id 和条件都一样的才放在一起比。对不对的那些低一点就算变差。快慢要差出三成、又差出一毫秒，中间那次（p50）和最快那次都这样，才标「变差」：只有中间那次慢，多半是机器忙。变慢只提醒，不算失败，除非带了 `--strict-speed`。换了机器或 Node 版本会先说一声，这时快慢只能当参考。
 
 退出码：0 是过了，1 是质量变差或没过底线，2 是没跑成。
 
