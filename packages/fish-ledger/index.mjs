@@ -1,4 +1,4 @@
-// fish-ledger 0.2.6（各版改了什么见同目录 CHANGELOG.md）—— P0 证据账的插件一路（见 docs/zh/evidence-ledger.md）加上 P1「工具的门」（见 docs/zh/audience-gate.md）。
+// fish-ledger（各版改了什么见同目录 CHANGELOG.md）—— P0 证据账的插件一路（见 docs/zh/evidence-ledger.md）加上 P1「工具的门」（见 docs/zh/audience-gate.md）。
 // 账行的名字、字段、文件格式和桥、代理共用，不随手改。P1 加的段落都标了「P1」。
 //
 // P1（门）：
@@ -31,6 +31,7 @@
 //   另外 counts 里多两个数：internalErrors（自己的 try 兜住的次数）、stateWriteFailed（心跳 / 用量文件没写成）。
 // - 没有根（missing）、meta / salt 不对时不拿锁、不写；每次心跳再试着开一次（根后来建好了就接上）。
 // - 定根用的 FISH_LEDGER_DIR、DSH_HOME、DSH_FISH_HOME 和家目录都在 apply 那一刻取下来；核心是异步载入的，载完时不再读 process.env。
+//   她的家（FISH_HOME）也是那一刻定的，搬了家要重启。
 // - usage 行的 provider / model 先取这个会话最近一次 request/context；插件起来以后还没见过的，退到 assistant 消息自带的 source。
 // - 当天用量每次心跳每条流最多读 2 MiB，读不完下一次接着读（usage-daily.json 坏了要重读时，不在主线程上一口气读几百 MiB）。
 //   窗口里一个完整行都没有、窗口又比单行上限大（外来的超长半截）时跳过这一段，免得游标卡死。
@@ -63,10 +64,19 @@
 //
 // 0.2.6：配 audience 1.4.4（认 VRChat：种类 vrc、工具表的 vrc 一行）。插件这边不用另写：种类、表、判定都从 audience 来，
 // byKind 的计数照 AUDIENCE_KINDS 建（多一个 vrc）。和桥嵌的 audience 版本不一样时照旧计 versionSkew。
+//
+// 0.3.0：
+// - 她的家和 @mochi-fish/config 的 fishHomeDir 一个认法，搬过家的也认得；插件配置多一个 fishHome（dsh-fish 用 root 指到别处时写）。
+//   数据目录是个链接时，宿主把会话的 cwd 记成真地址，也认得了（以前正好等于真地址的不认，门就不管）。
+// - 往宿主日志里说话（say）：起来以后说一次门、账本、身份、她的家各是什么样；门自己退了一步、和桥的 audience 版本不一样，各说一次。
+//   只写路径和状态词，不写号、不写消息；要人动手的那几句终端上也写一份。
+// - 她派出去跑腿的子会话（fish-subagent 收窄过的）：交代的话按派它的那一轮算，见 herWords。只有主人或她自己的轮派的才算她自己的，别的照旧按认不清。
+//   它交回来的结果（subagent-settled、agent-message）也一样：它从头到尾只听过她自己的话才算，见 noteHanded、noteHeard。
+// - 一轮里认不清的来路都看得见（TRACED：会话之间递的话、看分享的人、经 /say 递的群友和来客）：照挡，门不因此退一步。
 
 import nodeFs from 'node:fs'
 import nodeDns from 'node:dns' // 0.2.2：audience 1.4.0 的 url-public 要解析（promises.lookup 每次现取）
-import { join, dirname, resolve, isAbsolute, sep, win32 } from 'node:path'
+import { join, basename, dirname, resolve, isAbsolute, sep, win32 } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module' // 0.2.4：没有 import.meta.resolve 的运行时用它解析裸名
@@ -77,7 +87,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.2.14' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
+const PLUGIN_VERSION = '0.3.0' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -96,6 +106,8 @@ const TEST_SYM = Symbol.for('fish-ledger/test') // 同核心的 SYM.test；throw
 const GATE_VERDICTS_SYM = Symbol.for('fish-ledger/gate-verdicts') // WeakMap<exec, 判定>：只有插件写
 const BRIDGE_GATE_SYM = Symbol.for('fish-ledger/bridge-gate') // 桥发布、插件只读（5.2）
 const GATE_EVENT_TYPES = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message'])
+const INBOX_EVENT = 'agent/inbox/spliced' // 消息进了某条会话的收件箱（还没轮到它看）
+const HANDED_MAX = 4096
 const BOOT_EVENTS_MAX = 4096 // audience 载完以前存着的事件；超了丢最老的，被丢过的会话载完以后整个按「表丢了」
 const EXEC_SEEN_MAX = 4096 // tools/execute 看到的 callId（6.4）
 const ROUNDS_SEEN_MAX = 256
@@ -236,6 +248,38 @@ function identitySourceOf(config, env) {
     return null
   }
 }
+/**
+ * 0.3.0：dsh-fish 的数据目录。和 @mochi-fish/config 的 fishHomeDir 一个认法：环境变量 DSH_FISH_HOME → 搬家时记的位置
+ * （DSH_FISH_LOCATION 或 ~/.dsh-fish-location.json 里的 root）→ ~/.dsh-fish。apply 那一刻就要，而 config 是后面才载的、还可能不在，
+ * 所以这里自带一份；测试逐格和它比。
+ */
+function fishRootOf(env, home) {
+  if (isStrNE(env.DSH_FISH_HOME)) return env.DSH_FISH_HOME
+  try {
+    const at = isStrNE(env.DSH_FISH_LOCATION) ? env.DSH_FISH_LOCATION : join(home, '.dsh-fish-location.json')
+    const st = nodeFs.statSync(at)
+    if (st.isFile() && st.size <= 65_536) {
+      const moved = JSON.parse(nodeFs.readFileSync(at, 'utf8').replace(/^\ufeff/, ''))?.root
+      if (typeof moved === 'string' && isAbsolute(moved.trim())) return moved.trim()
+    }
+  } catch {
+    /* 没搬过，或者读不懂：缺省位置 */
+  }
+  return join(home, '.dsh-fish')
+}
+/**
+ * 她的家（数据目录下的 home）→ { dir, bad }。插件配置写了 fishHome 就用它，写法和桥一样是 home 这一层；写成数据目录也认。
+ * 最后一段叫 home 的先看上一层有没有 home.json：她自己能往家里放文件，不能让里面的东西把家认到更深一层去。
+ */
+function herHomeOf(config, env, home) {
+  const raw = isObj(config) ? config.fishHome : undefined
+  const given = isStrNE(raw) ? tildeOf(raw, home) : ''
+  if (!isAbsolute(given)) return { dir: join(resolve(fishRootOf(env, home)), 'home'), bad: raw !== undefined && raw !== null && raw !== '' }
+  const p = resolve(given)
+  const has = (dir) => { try { return nodeFs.existsSync(join(dir, 'home.json')) } catch { return false } }
+  const isHome = basename(p).toLowerCase() === 'home' && (has(dirname(p)) || !has(p))
+  return { dir: isHome ? p : join(p, 'home'), bad: false }
+}
 /** 写到旁边再改名（gate-state.json 不经 P0 的写者、不拿锁）。成功回 true。 */
 function writeJsonAtomicLocal(p, obj) {
   const tmp = `${p}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`
@@ -290,6 +334,7 @@ function createLedgerPlugin(ctx, config) {
     FISH_LEDGER_DIR: process.env.FISH_LEDGER_DIR,
     DSH_HOME: process.env.DSH_HOME,
     DSH_FISH_HOME: process.env.DSH_FISH_HOME,
+    DSH_FISH_LOCATION: process.env.DSH_FISH_LOCATION,
     DSH_MEME_HOME: process.env.DSH_MEME_HOME,
     FISH_FACT_DB: process.env.FISH_FACT_DB,
   })
@@ -303,10 +348,12 @@ function createLedgerPlugin(ctx, config) {
   let FS_MOD = null
   // 0.2.5：身份配置模式（null = 0.2.4 的老路）。也在 apply 那一刻定
   const ID_SRC = identitySourceOf(config, process.env)
+  let idProblems = [] // 身份配置哪几处写得不对（config 给的说法，不带写的值）
+  let idQq = null // 身份里主人的 QQ（只在内存里，用来核账本的主人）；'0' 是没写
   let idState = ID_SRC === null ? null : 'starting' // ok | 'no-config' | loadIdentity 的 why | 'bad-config' | 'error'
   const LIVE = join(HOME, '.dsh', 'local-plugins', 'fish-ledger', 'index.mjs')
   // 她的会话：和桥 inFishWorkspace 同一个判断（local-bridge.mjs:590、826、1324-1343）
-  const FISH_HOME = join(ENV.DSH_FISH_HOME || join(HOME, '.dsh-fish'), 'home')
+  const { dir: FISH_HOME, bad: FISH_HOME_BAD } = herHomeOf(config, ENV, HOME)
   const HOME_JSON = join(dirname(FISH_HOME), 'home.json')
 
   let C = null // 核心模块
@@ -327,6 +374,19 @@ function createLedgerPlugin(ctx, config) {
   const counts = { utterances: 0, toolResults: 0, usage: 0, turns: 0, skippedNotHers: 0, malformed: 0, internalErrors: 0, stateWriteFailed: 0 }
   let configBad = 0
   const usageToday = { day: null, overLimit: false }
+
+  // ---------------------------------------------------------------- 0.3.0：宿主日志
+  const said = new Set()
+  /** 一样的只说一次。DSH 0.4 的 ctx.logger 只存在内存里，终端上看不到，所以要人动手的（warn）再往终端写一份 */
+  function say(level, text) {
+    if (said.has(text)) return
+    said.add(text)
+    const line = `[${name}] ${text}`
+    try { ctx.logger?.[level]?.(line) } catch { /* 日志坏了不耽误记账、把门 */ }
+    try { if (level === 'warn') console.warn(line) } catch { /* 终端没了也一样 */ }
+  }
+  /** 给人看的路径：家目录写成 ~ */
+  const shown = (p) => (p === HOME || p.startsWith(HOME.endsWith(sep) ? HOME : HOME + sep) ? '~' + p.slice(HOME.length) : p)
 
   // ---------------------------------------------------------------- 队列
   let q = []
@@ -391,23 +451,25 @@ function createLedgerPlugin(ctx, config) {
   // ---------------------------------------------------------------- 她的会话、主册
   const norm = (p) => resolve(String(p)).replace(/[\\/]+$/, '')
   const samePath = (a, b) => (WIN ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b))
-  let fishReal = { at: -Infinity, prefix: null }
-  function fishHomePrefix() {
+  let fishReal = { at: -Infinity, prefixes: [] }
+  /** 她的家的真地址，末尾带分隔符。两种 realpath 都取：Windows 上短名、subst 的盘只有 native 那种会换掉（和桥一样）。家还没建好时不记，下次再问 */
+  function fishHomePrefixes() {
     const t = performance.now()
-    if (t - fishReal.at >= 60_000) {
-      let real = null
-      try { real = nodeFs.realpathSync(FISH_HOME) } catch { real = null }
-      fishReal = { at: t, prefix: real === null ? null : real.endsWith(sep) ? real : real + sep }
+    if (t - fishReal.at >= 60_000 || fishReal.prefixes.length === 0) {
+      const reals = new Set()
+      for (const real of [nodeFs.realpathSync, nodeFs.realpathSync.native]) {
+        try { reals.add(norm(real(FISH_HOME)) + sep) } catch { /* 不在 */ }
+      }
+      fishReal = { at: t, prefixes: [...reals] }
     }
-    return fishReal.prefix
+    return fishReal.prefixes
   }
   function inFishWorkspace(cwd) {
     if (typeof cwd !== 'string' || cwd === '') return false
     if (samePath(cwd, FISH_HOME)) return true
-    const prefix = fishHomePrefix()
-    if (prefix === null) return false
-    const file = resolve(cwd)
-    return WIN ? file.toLowerCase().startsWith(prefix.toLowerCase()) : file.startsWith(prefix)
+    // 数据目录是个链接（挪到别的盘再链回来）时，宿主记的 cwd 是真地址，正好就是家的真地址也要认，所以补上分隔符再比
+    const file = norm(cwd) + sep
+    return fishHomePrefixes().some((p) => (WIN ? file.toLowerCase().startsWith(p.toLowerCase()) : file.startsWith(p)))
   }
   const hersCache = new Map()
   function isHers(sid, session) {
@@ -925,6 +987,8 @@ function createLedgerPlugin(ctx, config) {
       } else {
         const id = m.loadIdentity({ file: ID_SRC.file, home: HOME, env: {} })
         idState = id?.ok === true ? 'ok' : (typeof id?.why === 'string' && REASON_RE.test(id.why) ? id.why : 'bad')
+        if (Array.isArray(id?.problems)) idProblems = id.problems.filter(isStrNE).slice(0, 5)
+        if (id?.ok === true && typeof m.bridgeView === 'function') idQq = m.bridgeView(id)?.ownerQq ?? null
         // 身份配置读不出（没有主人）时 ledgerRootOf 不认它写的根，落到缺省根；和桥同一个算法，两边还是同一个根
         r = m.ledgerRootOf(id, { env: ENV, home: HOME })
       }
@@ -935,6 +999,87 @@ function createLedgerPlugin(ctx, config) {
     const root = isObj(r) && isStrNE(r.root) && isAbsolute(r.root) ? resolve(r.root) : null
     const why = isObj(r) && typeof r.why === 'string' && REASON_RE.test(r.why) ? r.why : (idState === 'error' ? 'error' : 'no-config')
     setGateRoot({ root, why, live: true })
+  }
+  // 0.3.0：起来以后各说一次。门、账本、身份哪样没开都写明缺什么、怎么补
+  const REINSTALL = '重装一遍：dsh plugin --profile <你的 profile> add @mochi-fish/fish-ledger'
+  const PATCH_AT = '<DSH 的数据目录，缺省 ~/.dsh>/profiles/<你的 profile>/cordis.patch.yml'
+  const NEW_BOOK = '第一次用的话跑一次 dsh plugin --profile <你的 profile> exec fish-ledger-init "身份文件的绝对路径"'
+  const ID_WHY = {
+    'no-config': '@mochi-fish/config 载不上。' + REINSTALL,
+    'bad-config': '插件配置的 identityFile 是空的，或者不是一段字', 'bad-path': '路径要写绝对的，或者 ~/ 开头', 'no-file': '没写身份文件在哪',
+    unreadable: '文件不在，或者没有权限读', 'too-large': '文件太大了，是不是指错了', 'not-utf8': '文件不是 UTF-8 编码', 'not-json': '文件不是合格的 JSON', invalid: '有几处写得不对',
+  }
+  const NO_ROOT_WHY = {
+    conflict: '环境变量 FISH_LEDGER_DIR 和身份文件里的 ledgerRoot 指的不是同一个目录。留一个，或者改成一样的',
+    'env-relative': '环境变量 FISH_LEDGER_DIR 要写绝对路径',
+    'dsh-home': '设了 DSH_HOME，就没有缺省的账本目录了。在身份文件里写 ledgerRoot',
+    'fish-home': '设了 DSH_FISH_HOME，就没有缺省的账本目录了。在身份文件里写 ledgerRoot',
+  }
+  /** 身份配置那一步整个没走成（config 载不上、identityFile 写空了）：根也就没去定，账不记，原因在身份那句里说 */
+  const rootUnasked = () => GROOT.why === 'no-config' || GROOT.why === 'error'
+  function report() {
+    if (disposed) return
+    if (FISH_HOME_BAD) say('warn', '插件配置的 fishHome 没用上：要写绝对路径，或者 ~/ 开头。先照 dsh-fish 平时的位置找')
+    if (ID_SRC !== null && idState !== 'ok') {
+      const more = idProblems.length > 0 ? '：' + idProblems.join('；') : ''
+      say('warn', `身份配置没用上${ID_SRC.file === null ? '' : `（${shown(ID_SRC.file)}）`}：${ID_WHY[idState] ?? '读的时候出错了'}${more}。门照样挡，${rootUnasked() ? '不记账' : '账本按没写 ledgerRoot 找'}。改好以后重启 DSH`)
+    }
+    reportGate()
+    reportBook()
+  }
+  let homeChecked = false
+  /** 宿主的插件列表里有没有开着的 dsh-fish。列表读不到是 null */
+  function fishInstalled() {
+    try { return [...ctx.get('loader').entries()].some((e) => e.options.name === '@ssamurias/dsh-fish' && !e.options.disabled) } catch { return null }
+  }
+  /** dsh-fish 头一回启动时，它的家比我们起得晚，所以第一次心跳（一分钟）再看。没装 dsh-fish 的没有家是正常的，只进宿主日志，不上终端 */
+  function checkHome() {
+    if (homeChecked) return
+    homeChecked = true
+    if (nodeFs.existsSync(FISH_HOME)) return
+    const fish = fishInstalled()
+    if (fish === false) {
+      say('info', `没装 dsh-fish，或者停用了，也没找到她的家（${shown(FISH_HOME)}）。门和账本没有她的会话可管，这样是正常的。以后装上它，重启 DSH 就认得`)
+      return
+    }
+    say(fish ? 'warn' : 'info', `没找到她的家（${shown(FISH_HOME)}）。门和账本靠它认她的会话，认不出就什么都不管。${fish ? '' : '没装 dsh-fish 的不用管；'}数据放在别处的，在 ${PATCH_AT} 里写 - { id: fish-ledger, config: { fishHome: '数据目录下的 home' } }，原来写的别的配置留着，再重启 DSH`)
+  }
+  function reportGate() {
+    if (gatePhase !== 'on' || A === null) {
+      say('warn', '门没开：载不上 @mochi-fish/audience，或者版本对不上。' + REINSTALL)
+      return
+    }
+    const cfg = gateCfg()
+    const file = GATE_FILE === null ? 'gate.json' : shown(GATE_FILE)
+    if (cfg.source === 'bad') say('warn', `${file} 读不懂，${cfg.mode === 'off' ? '门没开' : '先按真挡来'}。写法见 https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/audience-gate.md`)
+    else if (cfg.source === 'not-live') {
+      say('warn', `门没开，因为没有身份配置：插件配置里没写 identityFile，环境变量 FISH_IDENTITY_FILE 也没设。别人说话引起的那几轮，这个插件现在什么工具都不挡。要开的话，写一份身份文件（写法见 https://github.com/mochi-fish/fish-sessionless/blob/main/packages/config/SCHEMA.md ），在 ${PATCH_AT} 里写 - { id: fish-ledger, config: { identityFile: '身份文件的绝对路径' } }，装了 fish-bridge 的两边写同一个，再重启 DSH`)
+    } else {
+      const how = cfg.mode === 'enforce' ? '门开着，别人说话引起的那几轮照挡' : cfg.mode === 'audit' ? '门只记不挡' : '门关着'
+      say('info', how + (cfg.source === 'gate.json' ? `（${file} 里写的是 ${cfg.mode}）` : '（没有 gate.json，缺省就是真挡）'))
+    }
+    const down = downgradeOf(cfg)
+    if (cfg.mode === 'enforce' && down.level !== null) say('warn', `门还停在退过一步的样子（${down.at}）：${LOOSER[down.level]}。${rearmHint(down.at)}`)
+  }
+  function reportBook() {
+    if (phase === 'no-core' || phase === 'mismatch') say('warn', `不记账：@mochi-fish/ledger-core ${phase === 'mismatch' ? '版本对不上' : '载不上'}。${REINSTALL}`)
+    else if (phase === 'no-root') {
+      const why = NO_ROOT_WHY[GROOT.why]
+      if (why !== undefined) say('warn', '不记账：' + why)
+      else if (!rootUnasked()) say('info', '不记账：没给账本目录。要记就在身份文件里写 ledgerRoot。' + NEW_BOOK)
+    }
+    if (phase !== 'ready' || writer === null) return
+    const { state, reason } = writer.state()
+    const at = shown(root)
+    if (state === 'no-root') say('warn', `不记账：账本目录不在（${at}）。以前记过账的，先把原来那个目录整个找回来，别重建；${NEW_BOOK}。不用重启，一分钟内自己接上`)
+    else if (reason === 'no-meta' || reason === 'no-salt') say('warn', `不记账：${at} 里的 ${reason === 'no-salt' ? 'salt' : 'meta.json'} 不在，或者读不懂。把备份的那一份放回来，别重建：换了 salt，旧账就认不出是谁的了`)
+    else if (state === 'locked') say('warn', `不记账：${at} 正被另一个 DSH 写着。同一本账只能一个写，关掉多开的那个，过一两分钟这边自己接上`)
+    else if (reason === 'off-file') say('info', `不记账：${at} 里放着 off 文件。删掉它就接着记`)
+    else if (state === 'on') say('info', `记账到 ${at}`)
+    else say('warn', `不记账：${at} 写不进去（${reason ?? state}）。查一下磁盘和权限`)
+    if (writer.key && idQq !== null && typeof C.ownerMatches === 'function' && !C.ownerMatches(writer.key, writer.meta, idQq)) {
+      say('warn', `${at} 这本账的主人，和身份文件里的主人 QQ 对不上（一边有号一边没有也算）。fish-bridge 会停掉它那半本账。换回原来的身份文件，或者在 ledgerRoot 换一个还不存在的目录另建一本，旧的留着`)
+    }
   }
   function start() {
     // P1：先载 audience（门不依赖账），载完（或确定载不上）再载核心：这样核心好了以后头一次心跳里就有门的状态、
@@ -953,11 +1098,11 @@ function createLedgerPlugin(ctx, config) {
       () => { gateFail('no-audience') },
     ).then(() => {
       if (disposed) return
-      loadCore().then(
+      return loadCore().then(
         (core) => { try { onCore(core) } catch { phase = 'no-core'; clearQueue() } },
         () => { if (!disposed) { phase = 'no-core'; clearQueue() } },
       )
-    })
+    }).then(report).catch(() => { counts.internalErrors++ })
     let factToolCleanups = []
     if (FACT_DB_FILE !== null) {
       loadFactStoreMod().then((FS) => {
@@ -971,7 +1116,10 @@ function createLedgerPlugin(ctx, config) {
         }
       }, () => { /* 选装模块载不上则不注册工具 */ })
     }
-    timer = setInterval(() => { try { beat() } catch { counts.internalErrors++ } }, HEARTBEAT_MS)
+    timer = setInterval(() => {
+      try { beat() } catch { counts.internalErrors++ }
+      try { checkHome() } catch { counts.internalErrors++ }
+    }, HEARTBEAT_MS)
     try { timer?.unref?.() } catch { /* */ }
     return () => {
       while (factToolCleanups.length > 0) {
@@ -1025,6 +1173,8 @@ function createLedgerPlugin(ctx, config) {
   let audSha = null
   let selfTestResult = null
   let gState = null // A.newState() 那种（只在内存里）
+  const handed = new Map() // 会话之间递的消息 id → 递的那一刻算不算她自己的（见 noteHanded）
+  const runners = new Map() // 派出去的会话 → 派它的主会话；听过一句别的就是 false，再也不算（见 noteHeard）
   const bootBuf = [] // audience 载完以前到的她会话的事件
   const bootLost = new Set() // 存不下、被丢过事件的会话：载完以后整个按「表丢了」
   const turnEndGate = new Map() // sid → turn/end 那一刻这一轮的类别（给 op/turn）
@@ -1110,7 +1260,7 @@ function createLedgerPlugin(ctx, config) {
     gatePhase = 'on'
     const buf = bootBuf.splice(0)
     for (const it of buf) {
-      try { reduceOne(it.sid, it.event) } catch { G.internalErrors++; dropSession(it.sid) }
+      try { reduceOne(it.sid, it.event, it.session) } catch { G.internalErrors++; dropSession(it.sid) }
     }
     for (const sid of bootLost) dropSession(sid)
     bootLost.clear()
@@ -1203,6 +1353,13 @@ function createLedgerPlugin(ctx, config) {
     if (levels.length === 0) return { level: null, at: null }
     return { level: levels.includes('uncertain-only') ? 'uncertain-only' : 'all', at }
   }
+  const LOOSER = { all: '全部只记不挡', 'uncertain-only': '认不清是谁引起的那几轮只记不挡，群、来客、弹幕照挡' }
+  /** 怎么收回来。gate.json 的 rearm 不早于退回那一刻就算收回（见 downgradeOf）；桥可能晚一点也退过，所以叫人写改的那一刻 */
+  function rearmHint(at) {
+    if (GATE_FILE === null || !rootPresent()) return '没有账本目录，这一步只记在内存里：看过没事，重启 DSH 就收回来了'
+    const how = statKey(GATE_FILE) === 'none' ? `新建 ${shown(GATE_FILE)}，写 {"schema":1,"mode":"enforce","rearm":"${at}"}` : `在 ${shown(GATE_FILE)} 里加上 "rearm": "${at}"`
+    return `看过没事要收回来，${how}，时间换成你改它的那一刻，不用重启`
+  }
   function downgradeNow(exec, sid, J, reason) {
     const at = isoAt(nowMs())
     const level = A.AUTO_AUDIT.includes(J.cfg?.autoAudit) ? J.cfg.autoAudit : 'uncertain-only'
@@ -1219,6 +1376,7 @@ function createLedgerPlugin(ctx, config) {
       type: 'gate-op', action: 'gate-downgrade', sid, callId: exec?.callId, tool: toolOf(exec), status: 'downgraded',
       fields: { level, reason, rule, kinds: J.gate.kinds.slice(), mode: J.cfg?.mode ?? null },
     })
+    say('warn', `有主人在的一轮差点被门挡下（工具 ${toolOf(exec)}，这一轮里有认不清的来源），门自己退了一步：${LOOSER[level]}。${ok ? '重启以后也还是这样。' : ''}${rearmHint(at)}`)
     return level
   }
 
@@ -1241,6 +1399,7 @@ function createLedgerPlugin(ctx, config) {
 
   // ---------------------------------------------------------------- 轮次表（session/event 同步归约）
   function dropSession(sid) {
+    remember(runners, bareSid(sid), false) // 漏了一句，说不准它听过什么；头一句就漏了的也算
     try {
       if (gState === null || !(gState.sessions instanceof Map) || !gState.sessions.has(sid)) return
       const sessions = new Map(gState.sessions)
@@ -1281,7 +1440,82 @@ function createLedgerPlugin(ctx, config) {
       return undefined
     }
   }
-  function reduceOne(sid, event) {
+  // ---- 她派出去跑腿的那条会话（和桥第 52 条的 gateOwn 一个判法；两边都算才算）----
+  // 交代的话是宿主替主会话递过去的（agent-message），消息上看不出是哪一轮派的，audience 按认不清挡，跑腿的就连 read 都用不了。
+  // 下面几样都对上，才把这一条当成她自己的话；差一样、说不清，照旧按认不清：
+  //   1. 主会话递的，那条会话也是主会话开的；
+  //   2. 递的那一刻，主会话正在跑的那一轮只有主人或她自己。不看 gate.json：把派活的工具加进 allowTools、把群放宽了的，群友的轮派出去的照样不算；
+  //   3. 它手上只剩 RUNNER_TOOLS 这几样看的工具（fish-subagent 收窄过）。
+  // 它交回来的结果同理：收的是派它的主会话，它从派出去到这一刻听到的每一句都是这样认下来的（runners）。
+  const RUNNER_TOOLS = new Set(['read', 'glob', 'grep', 'read_image', 'web_search', 'web_fetch'])
+  const RELAYS = new Set(['agent-message', 'subagent-settled'])
+  const bareSid = (v) => (typeof v === 'string' ? v.trim().replace(/^session-/, '') : '')
+  const isMain = (v) => bareSid(v) !== '' && bareSid(v) === bareSid(mainSid())
+  const agentOf = (sid) => { try { return ctx.get?.('agents')?.get?.(sid) ?? null } catch { return null } }
+  /** 宿主替会话递的，没写明是别人说的 */
+  const relayed = (m) => RELAYS.has(m?.source?.kind) && (m.source.principal ?? null) === null
+  function fromMain(session, m) {
+    const h = session?.header
+    return m.source.kind === 'agent-message' && isMain(m.source.senderSessionId) && h?.origin === 'subagent' && isMain(h.parentSession)
+  }
+  /** 拿不到工具表就不算 */
+  function onlyLooks(sid) {
+    try {
+      const agent = agentOf(sid)
+      const t = agent.ctx.tools
+      const names = typeof t.view === 'function' ? [...t.view(agent).visible.keys()] : t.getAll(agent).map((d) => d.name)
+      return names.length > 0 && names.every((n) => RUNNER_TOOLS.has(n))
+    } catch {
+      return false
+    }
+  }
+  function remember(map, key, value) {
+    map.set(key, value)
+    while (map.size > HANDED_MAX) map.delete(map.keys().next().value)
+  }
+  /**
+   * 第 2 条在消息进它收件箱的那一刻就定下来：宿主是同步写的，主会话这时还停在派活的那个工具里。
+   * 不能等 user/message 到了再看：那时主会话那一轮多半已经完了（真宿主上就是），子会话正忙着的还会更晚，主会话可能已经换了别人的一轮，或者反过来。
+   * 结果也在进主会话收件箱的那一刻定：之后它又听了别人的话，不改已经交回来的这一份。
+   * 头一次见到时定，以后不改：没办完的消息宿主会再塞回来一次。会话刚恢复、还没登记成 agent 时塞回来的是重启以前的旧消息，不算现在派的。
+   */
+  function noteHanded(sid, session, inserted) {
+    for (const m of inserted) {
+      const id = m?.id
+      if (!RELAYS.has(m?.source?.kind) || !isStrNE(id) || handed.has(id)) continue
+      const from = m.source.senderSessionId
+      let ok = false
+      if (relayed(m) && fromMain(session, m) && agentOf(sid) !== null) {
+        const own = A.turnOf(gState, from)
+        const turn = A.mergeTurns(own, bridgeTurn(bridgeGate(), from))
+        ok = own !== null && turn?.skew !== true && A.turnGate(turn, A.POLICY_DEFAULT).cls === 'open'
+      } else if (relayed(m) && runners.get(bareSid(from)) === bareSid(sid)) {
+        ok = agentOf(from) === null || onlyLooks(from) // 跑完的，宿主先收掉它再递结果，这时已经找不到它了
+      }
+      remember(handed, id, ok)
+    }
+  }
+  /** 这一条按她自己的话算。交代的话还要看工具表：宿主拼好这一步的工具才写 user/message，这时已经定了 */
+  const herWords = (sid, session, data) => isStrNE(data?.id) && handed.get(data.id) === true && relayed(data) && (isMain(sid) || (fromMain(session, data) && onlyLooks(sid)))
+  /**
+   * 一条会话听到一句（归约以后叫；只有派出去的那几条用得上）。头一句要在它新开的第一轮里：重启以后接着跑的、带着别处记录分出来的，前面听过什么不知道，不算。
+   * 不是她的话（主人在那边直接打的、点的「继续」也在内），这条会话以后交回来的都不算
+   */
+  function noteHeard(sid, session, data, own) {
+    if (['ignore', 'instructions'].includes(A.audienceOfMessage(data).kind)) return
+    const id = bareSid(sid)
+    remember(runners, id, own && (runners.get(id) ?? (A.turnOf(gState, sid)?.n === 1 && bareSid(session.header?.parentSession))))
+  }
+  /** 一次调用看的那一轮：两边的表合起来。跑腿的那条会话靠上面才算她自己的轮，只管那几样看的工具；别的（原话库、回忆、日记）照旧按认不清 */
+  function turnFor(exec, sid, bg) {
+    const turn = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
+    const runner = exec?.agent?.session?.header?.origin === 'subagent' && turn !== null && turn.kinds.includes('self')
+    return runner && !RUNNER_TOOLS.has(exec.name) ? null : turn
+  }
+  function reduceOne(sid, given, session) {
+    if (given.type === INBOX_EVENT) { noteHanded(sid, session, given.data.inserted); return }
+    const own = given.type === 'user/message' && herWords(sid, session, given.data)
+    const event = own ? { ...given, data: { ...given.data, source: { kind: 'schedule' } } } : given
     if (event.type === 'turn/end') stashTurnGate(sid)
     const before = ownerSums(sid)
     const bg = bridgeGate()
@@ -1289,20 +1523,25 @@ function createLedgerPlugin(ctx, config) {
     const after = ownerSums(sid)
     if (after.m > before.m) G.ownerMismatch += after.m - before.m
     if (after.u > before.u) G.ownerUnverified += after.u - before.u
+    if (event.type === 'user/message') noteHeard(sid, session, event.data, own)
   }
   function gateEvent(session, event) {
     if (testThrow('gateReduce')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
     if (disposed) return
-    if (event === null || typeof event !== 'object' || typeof event.type !== 'string' || !GATE_EVENT_TYPES.has(event.type)) return
+    if (event === null || typeof event !== 'object' || typeof event.type !== 'string') return
+    // 收件箱的事件很多，只看会话之间递的
+    if (event.type === INBOX_EVENT ? !(Array.isArray(event.data?.inserted) && event.data.inserted.some((m) => RELAYS.has(m?.source?.kind))) : !GATE_EVENT_TYPES.has(event.type)) return
     const sid = String(session?.id ?? '')
     if (sid === '' || !isHers(sid, session)) return
     if (gatePhase === 'starting') {
+      // 登没登记成 agent 只有这一刻知道，载完再补就晚了：没登记的是重启以前的旧话，先记成不算（见 noteHanded）
+      if (event.type === INBOX_EVENT && agentOf(sid) === null) for (const m of event.data.inserted) if (isStrNE(m?.id)) handed.set(m.id, false)
       if (bootBuf.length >= BOOT_EVENTS_MAX) bootLost.add(bootBuf.shift().sid)
-      bootBuf.push({ sid, event })
+      bootBuf.push({ sid, event, session })
       return
     }
     if (gatePhase !== 'on') return
-    try { reduceOne(sid, event) } catch { G.internalErrors++; dropSession(sid) }
+    try { reduceOne(sid, event, session) } catch { G.internalErrors++; dropSession(sid) }
   }
   /** 门的 session/event 监听者：漏了一条事件就把这个会话的表丢掉（下一次调用按「表丢了」，看桥的表，也没有就挡） */
   const gateListener = (session, event) => {
@@ -1338,7 +1577,7 @@ function createLedgerPlugin(ctx, config) {
     const bg = bridgeGate()
     const own = A.turnOf(gState, sid)
     const br = bridgeTurn(bg, sid)
-    const merged = A.mergeTurns(own, br)
+    const merged = turnFor(exec, sid, bg)
     const gate = A.turnGate(merged, cfg)
     const heard = heardNow(cfg, bg)
     const down = downgradeOf(cfg)
@@ -1373,6 +1612,7 @@ function createLedgerPlugin(ctx, config) {
       verdictMap().set(exec, Object.freeze({
         v: 1, by, action, rule: typeof rule === 'string' ? rule : null, cls: g?.cls ?? null,
         kinds: Object.freeze(Array.isArray(g?.kinds) ? g.kinds.slice() : []), startSeq: g?.startSeq ?? null,
+        uncertainKinds: Object.freeze(Array.isArray(g?.uncertainKinds) ? g.uncertainKinds.slice() : []), // 0.3.0：桥照它看认不清的是不是只有会话之间递的话
         needArgs: J?.v?.needArgs === true, hard: J?.v?.hard === true, code: action === 'deny' ? (A?.GATE_CODES?.plugin ?? null) : null,
       }))
     } catch {
@@ -1418,6 +1658,21 @@ function createLedgerPlugin(ctx, config) {
     return true
   }
 
+  // 认不清的只有这几种时，来路看得见，本来就该挡，算「主人也在、按设计挡」，门不因此退一步：
+  // 会话之间递的话（平常用 fish-subagent 就会有）、重启后宿主自动续跑的那句、宿主写明不是主人说的（看 LiveShare 分享的人）、
+  // 群友和来客经 dsh-fish 的 /say 递的。算误挡的话，别人插一句就能让门自己放松。还有别的认不清的、判定自己出错的，照旧算误挡
+  const TRACED = /^(?:kind\|(?:agent-message|subagent-settled|team-message|session-auto-resume)$|(?:principal|say)\|)/
+  const tracedOnly = (gate) => gate.uncertainKinds.length > 0 && gate.uncertainKinds.every((u) => TRACED.test(u))
+  // dsh-fish 1.4.6 起，主人在它页面上说的话才带记号；更早的和来客的分不开，只能一起挡。真挡到了就说一声，不然看不出是它太老
+  let oldSayLooked = false
+  function oldSay(gate) {
+    if (oldSayLooked || !Array.isArray(gate.uncertainKinds) || !gate.uncertainKinds.includes('say|user')) return
+    oldSayLooked = true
+    let version
+    try { version = JSON.parse(nodeFs.readFileSync(join(dirname(FISH_HOME), 'instance.json'), 'utf8')).version } catch { return /* 看不出版本就不说 */ }
+    const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
+    if (v && (v[0] - 1 || v[1] - 4 || v[2] - 6) < 0) say('warn', `dsh-fish ${v.join('.')} 太老，分不出它页面上的话是你说的还是来客说的，刚才那一轮按来客挡了她的工具。把 dsh-fish 更新到 1.4.6 或更新的版本`)
+  }
   /** 计数、gate-made 行、退回 */
   function settle(exec, sid, J, by, args, executed) {
     const { v, gate } = J
@@ -1425,7 +1680,8 @@ function createLedgerPlugin(ctx, config) {
     // 归类按重算之前的 action 记（bc），各项计数、gate-made 行按重算以后的 action；J.action 改成重算以后的，preFirst / preSecond / failStep 照它留判定、回决定。
     let bc = null
     try { bc = A.blockClassOf(J.action, v, gate) } catch { bc = null }
-    const normBc = bc === 'catMisblock' ? 'ownerMisblock' : bc === 'catPresentBlocked' ? 'ownerPresentBlocked' : bc
+    let normBc = bc === 'catMisblock' ? 'ownerMisblock' : bc === 'catPresentBlocked' ? 'ownerPresentBlocked' : bc
+    if (normBc === 'ownerMisblock' && v.failClosed !== true && tracedOnly(gate)) normBc = 'ownerPresentBlocked'
     let downReason = null
     if (normBc === 'ownerMisblock') downReason = J.oneSided ? 'misblockOneSided' : 'ownerMisblock'
     if (downReason !== null && J.down?.level === null) {
@@ -1448,7 +1704,10 @@ function createLedgerPlugin(ctx, config) {
     if (gate.uncertain === true) G.uncertain++
     if (J.disagree) G.disagree++
     if (isObj(J.merged) && J.merged.skew === true) G.skew++
-    if (J.bg !== null && J.bg !== undefined && typeof J.bg.audienceVersion === 'string' && J.bg.audienceVersion !== A.AUDIENCE_VERSION) G.versionSkew++
+    if (J.bg !== null && J.bg !== undefined && typeof J.bg.audienceVersion === 'string' && J.bg.audienceVersion !== A.AUDIENCE_VERSION) {
+      G.versionSkew++
+      say('warn', `fish-bridge 用的受众判定是 ${J.bg.audienceVersion.slice(0, 20)}，fish-ledger 用的是 ${A.AUDIENCE_VERSION}，两边不一样。判法不一致的时候按更严的来，有些该放的会被挡。把 fish-bridge 和 fish-ledger 一起升：dsh plugin --profile <你的 profile> add @mochi-fish/fish-bridge @mochi-fish/fish-ledger`)
+    }
     if (action !== 'off' && typeof v.rule === 'string') bump(G.byRule, v.rule, 100)
     const tool = toolOf(exec)
     if (v.miss === true) bump(G.tableMiss, tool, 100)
@@ -1461,7 +1720,10 @@ function createLedgerPlugin(ctx, config) {
       G.uncertainBlocked++
       if (gate.retryNoSnap === true) G.retryNoSnapBlocked++
     }
-    if (action === 'deny') G.lastDenyAt = isoAt(nowMs())
+    if (action === 'deny') {
+      G.lastDenyAt = isoAt(nowMs())
+      oldSay(gate)
+    }
     if (action === 'deny' || action === 'would-deny') {
       enqueueGate({
         type: 'gate-made', sid, callId: exec?.callId, tool, turn: gate.n, by, status: action === 'deny' ? 'denied' : 'would-deny',
@@ -1880,8 +2142,7 @@ function createLedgerPlugin(ctx, config) {
 
     bumpEndogenous(tool, 'checked', 1)
     const bg = bridgeGate()
-    const merged = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
-    const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
+    const rawGate = A.turnGate(turnFor(exec, sid, bg), A.POLICY_DEFAULT)
     const isPrivateTurn = rawGate.cls === 'open' && rawGate.uncertain !== true && rawGate.lost !== true
     const singleAud = rawGate.single
     const noteAdd = tool === 'her_note' && A.noteAddOnly(exec.arguments)
@@ -2021,8 +2282,7 @@ function createLedgerPlugin(ctx, config) {
     const { sid, hers } = execSession(exec)
     if (!hers) return { mode: 'closed' }
     const bg = bridgeGate()
-    const merged = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
-    const rawGate = A.turnGate(merged, A.POLICY_DEFAULT)
+    const rawGate = A.turnGate(turnFor(exec, sid, bg), A.POLICY_DEFAULT)
     if (rawGate.uncertain === true || rawGate.lost === true) return { mode: 'closed' }
     if (rawGate.cls === 'open') return { mode: 'owner' }
     if (typeof rawGate.single === 'string' && rawGate.single !== '') {
@@ -2031,8 +2291,23 @@ function createLedgerPlugin(ctx, config) {
     return { mode: 'closed' }
   }
 
+  /** 0.3.0：原话库的日子按哪个时区切。存在库里（桥写库时定的）；库还没建时说本机的，桥建的时候也会记成这个。老核心没有这几个函数，都是 UTC+9 */
+  function factTzLabel(FS, dbFile) {
+    if (typeof FS.factTzOffsetMin !== 'function' || typeof FS.localTzOffsetMin !== 'function' || typeof FS.tzLabel !== 'function') return 'UTC+9'
+    if (!nodeFs.existsSync(dbFile)) return FS.tzLabel(FS.localTzOffsetMin())
+    let db = null
+    try {
+      db = FS.openFactStore(dbFile, { readOnly: true })
+      return FS.tzLabel(FS.factTzOffsetMin(db))
+    } catch {
+      return '建库时的时区' // 库暂时打不开：不猜一个可能不对的数
+    } finally {
+      try { db?.close() } catch { /* */ }
+    }
+  }
   function registerContextTools(FS, dbFile) {
     const cleanups = []
+    const tz = factTzLabel(FS, dbFile)
     const execWithDb = async (exec, fn) => {
       const aud = resolveTurnFactAudience(exec)
       if (aud.mode === 'closed') {
@@ -2149,7 +2424,7 @@ function createLedgerPlugin(ctx, config) {
         "facts_fts(grams, topic) 用法 `JOIN facts_fts ON facts_fts.rowid = facts.rowid WHERE facts_fts MATCH cjk_query('词')`；" +
         'notes(note_id TEXT, status TEXT, title TEXT, summary TEXT, due_day TEXT, superseded_by TEXT, updated_ts INTEGER, dormant INTEGER)；' +
         'beliefs(belief_id TEXT, kind TEXT, subject TEXT, topic TEXT, verdict TEXT, confidence TEXT, superseded_by TEXT, ts INTEGER, day_key TEXT, body TEXT)。' +
-        'day_key 遵循 UTC+9 凌晨 03:00 切日（00:00–02:59 归入前一天）；辅助函数 days_between(d1, d2) 返回间隔天数。',
+        `day_key 遵循 ${tz} 凌晨 03:00 切日（00:00–02:59 归入前一天）；` + '辅助函数 days_between(d1, d2) 返回间隔天数。',
       parameters: {
         type: 'object',
         properties: {
@@ -2319,7 +2594,7 @@ function createLedgerPlugin(ctx, config) {
   function peek() {
     const h = testHook()
     if (h !== null && typeof h.peek === 'function') {
-      h.peek(Object.freeze({ status: gateStatusSafe, rootOf: gateRootOf, root: () => ({ ...GROOT }), table: () => gState, hooks: () => ({ ...hooks, gateEvent: gateEventHooked }) }))
+      h.peek(Object.freeze({ status: gateStatusSafe, rootOf: gateRootOf, root: () => ({ ...GROOT }), fishHome: () => FISH_HOME, homeOf: herHomeOf, table: () => gState, hooks: () => ({ ...hooks, gateEvent: gateEventHooked }) }))
     }
   }
 

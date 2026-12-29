@@ -1,7 +1,7 @@
   // ---- 20. 主人来过 ----
   // 要和 dsh-fish 用同一份模块（同一个 wakewin 计数）：跟 onebot 一样按 node_modules 里的路径导入，Node 会解析成同一个真实路径
   const FISH_LIB = join(peerDir(PEER_FISH), 'lib')
-  if (PEER_FISH.filter((n) => existsSync(join(DSH_HOME, 'profiles', LB_PROFILE, 'node_modules', ...n.split('/')))).length > 1) warn(`dsh-fish 装了两份（${PEER_FISH.join(' 和 ')}），「主人来过」可能记错，留一份`)
+  if (PEER_FISH.filter((n) => existsSync(join(LB_PROFILE_DIR, 'node_modules', ...n.split('/')))).length > 1) tell(`dsh-fish 装了两份（${PEER_FISH.join(' 和 ')}），「主人来过」可能记错，留一份`)
   const SEEN_GAP_MS = 30 * 60_000
   status.seen = { hold: 'off', marked: 0, lastAt: null, lastWhy: '', lastError: '' }
   let fishSeen = null
@@ -77,7 +77,7 @@
     try {
       const k = L.core.loadKey(L.root)
       const meta = L.core.readMeta(L.root)
-      if (k !== null && meta !== null && L.core.pseudoId(k, 'qq:private', REACH_CHAT.replace(/^private:/, '')) === meta.owner?.qqPrivate) key = k
+      if (k !== null && meta !== null && lbLedgerOwnerOk(L.core, k, meta)) key = k
     } catch { key = null }
     if (key === null) return { mode: 'off-no-ledger', why: 'no-key' }
     // 真写只在 P1 的门这一刻真挡时；不然这一条照 dry 走（markHeard 另数 skippedNoGate）

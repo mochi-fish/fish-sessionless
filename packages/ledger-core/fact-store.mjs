@@ -22,7 +22,7 @@ import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger
 import { addContext, bestSpot, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, weighUnits } from './fact-rank.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
-export const DEFAULT_TZ_OFFSET_MIN = 540 // 项目标准：UTC+9
+export const DEFAULT_TZ_OFFSET_MIN = 540 // 0.2.6 以前建的库都按 UTC+9；新库按建库那台机器，存在库里（见 factTzOffsetMin）
 export const DEFAULT_DAY_ROLLOVER_HOUR = 3 // 项目标准：凌晨 03:00 日界
 
 const SELF_FILE = fileURLToPath(import.meta.url)
@@ -754,8 +754,38 @@ export function isFactAllowedForAudience(readers, tombstoned, audience, liveTomb
   return false
 }
 
+// ---------------------------------------------------------------- 时区偏移：存在库里，写的人和读的人都从库里拿（0.2.6）
+// day_key 是写库时算好存下的，所以一个库从头到尾只能用一个偏移。建库时定下来，写进 meta 表：
+// 新库用建库那台机器的时区；这个键出现以前建的库都是按 UTC+9 写的，补记 540。
+// 桥写库时不传时区，工具读库时也不传，两边落在同一个数上。
+const TZ_META_KEY = 'tz_offset_min'
+const validTz = (v) => Number.isInteger(v) && v >= -720 && v <= 840
+
+/** 这台机器现在的 UTC 偏移，分钟，往东是正数。 */
+export function localTzOffsetMin() {
+  const v = 0 - new Date().getTimezoneOffset()
+  return validTz(v) ? v : DEFAULT_TZ_OFFSET_MIN
+}
+
+/** 这个库按哪个偏移算日子。库里没记的（0.2.6 以前建的）是 540。读库出错照样往外抛（忙的时候要重试，不能当成 540）。 */
+export function factTzOffsetMin(db) {
+  const row = hasTable(db, 'meta') ? db.prepare('SELECT v FROM meta WHERE k = ?').get(TZ_META_KEY) : undefined
+  const v = row === undefined ? NaN : Number(row.v)
+  return validTz(v) ? v : DEFAULT_TZ_OFFSET_MIN
+}
+
+/** 偏移写成给人看的样子：UTC+9、UTC-3:30、UTC。 */
+export function tzLabel(offsetMin) {
+  const v = validTz(offsetMin) ? offsetMin : DEFAULT_TZ_OFFSET_MIN
+  if (v === 0) return 'UTC'
+  const a = Math.abs(v)
+  return `UTC${v > 0 ? '+' : '-'}${Math.floor(a / 60)}${a % 60 === 0 ? '' : ':' + String(a % 60).padStart(2, '0')}`
+}
+
+const tzOf = (db, opts) => (typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : factTzOffsetMin(db))
+
 /**
- * 项目统一日界：缺省 UTC+9（540 分钟）、凌晨 03:00 切日。
+ * 日界：凌晨 03:00 切日，时区由调用方给（库里的见 factTzOffsetMin）。
  */
 export function dayKeyOf(tsMs, tzOffsetMin = DEFAULT_TZ_OFFSET_MIN, rolloverHour = DEFAULT_DAY_ROLLOVER_HOUR) {
   const effOffsetMin = Number(tzOffsetMin) - Number(rolloverHour) * 60
@@ -878,8 +908,26 @@ function ftsUsesRowid(db) {
   return usesRowid
 }
 
-function ensureSchemaAndMigrate(db) {
-  db.exec(BASE_TABLES_SQL)
+/** 建表，顺手把时区定下来。没记过时区的库才拿一次写锁：「是不是新库」和「记下时区」要在同一个事务里，两个进程同时建库才不会记错。 */
+function ensureTables(db, newDbTz) {
+  if (hasTable(db, 'meta') && db.prepare('SELECT 1 AS hit FROM meta WHERE k = ?').get(TZ_META_KEY)) {
+    db.exec(BASE_TABLES_SQL)
+    return
+  }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const old = hasTable(db, 'meta') || hasTable(db, 'facts')
+    db.exec(BASE_TABLES_SQL)
+    db.prepare('INSERT OR IGNORE INTO meta(k, v) VALUES (?, ?)').run(TZ_META_KEY, String(old ? DEFAULT_TZ_OFFSET_MIN : newDbTz))
+    db.exec('COMMIT')
+  } catch (err) {
+    try { db.exec('ROLLBACK') } catch { /* */ }
+    throw err
+  }
+}
+
+function ensureSchemaAndMigrate(db, newDbTz) {
+  ensureTables(db, newDbTz)
   if (!hasColumn(db, 'facts', 'norm_hash')) {
     db.exec("ALTER TABLE facts ADD COLUMN norm_hash TEXT NOT NULL DEFAULT '';")
   }
@@ -975,6 +1023,7 @@ function ensureSchemaAndMigrate(db) {
 
 /**
  * 打开或创建 SQLite FTS5 事实库（同步路径默认 busy_timeout = 1000ms + 最多 2 次短退避重试，绝不长时间卡住宿主线程）。
+ * opts.tzOffsetMin 只在新建库时有用：记成这个库的时区，不给就用本机的。
  */
 export function openFactStore(dbPath = ':memory:', opts = {}) {
   guardNotRealHomeInTest(dbPath)
@@ -998,7 +1047,7 @@ export function openFactStore(dbPath = ':memory:', opts = {}) {
           db.exec('PRAGMA journal_mode = WAL;')
         }
         db.exec('PRAGMA synchronous = NORMAL;')
-        ensureSchemaAndMigrate(db)
+        ensureSchemaAndMigrate(db, validTz(opts?.tzOffsetMin) ? opts.tzOffsetMin : localTzOffsetMin())
       } else {
         db.exec('PRAGMA query_only = ON;')
       }
@@ -1053,7 +1102,7 @@ const CANONICAL_REF_FROM = `
 
 function ingestFactsCore(db, records, opts = {}) {
   if (!Array.isArray(records) || records.length === 0) return { inserted: 0, preTombstoned: 0 }
-  const tzOffsetMin = typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : DEFAULT_TZ_OFFSET_MIN
+  const tzOffsetMin = tzOf(db, opts)
   const rolloverHour = typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR
 
   const selectOld = db.prepare('SELECT rowid, fact_id, seq, ref_id, ts, day_key, channel, speaker, role, kind, topic, body, norm_hash, stripped_hash, readers_json, tombstoned, unfolded, meta_json FROM facts WHERE fact_id = ?')
@@ -1477,7 +1526,7 @@ export function ingestNotes(db, notes, opts = {}) {
 function ingestBeliefsCore(db, beliefs, opts = {}) {
   const list = Array.isArray(beliefs) ? beliefs : []
   const replaceAll = opts?.replaceAll === true
-  const tzOffsetMin = typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : DEFAULT_TZ_OFFSET_MIN
+  const tzOffsetMin = tzOf(db, opts)
   const rolloverHour = typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR
   if (list.length === 0 && !replaceAll) return { upserted: 0 }
 
@@ -2374,7 +2423,7 @@ export function searchFacts(db, opts = {}) {
   return withSqliteBusyRetry(() => {
     const audience = opts?.audience ?? { mode: 'closed' }
     const liveTomb = opts?.tombstones ?? null
-    const tzOffsetMin = typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : DEFAULT_TZ_OFFSET_MIN
+    const tzOffsetMin = tzOf(db, opts)
     const rolloverHour = typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR
     const limit = Math.max(1, Math.min(30, Number(opts?.limit) || 8))
     const offset = Math.max(0, Math.trunc(Number(opts?.offset) || 0))
@@ -2637,7 +2686,7 @@ export function aggregateFacts(db, opts = {}) {
       : 'count'
     const audience = opts?.audience ?? { mode: 'closed' }
     const liveTomb = opts?.tombstones ?? null
-    const tzOffsetMin = typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : DEFAULT_TZ_OFFSET_MIN
+    const tzOffsetMin = tzOf(db, opts)
     const rolloverHour = typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR
     const limit = Math.max(1, Math.min(100, Number(opts?.limit) || 30))
     const order = String(opts?.order || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC'
@@ -2817,7 +2866,7 @@ function appendTurnFactsImpl(dbPath, payload = {}, opts = {}, retryCfg = {}) {
   const busyTimeoutMs = retryCfg.busyTimeoutMs ?? SYNC_BUSY_TIMEOUT_MS
 
   return withSqliteBusyRetry(() => {
-    const db = openFactStore(dbPath, { readOnly: false, busyTimeoutMs, maxRetries })
+    const db = openFactStore(dbPath, { readOnly: false, busyTimeoutMs, maxRetries, tzOffsetMin: opts?.tzOffsetMin ?? opts?.newDbTzOffsetMin })
     try {
       let inserted = 0
       let preTombstoned = 0
@@ -2955,6 +3004,7 @@ export function reconcileFactStore(dbPath, payload = {}, opts = {}) {
     readOnly: false,
     busyTimeoutMs: opts?.busyTimeoutMs ?? WORKER_BUSY_TIMEOUT_MS,
     maxRetries: opts?.maxRetries ?? WORKER_MAX_RETRIES,
+    tzOffsetMin: opts?.tzOffsetMin,
   })
   try {
     repairShrunkReadersInDb(db)
@@ -4247,7 +4297,9 @@ function dispatchWriteToWorker(dbPath, payload, opts) {
     tombstones: serializeTombstonesForWorker(payload?.tombstones),
   }
   const serializedOpts = {
-    tzOffsetMin: typeof opts?.tzOffsetMin === 'number' ? opts.tzOffsetMin : DEFAULT_TZ_OFFSET_MIN,
+    // 没给就不带：子进程自己从库里读。要新建库时用这边的时区：子进程的环境变量是挑过的，没有 TZ，自己算的可能不一样
+    ...(typeof opts?.tzOffsetMin === 'number' ? { tzOffsetMin: opts.tzOffsetMin } : {}),
+    newDbTzOffsetMin: localTzOffsetMin(),
     rolloverHour: typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR,
   }
 

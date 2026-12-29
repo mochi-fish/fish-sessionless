@@ -236,7 +236,7 @@
 
   // 游戏里没有聊天：发到 sts:… 的话告诉她往哪儿发
   channels.set('sts', {
-    send: async () => { throw new Error(`游戏里没法打字，想跟${OWNER()}说就发到 ${OWNER_ADDRESS}`) },
+    send: async () => { throw new Error(`游戏里没法打字，想跟${OWNER()}说就发到 ${ADDR_OWNER}`) },
   })
   /** 交给 act 的参数：编号的写法她不一定对，按动作换成游戏认的那个*/
   const stsActArgs = (action, src) => {
@@ -435,6 +435,6 @@
   }
   const addStsTool = (agent) => {
     if (stsBase() === '') return
-    try { agent.ctx.tools.register(stsTool) } catch (err) { warn(`sts 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, stsTool) } catch (err) { warn(`sts 注册失败：${err?.message ?? err}`) }
   }
 

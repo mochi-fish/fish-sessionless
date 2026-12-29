@@ -40,7 +40,9 @@ mainSessionId(id) // 主会话的 id，认不出是 null
 | `ownerName(id)`、`companionName(id)`、`fillNames(text, id)` | 称呼 |
 | `mainSessionId(id, { fs })` | 主会话的 id，每次现算 |
 | `isIdentity(v)` | 是不是本模块造的结果 |
-| `bridgeView(id, { argv, env })` | 给桥的视图（见下） |
+| `bridgeView(id, { profile, argv, env })` | 给桥的视图（见下） |
+| `fishHomeDir({ dir, env, home, fs })` | dsh-fish 的数据目录，搬过家的也认。只给位置，不看在不在 |
+| `fishSessionId(同上)`、`sameSession(a, b)` | 她平时那条会话的编号，每次现读，没有是空串；两个编号是不是同一条，带不带 `session-` 都认 |
 | `ledgerRootOf(id, { env, home })` | 证据账的根 `{ root, why }`，桥和 fish-ledger 用同一个认法（见 SCHEMA.md「证据账的根」） |
 | `isBridgeLabel(v)` | 是不是桥认得的叫法 |
 | `BRIDGE_FEATURES`、`BRIDGE_VIEW_KEYS`、`SCHEMAS` | 25 个功能名、视图的键、认得的 schema |
@@ -56,10 +58,10 @@ import { loadIdentity, bridgeView } from '@mochi-fish/config'
 
 const LB_ID = bridgeView(loadIdentity())
 // { ok, why, ownerQq, label, fallback, fullName, marks, shownLike, selfQq, selfName, nameTrigger, profile,
-//   groups, exampleGroup, helperModel, replier, ledgerRoot, blockBridgeDir, privateDirs, features, memSyncedUntil }
+//   groups, exampleGroup, helperModel, replier, ledgerRoot, blockBridgeDir, privateDirs, features, memSyncedUntil, notes }
 ```
 
-整份冻住，键固定（`BRIDGE_VIEW_KEYS`），任何输入都不抛错。`ok` 是 `false` 时（`why` 说是哪一样：`not-identity`、读文件那几种、`no-owner`、`owner-qq`、`owner.displayName`、`companion.name`）桥这边没有主人：`ownerQq` 是 `'0'`、功能全关、叫法用「主人」、`blockBridgeDir` 是 `true`；只有 `profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。`memSyncedUntil` 是 `"YYYY-MM-DD"` 或 `null`（没写、写得不合格都是 `null`，写错不算错）。`label` 是 `null` 表示没写死叫法；`nameTrigger` 每次现编一个不分大小写的 `RegExp`；`groups` 是 `null` 表示没写 `allow`。
+整份冻住，键固定（`BRIDGE_VIEW_KEYS`），任何输入都不抛错。`ok` 是 `false` 时（`why` 说是哪一样：`not-identity`、读文件那几种、`no-owner`）桥这边没有主人：`ownerQq` 是 `'0'`、功能全关、叫法用「主人」、`blockBridgeDir` 是 `true`；只有 `profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。`memSyncedUntil` 是 `"YYYY-MM-DD"` 或 `null`（没写、写得不合格都是 `null`，写错不算错）。`label` 是 `null` 表示没写死叫法；`nameTrigger` 每次现编一个不分大小写的 `RegExp`；`groups` 是 `null` 表示没写 `allow`。`notes` 是配置认了、桥却用不上的几处（`BRIDGE_NOTES`）：主人没写 QQ 号时 `ownerQq` 也是 `'0'`，别的照用；写了几个只认第一个；名字桥没法用时叫法退回缺省。
 
 只认本模块造出来的结果：自己拼的、拷贝过的对象交给 `speakerOf`，一律回 `other`。
 

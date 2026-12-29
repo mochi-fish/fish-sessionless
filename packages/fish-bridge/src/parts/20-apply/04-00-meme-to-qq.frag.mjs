@@ -8,7 +8,7 @@
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'send_meme 候选的 absPath，或 send_meme / meme_list 给的 path（如 memes/happy/deyi.jpg），或 doubao_paint 回执里的图片路径，原样传入' },
-        chat: { type: 'string', description: ('发到哪个聊天，填消息标的地址，如 qq:private:' + OWNER_QQ + ' 或 qq:group:' + EXAMPLE_GROUP() + '；在某个 QQ 聊天自己的会话里可省略') },
+        chat: { type: 'string', description: ('发到哪个聊天，填消息标的地址，如 ' + ADDR_EXAMPLE + ' 或 qq:group:' + EXAMPLE_GROUP() + '；在某个 QQ 聊天自己的会话里可省略') },
       },
       required: ['file_path'],
     },
@@ -106,7 +106,7 @@
   }
   const addMemeAdapter = (agent) => {
     try {
-      agent.ctx.tools.register(memeAdapter)
+      regTool(agent, memeAdapter)
       status.memeAdapters += 1
       note({ session: String(agent?.session?.id ?? ''), memeAdapter: true })
     } catch (err) {

@@ -32,6 +32,8 @@ const lbAdminRole = (chatId, text, role) => {
     return 'member'
   }
 }
+/** 证据账是不是这位主人的（ledger-core 0.2.6 的 ownerMatches）：号对得上；或者身份配置能用、主人没写 QQ，账里也写明没有。别的都不算*/
+const lbLedgerOwnerOk = (core, key, meta) => LB_ID.ok === true && core?.ownerMatches?.(key, meta, LB_ID.ownerQq) === true
 const heardBodyOf = (label, text, quotes, owner = OWNER_QQ) => {
   if (/^教学模式/.test(String(label ?? ''))) return { skip: 'teach' }
   // 合并投递时可能几段信封

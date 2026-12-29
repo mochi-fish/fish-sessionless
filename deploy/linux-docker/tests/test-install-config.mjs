@@ -193,8 +193,22 @@ writeBridgePkg('0.1.0')
 r = install({ FISH_GROUPS: '20001,20002' })
 ok(r.status === 2 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '桥钉的 config 版本和装着的不一样：退 2、什么都不写', `退 ${r.status}`)
 writeBridgePkg(CONFIG_V)
+// 0.3.0 以前的桥带的 config：称呼用不上就整份不认。拿一个只把 notes 变回 ok: false 的替身顶它
+const OLDC = path.join(BPKG, 'node_modules', '@mochi-fish', 'config')
+fs.mkdirSync(OLDC, { recursive: true })
+fs.writeFileSync(path.join(OLDC, 'package.json'), JSON.stringify({ name: '@mochi-fish/config', version: CONFIG_V, type: 'module', exports: { '.': './index.mjs', './package.json': './package.json' } }) + '\n')
+fs.writeFileSync(path.join(OLDC, 'index.mjs'), `import * as C from ${JSON.stringify(pathToFileURL(path.join(NM, '@mochi-fish', 'config', 'index.mjs')).href)}
+export const parseIdentity = C.parseIdentity
+export const bridgeView = (...a) => { const v = C.bridgeView(...a); return v.notes.length > 0 ? { ok: false, why: v.notes[0] } : v }
+`)
+r = install({ FISH_GROUPS: '20001,20002', FISH_OWNER_NAME: '小·明' })
+ok(r.status === 3 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '有旧桥、主人的称呼桥不认（带标点）：退 3、什么都不写', `退 ${r.status}`)
+fs.rmSync(path.join(BPKG, 'node_modules'), { recursive: true })
+r = install({ FISH_GROUPS: '20001,20002', FISH_OWNER_NAME: '小·明' })
+ok(r.status === 0 && /桥用不上 FISH_OWNER_NAME/.test(r.stderr) && !/FISH_COMPANION_NAME/.test(r.stderr) && C.loadIdentity({ file: idFile, home: HOME }).owner?.displayName === '小·明', '有新桥、主人的称呼桥用不上：照样装，说一句先用缺省叫法', `退 ${r.status}`)
 r = install({ FISH_GROUPS: '20001,20002', FISH_OWNER_NAME: '主人的名字超过八个字' })
-ok(r.status === 3 && sha(patchFile) === before2.patch && sha(idFile) === before2.id && !fs.existsSync(BSTATE), '有桥、主人的称呼桥不认（超过 8 个字）：退 3、什么都不写', `退 ${r.status}`)
+ok(r.status === 0 && !/桥用不上/.test(r.stderr), '有新桥、称呼有十个字：认，不用说什么', `退 ${r.status}`)
+fs.rmSync(BSTATE, { recursive: true }) // 上面两次已经装过一遍，下面从没有状态目录开始核
 r = install({ FISH_GROUPS: '20001,20002' })
 const patch2 = fs.readFileSync(patchFile, 'utf8')
 ok(r.status === 0 && patch2.includes(`\n- insert:\n    - id: fish-bridge\n      name: "${BRIDGE_PKG}"\n      config:\n        identityFile: ${JSON.stringify(idFile)}\n`), '有桥：加上桥那一项 insert（按包名挂，config 只写身份配置的路径）', `退 ${r.status} ${(r.stderr || '').slice(0, 300)}`)

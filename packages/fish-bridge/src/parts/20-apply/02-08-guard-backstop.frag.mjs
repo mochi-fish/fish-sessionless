@@ -153,12 +153,27 @@
     const v = m.get(exec)
     return v !== null && typeof v === 'object' ? v : null
   }
-  /** 插件判定里的那一轮（只有 kinds、startSeq）当成一份表，和桥自己的合起来*/
+  /** 插件判定里的那一轮（只有 kinds、startSeq、uncertainKinds）当成一份表，和桥自己的合起来*/
   const gateAggOf = (pv) => ({
     v: 1, n: null, startSeq: typeof pv.startSeq === 'number' ? pv.startSeq : null, count: 0,
     kinds: [...new Set((Array.isArray(pv.kinds) ? pv.kinds : []).filter((k) => typeof k === 'string' && k.length <= 40))].sort(),
-    outside: [], ownerPresent: false, retryNoSnap: false, ownerMismatch: 0, ownerUnverified: 0, uncertainKinds: [], teach: 0, noteIn: false,
+    outside: [], ownerPresent: false, retryNoSnap: false, ownerMismatch: 0, ownerUnverified: 0, teach: 0, noteIn: false,
+    uncertainKinds: (Array.isArray(pv.uncertainKinds) ? pv.uncertainKinds : []).filter((u) => typeof u === 'string' && u.length <= 100).slice(0, GATE_UNCERTAIN_MAX),
   })
+  // 认不清的只有这几种时，来路看得见，本来就该挡，不算误挡，门不因此退一步（和 fish-ledger 的 tracedOnly 一样）：
+  // 会话之间递的话、重启后宿主自动续跑的那句、宿主写明不是主人说的（看 LiveShare 分享的人）、群友和来客经 dsh-fish 的 /say 递的
+  const GATE_TRACED = /^(?:kind\|(?:agent-message|subagent-settled|team-message|session-auto-resume)$|(?:principal|say)\|)/
+  const gateTracedOnly = (g) => g.uncertainKinds.length > 0 && g.uncertainKinds.every((u) => GATE_TRACED.test(u))
+  // dsh-fish 1.4.6 起，主人在它页面上说的话才带记号；更早的和来客的分不开，只能一起挡。真挡到了就说一声，不然看不出是它太老
+  let gateOldSayLooked = false
+  const gateOldSay = (g) => {
+    if (gateOldSayLooked || !g.uncertainKinds.includes('say|user')) return
+    gateOldSayLooked = true
+    let version
+    try { version = JSON.parse(readFileSync(join(FISH_STATE_ROOT, 'instance.json'), 'utf8')).version } catch { return /* 看不出版本就不说*/ }
+    const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
+    if (v && (v[0] - 1 || v[1] - 4 || v[2] - 6) < 0) tell(`dsh-fish ${v.join('.')} 太老，分不出它页面上的话是你说的还是来客说的，刚才那一轮按来客挡了她的工具。把 dsh-fish 更新到 1.4.6 或更新的版本`)
+  }
   const gateDeny = () => ({ reason: AUD.GATE_TEXT, info: { ...AUD.GATE_INFO, code: AUD.GATE_CODES.bridge } })
   const gateVctx = (exec, cfg, heard) => ({
     config: cfg, heard,
@@ -271,6 +286,11 @@
         data: { level, reason, rule: v.rule, kinds: g.kinds, mode: cfg.mode }, author: 'bridge', status: 'downgraded',
       }))
     }
+    // 没有账本目录时退的这一步只在内存里；gate.json 只写 rearm 一格不算数，要新建就给整份
+    const rearm = `"rearm": "${new Date().toISOString()}"`
+    const how = GATE_FILE === null || cfg.source === 'no-root' ? '重启 DSH 就行（没有账本目录，这一步只记在内存里）'
+      : `${cfg.source === 'default-live' ? `新建 ${GATE_FILE}，写 {"schema":1,"mode":"enforce",${rearm}}` : `在 ${GATE_FILE} 里加上 ${rearm}`}，时间换成你改它的那一刻，不用重启`
+    tell(`门误挡了${OWNER()}的一轮，自动退了一步：${level === 'all' ? '全部只记不挡' : '认不清是谁的那几轮只记不挡，群、来客、弹幕照挡'}。看过没事要收回来，${how}`)
     return level
   }
   const gateJudge = (exec) => {
@@ -283,7 +303,8 @@
     let down = gateDowngradeNow(cfg)
     gateStatusModes(cfg, down)
     const pv = gateVerdictOf(exec)
-    const noVerdict = pv === null || pv.action === 'no-audience' || pv.action === 'error'
+    // off 是插件自己没开（没给它身份配置就是这样），不是主人关了门：主人关门写在 gate.json 里，桥读的是同一份。所以按没有判定算，桥自己判
+    const noVerdict = pv === null || pv.action === 'no-audience' || pv.action === 'error' || pv.action === 'off'
     const own = AUD.turnOf(gateTable, sid)
     const other = noVerdict ? null : gateAggOf(pv)
     if (own !== null && other !== null && own.startSeq !== null && other.startSeq !== null && own.startSeq !== other.startSeq) gateStat.skew += 1
@@ -294,7 +315,8 @@
     const pvAllow = !noVerdict && (pv.action === 'allow' || pv.action === 'pass')
     const disagree = pvAllow && v.verdict === 'deny'
     if (disagree) gateStat.disagree += 1
-    const bc = AUD.blockClassOf(action, v, g)
+    let bc = AUD.blockClassOf(action, v, g)
+    if (bc === 'ownerMisblock' && v.failClosed !== true && gateTracedOnly(g)) bc = 'ownerPresentBlocked'
     if (bc === 'ownerMisblock') {
       // 只看到桥这一边的表（没有插件的判定）时记成 misblockOneSided；两种都触发自动退回。退回记号写一次，这一次也照退回走（「误挡一出现就不再误挡」）
       if (down === null) {
@@ -306,11 +328,12 @@
     }
     gateCount(name, sid, v, g, action, bc === 'ownerMisblock' && noVerdict ? 'misblockOneSided' : bc)
     if (noVerdict) gateStat.noVerdict += 1
-    // 插件只记（would-deny）或门关着（off）：跟着，不重复记账；heard 那一步例外（更严的说了算）。插件说挡、guard 却还在跑（外层有人改了插件的决定）：照挡
+    // 插件只记（would-deny）：跟着，不重复记账；heard 那一步例外（更严的说了算）。插件说挡、guard 却还在跑（外层有人改了插件的决定）：照挡
     if (!noVerdict && !pvAllow && v.hard !== true) return pv.action === 'deny' ? gateDeny() : undefined
     if (action === 'deny' || action === 'would-deny') gateRow(exec, name, v, g, action, bc, disagree, down, cfg)
     if (action !== 'deny') return undefined
     if (noVerdict) gateStat.fallbackDenied += 1
+    gateOldSay(g)
     return gateDeny()
   }
   /** guard 里门的那一条：只管她工作区里的会话；拒绝时回 { reason, info }（code AUDIENCE_GATE_BRIDGE），放行回 undefined*/
@@ -323,14 +346,14 @@
       return gateFail(exec)
     }
   }
-  /** 判定自己出了错：插件说这一轮是主人的就放；门关着就放；别的按「不给」（档位照 audit / enforce 走）*/
+  /** 判定自己出了错：插件说这一轮是主人的就放；别的按「不给」（档位照 audit / enforce 走）*/
   const gateFail = (exec) => {
     try {
       gateOops()
       if (!inFishWorkspace(exec?.agent)) return undefined
       const pv = gateVerdictOf(exec)
       if (pv !== null && (pv.action === 'pass' || pv.action === 'allow') && pv.cls === 'open') return undefined
-      if (pv !== null && (pv.action === 'would-deny' || pv.action === 'off')) return undefined
+      if (pv !== null && pv.action === 'would-deny') return undefined
       const action = AUD.finalVerdict({ verdict: 'deny', rule: 'internal-error', failClosed: true }, AUD.turnGate(null), { mode: gateCfg.mode, downgrade: null })
       if (action !== 'deny') return undefined
       gateStat.denied += 1

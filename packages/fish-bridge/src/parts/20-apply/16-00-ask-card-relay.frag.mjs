@@ -81,7 +81,7 @@
   }
   // dsh-fish 弹卡之前会问一声。不接的情况同步返回，别挡住别的插件（bail 停在第一个非空返回值上）
   ctx.on('dsh-fish/card', (card) => {
-    if (!routerOn || status.groups.state !== 'on') return undefined // 回答靠 processInbound 的钩子，它没挂上就答不回来
+    if (!LB_OWNER_KNOWN || !routerOn || status.groups.state !== 'on') return undefined // 不知道主人的 QQ 就没处发；回答靠 processInbound 的钩子，它没挂上就答不回来
     const main = mainSessionId()
     const sid = String(card?.sessionId ?? '').replace(/^session-/, '')
     if (main === null || sid === '' || (sid !== main.replace(/^session-/, '') && sid !== fishOutingSession())) return undefined

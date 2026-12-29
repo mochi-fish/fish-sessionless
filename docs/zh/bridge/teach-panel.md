@@ -71,7 +71,7 @@ DSH 0.2.2-rc.5 的网页服务不认路由上的 `auth`，派发时不交 peer�
 ## 依赖
 
 - DSH ≥ 0.2.3（网页服务的 `auth: 'required'` 和 peer）。
-- 面板要 DSH 的网页客户端插件机制（`dsh.client`）；cordis.patch.yml 里桥那一行 insert 同时带上了面板，不用另加一行。
+- 面板要 DSH 的网页客户端插件机制（`dsh.client`）；装了桥就带着面板，不用在 cordis.patch.yml 里另加。
 
 ## 已知局限
 

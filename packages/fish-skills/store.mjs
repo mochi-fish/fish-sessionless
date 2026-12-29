@@ -2,7 +2,7 @@
 // 点头认的是内容：点的时候整份抄进 approved.json，以后只用抄下来的，草稿和脚本副本再怎么改都不算。
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -20,10 +20,10 @@ function readText(path, name) {
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
     if (!text.includes('\0')) return text
   } catch { /* 下面一起说 */ }
-  throw new Error(`「${name}」不是 UTF-8 文字。主人看不了的不收。`)
+  throw new Error(`「${name}」不是 UTF-8 文字。页面上看不了的不收。`)
 }
 
-/** 读一个技能文件夹。有主人在页面上看不全的东西（链接、不是文字的、太大的）就抛 */
+/** 读一个技能文件夹。有页面上看不全的东西（链接、不是文字的、太大的）就抛 */
 export function readFolder(dir, skip = SKIP) {
   const files = []
   const walk = at => {
@@ -62,18 +62,70 @@ function write(dir, files) {
   }
 }
 
+const digests = new Map()
+/** 一个文件的校验值。没动过的不重读 */
+function digest(path, { size, mtimeMs, ctimeMs, ino }) {
+  const stamp = [size, mtimeMs, ctimeMs, ino].join()
+  const was = digests.get(path)
+  if (was?.stamp === stamp) return was.sum
+  const sum = createHash('sha256').update(readFileSync(path)).digest('hex')
+  digests.set(path, { stamp, sum })
+  return sum
+}
+
+/** 整个技能的校验值，只用来认「还是不是原来那份」。所以图片、大文件、链接指着的都算进去，不挑 */
+function fingerprint(path) {
+  const rows = []
+  const been = new Set()
+  const add = (at, as) => {
+    const s = statSync(at, { throwIfNoEntry: false })
+    if (s?.isDirectory()) {
+      const real = realpathSync(at)
+      if (been.has(real)) return // 链接绕回来了
+      been.add(real)
+      for (const n of readdirSync(at).sort()) if (!SKIP.has(n)) add(join(at, n), as + '/' + n)
+    } else rows.push([as, s?.isFile() ? digest(at, s) : 'none'])
+    if (rows.length > 5000) throw new Error('文件太多。')
+  }
+  add(path, '')
+  return hashOf(rows)
+}
+/** 认一个技能：[名字, 校验值]。at 是它的文件夹，或者直接放着的 .md。DSH 报上来的是链接走到底的路径，所以这里也走到底再算 */
+function mark(at) {
+  const real = realpathSync(at)
+  return [basename(real), fingerprint(real)]
+}
+
+/** 这几个技能文件夹里现在有的：[[名字, 校验值], …]。读不了的不记，以后要点头 */
+function survey(dirs) {
+  const rows = []
+  for (const dir of dirs) {
+    let names = []
+    try { names = readdirSync(dir) } catch { /* 还没有这个文件夹 */ }
+    for (const n of names) {
+      const at = join(dir, n)
+      try { if (statSync(at).isDirectory() ? statSync(join(at, 'SKILL.md')).isFile() : n.endsWith('.md')) rows.push(mark(at)) } catch { /* 不是技能，或者读不了 */ }
+    }
+  }
+  return rows
+}
+
 function readOr(path) {
   try { return readFileSync(path) } catch (err) { if (err.code !== 'ENOENT') throw err }
 }
 
-/** drafts：她写草稿的地方。book：点头的记录。copies：点过头的摆一份在这儿，脚本从这里跑 */
-export function openStore({ drafts, book, copies }) {
+/** drafts：她写草稿的地方。book：点头的记录。copies：点过头的摆一份在这儿，脚本从这里跑。personal：个人的技能文件夹，头一回启动时把里面有的记下来 */
+export function openStore({ drafts, book, copies, personal = [] }) {
+  const first = !existsSync(book) && !existsSync(copies)
   mkdirSync(book, { recursive: true })
-  const [file, keyFile] = [join(book, 'approved.json'), join(book, 'key')]
+  const [file, keyFile, beforeFile] = [join(book, 'approved.json'), join(book, 'key'), join(book, 'before.json')]
   let key = readOr(keyFile)
   if (!key?.length) writeFileSync(keyFile, key = randomBytes(32), { mode: 0o600 })
   // 光改 approved.json 不算点头
   const sign = rows => createHmac('sha256', key).update(JSON.stringify(rows)).digest()
+
+  // 她的家在哪，要等 dsh-fish 也登记进宿主才准，所以可以给一个现查的
+  const at = () => typeof drafts === 'function' ? drafts() : drafts
 
   let skills = new Map()
   let broken = false
@@ -88,32 +140,66 @@ export function openStore({ drafts, book, copies }) {
       renameSync(file, join(book, 'approved.bad.json'))
     }
   }
+  function put(path, rows, signed) {
+    writeFileSync(path + '.tmp', JSON.stringify({ rows, mac: sign(signed).toString('hex') }))
+    renameSync(path + '.tmp', path)
+  }
   function save(next) {
     const rows = [...next]
-    writeFileSync(file + '.tmp', JSON.stringify({ rows, mac: sign(rows).toString('hex') }))
-    renameSync(file + '.tmp', file)
+    put(file, rows, rows)
     skills = next
+  }
+
+  // 装这个插件之前就有的个人技能。只在头一回启动时记；以后内容变了、新冒出来的，都对不上
+  if (first) {
+    const rows = survey(personal)
+    put(beforeFile, rows, { before: rows })
+  }
+  let before = new Set()
+  let list = 'none' // 从 0.1.0 升上来的没有这份名单
+  const kept = readOr(beforeFile)
+  if (kept) {
+    try {
+      const { rows, mac } = JSON.parse(kept)
+      if (!timingSafeEqual(Buffer.from(mac, 'hex'), sign({ before: rows }))) throw new Error()
+      before = new Set(rows.map(row => row.join('\0')))
+      list = 'ok'
+    } catch { list = 'bad' }
   }
 
   /** 点头和停用都保证草稿那边有一份，以后要改、想再启用，都从那儿来 */
   function keepDraft(name, files) {
-    if (!existsSync(join(drafts, name))) write(join(drafts, name), files)
+    const dir = join(at(), name)
+    if (!existsSync(dir)) write(dir, files)
   }
 
   return {
     /** 启动时发现记录对不上，全部停了 */
     broken,
+    /** 原来就有的那份名单：ok 有；none 没记过；bad 被改过，不算数了 */
+    list,
+    /** DSH 找到的这个技能，是不是装这个插件之前就有的，而且一个字没变 */
+    known({ path, resourceBase }) {
+      if (!before.size || !path) return false
+      try {
+        // resourceBase 是它自己的文件夹；直接放着的 .md 没有自己的，写的是外面那个技能文件夹
+        const base = resourceBase?.path && realpathSync(resourceBase.path)
+        const loose = !base || personal.some(dir => existsSync(dir) && realpathSync(dir) === base)
+        return before.has(mark(loose ? path : base).join('\0'))
+      } catch { return false }
+    },
     has: name => skills.has(name),
     /** 点过头的：[{ name, at, files, description, content }] */
     approved: () => [...skills].map(([name, s]) => ({ name, ...s, ...parse(s.files) })),
     /** 她写的草稿：[{ name, files } 或 { name, problem }] */
     drafts() {
+      const dir = at()
       let names = []
-      try { names = readdirSync(drafts).filter(n => !SKIP.has(n)) } catch (err) { if (err.code !== 'ENOENT') throw err }
+      try { names = readdirSync(dir).filter(n => !SKIP.has(n)) } catch (err) { if (err.code !== 'ENOENT') throw err }
       return names.map(name => {
         try {
           if (!NAME.test(name)) throw new Error('名字只能用小写英文、数字和短横线。')
-          const files = readFolder(join(drafts, name))
+          const files = readFolder(join(dir, name))
           parse(files)
           // 点过头的要是去跑草稿里的脚本，草稿一改就跟着变了
           if (files.some(([, text]) => /skill-drafts/i.test(text))) throw new Error('里面写了草稿文件夹的路径。改成相对路径，比如 scripts/a.mjs。')

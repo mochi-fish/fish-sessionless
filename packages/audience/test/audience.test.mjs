@@ -156,6 +156,7 @@ describe('T1-a audienceOfMessage', () => {
     assert.equal(kindOf(imMsg('mc', 'chat', 'm')), 'mc')
     assert.equal(kindOf(imMsg('sts', 'game', 'a')), 'sts')
     assert.equal(kindOf(imMsg('vrc', 'chatbox', 'a')), 'vrc', '1.4.4 起认 vrc:chatbox（以前落成 unknown）')
+    assert.equal(kindOf(imMsg('live', 'danmaku', 'm')), 'live', '1.5.0 起认 live:danmaku（以前落成 unknown）')
     assert.equal(kindOf(imMsg('claude', 'other', 'm')), 'unknown')
     assert.equal(kindOf(userMsg('没有信封', 'sys-im-qq-1-2-m')), 'unknown')
     assert.equal(kindOf(userMsg('（标签 · mc:chat）\n渠道对不上', 'sys-im-qq-1-2-m')), 'unknown')
@@ -165,12 +166,27 @@ describe('T1-a audienceOfMessage', () => {
   })
   test('第 5 – 5‴ 行：主人这一侧', () => {
     assert.equal(kindOf(userMsg('桌面上打的字', 'uuid-1', { clientTimeZone: 'Asia/Tokyo' })), 'owner')
-    assert.equal(kindOf(userMsg('/say 那句', 'say-2026-11-16-1')), 'owner')
+    assert.equal(kindOf(userMsg('/say 那句', 'say-owner-2026-11-16-1-1')), 'owner')
     assert.equal(kindOf(userMsg('goal', undefined, { kind: 'goal' })), 'owner')
     assert.equal(kindOf(userMsg('ref', undefined, { kind: 'session-reference' })), 'owner')
     assert.equal(kindOf(userMsg('plan-mode 带的那句')), 'desk-cmd')
     assert.equal(kindOf(userMsg('带 fish 的卡', undefined, { fish: 'note' })), 'unknown', 'source 上有 fish 的不算 desk-cmd')
     assert.equal(A.audienceOfMessage(userMsg('x'), {}).ownerHere, true)
+  })
+  test('第 5′ 行：/say 递进来的，编号里没写 owner 的（群友、来客，或者 1.4.6 以前的 dsh-fish）按认不清', () => {
+    for (const rpc of ['say-2026-11-16-1', 'say-2026-11-16-1700000000000-3', 'say-owner', 'say-ownerx-1', 'say-Owner-1']) {
+      const rec = A.audienceOfMessage(userMsg('（群里）在吗', rpc), {})
+      assert.equal(rec.kind, 'unknown', rpc)
+      assert.equal(rec.ownerHere, false, rpc)
+    }
+  })
+  test('第 1″ 行：宿主写明不是主人递的（LiveShare 的看客）按认不清，带着时区、换什么来源都一样', () => {
+    const guest = { kind: 'member', id: 'v1' }
+    for (const src of [
+      { clientTimeZone: 'Asia/Tokyo', principal: guest }, { principal: guest }, { principal: 'v1' }, { principal: {} },
+      { kind: 'goal', principal: guest }, { kind: 'session-reference', principal: guest }, { kind: 'schedule', principal: guest }, { kind: 'retry', principal: guest },
+    ]) assert.equal(kindOf(userMsg('我来说一句', 'uuid-2', src)), 'unknown', JSON.stringify(src))
+    for (const principal of [undefined, null, { kind: 'owner' }]) assert.equal(kindOf(userMsg('桌面上打的字', 'uuid-3', { clientTimeZone: 'Asia/Tokyo', principal })), 'owner')
   })
   test('第 6 行：她自己起的轮', () => {
     for (const r of ['wake-2026-11-16-1', 'wake-fresh-1', 'wake-room-1', 'proactive-1', 'sys-reach-1', 'sys-night-1', 'carry-ask-1', 'sys-wake-1']) {
@@ -425,8 +441,13 @@ describe('T1-d 工具表', () => {
     assert.equal(A.rowOf('bili_sub').row.hidden, 'bridge-hidden')
     const exact = A.GATE_TABLE.filter((r) => r.match === 'exact')
     const OPTIONAL_EXACT = new Set(['telegram', 'vrc', 'her_archive', 'context_search', 'context_aggregate', 'context_query'])
+    // 1.5.0 补的（归类在 live.test.mjs 核）：fish-live 6、dsh-fish 10、宿主派活的 4 个和 skill
+    const ADDED_150 = ['live_say', 'live_block', 'live_end', 'live_peek', 'mc_do', 'mc_chat',
+      'bili_look', 'bili_watch', 'bili_speak', 'her_scene', 'her_say', 'her_make', 'her_soul', 'her_stance', 'her_work', 'her_shelf',
+      'subagent', 'send_message', 'interrupt_agent', 'list_agents', 'skill']
+    for (const name of ADDED_150) OPTIONAL_EXACT.add(name)
     for (const r of exact) assert.ok(fixture.includes(r.name) || r.hidden !== undefined || OPTIONAL_EXACT.has(r.name), `${r.name} 既不在 104 个里也没标藏着`)
-    assert.equal(exact.length, 104 + 8 + 1 + 3 + 6, '104 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + 6 个可选模块（telegram / vrc / her_archive / context_search / context_aggregate / context_query）')
+    assert.equal(exact.length, 104 + 8 + 1 + 3 + 6 + 21, '104 个可见 + 8 个 Mem 隐藏 + bili_sub + MCP 资源三件 + 6 个可选模块（telegram / vrc / her_archive / context_search / context_aggregate / context_query）+ 1.5.0 补的 21 个')
     assert.equal(new Set(A.GATE_TABLE.map((r) => r.id)).size, A.GATE_TABLE.length, '行 id 不重复')
   })
   test('1.4.5：her_archive 在外人轮挡（不算 tableMiss）；context_search / context_aggregate / context_query 放行由其物理受众裁剪快照自过滤', () => {

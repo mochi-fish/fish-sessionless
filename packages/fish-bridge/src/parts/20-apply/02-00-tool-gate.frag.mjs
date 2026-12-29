@@ -7,7 +7,7 @@
   // 不新增静态 import、不新增定时器（账里的行照第 49 条在 setImmediate 里写）、不改任何请求期现贴的字；常量都在 apply 里。
   // 自己出任何错只计数（internalErrors），按「不给」只对群和来客那几轮。给她看的字里用主人的叫法（OWNER）。
   // 轮次表的 session/event 监听挂在 apply 最后（gateListen），不挪别的 session/event 监听的先后（旧测试按下标取第一个监听）。
-  const GATE_AUDIENCE_OK = /^1\.4\./.test(String(AUD.AUDIENCE_VERSION ?? '')) // 门认的 audience 版本（插件 fish-ledger import 同一个包）；不是 1.4.x 时自检记 version、heard 不写
+  const GATE_AUDIENCE_OK = /^1\.5\./.test(String(AUD.AUDIENCE_VERSION ?? '')) // 门认的 audience 版本（插件 fish-ledger import 同一个包）；不是 1.5.x 时自检记 version、heard 不写
   const GATE_DIR_GUARD_KIND = 'ledgerGuard' // 证据账目录挡板：第 49 条的 ledgerGuard
   const GATE_SYM = Object.freeze({
     verdicts: Symbol.for('fish-ledger/gate-verdicts'), // 插件写、桥只读：WeakMap<exec, 判定>
@@ -16,7 +16,8 @@
   })
   const GATE_ALIVE_MS = 150_000 // 插件心跳多久没更新算缺（同第 49 条）
   const GATE_TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/ // 计数、账里的工具名；别的写 '?'
-  const GATE_EVENTS = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message'])
+  const GATE_INBOX = 'agent/inbox/spliced' // 消息进了某条会话的收件箱（还没轮到它看）
+  const GATE_EVENTS = new Set(['turn/start', 'turn/end', 'user/message', 'tool/call', 'tool/result', 'assistant/message', GATE_INBOX])
   const GATE_BY_TOOL_MAX = 60
   const GATE_BY_RULE_MAX = 100
   const GATE_MISS_MAX = 100

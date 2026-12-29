@@ -26,8 +26,9 @@
 //   自己挂进 profile，cordis.patch.yml 里不写它。@mochi-fish/config、ledger-core、audience 用它装着的那一份：从插件自己的目录
 //   按 Node 的规则解析（和插件在 DSH 里找它们的办法一样），版本要等于插件钉的。
 // 桥（@mochi-fish/fish-bridge）：/opt/fish-pkgs/manifest.json 里钉了它、profile 的 node_modules 里也装上了，才往 cordis.patch.yml
-//   里加它那一项（按包名挂，config 只写 identityFile），身份配置升到 schema 2、写上 bridge.profile，并用桥装着的那份
-//   @mochi-fish/config 的 bridgeView 核桥认这份配置（主人的称呼、她的名字要是桥认得的叫法）。manifest 里有、profile 里没装上：退 2。
+//   里加它那一项（按包名挂，config 只写 identityFile；0.3.0 起包自带的那一项编号也是 fish-bridge，这里后写的盖住它），
+//   身份配置升到 schema 2、写上 bridge.profile，并用桥装着的那份 @mochi-fish/config 的 bridgeView 核桥认这份配置。
+//   称呼桥用不上时，0.3.0 起换成缺省叫法、这里说一句，更早的桥整份不认、什么都不写。manifest 里有、profile 里没装上：退 2。
 // 打印：每个目标的 sha256（不打印内容、不打印口令）；同样写进 /records/installed.json，monitor 拿它核开关文件有没有被改。
 // 退出码：0 放好了；1 参数不对；2 环境不对；3 模板或渲染不对（什么都没写）；4 写或读回不对。
 import fs from 'node:fs'
@@ -263,6 +264,9 @@ if (withBridge) {
   if (!idB.ok) die(3, '桥装着的 @mochi-fish/config 不认 identity.json：' + JSON.stringify(idB.problems))
   const bv = CB.bridgeView(idB, { argv: [], env: {} })
   if (!bv.ok) die(3, '桥不认这份身份配置（' + bv.why + '）：主人的称呼、她的名字要是桥认得的叫法，见 @mochi-fish/config 的 SCHEMA.md「叫法的规矩」')
+  for (const [k, name] of [['owner.displayName', 'FISH_OWNER_NAME'], ['companion.name', 'FISH_COMPANION_NAME']]) {
+    if (bv.notes?.includes(k)) process.stderr.write(`fish-install-config: 桥用不上 ${name} 这个叫法，桥写的字里先用缺省的，别处照用（见 SCHEMA.md「叫法的规矩」）\n`)
+  }
 }
 
 const fishCfg = readTpl('fish/dsh-fish.config.json')

@@ -108,7 +108,7 @@
         const o = sp.getContextOrder?.('SUBAGENT_DELEGATION')
         if (Number.isFinite(o)) order = o
       } catch { /* 取不到就用 120*/ }
-      sp.context({ name: SUBAGENT_IDENTITY, order, interpolate: false, text: '' })
+      agentKeep(agent, sp.context({ name: SUBAGENT_IDENTITY, order, interpolate: false, text: '' }))
       status.subagentIdentity = 'covered'
       status.subagentIdentityCovered = (status.subagentIdentityCovered ?? 0) + 1
     } catch (err) {
@@ -127,21 +127,27 @@
     if (LB_FEAT.vrc) addVrcTool(agent) // 第 33 条：配置文件也在才有（addVrcTool 自己看）
     if (LB_FEAT.helper) addHelperTool(agent)
     addQqHistoryTool(agent)
+    later(PEER_LATE_MS, peerCheck)
     addQzoneTool(agent)
     addGroupSwitchTool(agent)
     addFactMap(agent)
   }
-  ctx.on('agent/created', ({ agent } = {}) => {
+  const agentsReplayed = new WeakSet() // 挂上时已经在、补走过一遍的：宿主晚到的 agent/created 不再走
+  const onAgent = ({ agent } = {}) => {
+    if (agentsReplayed.has(agent)) return
     ensureRecallFilter()
     coverSubagentIdentity(agent)
     if (inFishWorkspace(agent)) noteFishSession(agent) // 第 41 条：第 9 条认「她的请求」用
     if (!agent?.ctx?.tools?.restrict) return
     pending.set(agent, new Set())
+    if (inFishWorkspace(agent)) peerAgents.add(agent)
     status.agentsSeen += 1
     const sid = agent.session?.id
     try {
       agent.ctx.on?.('dispose', () => {
         pending.delete(agent)
+        peerAgents.delete(agent)
+        agentOffs.delete(agent)
         if (awaitingHome.get(sid) === agent) awaitingHome.delete(sid)
       })
     } catch { /* 拿不到就靠 sweep 跳过*/ }
@@ -152,6 +158,7 @@
     }
     sweep()
     writeStatus()
-  })
+  }
+  ctx.on('agent/created', onAgent)
   ctx.on('tools/change', sweep)
 

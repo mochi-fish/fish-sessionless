@@ -27,12 +27,22 @@ import { scanStateDrift, findRedundantStateClusters, buildResidentMap } from '@m
 |---|---|
 | 常量 | `SCHEMA`、`VERSION`、`WRITERS`、`KINDS`、`LIMITS`、`RID_RE`、`FISH_REQUEST_HEADER`、`FISH_REQUEST_CAPABILITY`、`SYM`、`OWNER_ROLE`、`LEGACY_OWNER_ROLES`、`MEM_TOOL_PREFIX` |
 | 根与配置 | `ledgerRoot`、`proxyLedgerRoot`、`readMeta`、`loadKey`、`readConfig`、`maskPath` |
-| 哈希与假名 | `canonicalJson`、`hmacHex`、`hashOf`、`utteranceHash`、`contentHash`、`argsHash`、`sayHash`、`messageDigest`、`toolsDigest`、`manifestHash`、`egressHash`、`pseudoId`、`pseudoChat`、`pseudoAddress`、`sessionRef`、`baseSid` |
+| 哈希与假名 | `canonicalJson`、`hmacHex`、`hashOf`、`utteranceHash`、`contentHash`、`argsHash`、`sayHash`、`messageDigest`、`toolsDigest`、`manifestHash`、`egressHash`、`pseudoId`、`ownerMatches`、`pseudoChat`、`pseudoAddress`、`sessionRef`、`baseSid` |
 | 信封与读者 | `envelopeOf`、`gateOf`、`readersOfChat`、`classifyRoute`、`classifyUserMessage`、`unionReaders`、`intersectReaders`、`normReaders`、`normReaderRole`、`normalizeRow`、`derivedOfTool` |
 | 读写与对账 | `openWriter`、`listLedgerFiles`、`tailSeq`、`readRows`、`readJson`、`writeJsonAtomic`、`manifestDelta`、`chainOf`、`rollupUsage`、`reconcile` |
 | 杂项 | `isoOf`、`localDay`、`localMonth`、`providerOf`、`randomInstance`、`procStartIso` |
-| `./fact-store`（`FACT_SCHEMA_VERSION = 5`） | `openFactStore`、`ingestFacts`、`ingestNotes`、`ingestBeliefs`、`appendTurnFacts`、`appendTurnFactsAsync`、`reconcileFactStore`、`markTombstoned`、`searchFacts`、`aggregateFacts`、`queryFactsSql`、`queryContext`、`projectAudienceSnapshot`、`closeFactSqlWorkers`、`sanitizeVisibleFactFields`、`mergeFactReaders`、`stripMediaAndRoutingMarkers`、`loadOrCreateFactHmacKey`、`toKeyedPrivateChannel` |
+| `./fact-store`（`FACT_SCHEMA_VERSION = 5`） | `openFactStore`、`ingestFacts`、`ingestNotes`、`ingestBeliefs`、`appendTurnFacts`、`appendTurnFactsAsync`、`reconcileFactStore`、`markTombstoned`、`searchFacts`、`aggregateFacts`、`queryFactsSql`、`queryContext`、`projectAudienceSnapshot`、`closeFactSqlWorkers`、`sanitizeVisibleFactFields`、`mergeFactReaders`、`stripMediaAndRoutingMarkers`、`loadOrCreateFactHmacKey`、`toKeyedPrivateChannel`、`localTzOffsetMin`、`factTzOffsetMin`、`tzLabel` |
 | `./drift-scanner` | `scanStateDrift`、`findRedundantStateClusters`、`renderNightlyEvidence`、`buildResidentMap`、`buildCrossAudienceFactOverview` |
+
+## 主人没有 QQ
+
+`meta.json` 的 `owner.qqPrivate` 写 `null`，就是一本没有 QQ 主人的账（0.2.6 起，漏写不算）。要核账本是不是这位主人的，用 `ownerMatches(key, meta, ownerQq)`，没有 QQ 传 `null` 或 `'0'`。两边都没有才算对得上，只有一边没有不算。
+
+## 原话库按哪个时区分日子
+
+`day_key` 在写进库的时候就算好了，所以一个库从头到尾只用一个时区，存在库的 `meta` 表里（0.2.6 起）。新建的库用建库那台机器的时区，也可以在 `openFactStore` 里传 `tzOffsetMin`。更早建的库都是 UTC+9，照旧。
+
+写和查都不用传时区，会从库里拿。`factTzOffsetMin(db)` 能读出来，`tzLabel(分钟数)` 写成 `UTC+9` 这样给人看。换时区要重建库。
 
 ## 原段与实际发出的消息
 

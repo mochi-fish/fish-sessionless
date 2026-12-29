@@ -1,5 +1,16 @@
 # 改动记录
 
+## 0.3.0
+
+- 新导出 `fishHomeDir`、`fishSessionId`、`sameSession`：dsh-fish 的数据放在哪、她平时那条会话是哪条。dsh-fish 搬过数据目录的也找得到；会话编号带不带 `session-` 都认。几个插件以前各写一份，都没算搬家。
+- `mainSession` 的 `file` 可以不写：`{ "by": "fish-home" }` 就跟着 dsh-fish 走。示例改成这样。
+- `bridgeView` 不再因为一处用不上就整份当没有主人：
+  - 主人没写 QQ 号（只用 Telegram 的人）：`ownerQq` 是 `'0'`，名字、功能照用；写了几个 QQ 号，只认第一个。以前都是 `owner-qq`，功能全关。
+  - 名字桥没法用（带空格或标点、太长、只是代词）：叫法退回缺省，主人的号和功能照用。写了 `bridge` 段时，这样的名字以前会让整份配置作废。
+  - 新增键 `notes`，写着是哪几处，桥照着写日志；会有的值见 `BRIDGE_NOTES`。
+- 桥认得的叫法从最多 8 个字放宽到 24 个，很多外文名字以前用不了。空格和标点照旧不许：来信的抬头和认冒充都靠它。
+- `bridgeView` 多认一个 `opts.profile`：宿主说自己跑的是哪个 profile，就用哪个，排在配置写的前面；`--profile=web` 这种写法也认了。示例删掉了 `"profile": "desktop"`，照抄它的人会让桥去错地方找别的插件。
+
 ## 0.2.0
 
 - schema 2：在 schema 1 上加一个 `bridge` 段（桥用的：`profile`、主人的叫法 `ownerLabel`、群 `groups`、帮手模型 `helper.model`、回复器 `replier`、`privacy.blockBridgeDir`、`privateDirs`、25 个功能开关 `features`、Mem 自动存到哪一天 `memSyncedUntil`）。`SCHEMA` 改成 2，新导出 `SCHEMAS`（`[1, 2]`）。schema 1 的文件照读，`bridge` 当没有；schema 1 里写 `bridge` 算错。

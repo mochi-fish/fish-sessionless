@@ -6,7 +6,9 @@
 // 没有依赖，只用 node 内置模块；任何输入都不抛错。格式见 SCHEMA.md。
 //
 // schema 2 = schema 1 + 一个 bridge 段（桥用的：叫法、群、帮手模型、回复器、隐私开关、功能开关）。schema 1 的文件照读，bridge 当没有。
-// 给桥的视图用 bridgeView(loadIdentity(...))：形状固定、整份冻住；哪一处对不上，桥这边就没有主人、功能全关。
+// 给桥的视图用 bridgeView(loadIdentity(...))：形状固定、整份冻住；整份没核过、没写主人，桥这边就没有主人、功能全关。
+//
+// dsh-fish 的数据放在哪、主会话是哪条（fishHomeDir、fishSessionId、sameSession）也在这里：几个插件都要找它，认法只写一份。
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -21,7 +23,7 @@ export const MAX_BYTES = 64 * 1024
 export const LIMITS = Object.freeze({
   channels: 16, idsPerChannel: 16, chats: 32, nameChars: 32, idChars: 128, sessionIdChars: 256,
   // bridge 段
-  labelChars: 8, marks: 16, groups: 200, nameTrigger: 400, helperField: 120, replierName: 40, replierNicknames: 200, replierPersona: 1000,
+  labelChars: 24, marks: 16, groups: 200, nameTrigger: 400, helperField: 120, replierName: 40, replierNicknames: 200, replierPersona: 1000,
   urlChars: 400, privateDirs: 32,
 })
 /** 桥的可选功能（bridge.features 的键）。全部缺省关。 */
@@ -33,8 +35,11 @@ export const BRIDGE_FEATURES = Object.freeze([
 /** bridgeView 的键，顺序固定（测试核） */
 export const BRIDGE_VIEW_KEYS = Object.freeze([
   'ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
-  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil',
+  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil', 'notes',
 ])
+/** 视图的 notes 里会有的：配置认了，但这一处桥用不上（桥照着写日志）。
+ * no-qq 主人没写 QQ 号；many-qq 写了几个，只认第一个；后两个是名字桥没法用，叫法退回缺省 */
+export const BRIDGE_NOTES = Object.freeze(['no-qq', 'many-qq', 'owner.displayName', 'companion.name'])
 
 const CHANNEL_RE = /^[a-z][a-z0-9-]{0,23}$/
 const GENERIC_ID_RE = /^[\x21-\x7e]{1,128}$/
@@ -50,8 +55,8 @@ const CHAT_RULES = Object.freeze({
 // 名字里不许有的字：控制字符、代理项、私用区、没分配的码位、行 / 段分隔符、改变文字方向的控制符
 const BAD_NAME_CHAR = /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 const SESSION_ID_RE = /^[\x21-\x7e]{1,256}$/
-// 桥认的叫法（给陪伴体看的字里怎么叫主人，以及她自己的名字）：1–8 个字；不许有空白、看不见的字、各种括号和引号、
-// 标签里当分隔符用的「·」「:」、路径和正则里有意思的符号；也不许正好是代词
+// 桥认的叫法（给陪伴体看的字里怎么叫主人，以及她自己的名字）：1–24 个字；不许有空白、看不见的字、各种括号和引号、
+// 标签里当分隔符用的「·」「:」、路径和正则里有意思的符号（来信的抬头和认冒充都靠它，不能放宽）；也不许正好是代词
 const BRIDGE_LABEL_BAD = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Mn}\p{Me}()（）[\]［］{}｛｝【】〔〕〖〗〘〙⦅⦆❨❩⟮⟯「」『』《》〈〉⟨⟩﹙﹚⁽⁾₍₎｟｠<>＜＞·・:：;；,，、。.．!！?？"'“”‘’`\\/|@#$%^&*=+~]/u
 const BRIDGE_LABEL_NOT = new Set(['他', '她', 'TA', 'Ta', 'ta', '它', '你', '我', '您'])
 const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
@@ -205,6 +210,7 @@ function checkMainSession (v, home, P) {
   if (!isPlain(v)) { P.add('mainSession', '要对象，或者 null'); return null }
   if (v.by === 'fish-home') {
     checkKeys(v, ['by', 'file'], 'mainSession', P)
+    if (v.file === undefined) return { by: 'fish-home', file: null } // 没写：跟着 dsh-fish 走（搬过家也找得到）
     const file = absPath(v.file, home)
     if (file === null) { P.add('mainSession.file', '要绝对路径或 ~/ 开头'); return null }
     return { by: 'fish-home', file }
@@ -227,7 +233,7 @@ function checkLedgerRoot (v, home, P) {
 
 // ---------------------------------------------------------------- bridge 段（schema 2）
 
-/** 桥认的叫法：NFC 以后 1–8 个字、没有 BRIDGE_LABEL_BAD 里的字、不是代词；不对回 null */
+/** 桥认的叫法：NFC 以后 1–24 个字、没有 BRIDGE_LABEL_BAD 里的字、不是代词；不对回 null */
 function labelOf (v) {
   if (!isStr(v)) return null
   const s = v.normalize('NFC')
@@ -391,7 +397,7 @@ function dayOrNull (v) {
 
 /**
  * bridge 段 → 规整后的对象；不写回 null。
- * ctx：{ ownerNameSet, companionNameSet, owner, companion }（和主人、陪伴体那两段对着核）
+ * ctx：{ ownerNameSet, owner }（和主人那一段对着核）
  */
 function checkBridge (v, home, ctx, P) {
   if (v === undefined || v === null) return null
@@ -411,9 +417,7 @@ function checkBridge (v, home, ctx, P) {
   const features = checkFeatures(v.features, P)
   // Mem 自动存到哪一天：只是给她看的一句话里的日期，写错了当没写（null），不记错，不连累整份
   const memSyncedUntil = dayOrNull(v.memSyncedUntil)
-  // 和主人、陪伴体那两段对着核：写了 bridge 段，名字就要是桥认得的叫法；全名、单字记号只给写死叫法（写了 displayName）的用
-  if (ctx.ownerNameSet && ctx.owner) checkLabel(ctx.owner.displayName, 'owner.displayName', P)
-  if (ctx.companionNameSet && ctx.companion) checkLabel(ctx.companion.name, 'companion.name', P)
+  // 全名、单字记号只给写死叫法（写了 displayName）的用。名字桥没法用不算错：主人靠号认，不靠名字，bridgeView 那边只把叫法退回缺省
   const fixed = ctx.ownerNameSet && ctx.owner !== null
   if (ownerLabel && ownerLabel.fullName !== null && !fixed) P.add('bridge.ownerLabel.fullName', '要先在 owner 里写 displayName')
   if (ownerLabel && ownerLabel.marks !== null && !fixed) P.add('bridge.ownerLabel.marks', '要先在 owner 里写 displayName')
@@ -451,7 +455,7 @@ export function validateIdentity (obj, opts = {}) {
       ownerNameSet: isPlain(obj.owner) && hasOwn(obj.owner, 'displayName'),
       companionNameSet: isPlain(obj.companion) && hasOwn(obj.companion, 'name'),
     }
-    const bridge = schema === 2 && hasOwn(obj, 'bridge') ? checkBridge(obj.bridge, home, { ...meta, owner, companion }, P) : null
+    const bridge = schema === 2 && hasOwn(obj, 'bridge') ? checkBridge(obj.bridge, home, { ...meta, owner }, P) : null
     if (P.list.length > 0) return fail('invalid', source, P.list)
     return result({ ok: true, why: 'ok', source, problems: [], schema, owner, companion, proactiveChats, mainSession, ledgerRoot, bridge }, meta)
   } catch {
@@ -551,18 +555,15 @@ export function fillNames (template, identity) {
 
 /**
  * 主会话的 id；认不出就是 null（这时没有哪条会话算主会话）。不抛错。
- * by 'session-id'：配置里写的 id。by 'fish-home'：读那个 JSON 文件的 sessionId（每次现读，dsh-fish 换会话时跟着换）。
+ * by 'session-id'：配置里写的 id。by 'fish-home'：读那个 JSON 文件的 sessionId（每次现读，dsh-fish 换会话时跟着换）；没写 file 就是 dsh-fish 数据目录里的 home.json。
  */
 export function mainSessionId (identity, opts = {}) {
   try {
     if (!MADE.has(identity) || !identity.ok || identity.mainSession === null) return null
     const m = identity.mainSession
     if (m.by === 'session-id') return m.id
-    const F = opts?.fs ?? fs
-    const st = F.statSync(m.file)
-    if (!st.isFile() || st.size > MAX_BYTES) return null
-    const obj = JSON.parse(String(F.readFileSync(m.file, 'utf8')).replace(/^\ufeff/, ''))
-    const id = isPlain(obj) ? obj.sessionId : null
+    if (m.file === null) return fishSessionId(opts) || null
+    const id = readSmallJson(m.file, opts?.fs)?.sessionId
     return isStr(id) && SESSION_ID_RE.test(id) ? id : null
   } catch {
     return null
@@ -576,12 +577,14 @@ export const isIdentity = (v) => MADE.has(v)
 
 const featuresOff = () => Object.freeze(Object.fromEntries(BRIDGE_FEATURES.map((k) => [k, false])))
 
-/** 宿主的 profile：配置里写的 → 命令行 --profile X → 环境变量 DSH_PROFILE → desktop */
-function profileOf (written, argv, env) {
+/** 宿主的 profile：宿主自己说的 → 配置里写的 → 命令行 --profile X、--profile=X → 环境变量 DSH_PROFILE → desktop。
+ * 宿主说的排最前：它现在跑的就是那一个，配置里写的可能是照抄示例的 */
+function profileOf (host, written, argv, env) {
+  if (isStr(host) && PROFILE_RE.test(host)) return host
   if (isStr(written) && PROFILE_RE.test(written)) return written
   const a = Array.isArray(argv) ? argv : []
   const at = a.indexOf('--profile')
-  const fromArgv = at >= 0 ? a[at + 1] : undefined
+  const fromArgv = at >= 0 ? a[at + 1] : a.find((x) => isStr(x) && x.startsWith('--profile='))?.slice('--profile='.length)
   if (isStr(fromArgv) && PROFILE_RE.test(fromArgv)) return fromArgv
   const fromEnv = env !== null && typeof env === 'object' ? env.DSH_PROFILE : undefined
   if (isStr(fromEnv) && PROFILE_RE.test(fromEnv)) return fromEnv
@@ -591,21 +594,25 @@ function profileOf (written, argv, env) {
 /**
  * 给桥的视图：键和顺序见 BRIDGE_VIEW_KEYS，整份冻住，任何输入都不抛错。
  *
- * ok 只在这几样都成立时是 true：结果是本模块造的、整份核过（identity.ok）、有主人、主人的 qq 号正好一个、
- * 写了的叫法（owner.displayName、companion.name）都是桥认得的叫法。ok 是 false 时（why 说是哪一样）：
+ * ok 只在这几样都成立时是 true：结果是本模块造的、整份核过（identity.ok）、有主人。ok 是 false 时（why 说是哪一样）：
  * 没有主人（ownerQq '0'）、功能全关、叫法用缺省「主人」、blockBridgeDir 是 true；
  * 只有 profile、ledgerRoot、privateDirs、memSyncedUntil 照配置给（和有没有主人无关：桥和 fish-ledger 要用同一个根，多封的目录只会更严，
  * Mem 存到哪一天只是一句实话里的日期）。
  *
  * memSyncedUntil 是 "YYYY-MM-DD" 或 null：没写、写 null、写得不合格都是 null（写错不算错，不影响有没有主人）。
  *
+ * ownerQq 是 '0' = 主人没写 QQ 号（只用 Telegram、只在桌面上聊的人），QQ 上谁的话都按别人的算，别的照用；写了几个只认第一个。
+ * 名字桥没法用时（带空格或标点、太长、只是代词）只退回缺省的叫法，不连累主人的号和功能。这几处都记在 notes 里（见 BRIDGE_NOTES），桥照着写日志。
+ *
  * label 是 null = 没写死叫法（照 dsh-fish 认出的称呼走，还没认出用 fallback）。
  * nameTrigger 每次现编一个 RegExp（不分大小写）；groups 是 null = 没写 allow。
- * opts：{ argv, env }（缺省 process.argv、process.env），只用来定 profile。
+ * opts：{ profile, argv, env }：profile 是宿主说的名字（有就用它）；argv、env 缺省 process.argv、process.env。都只用来定 profile。
  */
 export function bridgeView (identity, opts = {}) {
   let argv
   let env
+  let host
+  try { host = opts?.profile } catch { host = undefined }
   try { argv = Array.isArray(opts?.argv) ? opts.argv : process.argv } catch { argv = [] }
   try { env = opts?.env ?? process.env ?? {} } catch { env = {} }
   const made = (() => { try { return MADE.has(identity) } catch { return false } })()
@@ -633,6 +640,7 @@ export function bridgeView (identity, opts = {}) {
     privateDirs: Object.freeze([]),
     features: featuresOff(),
     memSyncedUntil: null,
+    notes: Object.freeze([]),
   }
   const done = (fields) => {
     const v = { ...base, ...fields }
@@ -641,7 +649,7 @@ export function bridgeView (identity, opts = {}) {
     return Object.freeze(out)
   }
   try {
-    base.profile = profileOf(B?.profile ?? null, argv, env)
+    base.profile = profileOf(host, B?.profile ?? null, argv, env)
     if (parsed) {
       base.ledgerRoot = identity.ledgerRoot ?? null
       base.privateDirs = Object.freeze((B?.privateDirs ?? []).slice())
@@ -650,13 +658,14 @@ export function bridgeView (identity, opts = {}) {
     if (!made) return done({ why: 'not-identity' })
     if (!identity.ok) return done({ why: isStr(identity.why) && identity.why !== 'ok' ? identity.why : 'invalid' })
     if (identity.owner === null) return done({ why: 'no-owner' })
+    const notes = []
     const qq = identity.owner.ids.qq ?? []
-    if (qq.length !== 1) return done({ why: 'owner-qq' })
+    if (qq.length !== 1) notes.push(qq.length === 0 ? 'no-qq' : 'many-qq')
     const meta = META.get(identity) ?? { ownerNameSet: false, companionNameSet: false }
     const label = meta.ownerNameSet ? labelOf(identity.owner.displayName) : null
-    if (meta.ownerNameSet && label === null) return done({ why: 'owner.displayName' })
+    if (meta.ownerNameSet && label === null) notes.push('owner.displayName')
     const selfName = meta.companionNameSet ? labelOf(identity.companion.name) : null
-    if (meta.companionNameSet && selfName === null) return done({ why: 'companion.name' })
+    if (meta.companionNameSet && selfName === null) notes.push('companion.name')
     const herQq = identity.companion.ids.qq ?? []
     const ol = B?.ownerLabel ?? null
     const g = B?.groups ?? null
@@ -668,7 +677,7 @@ export function bridgeView (identity, opts = {}) {
     return done({
       ok: true,
       why: null,
-      ownerQq: qq[0],
+      ownerQq: qq[0] ?? '0',
       label,
       fallback: ol?.fallback ?? DEFAULT_OWNER_NAME,
       fullName: label !== null ? (ol?.fullName ?? null) : null,
@@ -683,9 +692,60 @@ export function bridgeView (identity, opts = {}) {
       replier: rp !== null ? Object.freeze({ name: rp.name, nicknames: rp.nicknames, persona: rp.persona, baseUrl: rp.baseUrl }) : null,
       blockBridgeDir: B?.privacy ? B.privacy.blockBridgeDir !== false : true,
       features: B?.features ? Object.freeze(Object.fromEntries(BRIDGE_FEATURES.map((k) => [k, B.features[k] === true]))) : featuresOff(),
+      notes: Object.freeze(notes),
     })
   } catch {
     try { return done({ ok: false, why: 'error', ownerQq: '0', features: featuresOff() }) } catch { return Object.freeze({ ok: false, why: 'error' }) }
+  }
+}
+
+// ---------------------------------------------------------------- dsh-fish 的家：数据放在哪、她平时那条会话是哪条
+
+/**
+ * dsh-fish 的数据目录（里面有 home.json、config.json、home/）。次序照 dsh-fish 自己的：
+ * 环境变量 DSH_FISH_HOME → 搬过家的位置文件（DSH_FISH_LOCATION，缺省 ~/.dsh-fish-location.json）里的 root → ~/.dsh-fish。
+ * 在 dsh-fish 插件配置里写了 root 的，从外面看不到，要自己告诉用的那个插件：opts.dir 写了就用它。
+ * 只给位置，不看在不在。不抛错；家目录都问不出来时回空串。
+ * opts：{ dir, env, home, fs }。
+ */
+export function fishHomeDir (opts = {}) {
+  try {
+    const env = opts?.env ?? process.env ?? {}
+    const home = isStr(opts?.home) ? opts.home : os.homedir()
+    const given = isStr(opts?.dir) && opts.dir !== '' ? absPath(opts.dir, home) : null
+    if (given !== null) return given
+    if (isStr(env.DSH_FISH_HOME) && env.DSH_FISH_HOME !== '') return env.DSH_FISH_HOME
+    const at = isStr(env.DSH_FISH_LOCATION) && env.DSH_FISH_LOCATION !== '' ? env.DSH_FISH_LOCATION : path.join(home, '.dsh-fish-location.json')
+    const moved = readSmallJson(at, opts?.fs)?.root
+    if (isStr(moved) && path.isAbsolute(moved.trim())) return moved.trim()
+    return path.join(home, '.dsh-fish')
+  } catch {
+    return ''
+  }
+}
+
+/** 她平时那条会话的编号，每次现读（dsh-fish 聊满轮数会换新会话）。没装 dsh-fish、还没有会话时是空串。opts 同上 */
+export function fishSessionId (opts = {}) {
+  const dir = fishHomeDir(opts)
+  const id = dir === '' ? null : readSmallJson(path.join(dir, 'home.json'), opts?.fs)?.sessionId
+  return isStr(id) && SESSION_ID_RE.test(id) ? id : ''
+}
+
+/** 两个会话编号说的是不是同一条：DSH 的编号带 session- 开头，手抄时常常漏掉。空的谁都不等 */
+export function sameSession (a, b) {
+  const bare = (v) => (isStr(v) ? v.trim().replace(/^session-/, '') : '')
+  return bare(a) !== '' && bare(a) === bare(b)
+}
+
+/** 读一个小 JSON 对象；不在、太大、读不懂都是 null */
+function readSmallJson (file, F = fs) {
+  try {
+    const st = F.statSync(file)
+    if (!st.isFile() || st.size > MAX_BYTES) return null
+    const obj = JSON.parse(String(F.readFileSync(file, 'utf8')).replace(/^\ufeff/, ''))
+    return isPlain(obj) ? obj : null
+  } catch {
+    return null
   }
 }
 

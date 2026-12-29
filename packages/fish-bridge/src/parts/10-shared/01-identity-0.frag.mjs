@@ -1,7 +1,7 @@
 // ---- 54. 身份（这一只是谁、主人是谁）、插件配置、状态目录 ----
-// 插件配置（cordis.patch.yml 里这一项的 config）只认三个键：identityFile、stateDir、fishHome，都可省；载入时读一次，改了要重启 DSH。
-// 身份配置由 @mochi-fish/config 读（给桥的是 bridgeView 那一份）：插件配置的 identityFile → 环境变量 FISH_IDENTITY_FILE → 没有。
-// 失败即关：文件不在、读不懂、有一处不对 → 没有主人（OWNER_QQ 是 '0'，route 里谁的话都按别人的算，主动找主人、卡片转给主人都不做），
+// 插件配置（cordis.patch.yml 里这一项的 config）只认三个键：identityFile、stateDir、fishHome，都可省；每次挂上时读一次（改这一项的 config，宿主会自己重新挂一次）。
+// 身份配置由 @mochi-fish/config 读（给桥的是 bridgeView 那一份）：插件配置的 identityFile → 环境变量 FISH_IDENTITY_FILE → 没有。只改身份配置那个文件不会重新挂，要重启 DSH。
+// 失败即关：文件不在、读不懂、有一处不对 → 没有主人（OWNER_QQ 是二十个 0，route 里谁的话都按别人的算，主动找主人、卡片转给主人都不做），
 // 可选功能全关，叫法用「主人」。桌面上直接打的字照旧算主人的（DSH 自己认过那是 owner）。
 /** 测试副本：只有环境变量 FISH_BRIDGE_TEST=1 才算（状态写在桥旁边、证据账和门不认缺省根）；其余一律按正式装的算*/
 const LB_TEST = process.env.FISH_BRIDGE_TEST === '1'
@@ -55,7 +55,7 @@ const lbCfgStatus = Object.freeze({
 const LB_IDENTITY_FILE = lbCfgPath('identityFile')
 const LB_FEATURE_KEYS = Object.freeze([...FISH_CONFIG.BRIDGE_FEATURES])
 const LB_LABEL_DEFAULT = typeof FISH_CONFIG.DEFAULT_OWNER_NAME === 'string' ? FISH_CONFIG.DEFAULT_OWNER_NAME : '主人' // 没配置、配置不对时的叫法
-const LB_LABEL_MAX = 8
+const LB_LABEL_MAX = 24 // 和 @mochi-fish/config 的 LIMITS.labelChars 一样
 // 叫法里不许有的：空白、控制字符、看不见的字、各种括号和引号、标签里当分隔符用的「·」「:」、路径和正则里有意思的符号
 const LB_LABEL_BAD = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Mn}\p{Me}()（）[\]［］{}｛｝【】〔〕〖〗〘〙⦅⦆❨❩⟮⟯「」『』《》〈〉⟨⟩﹙﹚⁽⁾₍₎｟｠<>＜＞·・:：;；,，、。.．!！?？"'“”‘’`\\/|@#$%^&*=+~]/u
 const LB_LABEL_NOT = new Set(['他', '她', 'TA', 'Ta', 'ta', '它', '你', '我', '您'])
@@ -67,15 +67,18 @@ const lbLabelOk = (v) => {
   if (n < 1 || n > LB_LABEL_MAX || LB_LABEL_BAD.test(s) || LB_LABEL_NOT.has(s)) return null
   return s
 }
+/** 宿主自己说的 profile（ctx.get('profileContext')）：名字和目录。它现在跑的就是这一个，排在身份配置前面；老宿主没有就是 null*/
+const LB_HOST_PROFILE = typeof host?.name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(host.name) ? host.name : null
+const LB_HOST_DIR = typeof host?.dir === 'string' && isAbsolute(host.dir) ? host.dir : null
 /** 读身份配置、取给桥的视图。不抛错；ok 不是 true 时只有 profile、ledgerRoot、privateDirs 照配置给*/
 let LB_IDENTITY_OBJ = null // loadIdentity 给的那一份（ledgerRootOf 只认它亲手造的）
 const lbIdLoad = () => {
   try {
     const id = FISH_CONFIG.loadIdentity(LB_IDENTITY_FILE !== null ? { file: LB_IDENTITY_FILE } : {})
     LB_IDENTITY_OBJ = id
-    const v = FISH_CONFIG.bridgeView(id)
+    const v = FISH_CONFIG.bridgeView(id, { profile: LB_HOST_PROFILE })
     if (v === null || typeof v !== 'object') return { ok: false, why: 'view' }
-    if (v.ok === true && v.features !== null && typeof v.features === 'object' && /^[1-9]\d{4,11}$/.test(String(v.ownerQq))) return v
+    if (v.ok === true && v.features !== null && typeof v.features === 'object' && /^(?:0|[1-9]\d{4,11})$/.test(String(v.ownerQq))) return v // '0' 是主人没写 QQ
     return {
       ok: false,
       why: typeof v.why === 'string' && v.why !== '' ? v.why : 'invalid',
@@ -89,10 +92,12 @@ const lbIdLoad = () => {
   }
 }
 const LB_ID = lbIdLoad()
-const LB_OWNER_KNOWN = LB_ID.ok === true
+/** 认不认得主人的 QQ。身份配置能用、但主人没写 QQ 时是 false：'0' 不是谁的号，QQ 上谁的话都按别人的算*/
+const LB_OWNER_KNOWN = LB_ID.ok === true && LB_ID.ownerQq !== '0'
 const LB_FEAT = LB_ID.ok ? LB_ID.features : Object.freeze(Object.fromEntries(LB_FEATURE_KEYS.map((k) => [k, false])))
-/** 她的 DSH profile 叫什么：身份配置里写的；没写照宿主的命令行（--profile X）、环境变量 DSH_PROFILE，都没有是 desktop*/
+/** 她的 DSH profile 叫什么：宿主说的；老宿主没说照身份配置里写的、命令行（--profile X）、环境变量 DSH_PROFILE，都没有是 desktop*/
 const LB_PROFILE = (() => {
+  if (LB_HOST_PROFILE !== null) return LB_HOST_PROFILE
   if (typeof LB_ID.profile === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(LB_ID.profile)) return LB_ID.profile
   const at = process.argv.indexOf('--profile')
   const a = at >= 0 ? process.argv[at + 1] : undefined
@@ -101,7 +106,8 @@ const LB_PROFILE = (() => {
   return ok(a) ? a : ok(e) ? e : 'desktop'
 })()
 const LB_SELF_QQ = LB_ID.ok ? LB_ID.selfQq : '0'
-const LB_OWNER_QQ = LB_ID.ok ? LB_ID.ownerQq : '0' // '0' 不是任何人的号：谁都对不上
+// 没有主人的 QQ 时写二十个 0：后面到处拿它比「是不是主人」，这样谁都比不上。不能写 '0'：有的 OneBot 把认不出的人报成 0 号，那就成了主人
+const LB_OWNER_QQ = LB_OWNER_KNOWN ? LB_ID.ownerQq : '0'.repeat(20)
 const LB_LABEL_FIXED = LB_ID.ok ? LB_ID.label : LB_LABEL_DEFAULT // 写死的叫法；null 是照 dsh-fish 认出的称呼走
 const LB_LABEL_DERIVE = LB_LABEL_FIXED === null
 const LB_LABEL_FALLBACK = LB_ID.ok ? LB_ID.fallback : LB_LABEL_DEFAULT
@@ -144,7 +150,7 @@ const LB_DESK_KEEP = 20000
 const LB_REFRESH_MS = 20_000
 const lbLabel = { current: null, seen: [], desk: new Map() }
 const lbIdStatus = {
-  file: LB_ID.ok ? 'ok' : LB_ID.why, config: lbCfgStatus, profile: LB_PROFILE, owner: LB_OWNER_KNOWN, labelMode: LB_LABEL_DERIVE ? 'derive' : 'fixed',
+  file: LB_ID.ok ? 'ok' : LB_ID.why, config: lbCfgStatus, profile: LB_PROFILE, owner: LB_OWNER_KNOWN, notes: LB_ID.ok ? LB_ID.notes : [], labelMode: LB_LABEL_DERIVE ? 'derive' : 'fixed',
   label: LB_LABEL_DERIVE ? 'fallback' : 'fixed', relabeled: 0, refreshed: 0, deskFrozen: 0, lastError: '',
   features: Object.keys(LB_FEAT).filter((k) => LB_FEAT[k]),
 }
@@ -170,6 +176,30 @@ const lbLabelSave = () => {
     writeFileSync(tmp, JSON.stringify({ v: 1, current: lbLabel.current, seen: lbLabel.seen, desk: [...lbLabel.desk] }))
     renameSync(tmp, LB_LABEL_FILE)
   } catch (err) { lbIdStatus.lastError = `${new Date().toISOString()} 存叫法失败：${String(err?.message ?? err).slice(0, 120)}` }
+}
+/** 身份这一块要跟装的人说的话 [{ level, text }]，挂上时各说一次。只说哪一格、为什么，不带配置里写的值*/
+const LB_ID_WHY = Object.freeze({
+  'bad-path': '路径要写绝对的（或 ~/ 开头）', unreadable: '文件不在，或者没有权限读', 'too-large': '文件超过 64 KB', 'not-utf8': '文件不是 UTF-8 编码',
+  'not-json': '文件不是合格的 JSON', invalid: '有写错的地方', 'no-owner': '没写 owner（主人）',
+})
+const lbIdNotices = () => {
+  const out = []
+  const badPath = lbCfgStatus.bad.includes('identityFile')
+  if (LB_ID.ok) {
+    for (const n of Array.isArray(LB_ID.notes) ? LB_ID.notes : []) {
+      if (n === 'no-qq') out.push({ level: 'info', text: `身份配置里主人没写 QQ 号：QQ 上谁的话都按别人的算，主动找${OWNER()}、把问话卡片转到 QQ 这些不做。桌面和 Telegram 照常` })
+      else if (n === 'many-qq') out.push({ level: 'warn', text: '身份配置里主人写了几个 QQ 号：桥只认第一个，别的号发来的按别人的话算' })
+      else if (n === 'owner.displayName') out.push({ level: 'warn', text: `身份配置里主人的称呼桥用不上（太长，或者有空格、标点）：桥写的字里先叫「${LB_LABEL_FALLBACK}」，别的照用` })
+      else if (n === 'companion.name') out.push({ level: 'warn', text: '身份配置里她的名字桥用不上（太长，或者有空格、标点）：给帮手看的字里先叫「她」，别的照用' })
+    }
+    return out
+  }
+  if (LB_ID.why === 'no-file' && !badPath) {
+    return [{ level: 'info', text: '没写身份配置：QQ 上谁的话都按别人的算，要认主人的功能不开，别的照常。要写就新建一个 JSON 文件 {"schema":2,"owner":{"displayName":"你的称呼","ids":{"qq":["你的 QQ 号"]}}}，再到 cordis.patch.yml 给 fish-bridge 写 config: { identityFile: 这个文件的绝对路径 }' }]
+  }
+  const problems = (Array.isArray(LB_IDENTITY_OBJ?.problems) ? LB_IDENTITY_OBJ.problems : []).slice(0, 5)
+  const at = badPath ? '插件配置的 identityFile' : LB_IDENTITY_FILE ?? `环境变量 ${FISH_CONFIG.ENV_VAR} 指的文件`
+  return [{ level: 'warn', text: `身份配置没用上：${LB_ID_WHY[badPath ? 'bad-path' : LB_ID.why] ?? `读的时候出错（${LB_ID.why}）`}（${at}）。${problems.length > 0 ? `${problems.join('；')}。` : ''}QQ 上谁的话都按别人的算，可选功能都不开。改好以后重启 DSH` }]
 }
 lbLabelLoad()
 /** 给她看的字里主人叫什么（同步，读的是缓存）*/

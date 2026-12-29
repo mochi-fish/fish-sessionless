@@ -36,7 +36,7 @@
   helperSide = (agent) => {
     try {
       const cwd = agentCwd(agent)
-      if (typeof cwd === 'string' && cwd !== '' && (samePath(cwd, HELPER_DIR) || isInside(resolve(cwd), HELPER_DIR))) return true
+      if (typeof cwd === 'string' && cwd !== '' && (samePath(cwd, HELPER_DIR) || isInside(resolve(cwd) + sep, HELPER_DIR))) return true // 目录是链接时宿主记的是真地址，和 inFishWorkspace 一样补上分隔符再比
       if (helper.sessionId === null) return false
       let id = String(agent?.session?.id ?? '')
       let up = agent?.session?.header?.parentSession
@@ -130,7 +130,7 @@
     },
   }
   const addHelperTool = (agent) => {
-    try { agent.ctx.tools.register(helperTool) } catch (err) { warn(`${HELPER_TOOL} 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, helperTool) } catch (err) { warn(`${HELPER_TOOL} 注册失败：${err?.message ?? err}`) }
   }
   /** 帮手这一轮结束：把它最后那段话送进她的对话*/
   const helperReply = async (reason) => {
@@ -460,10 +460,13 @@
     statusDirty = true
   }
 
-  const dropHarnessPersona = (assembled) => {
+  const dropHarnessPersona = (assembled, agent) => {
     const before = assembled.sections.length
-    assembled.sections = assembled.sections.filter((s) => !FISH_DROP_SECTIONS.has(s?.name))
-    if (Array.isArray(assembled.contexts)) assembled.contexts = assembled.contexts.filter((c) => !FISH_DROP_CONTEXTS.has(c?.name))
+    // 派活的工具放出来了，讲它怎么用的那段也留下
+    const free = peerReleased(String(agent?.session?.id ?? ''))
+    const keep = (n) => /^tool:subagent(?::|$)/.test(n) && free.has('subagent')
+    assembled.sections = assembled.sections.filter((s) => !FISH_DROP_SECTIONS.has(s?.name) || keep(s.name))
+    if (Array.isArray(assembled.contexts)) assembled.contexts = assembled.contexts.filter((c) => !FISH_DROP_CONTEXTS.has(c?.name) || keep(c.name))
     if (assembled.sections.length !== before) {
       status.harnessPersonaDropped += 1
       statusDirty = true
@@ -487,7 +490,7 @@
     const agent = context?.agent
     if (agent === undefined || !Array.isArray(assembled?.sections)) return assembled
     try {
-      if (inFishWorkspace(agent)) dropHarnessPersona(assembled)
+      if (inFishWorkspace(agent)) dropHarnessPersona(assembled, agent)
       if (isFishAgent(agent)) patchFishIdentity(assembled, agent)
       if (inFishWorkspace(agent)) snapshotFishPrompt(assembled, agent)
       if (isOnebotAgent(agent)) assembled.sections.push({ name: 'local-bridge:qq-meme', text: ONEBOT_MEME_HINT })
@@ -498,7 +501,7 @@
       if (main) {
         // 回复器、拆句、戳一戳这些用法写在 im_send 自己的说明里，不进这一段
         replierConfig()
-        assembled.sections.push({ name: 'local-bridge:im', text: routerSection(places) })
+        assembled.sections.push({ name: 'local-bridge:im', text: routerSection(places, channels.has('telegram')) })
         if (LB_FEAT.life) assembled.sections.push({ name: 'local-bridge:life', text: lifeSection() }) // 第 54 条
         if (sts.playing) assembled.sections.push({ name: 'local-bridge:sts', text: STS_SECTION })
       }
@@ -537,6 +540,10 @@
 
   // 第 52 条：门的轮次表（最后挂，不挪别的 session/event 监听的先后）
   gateListen()
+  // 桥挂上时已经在的会话（桥重挂过、或者装上时 DSH 开着）：agent/created 早过了，补走一遍
+  for (const agent of ctx.get?.('agents')?.list?.() ?? []) {
+    try { onAgent({ agent }); agentsReplayed.add(agent) } catch (err) { warn(`已经开着的会话没接上：${err?.message ?? err}`) }
+  }
 
   writeStatus()
 }

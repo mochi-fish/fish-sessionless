@@ -69,15 +69,18 @@ const knowIdentityFix = (text) => {
   return { text: out.join('\n'), seen, sections, firstDropped, growthFixed, missed }
 }
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
-/** 别的插件装在哪：<DSH_HOME>/profiles/<profile>/node_modules/<名字>，名字按列表依次试，回第一份在的；都不在回最后一个名字的路径（用的地方照旧按「不在」处理）*/
+/** 现在这个 profile 的目录：宿主说的；老宿主没说就是 <DSH_HOME>/profiles/<profile>*/
+const LB_PROFILE_DIR = LB_HOST_DIR ?? join(DSH_HOME, 'profiles', LB_PROFILE)
+/** 别的插件装在哪：<profile 的目录>/node_modules/<名字>，名字按列表依次试，回第一份在的；都不在回最后一个名字的路径（用的地方照旧按「不在」处理）*/
 const peerDir = (names) => {
-  const base = join(DSH_HOME, 'profiles', LB_PROFILE, 'node_modules')
+  const base = join(LB_PROFILE_DIR, 'node_modules')
   const dirs = names.map((n) => join(base, ...String(n).split('/')))
   return dirs.find((d) => existsSync(d)) ?? dirs[dirs.length - 1]
 }
 /** dsh-fish 的包名：带 scope 的那份优先，都不在按不带 scope 的（npm 上的 scope 以后改了再加一个）*/
 const PEER_FISH = Object.freeze(['@ssamurias/dsh-fish', 'dsh-fish'])
-const FISH_HOME = lbCfgPath('fishHome') ?? join(process.env.DSH_FISH_HOME || join(homedir(), '.dsh-fish'), 'home') // 插件配置 fishHome → 环境变量 DSH_FISH_HOME 下的 home → dsh-fish 的缺省
+// 她的家：插件配置 fishHome（写到 home 这一层）→ dsh-fish 的数据目录下的 home。数据目录和 dsh-fish 一个认法：环境变量 DSH_FISH_HOME → 搬家记的指针 → ~/.dsh-fish
+const FISH_HOME = lbCfgPath('fishHome') ?? join(resolve(FISH_CONFIG.fishHomeDir() || join(homedir(), '.dsh-fish')), 'home')
 // 与 dsh-onebot-qq 的 mediaDir 默认值一致（<dsh-home>/media/onebot）；在 onebot 里改了 mediaDir 就要同步改这里
 const ONEBOT_MEDIA_DIR = join(DSH_HOME, 'media', 'onebot')
 const MEME_OUTBOX = join(ONEBOT_MEDIA_DIR, 'meme-outbox')
@@ -285,7 +288,17 @@ const FISH_RULES_WRITE_REASON = '这个文件你能读，不能写：它是 dsh-
 // 这几个工具只读：身份副本她可以读，不能写（那时的理由是她读到以后开始对着记录写话）
 const FISH_READ_TOOLS = new Set(['read', 'glob', 'grep'])
 const FISH_FILE_ARG_KEYS = ['file_path', 'path', 'filePath', 'notebook_path']
-// pwsh 命令里提到身份文件，或 ~/.dsh-fish 下 home 以外的地方（含从 home 出发的 ..\ 账本文件）
+// 数据目录搬过家、名字不是 .dsh-fish 时，命令行里照真的目录再认一遍：整条路径，和最后一段名字（和 LB_PRIVATE_DIR_RES 一个认法）。tail 是名字后面不能接什么
+const fishRootRes = (tail) => {
+  const segs = FISH_STATE_ROOT.split(/[\\/]+/).filter((x) => x !== '')
+  const leaf = segs.at(-1) ?? ''
+  if (leaf === '' || leaf.toLowerCase() === '.dsh-fish') return []
+  return [
+    new RegExp((/^[\\/]/.test(FISH_STATE_ROOT) ? '[\\\\/]+' : '') + segs.map(lbReEsc).join('[\\\\/]+') + tail, 'i'),
+    ...(leaf.length >= 3 ? [new RegExp(`(?:^|[\\\\/\\s"'\`~:=(])${lbReEsc(leaf)}${tail}`, 'i')] : []),
+  ]
+}
+// pwsh 命令里提到身份文件，或 dsh-fish 数据目录下 home 以外的地方（含从 home 出发的 ..\ 账本文件）
 const FISH_SHELL_OFF_LIMITS = [
   /她的身份/,
   /她认识的人/,
@@ -294,6 +307,7 @@ const FISH_SHELL_OFF_LIMITS = [
   /\.dsh[\\/]+sessions\b/i,
   ...LB_PRIVATE_DIR_RES,
   /\.dsh-fish(?:[\\/]+(?!home(?![\w.-]))|(?![\w.\\/-]))/i,
+  ...fishRootRes(`(?:[\\\\/]+(?!${lbReEsc(basename(FISH_HOME))}(?![\\w.-]))|(?![\\w.\\\\/-]))`),
   /(?:^|[\s"'`(])\.\.[\\/]+(?:events\.jsonl|config\.json|owner\.json|home\.json|instance\.json|inbox\.md|说明\.md|logs|out|diary)\b/i,
 ]
 // 鱼的工作区里藏起来的工具：她 8 个会话、1335 条事件里一次都没调用过，而且和她的日子无关
@@ -402,6 +416,9 @@ const FISH_HOME_JSON = join(dirname(FISH_HOME), 'home.json')
 const ONEBOT_BRIDGE_JS = join(peerDir(['dsh-onebot-qq']), 'lib', 'bridge.js')
 const OWNER_QQ = LB_OWNER_QQ
 const OWNER_ADDRESS = `qq:${REACH_CHAT}`
+// 只给她看：不知道主人的 QQ 时别写出一个假号。判是不是主人还用上面那个
+const ADDR_EXAMPLE = LB_OWNER_KNOWN ? OWNER_ADDRESS : 'qq:private:<QQ号>'
+const ADDR_OWNER = LB_OWNER_KNOWN ? OWNER_ADDRESS : 'telegram:owner'
 const IM_SEND = 'im_send'
 const QQ_NOT_ATTACHED = 'QQ 还没连上，过一会儿再发' // 第 47 条：桥这边还没接上 onebot（发之前就拒了，确定没发）
 const LIFE_RECORD = join(FISH_HOME, '从前的日子.md')

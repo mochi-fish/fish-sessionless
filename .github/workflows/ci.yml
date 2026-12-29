@@ -183,8 +183,8 @@ jobs:
       - name: 构建 dist（拼回片段、对清单的 sha、node --check）
         run: node scripts/build.mjs src/manifest.json --out dist/fish-bridge.mjs --force --verify --node-check
 
-      # 体积上限用扫描器缺省（单文件 1 MiB），和发包时（release.yml、本机的 npm-publish.mjs）一样：
-      # dist 哪天超过了，这里先报 oversize，要发就在 .privacy-scan.json 的 allowLarge 里写上它。
+      # 体积上限用扫描器缺省（单文件 1 MiB），和发包时（release.yml、本机的 npm-publish.mjs）一样。
+      # dist 快到 1 MiB 了，写在 .privacy-scan.json 的 allowLarge 里：只放过体积这一条，里面的字照扫。
       # 在仓库根上扫，好让 .privacy-scan.json 里写给 dist 的那几条放行按路径对上
       - name: privacy-scan（公开规则，扫 dist）
         working-directory: .

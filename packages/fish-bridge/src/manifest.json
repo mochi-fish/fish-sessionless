@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "1acd8860e487335715a64d1b0edb8073eb3250d33b6b91b36e4458600275df83",
-    "bytes": 1023788
+    "sha256": "ac7e8fb31bba638eff03452aba4f28a317adb9a2443f81177636cf4128bfd74c",
+    "bytes": 1049916
   },
   "modules": [
     {
@@ -56,8 +56,8 @@
       "files": [
         {
           "path": "parts/02-entry/00-exports-and-factory.frag.mjs",
-          "sha256": "f6be5abc477a27f89d1fbe3637870037dc7b3a3945c77e452b6b0a3f004edb40",
-          "bytes": 2211,
+          "sha256": "a76b4ebfaefc6f90101cf0bf25ffc700795f6ac6f5447c412bc7cd97a1078952",
+          "bytes": 4655,
           "lines": [
             33,
             83
@@ -93,8 +93,8 @@
       "files": [
         {
           "path": "parts/10-shared/01-identity-0.frag.mjs",
-          "sha256": "6acc4f3236ebc0f3a075d9b5b10fd02d7dfd7a61197613c54f44a8c9b973dfc9",
-          "bytes": 29776,
+          "sha256": "fa54ca3585ab5323a68d34f56a42a33de767ad6ef53ff4426e28f5b7952e5122",
+          "bytes": 33314,
           "lines": [
             85,
             537
@@ -103,8 +103,8 @@
         },
         {
           "path": "parts/10-shared/01-identity-1.frag.mjs",
-          "sha256": "3ab07742ea62fcd1c233ebef88c59f4a83e60d63b8d91417839163c2536795b3",
-          "bytes": 17417,
+          "sha256": "5de2b557c64b65481dc5fb28966d7578200d950bfcff9d3d4482c7f5f7a82754",
+          "bytes": 17721,
           "lines": [
             538,
             744
@@ -122,8 +122,8 @@
       "files": [
         {
           "path": "parts/10-shared/02-know-identity-0.frag.mjs",
-          "sha256": "d3096697311c4a1d8de22777e6e09c601ddfba9420bb1f8d0f2ec6b1866d968b",
-          "bytes": 40450,
+          "sha256": "11b3f2bb9ec1ce2846c6a0ca0c91faa26283fe10f54b6b6a734a15e0a1bd0e4d",
+          "bytes": 41742,
           "lines": [
             745,
             1174
@@ -132,8 +132,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-1.frag.mjs",
-          "sha256": "b001823498ec5f6da6a1a2df4d0d5d34ae1c8baa9edb0387d2e19bab868a8355",
-          "bytes": 41230,
+          "sha256": "03200d27cab1e1c45b11a3ca0c8eaae102e493695468d40c93cd327ed9e43d02",
+          "bytes": 41337,
           "lines": [
             1175,
             1734
@@ -142,8 +142,8 @@
         },
         {
           "path": "parts/10-shared/02-know-identity-2.frag.mjs",
-          "sha256": "96d807a76b4e7b0df817e49e7bdcbf7c06ad37f0df8a9ff1a23b0574d10c8035",
-          "bytes": 34380,
+          "sha256": "1617757184e0e450978498c3cea1fd29b981dbf4863c31b1c48a4ae3a8a7458d",
+          "bytes": 34907,
           "lines": [
             1735,
             2191
@@ -181,8 +181,8 @@
         },
         {
           "path": "parts/10-shared/03-wake-words-1.frag.mjs",
-          "sha256": "d61ed092d79de09f9180e8cf72b1d992239f92896d8bdfd1f8c4567b99981091",
-          "bytes": 2810,
+          "sha256": "37fbf247b94085b3bcc3ca632b6b46ee9b5830923f525c7148794b618f277bba",
+          "bytes": 2945,
           "lines": [
             2953,
             2974
@@ -199,8 +199,8 @@
       "files": [
         {
           "path": "parts/20-apply/00-00-prologue.frag.mjs",
-          "sha256": "70ed3337371fdab7d4282ba57fc842c620d4c32852f07073db93d09bb6adada9",
-          "bytes": 4261,
+          "sha256": "1dd74cb2742cbef3869f15afe74dc6d3d31582f8a35b4e830c76a753d3fea5f4",
+          "bytes": 4428,
           "lines": [
             2975,
             3031
@@ -218,8 +218,8 @@
       "files": [
         {
           "path": "parts/20-apply/01-00-evidence-ledger.frag.mjs",
-          "sha256": "c5ad78e999d1f54c72950402d9e666732c2af3ad5b8b7ec7ef6228627d923474",
-          "bytes": 10130,
+          "sha256": "c46e87e90280f5047d9066035067694fe8a29ee9dadec106f7a1e7225cc031d9",
+          "bytes": 10123,
           "lines": [
             3032,
             3194
@@ -272,8 +272,8 @@
         },
         {
           "path": "parts/20-apply/01-05-load.frag.mjs",
-          "sha256": "4d2cfd7cf147d32b96944f0942b4eb30c1e3a3a1688c5ab24ffa32ee9ea8f165",
-          "bytes": 3121,
+          "sha256": "1a90bb8b42231145b12371eb1312e8bfbe612e24aa9e13ab5d57add7ced66aee",
+          "bytes": 3059,
           "lines": [
             3622,
             3678
@@ -292,8 +292,8 @@
       "files": [
         {
           "path": "parts/20-apply/02-00-tool-gate.frag.mjs",
-          "sha256": "e85b355e9daa546450e70595a230002bfdff3664307755c544ef77058db8c6ed",
-          "bytes": 4975,
+          "sha256": "2413d629ec7ea6542dea5379010a53a946378f21c6a87b199b44a8ace9d57f14",
+          "bytes": 5094,
           "lines": [
             3679,
             3734
@@ -368,8 +368,8 @@
         },
         {
           "path": "parts/20-apply/02-07-turn-table.frag.mjs",
-          "sha256": "4f6d3262ae46831cd88582800abf5b1b3847db018144773a523697a6efd52746",
-          "bytes": 7974,
+          "sha256": "594d5f0a89f53c4b8b9da83418c9e38c99f488c3b3270359275e1e34ba5c0df2",
+          "bytes": 14418,
           "lines": [
             3959,
             4100
@@ -379,8 +379,8 @@
         },
         {
           "path": "parts/20-apply/02-08-guard-backstop.frag.mjs",
-          "sha256": "e8b146ee17d106a932a5bc586ef47bdb226fbf3f2d0bedaeffe0653286e8d65b",
-          "bytes": 19942,
+          "sha256": "fc1d6222a2e32982e86963e023f3c18a3e0e1f0e98db70a86dbbef7be4bc5c28",
+          "bytes": 22529,
           "lines": [
             4101,
             4455
@@ -410,8 +410,8 @@
       "files": [
         {
           "path": "parts/20-apply/03-00-hide-bili-tools.frag.mjs",
-          "sha256": "7c92ac7edad98b5043858b2af7303ec8bd05d738259af5ee13f0687f1225b976",
-          "bytes": 4021,
+          "sha256": "e1fbc325a1dc518100502c2806eb3c0f58e82245181883822fab3e9ebe05901c",
+          "bytes": 6388,
           "lines": [
             4480,
             4562
@@ -429,8 +429,8 @@
       "files": [
         {
           "path": "parts/20-apply/04-00-meme-to-qq.frag.mjs",
-          "sha256": "d57064a4305cb3c62fa64767145eb4aa06fba7ee210d5acb8579bb7bc200afda",
-          "bytes": 7723,
+          "sha256": "e5acbceebddcb6bdea2fa6dc4aa4af21ca35b65f628e4955a3bd6ddeecf22f61",
+          "bytes": 7706,
           "lines": [
             4563,
             4641
@@ -467,8 +467,8 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "979759f2dcdd10b18c0e6cf6200f8a1d372162d4ef9cb1953ec343e24debaf45",
-          "bytes": 9018,
+          "sha256": "303a215c2b617cb99588b2891acb0c2f8da486d43b9048bc6cd6964ea3f9932d",
+          "bytes": 9382,
           "lines": [
             4828,
             4962
@@ -603,8 +603,8 @@
       "files": [
         {
           "path": "parts/20-apply/12-00-owner-seen.frag.mjs",
-          "sha256": "08d507a6b8dd0524e02ddfbc0d745d6f21b2fff85c53cf5af53c17deb086c744",
-          "bytes": 21274,
+          "sha256": "3318fcf4471bbf589d7d64d97404094b9550cca95cfe18ccc4699100b7e428cb",
+          "bytes": 21193,
           "lines": [
             5712,
             6019
@@ -641,8 +641,8 @@
       "files": [
         {
           "path": "parts/20-apply/14-00-session-life.frag.mjs",
-          "sha256": "7025404fc82994bee154ea33919daeac9d6d7bda4fdee9329510cfeccee098d1",
-          "bytes": 1647,
+          "sha256": "33481a4d45bf87b5b8722acc779ed68a9978a750c6dc48a3ecb1b783c949c208",
+          "bytes": 5389,
           "lines": [
             6326,
             6356
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "dad076f56095860bb724968163e0dd4182f6dc80796eadebd85bb6f36e3aff87",
-          "bytes": 33025,
+          "sha256": "60384086269f5ddbbf9c44db81ad88b8301730de5be910e755096141d4128785",
+          "bytes": 33550,
           "lines": [
             6357,
             6765
@@ -679,8 +679,8 @@
       "files": [
         {
           "path": "parts/20-apply/16-00-ask-card-relay.frag.mjs",
-          "sha256": "2f942cc42d3e00a0e9d3fffbbbacf4d4e8c6206734ebab90921572c5d6f63e23",
-          "bytes": 11892,
+          "sha256": "64bc602903c25ae92210bec79d46fe61da613e20ee656885af3558c66ec312e5",
+          "bytes": 11948,
           "lines": [
             6766,
             6962
@@ -736,8 +736,8 @@
       "files": [
         {
           "path": "parts/20-apply/19-00-group-switch.frag.mjs",
-          "sha256": "b5720b1c26994c3ee307a2b49d1018dcead5d7da77ac4e952807966884b31851",
-          "bytes": 3730,
+          "sha256": "5c6b13f927fced838bda4f5e19eff378e46121249e07cb228d1a3a56c6986284",
+          "bytes": 3720,
           "lines": [
             7399,
             7460
@@ -755,8 +755,8 @@
       "files": [
         {
           "path": "parts/20-apply/20-00-qzone-read.frag.mjs",
-          "sha256": "b92f986957c88179d2728e7c2773ad6ed341657ea85034a951e026a7a237887a",
-          "bytes": 49717,
+          "sha256": "2213f374862e45ad19e8f7d1cf97edb1956472175f3e5e8a2fdc5e930af6150a",
+          "bytes": 49687,
           "lines": [
             7461,
             8155
@@ -812,8 +812,8 @@
       "files": [
         {
           "path": "parts/20-apply/23-00-dike.frag.mjs",
-          "sha256": "1d0a7f937673a1116c6fe36e0596e2292a11612571250f61bc16b699bd612591",
-          "bytes": 95684,
+          "sha256": "1029b6d949a71c6ec1c344f0fe8d8467a38fddafba32365866255231ce0a0703",
+          "bytes": 95885,
           "lines": [
             9321,
             11360
@@ -869,8 +869,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "08c888417c29e176feeb8ee73d250d3a573485b662a0311303d10d204f5a2857",
-          "bytes": 28128,
+          "sha256": "9e692c89abc755f03aa35757c646ae5047558257db0e80f859f38c1ce3b20339",
+          "bytes": 28699,
           "lines": [
             11992,
             12422
@@ -967,8 +967,8 @@
       "files": [
         {
           "path": "parts/20-apply/30-00-memewiki.frag.mjs",
-          "sha256": "c02ed2e14427494c364c688179de64546b81e5a170bba69ba1b52def37f964a2",
-          "bytes": 16265,
+          "sha256": "14ad33e35c260f9c5645482cec409e51461bd8a974944b602023b3d9509af017",
+          "bytes": 16437,
           "lines": [
             13912,
             14129
@@ -986,8 +986,8 @@
       "files": [
         {
           "path": "parts/20-apply/31-00-minecraft.frag.mjs",
-          "sha256": "f65d5e31b74de30c7a4f3c3f14f8070e5761fb7d8b35731a0c9796d71db56a7e",
-          "bytes": 13061,
+          "sha256": "d93e6be06f7e76ad415f40557d4bb0279cc5c6a3cef736ccb9b7fc7ad6b021cc",
+          "bytes": 13051,
           "lines": [
             14130,
             14372
@@ -1081,8 +1081,8 @@
         },
         {
           "path": "parts/20-apply/32-07-sub.frag.mjs",
-          "sha256": "7ff3548d2857c3d441741e29d1efb44b23e382d03253459ac03f2755ac1a5d0a",
-          "bytes": 17533,
+          "sha256": "97b8a1f122912701d5959e2de5c73289c9c50d5e33f9eff7ea799bda309d1566",
+          "bytes": 17523,
           "lines": [
             14967,
             15237
@@ -1101,8 +1101,8 @@
       "files": [
         {
           "path": "parts/20-apply/33-00-sts2.frag.mjs",
-          "sha256": "9c8848cd84bf17520b4ec654341dd5665fe06bff8ee5994316fd6e3d452f7cd8",
-          "bytes": 23687,
+          "sha256": "afc6e2875ca9b0351c9ae456066e5f62986db4df61ef98b7b6098df3ed370d35",
+          "bytes": 23674,
           "lines": [
             15238,
             15677
@@ -1120,8 +1120,8 @@
       "files": [
         {
           "path": "parts/20-apply/34-00-helper.frag.mjs",
-          "sha256": "c957b59785412bfd1c5e19f43bd1a55c3d8286e6544b06d136b8690c5975d0a2",
-          "bytes": 35953,
+          "sha256": "e513ef6992053f97188507351ef056c257c6bb9680e95f3c9af2541d3f33c1be",
+          "bytes": 36659,
           "lines": [
             15678,
             16215

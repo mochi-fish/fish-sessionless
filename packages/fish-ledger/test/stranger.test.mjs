@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pseudoId } from '../../ledger-core/ledger-core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PKG_DIR = path.resolve(HERE, '..')
@@ -82,13 +83,14 @@ function run(w, extraEnv = {}) {
   const out = JSON.parse(line)
   out.dnsLog = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : ''
   out.guarded = guard.length > 0
+  out.stderr = String(r.stderr)
   return out
 }
 
-function ledgerRootIn(w, { gate } = {}) {
+function ledgerRootIn(w, { gate, owner = 'h0123456789abcdef' } = {}) {
   const root = path.join(w.world, 'ledger')
   fs.mkdirSync(root)
-  const meta = { schema: 1, epoch: 1, createdAt: '2026-01-01T00:00:00.000Z', tzOffsetMin: 0, by: 'test', owner: { qqPrivate: 'h0123456789abcdef' } }
+  const meta = { schema: 1, epoch: 1, createdAt: '2026-01-01T00:00:00.000Z', tzOffsetMin: 0, by: 'test', owner: { qqPrivate: owner } }
   fs.writeFileSync(path.join(root, 'meta.json'), JSON.stringify(meta) + '\n')
   fs.writeFileSync(path.join(root, 'salt'), '11'.repeat(32) + '\n')
   if (gate !== undefined) fs.writeFileSync(path.join(root, 'gate.json'), JSON.stringify(gate) + '\n')
@@ -231,5 +233,193 @@ describe('fish-ledger 0.2.5：身份配置模式（和桥一起装）', () => {
     assert.equal(out.status.mode, 'off')
     assert.equal(out.status.root, 'not-live')
     assert.deepEqual(out.postSame, { her_recall: true, her_diary: true })
+  })
+})
+
+describe('fish-ledger 0.3.0：她的家在哪', () => {
+  /** 她的数据目录搬到别处：缺省那个位置没有了，群里来的一轮在新家里 */
+  function movedWorld() {
+    const w = makeWorld('nested', { withConfig: true })
+    fs.rmSync(path.join(w.home, '.dsh-fish'), { recursive: true })
+    const data = path.join(w.world, '搬过的 家')
+    w.herCwd = path.join(data, 'home')
+    fs.mkdirSync(w.herCwd, { recursive: true })
+    w.data = data
+    w.env = { FISH_IDENTITY_FILE: identityIn(w) }
+    return w
+  }
+  const guarded = (out, w) => {
+    assert.equal(out.pre.her_diary, 'deny', '认得是她的会话，群轮照挡')
+    assert.equal(out.fishHome, w.herCwd)
+    assert.ok(!out.log.some((l) => l.text.includes('没找到她的家')))
+  }
+
+  test('照 dsh-fish 搬家时记的位置找（缺省的指针文件、DSH_FISH_LOCATION）', () => {
+    const w = movedWorld()
+    fs.writeFileSync(path.join(w.home, '.dsh-fish-location.json'), '\ufeff' + JSON.stringify({ root: ` ${w.data} ` }))
+    guarded(run(w, w.env), w)
+    const w2 = movedWorld()
+    const at = path.join(w2.world, 'where.json')
+    fs.writeFileSync(at, JSON.stringify({ root: w2.data }))
+    guarded(run(w2, { ...w2.env, DSH_FISH_LOCATION: at }), w2)
+  })
+
+  test('插件配置的 fishHome：写 home 那一层（和桥一样）、写数据目录、~/ 开头都行，而且比指针文件优先', () => {
+    for (const spell of [(w) => w.herCwd, (w) => w.data, (w) => '~/' + path.relative(w.home, w.herCwd)]) {
+      const w = movedWorld()
+      fs.writeFileSync(path.join(w.data, 'home.json'), '{"sessionId":"session-x"}')
+      fs.writeFileSync(path.join(w.home, '.dsh-fish-location.json'), JSON.stringify({ root: path.join(w.world, 'old') }))
+      guarded(run(w, { ...w.env, STRANGER_PLUGIN_CONFIG: JSON.stringify({ fishHome: spell(w) }) }), w)
+    }
+  })
+
+  test('她在自己家里放 home.json 或 home 目录，家也不会认到更深一层去', () => {
+    const w = movedWorld()
+    fs.writeFileSync(path.join(w.data, 'home.json'), '{}')
+    fs.writeFileSync(path.join(w.herCwd, 'home.json'), '{}')
+    fs.mkdirSync(path.join(w.herCwd, 'home'))
+    guarded(run(w, { ...w.env, STRANGER_PLUGIN_CONFIG: JSON.stringify({ fishHome: w.herCwd }) }), w)
+  })
+
+  test('数据目录是个链接：宿主记的 cwd 是真地址，家里、家下面的都认；只是名字开头一样的不认', () => {
+    const w = makeWorld('nested', { withConfig: true })
+    const real = path.join(w.world, '别的 盘')
+    fs.renameSync(path.join(w.home, '.dsh-fish'), real)
+    fs.symlinkSync(real, path.join(w.home, '.dsh-fish'), 'junction')
+    const env = { FISH_IDENTITY_FILE: identityIn(w) }
+    const at = (...sub) => {
+      w.herCwd = path.join(fs.realpathSync.native(real), ...sub)
+      fs.mkdirSync(w.herCwd, { recursive: true })
+      return run(w, env)
+    }
+    for (const sub of [['home'], ['home', '下面']]) {
+      const out = at(...sub)
+      assert.equal(out.pre.her_diary, 'deny', sub.join('/'))
+      assert.ok(out.status.denied > 0)
+    }
+    for (const sub of [['home2'], []]) assert.equal(at(...sub).status.denied, 0, '不是她的会话：' + sub.join('/'))
+  })
+
+  const INSTALLED = JSON.stringify([{ name: '@mochi-fish/fish-ledger' }, { name: '@ssamurias/dsh-fish' }])
+  test('装了 dsh-fish，家却不在：日志里、终端上都说一声在哪找的、怎么指；fishHome 写错了也说', () => {
+    const w = movedWorld()
+    w.env.STRANGER_ENTRIES = INSTALLED
+    const out = run(w, w.env)
+    assert.equal(out.pre.her_diary, 'allow', '认不出是她的会话')
+    const l = out.log.filter((x) => x.text.includes('没找到她的家'))
+    assert.equal(l.length, 1)
+    assert.ok(!out.firstLog.some((x) => x.text.includes('没找到她的家')), 'dsh-fish 头一回启动，家建得比我们晚：先不说')
+    const late = run(w, { ...w.env, STRANGER_LATE_HOME: path.join(w.home, '.dsh-fish', 'home') })
+    assert.ok(!late.log.some((x) => x.text.includes('没找到她的家')))
+    fs.rmSync(path.join(w.home, '.dsh-fish'), { recursive: true })
+    assert.equal(l[0].level, 'warn')
+    assert.ok(l[0].text.includes(path.join('~', '.dsh-fish', 'home')) && l[0].text.includes('fishHome'))
+    assert.ok(out.stderr.includes('没找到她的家'), '终端上也看得到')
+    const bad = run(w, { ...w.env, STRANGER_PLUGIN_CONFIG: JSON.stringify({ fishHome: 'fish/home' }) })
+    assert.ok(bad.log.some((x) => x.level === 'warn' && x.text.includes('fishHome 没用上')))
+  })
+
+  test('没装 dsh-fish、停用了、插件列表读不到：没有家是正常的，只进宿主日志，不上终端', () => {
+    const cases = [
+      ['没装', JSON.stringify([{ name: '@mochi-fish/fish-ledger' }]), '没装 dsh-fish，或者停用了'],
+      ['停用了', JSON.stringify([{ name: '@ssamurias/dsh-fish', disabled: true }]), '没装 dsh-fish，或者停用了'],
+      ['读不到', undefined, '没装 dsh-fish 的不用管'],
+    ]
+    for (const [what, entries, part] of cases) {
+      const w = movedWorld()
+      const out = run(w, { ...w.env, ...(entries && { STRANGER_ENTRIES: entries }) })
+      const l = out.log.filter((x) => x.text.includes('没找到她的家'))
+      assert.equal(l.length, 1, what)
+      assert.equal(l[0].level, 'info', what)
+      assert.ok(l[0].text.includes(part), what)
+      assert.ok(!out.stderr.includes('没找到她的家'), what)
+    }
+  })
+})
+
+describe('fish-ledger 0.3.0：起来以后在宿主日志里说清楚', () => {
+  const said = (out, part) => out.log.filter((l) => l.text.includes(part))
+  /** 路径里不带家目录全名，也没有身份文件里的号 */
+  const clean = (w, out) => {
+    for (const l of out.log) assert.ok(l.text.startsWith('[fish-ledger] ') && !l.text.includes(w.home) && !/10001|20000/.test(l.text), l.text)
+  }
+
+  test('什么都没配：说门没开是因为没有身份配置、怎么补；一样的话只说一次', () => {
+    const w = makeWorld('nested')
+    const out = run(w)
+    const gate = said(out, '门没开，因为没有身份配置')
+    assert.equal(gate.length, 1)
+    assert.equal(gate[0].level, 'warn')
+    for (const s of ['identityFile', 'FISH_IDENTITY_FILE', 'id: fish-ledger', 'cordis.patch.yml']) assert.ok(gate[0].text.includes(s), s)
+    assert.deepEqual(said(out, '不记账').map((l) => l.level), ['info'])
+    assert.equal(out.log.length, 2)
+    assert.ok(out.stderr.includes(gate[0].text), '要人动手的那句，终端上也看得到')
+    assert.ok(!out.stderr.includes('不记账'), '别的不往终端写')
+    clean(w, out)
+  })
+
+  test('都配好了：门开着、记到哪，没有一条警告', () => {
+    const w = makeWorld('nested', { withConfig: true })
+    const root = ledgerRootIn(w, { owner: pseudoId(Buffer.from('11'.repeat(32), 'hex'), 'qq:private', '10001') })
+    const out = run(w, { FISH_IDENTITY_FILE: identityIn(w, { ledgerRoot: root }) })
+    assert.deepEqual(out.log.map((l) => l.level), ['info', 'info'])
+    assert.equal(said(out, '门开着').length, 1)
+    assert.equal(said(out, '记账到 ' + root).length, 1)
+    clean(w, out)
+  })
+
+  test('账本主人和身份里的对不上：说一声；两边都没有 QQ 算对得上，只有一边没有不算', () => {
+    const mine = pseudoId(Buffer.from('11'.repeat(32), 'hex'), 'qq:private', '10001')
+    for (const [owner, ids, ok] of [['h0123456789abcdef', { qq: ['10001'] }, false], [null, { qq: ['10001'] }, false], [mine, { telegram: ['10001'] }, false], [null, { telegram: ['10001'] }, true]]) {
+      const w = makeWorld('nested', { withConfig: true })
+      const root = ledgerRootIn(w, { owner })
+      const raw = JSON.stringify({ schema: 2, owner: { ids }, ledgerRoot: root })
+      const out = run(w, { FISH_IDENTITY_FILE: identityIn(w, { raw }) })
+      assert.equal(said(out, '记账到').length, 1, '账照记')
+      assert.equal(said(out, '对不上').length, ok ? 0 : 1, JSON.stringify([owner, ids]))
+      clean(w, out)
+    }
+  })
+
+  test('身份那一步整个没走成：说不记账，不说去别处找了账本，也不再劝人写 ledgerRoot', () => {
+    for (const lose of [(w) => { fs.rmSync(path.join(path.dirname(w.pluginPath), 'node_modules', '@mochi-fish', 'config'), { recursive: true }) }, null]) {
+      const w = makeWorld('nested', { withConfig: true })
+      const env = { FISH_IDENTITY_FILE: identityIn(w, { ledgerRoot: ledgerRootIn(w) }) }
+      lose?.(w)
+      const out = run(w, lose === null ? { STRANGER_PLUGIN_CONFIG: '{"identityFile":""}' } : env)
+      const id = said(out, '身份配置没用上')
+      assert.equal(id.length, 1)
+      assert.ok(id[0].text.includes('门照样挡，不记账') && !id[0].text.includes('按没写 ledgerRoot 找'), id[0].text)
+      assert.equal(said(out, '没给账本目录').length, 0)
+      assert.equal(out.pre.her_diary, 'deny')
+      clean(w, out)
+    }
+  })
+
+  test('没开起来的每一种都说缺什么、怎么补', () => {
+    const drop = (name) => (w) => { fs.rmSync(path.join(path.dirname(w.pluginPath), 'node_modules', '@mochi-fish', name), { recursive: true }) }
+    const cases = [
+      { name: '账本目录不在', id: (w) => ({ ledgerRoot: path.join(w.world, 'ledger') }), want: ['不记账：账本目录不在', 'fish-ledger-init', '找回来'] },
+      { name: '没有 salt', id: (w) => ({ ledgerRoot: ledgerRootIn(w) }), prep: (w) => fs.rmSync(path.join(w.world, 'ledger', 'salt')), want: ['salt 不在', '备份'] },
+      { name: '没有 meta', id: (w) => ({ ledgerRoot: ledgerRootIn(w) }), prep: (w) => fs.rmSync(path.join(w.world, 'ledger', 'meta.json')), want: ['meta.json 不在', '备份'] },
+      { name: 'off 文件', id: (w) => ({ ledgerRoot: ledgerRootIn(w) }), prep: (w) => fs.writeFileSync(path.join(w.world, 'ledger', 'off'), ''), want: ['off 文件'] },
+      { name: '两处根不一样', id: (w) => ({ ledgerRoot: path.join(w.world, 'a') }), env: (w) => ({ FISH_LEDGER_DIR: path.join(w.world, 'b') }), want: ['FISH_LEDGER_DIR 和身份文件里的 ledgerRoot'] },
+      { name: '相对路径', id: () => ({}), env: () => ({ FISH_LEDGER_DIR: 'x/y' }), want: ['FISH_LEDGER_DIR 要写绝对路径'] },
+      { name: '身份写坏了', id: () => ({ raw: JSON.stringify({ schema: 2, owner: { ids: { qq: [10001] } } }) }), want: ['身份配置没用上', '有几处写得不对', 'owner.ids.qq[0]'] },
+      { name: '身份不是 JSON', id: () => ({ raw: '{' }), want: ['不是合格的 JSON'] },
+      { name: 'gate.json 读不懂', id: (w) => ({ ledgerRoot: ledgerRootIn(w) }), prep: (w) => fs.writeFileSync(path.join(w.world, 'ledger', 'gate.json'), '{'), want: ['gate.json 读不懂，先按真挡来'] },
+      { name: '没有 audience', id: () => ({}), prep: drop('audience'), want: ['门没开：载不上 @mochi-fish/audience', 'dsh plugin --profile'] },
+      { name: '没有核心', id: () => ({}), prep: drop('ledger-core'), want: ['不记账：@mochi-fish/ledger-core 载不上', 'dsh plugin --profile'] },
+      { name: '没有 config', id: () => ({}), prep: drop('config'), want: ['身份配置没用上', '@mochi-fish/config 载不上'] },
+    ]
+    for (const c of cases) {
+      const w = makeWorld('nested', { withConfig: true })
+      const file = identityIn(w, c.id(w))
+      c.prep?.(w)
+      const out = run(w, { FISH_IDENTITY_FILE: file, ...c.env?.(w) })
+      const all = out.log.map((l) => l.text).join('\n')
+      for (const s of c.want) assert.ok(all.includes(s), `${c.name}：要有「${s}」，实际是\n${all}`)
+      clean(w, out)
+    }
   })
 })

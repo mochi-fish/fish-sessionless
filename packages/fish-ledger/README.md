@@ -1,66 +1,153 @@
 # @mochi-fish/fish-ledger
 
-挂在 DSH（DeepSeek Harness）插件口子上的证据账写者与受众把门插件（版本 `0.2.8`）。没有第三方运行时依赖，只依赖同一仓库的 [`@mochi-fish/ledger-core`](../ledger-core/)、[`@mochi-fish/audience`](../audience/) 与 [`@mochi-fish/config`](../config/)（`dependencies` 里钉了精确版本），启动时动态加载它们（`config` 只在和桥一起装、给了身份配置时才载）。
+**简体中文** ｜ [English](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-ledger/README_en.md)
+
+给 DSH（DeepSeek Harness）记账、把门的插件。
+
+- **记账**：每天每个模型用了多少，她收到的话、用过的工具、每一轮谁在场，各记一行。只有编号、假名、字数和带盐的哈希，不存原文。
+- **把门**：群友、来客、弹幕这些别人说话引起的那几轮，私下的工具（日记、回忆、写文件……）挡下来。你自己说话的那几轮不管。
+
+没有第三方运行时依赖，只用同一个仓库的 `@mochi-fish/ledger-core`、`@mochi-fish/audience` 和 `@mochi-fish/config`，版本钉死。
 
 ## 安装
 
-用 DSH 自带的命令行装进某个 profile（`--profile` 必须写；桌面版的 `desktop` profile 要在桌面版完全退出时，用桌面版自带的那份 CLI 装）：
-
 ```sh
-dsh plugin --profile <名字> add @mochi-fish/fish-ledger
+dsh plugin --profile <你的 profile> add @mochi-fish/fish-ledger
 ```
 
-也可以在 DSH 的「插件 → 添加插件」里填包名。包里带 `dsh.bundle.patch`（`cordis.patch.yml`），装上以后 profile 里多一行 `id: fish-ledger` 的条目，不写任何配置。
+桌面版的 profile 叫 `desktop`，要在桌面版完全退出以后，用它自带的那个 `dsh` 装。也可以在 DSH 的「插件 → 添加插件」里填包名。装上重启就在跑。
 
-- 需要 Node 22 起。这份源码的 `engines.dsh` 为 `0.2.1-rc.4` 或 `>=0.2.2-rc.3 <0.5.0`。已安装的旧包可能仍有较窄的上界，见[插件组合与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
-- DSH 用 pnpm 装包，新发布的版本可能要过一段「最短发布时长」才会被不带版本号的 `add` 选中；急用就写精确版本（`add @mochi-fish/fish-ledger@0.2.8`）。
+- 要 Node 22 起，DSH 要 `0.2.1-rc.4` 或 `>=0.2.2-rc.3 <0.5.0`。
+- 新发布的版本可能要过一阵，不带版本号的 `add` 才选得到。急用就写全：`add @mochi-fish/fish-ledger@<npm 上的最新版本号>`。
+- 装了 `fish-bridge` 的，两个一起升。它们要用同一版受众判定。
 - 没有安装脚本。
+
+装上以后什么都不写也行，只是账不记、门不开（见[什么都不配时它做什么](#什么都不配时它做什么)）。要用起来分两步。
+
+**一、写一份身份文件，开门。** 新建一个 JSON，比如 `~/.config/fish/identity.json`：
+
+```json
+{
+  "schema": 2,
+  "owner": { "displayName": "你的称呼", "ids": { "qq": ["你的 QQ 号"] } },
+  "ledgerRoot": "~/.dsh-fish-ledger"
+}
+```
+
+没有 QQ 的，把 `qq` 换成别的渠道，比如 `"telegram": ["你的数字编号"]`。只想记账、没有主人这回事的，写 `"owner": null`。全部写法见 [SCHEMA.md](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/config/SCHEMA.md)。
+
+再打开这个 profile 的 `cordis.patch.yml`，加上：
+
+```yaml
+- id: fish-ledger
+  config:
+    identityFile: '~/.config/fish/identity.json'
+```
+
+这个文件在 `<DSH 的数据目录>/profiles/<你的 profile>/` 里。DSH 的数据目录缺省是 `~/.dsh`（Windows 是 `%USERPROFILE%\.dsh`），设过 `DSH_HOME` 的以它为准。文件里原来只有 `[]` 的，用上面这段换掉它。
+
+**二、建账本。** 见下一节。不想记账可以跳过，门照样开。
+
+## 建账本
+
+只在第一次用时做。以前记过账的，把原来那个目录整个搬回来，别重建：换了 `salt`，旧账就认不出是谁的了。
+
+DSH 停着的时候跑一次：
+
+```sh
+dsh plugin --profile <你的 profile> exec fish-ledger-init "身份文件的绝对路径"
+```
+
+它在身份文件的 `ledgerRoot` 建一本新账，里面两个文件：`salt` 和 `meta.json`。备份好，别贴出去。目标目录已经在了（哪怕是空的），它就停下，什么都不动。建不成会说是哪里不对。
+
+在 profile 目录里用 `npx fish-ledger-init "…"`，或者直接跑 `node_modules/.bin/fish-ledger-init "…"`，也一样。有仓库源码的可以在仓库根目录跑 `node tools/init-ledger.mjs "…"`。
+
+- 主人没有 QQ 也能建。以后才加上 QQ 的，换一个新的 `ledgerRoot` 另建一本，旧的留着。
+- 时区照建账本那台机器的，写进 `meta.json`。先看一眼系统时区对不对。
+
+## 和别的插件怎么搭
+
+每一样都能不装。
+
+| 装了 | 多出什么 | 要写什么 |
+|---|---|---|
+| 只有它 | 每天每个模型用了多少，写在账本的 `plugin/usage-daily.json`。DSH 里所有会话都算。门没什么可管的 | 身份文件，建账本 |
+| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | 认得哪条会话是她，她那条会话里的话、工具、每一轮谁在场都记账，门也管起来 | 不用。数据目录搬过家也认得 |
+| [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) | QQ、Telegram 来的话进她的会话，门分得清是谁。两边各判一次，坏了一个还有另一个。账里多出发给模型的清单和她发出去的话，撤回的话她翻不到 | 两边写同一份 `identityFile`，见下面 |
+| [trillion-context](https://github.com/mochi-fish/trillion-context) | 账里多出每次请求实际发出去的和提供方报的用量 | 在账本目录里建 `proxy` 目录，里面放一个叫 `enabled` 的空文件。`ledgerRoot` 不是 `~/.dsh-fish-ledger` 的，还要给启动 DSH 的进程设 `FISH_LEDGER_DIR`，和它写同一个目录：压缩代理不读身份文件 |
+| [fish-live](https://github.com/mochi-fish/fish-live) | 弹幕引起的那几轮，说话、屏蔽人、下播这些直播工具照用，看直播间情况的 `live_peek` 和日记、回忆、群聊记录都拿不到 | 不用 |
+| [fish-subagent](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-subagent#readme) | 你的轮、她自己的轮派出去跑腿的，看的那几样工具照常能用，别的不行。它交回结果的那一轮，算她自己的轮。别人说话引起的轮派不了活；在 `gate.json` 里放开了派活的，派出去的也看不了东西 | 不用 |
+
+**和 fish-bridge 一起装，两边都要写 `identityFile`**，指同一个文件。最省事的是只设一个环境变量 `FISH_IDENTITY_FILE`，两边都认。只写一边会这样：
+
+- 只有桥写了：这个插件的门没开，账也不记它这一半。`fish-bridge` 0.3.0 起，桥会自己把门接着管好；更早的桥见这边说「没开」就跟着放行，群里也能用她私下的工具。
+- 只有这个插件写了：桥不知道主人是谁，QQ 上谁的话都按别人的算。
+
+## 她的数据放在哪
+
+门和账本靠她的家目录认哪条会话是她的，次序和 dsh-fish 一样：
+
+1. 插件配置的 `fishHome`。
+2. 环境变量 `DSH_FISH_HOME`，用它下面的 `home`。
+3. dsh-fish 搬家时记的位置：`DSH_FISH_LOCATION` 指的文件，没设就是 `~/.dsh-fish-location.json`。
+4. `~/.dsh-fish/home`。
+
+只有在 dsh-fish 的设置里用 `root` 指到别处时，才要写 `fishHome`。写 `home` 那一层，和 `fish-bridge` 的同名配置写一样的就行；写成数据目录本身也认：
+
+```yaml
+- id: fish-ledger
+  config:
+    identityFile: '~/.config/fish/identity.json'
+    fishHome: '~/别处/home'
+```
+
+启动时定下来，搬了家要重启 DSH。
+
+## 日志里会说什么
+
+起来以后说一次，前面都带 `[fish-ledger]`：门开没开、为什么，账记到哪、没记是缺什么，身份文件哪里写得不对。装了 dsh-fish，一分钟后还找不到她的家，再说一句；没装的不用管，只在宿主日志里留一句。
+
+之后只在这两件事上各说一次：
+
+- **门自己退了一步。** 你的话和认不清来路的东西挤在同一轮时，门不拦你，而是放松一档：认不清的那几轮只记不挡，群、来客、弹幕照挡。重启以后也还是这样。看过没事，照日志里写的在 `gate.json` 加一行 `rearm`，就收回来了。
+- **和桥的受众判定版本不一样。** 把两个一起升。
+
+要你动手的那几句，终端上也会有一份。日志里只有路径和状态，没有号，没有消息。
 
 ## 什么都不配时它做什么
 
-npm 装上、没设下面任何一个环境变量、插件配置里也没写 `identityFile` 时：
+没有身份文件，也没设 `FISH_LEDGER_DIR` 时：
 
-- **不写任何文件。** 账本根只有两种来路：环境变量 `FISH_LEDGER_DIR`（绝对路径），或者插件文件正好是部署那台机器上按路径挂的 `~/.dsh/local-plugins/fish-ledger/index.mjs`。npm 装的包在 `node_modules` 里，两样都不是，所以没有根：证据账、心跳、用量汇总、读者索引、门的状态文件一个都不写，也不建目录。
-- **门不挡。** 没有根时不读 `gate.json`，门按 `off` 算（只在内存里计数），任何工具调用都照常放行，也不为 `url-public` 去问 DNS。
-- **不改工具结果。** `her_recall`、`her_diary`、`her_people`、`her_note` 的内生过滤（见下面「职责分层」第 3 条）只在门配过时做；没配过时这四样的结果原样交回，一个字不改。
-- **会看的路径**：`~/.dsh/local-plugins/fish-ledger/index.mjs` 的真实路径（判断自己是不是部署那份，文件不在也没关系），以及 `~/.dsh-fish/home`（或 `DSH_FISH_HOME` 下的 `home`）的真实路径（认「这是不是陪伴体自己的会话」）。都只是取路径，不读内容、不写。
+- **不写任何文件**，也不建目录。
+- **门不挡**，所有工具照常用，不为核对网址去问 DNS。
+- **不改工具结果**。
+- 日志里说一句「门没开，因为没有身份配置」和怎么补。
+- 会看这几个地方，不写：`~/.dsh/local-plugins/fish-ledger/index.mjs`（看自己是不是按路径挂的那份），`~/.dsh-fish-location.json`（读里面的 `root`），她的家目录在不在。
 
-所以陌生人装上以后，它只是挂着、数数；想让它真的记账、把门，要按下面「配置」自己准备账本根，或者按「和桥一起装」给身份配置。
+## 环境变量
 
-## 配置
-
-只有第一次安装且没有旧账本时，可以按[第一次建账](../../docs/zh/plugin-migration.md#第一次建账)在仓库根运行建账工具。已有账本必须连同原盐和元数据一起迁移。
-
-都是环境变量，在起 DSH 之前设好：
+都可以不设。要设的，在起 DSH 之前设好。
 
 | 变量 | 作用 |
 |---|---|
-| `FISH_LEDGER_DIR` | 账本根（绝对路径；相对路径按没给算）。根要事先建好，放好 `meta.json` 和 `salt`（格式见仓库 `docs/zh/evidence-ledger.md`）；插件从不建根。根下有 `gate.json` 时门按它的档位（`off` / `audit` / `enforce`）走，没有就按 `off`、内生过滤也不做。 |
-| `FISH_LEDGER_CORE`、`FISH_LEDGER_AUDIENCE` | 指定 `ledger-core.mjs`、`audience.mjs` 的绝对路径（给了就只认它，见下面的查找顺序）。 |
-| `FISH_TOMBSTONES_DIR`、`FISH_READERS_DIR` | 墓碑、读者索引另放的目录（缺省是根下的 `tombstones/`、`readers/`）。 |
-| `DSH_FISH_HOME` | 陪伴体的家目录（缺省 `~/.dsh-fish`），用来认她自己的会话。 |
-| `FISH_IDENTITY_FILE` | 身份配置（[`@mochi-fish/config`](../config/) 的那份）。给了就进「和桥一起装」的模式，见下一节。 |
-| `FISH_LEDGER_CONFIG` | 指定 `@mochi-fish/config` 的 `index.mjs` 的绝对路径（只给测试用；不给就按裸名、再按仓库布局找）。 |
-| `FISH_FACT_DB` | 可选：只读本地原话事实库 `fact.db` 的路径（或插件配置 `factDb`，支持绝对路径或 `~/…`）。配了之后额外注册受众隔离的 `context_search` 与 `context_query`（若显式设 `factLegacyAggregate: true` 则兼容注册 `context_aggregate`）；不配时绝不注册也不写任何文件。 |
+| `FISH_IDENTITY_FILE` | 身份文件在哪。插件配置里写了 `identityFile` 就只认那边的 |
+| `FISH_LEDGER_DIR` | 账本目录，要绝对路径。身份文件里也写了 `ledgerRoot` 的，两处要指同一个目录，不然哪边都不记 |
+| `DSH_FISH_HOME`、`DSH_FISH_LOCATION` | 见[她的数据放在哪](#她的数据放在哪) |
+| `FISH_FACT_DB` | 可选。原话库 `fact.db` 的路径，也可以写成插件配置 `factDb`。写了会多出 `context_search`、`context_query` 两个只读的工具，群里只查得到那个群自己的话 |
+| `FISH_TOMBSTONES_DIR`、`FISH_READERS_DIR` | 撤回记录、读者索引另放的目录，缺省是账本里的 `tombstones/`、`readers/` |
+| `FISH_LEDGER_CORE`、`FISH_LEDGER_AUDIENCE`、`FISH_LEDGER_CONFIG` | 指定三个依赖的绝对路径，给测试用 |
 
-## 和桥一起装（0.2.5）
+原话库里的日子按建库那台机器的时区分，存在库里，写和查都照它。0.3.0 以前建的库是 UTC+9，照旧。
 
-桥（`@mochi-fish/fish-bridge`）按身份配置定证据账根，而且一律按线上算。为了让两边落在同一个根、判法一致，插件在下面任一条成立时进「身份配置模式」：
+不写身份文件、只设 `FISH_LEDGER_DIR` 也能记账：目录里要有 `salt` 和 `meta.json`。这时门照目录里的 `gate.json` 走，没有这个文件就不挡。
 
-1. 插件配置（profile 的 `cordis.patch.yml` 里 `id: fish-ledger` 那一项的 `config`）写了 `identityFile`：只认它（不是非空字符串就按配错了算）。
-2. 没写这一项，而环境变量 `FISH_IDENTITY_FILE` 有值。
+## 写了身份文件以后的细则
 
-两样都没有就是上面「什么都不配」的老样子。身份配置模式里：
-
-- **根**：用 `@mochi-fish/config` 的 `ledgerRootOf`（桥用的同一个函数）：配置写了 `ledgerRoot` 就用它；同时设了 `FISH_LEDGER_DIR` 而且指的不是同一个目录时没有根；只设了 `FISH_LEDGER_DIR` 就用它；都没有用 `<家目录>/.dsh-fish-ledger`（`DSH_HOME` 指到别处、设了 `DSH_FISH_HOME` 时没有缺省根）。身份配置读不出时它写的 `ledgerRoot` 不算，按没写处理。
-- **门按线上算**：`gate.json` 不在、读不出，门都按 `enforce`；根不在、算不出根、`@mochi-fish/config` 载不上，门也按 `enforce`（`source` 是 `no-root`）。所以「门配过」成立，内生过滤照做。
-- **账**：写进同一个根（根要事先有 `meta.json` 和 `salt`，插件照旧不建根）；没有根就不写。
-- 状态里多一项 `identity: { from: 'config' | 'env', state }`（`state` 是 `ok`，或者读不出的原因）；老样子时是 `null`。
-- 图名表（`audience` 1.4.3 起只收结构化附件）：桥在它发布的门对象（`Symbol.for('fish-ledger/bridge-gate')`）上放了 `mediaOf` 时，插件归约时交给 `audience`，两边的图名表一致；桥没放就只有消息内容块里的附件。这一条不分模式。
-
-设环境变量最省事：桥和这个插件都认 `FISH_IDENTITY_FILE`。只在桥的插件配置里写 `identityFile` 的话，这个插件看不到，要在它自己那一项里也写一遍。
-
-`gate.json` 的写法、各档的意思见仓库 `docs/zh/audience-gate.md`。
+- **账本目录**：身份文件写了 `ledgerRoot` 就用它；没写用 `FISH_LEDGER_DIR`；都没有用 `~/.dsh-fish-ledger`（`DSH_HOME` 指到别处，或者设了 `DSH_FISH_HOME`，就没有这个缺省）。和桥用同一个算法，两边落在同一处。
+- **门**：缺省就是真挡。`gate.json` 不在、读不懂，账本目录不在、算不出来，都照挡。要改成只记不挡、或者放行某样工具，写 `gate.json`，见[受众和工具的门](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/audience-gate.md)。
+- **账**：目录里要有 `salt` 和 `meta.json`，插件自己从不建。运行中补上的，一分钟内自己接上。
+- 身份文件读不懂时，门照挡，里面写的 `ledgerRoot` 不算。
+- 状态在账本的 `plugin/heartbeat.json`，每分钟更新一次。
 
 ## 怎么找到两个依赖
 
@@ -71,24 +158,24 @@ npm 装上、没设下面任何一个环境变量、插件配置里也没写 `id
 3. npm 装的包：按 Node 的规则从本文件的位置解析 `@mochi-fish/ledger-core`、`@mochi-fish/audience`。
 4. 仓库 `packages/` 布局：本文件上一级的 `ledger-core/ledger-core.mjs`、`audience/audience.mjs`。
 
-`@mochi-fish/config`（只在身份配置模式里载）照同样的顺序找，只是没有第 2 步，环境变量是 `FISH_LEDGER_CONFIG`。`ledger-core` 认 `0.1.x` 和 `0.2.x`。
+`@mochi-fish/config`（写了身份文件才载）照同样的顺序找，只是没有第 2 步，环境变量是 `FISH_LEDGER_CONFIG`。`ledger-core` 认 `0.1.x` 和 `0.2.x`。
 
-载上来的模块还要核版本和导出，对不上就按没有：没有核心时不记账，没有 `audience` 时门不工作（不挡）。
+载上来的模块还要核版本和导出，对不上就按没有：没有核心时不记账，没有 `audience` 时门不工作（不挡），日志里都会说。
 
 ## 从按路径挂的本地插件换成 npm 包
 
-DSH 按条目的 `id` 合并 profile 层和 bundle 层，同一个 `id` 以 profile 层为准。所以 profile 自己的 `cordis.patch.yml` 里已经按路径挂着 `id: fish-ledger` 的话，装了 npm 包也还是跑原来那份。要换，在同一次停机里装包、删掉 profile 里那一行，不要两份同时挂（会记两遍账）。按路径挂的那份认得出自己是部署那份（账本根是 `~/.dsh-fish-ledger`），npm 装的认不出：换过去以后要设 `FISH_LEDGER_DIR` 指到原来的根。
+DSH 按条目的 `id` 合并 profile 层和 bundle 层，同一个 `id` 以 profile 层为准。所以 profile 自己的 `cordis.patch.yml` 里已经按路径挂着 `id: fish-ledger` 的话，装了 npm 包也还是跑原来那份。要换，在同一次停机里装包、删掉 profile 里那一行，不要两份同时挂（会记两遍账）。按路径挂的那份自己会用 `~/.dsh-fish-ledger`，npm 装的不会：换过去以后写上身份文件，或者设 `FISH_LEDGER_DIR` 指到原来的账本。
 
 ## 职责分层
 
 1. **`P0` 证据账与用量汇总**：监听 `session/event`，在 `setImmediate` 时间片队列（单片 ≤ 10 ms）中把消息、工具结果、轮次闭合与模型用量写成只含编号和带盐 HMAC 哈希的追加账行，并在每分钟心跳中更新 `plugin/heartbeat.json`、`plugin/usage-daily.json` 与 `readers/readers.jsonl` 顶层读者索引。
 2. **`P1` 受众工具门**：在 `tools/pre-execute`（最外层 `prepend`）与 `tools/post-execute` 执行受众与参数检查；对加入 `allowTools` 的 `web_fetch` 先经 `node:dns`（或与桥共享的解析器）执行 `resolveUrlPublic` 再放行；支持 `off` / `audit` / `enforce` 三档与 `ownerMisblock` 自动退回。
-3. **`0.2.3` 单调撤回墓碑与内生受众过滤**：不看 `gate.json` 的档位（`0.2.4` 起要门配过才做：根是部署那份、根下有 `gate.json`，或者 `0.2.5` 起的身份配置模式），在 `tools/post-execute` 中对 `her_recall`、`her_diary`、`her_people`、`her_note` 执行两道后置过滤：
+3. **`0.2.3` 单调撤回墓碑与内生受众过滤**：不看 `gate.json` 的档位（要门配过才做：写了身份文件，或者账本里有 `gate.json`，或者是按路径挂的那份），在 `tools/post-execute` 中对 `her_recall`、`her_diary`、`her_people`、`her_note` 执行两道后置过滤：
    - **单调墓碑遮罩**：所有轮次（含主人私聊与自醒轮）一律剥除命中 `tombstones/*.jsonl`（拒绝读取任何 `backups/` 子路径）的已撤回条目；
    - **内生 `readers <= currentAudience`**：非私密轮逐条核对 `readers/readers.jsonl`，仅保留覆盖当前单一外人聊天受众或显式公开的记录，无可见记录时回退诚实说明而非谎称「没翻到」；`0.2.7` 起在配对结构化 `value.items[].id` 时先核验编号出现在对应行内并兼容 `｜覆盖 N%` 尾栏。
 4. **`0.2.7` 可选只读原话检索与快照 SQL（`factDb` / `FISH_FACT_DB`）**：仅当显式配置 `factDb` 或 `FISH_FACT_DB` 时挂接 `context_search`（FTS5 全文/短语检索、`aroundRef` 前后文展开及受众允许的关联便条与判断演进链）与 `context_query`（独立无窗口子进程池上的流式物理受众裁剪只读 `SELECT / WITH` SQL 快照，未知或混合受众严格 Fail-Closed 返回 0 行、零裸号码暴露；显式设 `factLegacyAggregate: true` 时兼容附带 `context_aggregate`）。`fish-ledger` 仍严守「无原文证据账」边界，绝不采集或落盘任何聊天原文。
 
-改动记录见 [CHANGELOG.md](CHANGELOG.md)。
+改动记录见 [CHANGELOG.md](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-ledger/CHANGELOG.md)。
 
 ## 测试
 
@@ -98,4 +185,4 @@ node --test "packages/fish-ledger/test/*.test.mjs"
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+MIT，见 [LICENSE](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-ledger/LICENSE)。
