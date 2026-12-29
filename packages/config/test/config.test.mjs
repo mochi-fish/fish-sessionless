@@ -133,7 +133,7 @@ describe('读得到、写得对', () => {
     assert.equal(C.ownerName(r), '主人')
     assert.equal(C.companionName(r), '大肥鱼')
     assert.equal(C.speakerOf(r, 'qq', OWNER_QQ), 'owner')
-    assert.equal(r.mainSession.file, path.join(FAKE_HOME, '.dsh-fish', 'home.json'))
+    assert.deepEqual({ ...r.mainSession }, { by: 'fish-home', file: null })
   })
 
   test('缺省值：只写 schema 和 owner', () => {
@@ -470,10 +470,69 @@ describe('主会话', () => {
     assert.equal(C.mainSessionId(r), null)
   })
 
+  test('fish-home 没写 file：跟着 dsh-fish 的数据目录走，搬过家也找得到', () => {
+    const home = path.join(TMP, 'follow')
+    const moved = path.join(TMP, 'moved-fish')
+    fs.mkdirSync(path.join(home, '.dsh-fish'), { recursive: true })
+    fs.mkdirSync(moved, { recursive: true })
+    fs.writeFileSync(path.join(home, '.dsh-fish', 'home.json'), JSON.stringify({ sessionId: 'session-old' }))
+    fs.writeFileSync(path.join(moved, 'home.json'), JSON.stringify({ sessionId: 'session-new' }))
+    const r = load({ ...good(), mainSession: { by: 'fish-home' } })
+    assert.equal(C.mainSessionId(r, { env: {}, home }), 'session-old')
+    fs.writeFileSync(path.join(home, '.dsh-fish-location.json'), JSON.stringify({ root: moved }))
+    assert.equal(C.mainSessionId(r, { env: {}, home }), 'session-new')
+  })
+
   test('没写 mainSession：认不出', () => {
     const o = good()
     delete o.mainSession
     assert.equal(C.mainSessionId(load(o)), null)
+  })
+})
+
+// ---------------------------------------------------------------- dsh-fish 的家
+
+describe('dsh-fish 的家', () => {
+  const home = path.join(TMP, 'fish-home-dir')
+  const at = (name) => path.join(TMP, name)
+  fs.mkdirSync(home, { recursive: true })
+
+  test('次序：自己写的 → DSH_FISH_HOME → 搬家的位置文件 → ~/.dsh-fish', () => {
+    const pointer = path.join(home, '.dsh-fish-location.json')
+    assert.equal(C.fishHomeDir({ env: {}, home }), path.join(home, '.dsh-fish'))
+    fs.writeFileSync(pointer, '\ufeff' + JSON.stringify({ root: at('moved') }))
+    assert.equal(C.fishHomeDir({ env: {}, home }), at('moved'))
+    fs.writeFileSync(at('elsewhere.json'), JSON.stringify({ root: at('moved-2') }))
+    assert.equal(C.fishHomeDir({ env: { DSH_FISH_LOCATION: at('elsewhere.json') }, home }), at('moved-2'))
+    assert.equal(C.fishHomeDir({ env: { DSH_FISH_HOME: at('env') }, home }), at('env'))
+    assert.equal(C.fishHomeDir({ dir: at('given'), env: { DSH_FISH_HOME: at('env') }, home }), at('given'))
+    assert.equal(C.fishHomeDir({ dir: '~/given', env: {}, home }), path.join(home, 'given'))
+    assert.equal(C.fishHomeDir({ dir: 'relative', env: { DSH_FISH_HOME: at('env') }, home }), at('env'), '相对路径不认')
+    for (const bad of ['{', '[]', JSON.stringify({ root: 'relative' }), JSON.stringify({ root: 7 })]) {
+      fs.writeFileSync(pointer, bad)
+      assert.equal(C.fishHomeDir({ env: {}, home }), path.join(home, '.dsh-fish'), bad)
+    }
+  })
+
+  test('fishSessionId 每次现读；没有、读不懂是空串，不抛错', () => {
+    const dir = at('fish-session')
+    fs.mkdirSync(dir, { recursive: true })
+    const read = () => C.fishSessionId({ dir, env: {}, home })
+    assert.equal(read(), '')
+    fs.writeFileSync(path.join(dir, 'home.json'), JSON.stringify({ sessionId: 'session-a' }))
+    assert.equal(read(), 'session-a')
+    fs.writeFileSync(path.join(dir, 'home.json'), JSON.stringify({ sessionId: 'session-b' }))
+    assert.equal(read(), 'session-b')
+    fs.writeFileSync(path.join(dir, 'home.json'), '{')
+    assert.equal(read(), '')
+    assert.doesNotThrow(() => C.fishSessionId(new Proxy({}, { get () { throw new Error('boom') } })))
+  })
+
+  test('sameSession：带不带 session- 都认；空的谁都不等', () => {
+    assert.ok(C.sameSession('session-a', 'a'))
+    assert.ok(C.sameSession(' a ', 'session-a'))
+    assert.ok(!C.sameSession('session-a', 'session-b'))
+    for (const [a, b] of [['', ''], ['session-', 'session-'], [undefined, undefined], [null, 'a'], [1, 1]]) assert.ok(!C.sameSession(a, b))
   })
 })
 
@@ -493,12 +552,12 @@ describe('模块本身', () => {
     for (const code of [0x2028, 0x2029, 0xfeff]) assert.ok(!src.includes(String.fromCharCode(code)))
   })
 
-  test('package.json：MIT、公开发到 npm（@mochi-fish/config）、版本 0.2.0、没有依赖', () => {
+  test('package.json：MIT、公开发到 npm（@mochi-fish/config）、版本 0.3.0、没有依赖', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(MOD), 'package.json'), 'utf8'))
     assert.equal(pkg.name, '@mochi-fish/config')
     assert.equal(pkg.license, 'MIT')
     assert.notEqual(pkg.private, true)
-    assert.equal(pkg.version, '0.2.0')
+    assert.equal(pkg.version, '0.3.0')
     assert.equal(pkg.publishConfig?.access, 'public')
     assert.equal(pkg.dependencies, undefined)
   })

@@ -45,11 +45,11 @@ const FAKE_HOME = path.join(TMP, 'home')
 fs.mkdirSync(FAKE_HOME)
 const NOARGS = { argv: [], env: {} }
 
-// 视图的键（顺序也算）：第 54 条 LB_ID 的 18 个键，加上 groups、privateDirs、memSyncedUntil
+// 视图的键（顺序也算）：第 54 条 LB_ID 的 18 个键，加上 groups、privateDirs、memSyncedUntil、notes
 const LB_ID_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
   'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'features']
 const VIEW_KEYS = ['ok', 'why', 'ownerQq', 'label', 'fallback', 'fullName', 'marks', 'shownLike', 'selfQq', 'selfName', 'nameTrigger', 'profile',
-  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil']
+  'groups', 'exampleGroup', 'helperModel', 'replier', 'ledgerRoot', 'blockBridgeDir', 'privateDirs', 'features', 'memSyncedUntil', 'notes']
 // 第 54 条的 15 个功能开关，加上 10 个新的
 const OLD_FEATURES = ['helper', 'sts', 'mc', 'doubao', 'watch', 'wincu', 'teach', 'replier', 'qzoneRead', 'qzoneWrite', 'bilingual', 'desk', 'modelPin', 'life', 'heMark']
 const NEW_FEATURES = ['vrc', 'wakeWords', 'memNarrow', 'biliHumanismOnly', 'memewikiTrim', 'changeLog', 'shadowCompare', 'dnsLimit', 'memeProbe', 'knowFirstDrop']
@@ -117,7 +117,8 @@ function assertViewNoOwner (v) {
   assert.equal(v.blockBridgeDir, true)
   assert.deepEqual(Object.keys(v.features), [...OLD_FEATURES, ...NEW_FEATURES])
   assert.ok(Object.values(v.features).every((x) => x === false))
-  assert.ok(Object.isFrozen(v.features) && Object.isFrozen(v.privateDirs))
+  assert.ok(Object.isFrozen(v.features) && Object.isFrozen(v.privateDirs) && Object.isFrozen(v.notes))
+  assert.deepEqual([...v.notes], [])
 }
 
 // ---------------------------------------------------------------- 形状
@@ -165,6 +166,7 @@ describe('视图的形状', () => {
     for (const k of C.BRIDGE_FEATURES) assert.equal(v.features[k], ['helper', 'vrc', 'shadowCompare'].includes(k), k)
     assert.equal(v.memSyncedUntil, '2030-01-31')
     assert.equal(r.bridge.memSyncedUntil, '2030-01-31')
+    assert.deepEqual([...v.notes], [])
   })
 
   test('冻住：视图和里面的数组、对象', () => {
@@ -258,15 +260,30 @@ describe('schema 1 的老文件', () => {
     assert.equal(v.memSyncedUntil, null)
   })
 
-  test('schema 1 写的 displayName 不是桥认得的叫法：身份照认，桥这边没有主人', () => {
+  test('名字桥没法用：只退回缺省的叫法，主人的号照认', () => {
     const o = v1()
-    o.owner.displayName = 'Rabbit Owner' // 带空格
+    o.owner.displayName = '兔（店长）' // 带括号
+    o.companion.name = '它'
     const r = load(o)
     assert.equal(r.ok, true)
     assert.equal(C.speakerOf(r, 'qq', OWNER_QQ), 'owner')
     const v = C.bridgeView(r, NOARGS)
-    assertViewNoOwner(v)
-    assert.equal(v.why, 'owner.displayName')
+    assert.equal(v.ok, true)
+    assert.equal(v.ownerQq, OWNER_QQ)
+    assert.equal(v.label, null)
+    assert.equal(v.fallback, '主人')
+    assert.equal(v.selfName, null)
+    assert.deepEqual([...v.notes], ['owner.displayName', 'companion.name'])
+  })
+
+  test('带空格的、长一点的外文名字能用', () => {
+    const o = v1()
+    o.owner.displayName = 'Mary Ann'
+    o.companion.name = 'Christopher'
+    const v = view(o)
+    assert.equal(v.label, 'Mary Ann')
+    assert.equal(v.selfName, 'Christopher')
+    assert.deepEqual([...v.notes], [])
   })
 
   test('schema 2 不写 bridge 段：和 schema 1 一样', () => {
@@ -296,11 +313,21 @@ describe('桥这边没有主人', () => {
     assert.equal(v.memSyncedUntil, '2030-01-31')
   })
 
-  test('主人的 qq 号不是正好一个', () => {
-    assert.equal(view(mutated((o) => { o.owner.ids.qq.push(OWNER_QQ2) })).why, 'owner-qq')
-    const none = view(mutated((o) => { delete o.owner.ids.qq }))
-    assertViewNoOwner(none)
-    assert.equal(none.why, 'owner-qq')
+  test('主人没有 QQ 号（只用 Telegram）：QQ 上谁都不算主人，名字和功能照用', () => {
+    const v = view(mutated((o) => { o.owner.ids = { telegram: ['123456789'] } }))
+    assert.equal(v.ok, true)
+    assert.equal(v.ownerQq, '0')
+    assert.equal(v.label, '兔')
+    assert.equal(v.features.helper, true)
+    assert.equal(v.blockBridgeDir, false)
+    assert.deepEqual([...v.notes], ['no-qq'])
+  })
+
+  test('主人写了几个 QQ 号：桥只认第一个，记下来', () => {
+    const v = view(mutated((o) => { o.owner.ids.qq.push(OWNER_QQ2) }))
+    assert.equal(v.ok, true)
+    assert.equal(v.ownerQq, OWNER_QQ)
+    assert.deepEqual([...v.notes], ['many-qq'])
   })
 
   test('读不到、不是 JSON、没给文件：why 照传', () => {
@@ -349,12 +376,13 @@ describe('bridge 段的规矩', () => {
   })
 
   test('叫法：写了 bridge 段，owner.displayName、companion.name 要是桥认得的叫法', () => {
-    for (const bad of ['Rabbit Owner', '她', 'TA', '你', '兔·兔', '兔:', '「兔」', '九个字九个字九个字', 'a/b', '兔​', '兔!', '']) {
+    for (const bad of ['Rabbit  Owner', 'Rabbit\tOwner', '兔\u3000兔', '她', 'TA', '你', '兔·兔', '兔:', '「兔」', '字'.repeat(25), 'a/b', '兔​', '兔!', '']) {
       assertInvalid((o) => { o.owner.displayName = bad })
     }
-    assertInvalid((o) => { o.companion.name = '大 肥鱼' })
+    assertInvalid((o) => { o.companion.name = '大（肥）鱼' })
     assertInvalid((o) => { o.companion.name = '它' })
-    assert.equal(view(mutated((o) => { o.owner.displayName = '八个字八个字八个' })).label, '八个字八个字八个')
+    assert.equal(view(mutated((o) => { o.owner.displayName = '字'.repeat(24) })).label, '字'.repeat(24))
+    assert.equal(view(mutated((o) => { o.owner.displayName = 'Mary Ann' })).label, 'Mary Ann')
   })
 
   test('叫法：NFC 规整以后再核', () => {
@@ -380,7 +408,7 @@ describe('bridge 段的规矩', () => {
     assert.equal(view(mutated((o) => { delete o.bridge.ownerLabel })).fallback, '主人')
     assertInvalid((o) => { o.bridge.ownerLabel.fallback = '他' })
     assertInvalid((o) => { o.bridge.ownerLabel.fallback = '' })
-    assertInvalid((o) => { o.bridge.ownerLabel.fullName = '兔 兔' })
+    assertInvalid((o) => { o.bridge.ownerLabel.fullName = '兔\u3000兔' })
     assertInvalid((o) => { o.bridge.ownerLabel.marks = [] })
     assertInvalid((o) => { o.bridge.ownerLabel.marks = ['兔兔'] })
     assertInvalid((o) => { o.bridge.ownerLabel.marks = ['·'] })
@@ -487,7 +515,7 @@ describe('bridge 段的规矩', () => {
     assert.deepEqual([...view(mutated((o) => { delete o.bridge.privateDirs })).privateDirs], [])
   })
 
-  test('profile：写了就用；没写按 --profile、DSH_PROFILE、desktop', () => {
+  test('profile：宿主说的 → 写的 → --profile → DSH_PROFILE → desktop', () => {
     assertInvalid((o) => { o.bridge.profile = '-x' })
     assertInvalid((o) => { o.bridge.profile = 'a b' })
     assertInvalid((o) => { o.bridge.profile = 'p'.repeat(65) })
@@ -495,6 +523,9 @@ describe('bridge 段的规矩', () => {
     const np = mutated((o) => { delete o.bridge.profile })
     assert.equal(view(np, { argv: ['node', 'x', '--profile', 'cli1'], env: { DSH_PROFILE: 'env1' } }).profile, 'cli1')
     assert.equal(view(np, { argv: ['--profile', '../x'], env: { DSH_PROFILE: 'env1' } }).profile, 'env1')
+    assert.equal(view(np, { argv: ['dsh', '--profile=web'], env: {} }).profile, 'web')
+    assert.equal(view(full(), { profile: 'web', argv: ['--profile', 'other'], env: {} }).profile, 'web', '宿主说的最准，配置里写的可能是照抄示例的')
+    assert.equal(view(full(), { profile: '../x', argv: [], env: {} }).profile, 'fishy')
     assert.equal(view(np, { argv: ['--profile'], env: { DSH_PROFILE: 'bad value' } }).profile, 'desktop')
     assert.equal(view(np, NOARGS).profile, 'desktop')
     assert.equal(C.bridgeView(C.loadIdentity({ env: {} }), { argv: ['--profile', 'cli2'], env: {} }).profile, 'cli2', '没有配置也照命令行')

@@ -67,7 +67,7 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 
 两种写法，`by` 必须明写：
 
-- `{ "by": "fish-home", "file": "<路径>" }`：每次现读那个 JSON 文件的 `sessionId`（dsh-fish 换会话时跟着换）。文件读不到、不是 JSON、没有 `sessionId`，就认不出。
+- `{ "by": "fish-home" }`：每次现读 dsh-fish 数据目录里 `home.json` 的 `sessionId`（dsh-fish 换会话、搬数据目录都跟着走）。要指定别的文件，加 `"file": "<路径>"`。文件读不到、不是 JSON、没有 `sessionId`，就认不出。
 - `{ "by": "session-id", "id": "<会话 id>" }`：写死一条会话。1–256 个可见的 ASCII 字符。
 
 ## 路径
@@ -80,7 +80,7 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 
 | 键 | 必填 | 说明 |
 |---|---|---|
-| `profile` | 否 | 她的 DSH profile 名：字母或数字开头，只用字母、数字、`_` 和 `-`，最长 64。不写就照宿主命令行的 `--profile`、环境变量 `DSH_PROFILE`，都没有是 `desktop` |
+| `profile` | 否 | 她的 DSH profile 名：字母或数字开头，只用字母、数字、`_` 和 `-`，最长 64。一般不用写：桥直接问宿主。问不到时才看这里，再看命令行的 `--profile`、环境变量 `DSH_PROFILE`，都没有是 `desktop` |
 | `ownerLabel` | 否 | 桥给陪伴体看的字里怎么叫主人，见下表 |
 | `groups` | 否 | `{ allow, example, nameTrigger }`，见下表 |
 | `helper` | 否 | `{ "model": { "provider": …, "model": … } }`：帮手用的模型，两样都是 1–120 个字 |
@@ -103,9 +103,9 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 
 ### 叫法的规矩
 
-写了 `bridge` 段时，`owner.displayName`、`companion.name`、`ownerLabel.fallback`、`ownerLabel.fullName` 都要是桥认得的叫法：NFC 规整以后 1–8 个字；不许有空白、看不见的字、各种括号和引号、`·` `:` 这类标点、路径和正则里有意思的符号；也不能正好是代词（他、她、TA、它、你、我、您）。`marks`、`shownLike` 的每个字也按这个规矩。
+写了 `bridge` 段时，`owner.displayName`、`companion.name`、`ownerLabel.fallback`、`ownerLabel.fullName` 都要是桥认得的叫法：NFC 规整以后 1–24 个字；词之间可以隔一个空格，不许有别的空白、看不见的字、各种括号和引号、`·` `:` 这类标点、路径和正则里有意思的符号；也不能正好是代词（他、她、TA、它、你、我、您）。`marks`、`shownLike` 的每个字也按这个规矩。
 
-schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`、`name` 只按「名字」的规矩核；交给桥时不是桥认得的叫法，桥那边就当没有主人（`bridgeView` 的 `why` 是 `owner.displayName` 或 `companion.name`）。
+schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`、`name` 只按「名字」的规矩核；交给桥时不是桥认得的叫法，桥那边就用缺省的叫法（`bridgeView` 的 `notes` 里有 `owner.displayName` 或 `companion.name`），主人的号和功能照用。
 
 ### `groups`
 
@@ -125,7 +125,7 @@ schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`�
 
 ### 桥这边什么时候算有主人
 
-`bridgeView(loadIdentity())` 的 `ok` 只在这几样都成立时是 `true`：整份核过、`owner` 不是 `null`、主人的 `qq` 号**正好一个**、写了的 `displayName` / `name` 是桥认得的叫法。不成立时桥这边没有主人（QQ 来话一律按别人的话算）、功能全关；整份核过的话，`profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。
+`bridgeView(loadIdentity())` 的 `ok` 只在这两样都成立时是 `true`：整份核过、`owner` 不是 `null`。不成立时桥这边没有主人（QQ 来话一律按别人的话算）、功能全关；整份核过的话，`profile`、`ledgerRoot`、`privateDirs`、`memSyncedUntil` 照配置给。
 
 ## 证据账的根
 
