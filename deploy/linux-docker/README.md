@@ -315,11 +315,14 @@ sudo docker compose up -d
 桥另外要知道的：
 
 - 新装照[从零装](#从零装)走；已经在跑、后来才钉桥的：`sudo bin/fetch-pkgs.sh` → `sudo MODE=apply bin/upgrade.sh` → `sudo RESTART=1 bin/install-config.sh`（会重启两次）。
-- 它要 DSH 0.2.3-alpha.2 起、0.3 以前（`.env` 的 `FISH_DSH_VERSION`）。DSH 的版本不在它声明的范围里，宿主会悄悄跳过整个插件。
-- `bin/install-config.sh` 看到它钉着、profile 里也装上了，才往 `cordis.patch.yml` 里加它那一项 insert（按包名挂，`config` 只写身份配置的路径），
+- `pkgs/pins.txt` 里钉的是写这套配方时的版本，不是最新的。钉的这一版桥要 DSH 0.2.3-alpha.2 起、0.3 以前（`.env` 的 `FISH_DSH_VERSION`）。DSH 的版本不在它声明的范围里，宿主会悄悄跳过整个插件。
+  要换新版，桥、证据账插件和 DSH 一起换，各自要什么版本看它们 `package.json` 的 `engines.dsh`。
+- `bin/install-config.sh` 看到它钉着、profile 里也装上了，才往 `cordis.patch.yml` 里加它那一项 insert（按包名挂，`config` 只写身份配置的路径；
+  桥 0.3.0 起包自带一项，编号一样，用的是这里写的这一项），
   把身份配置升到 schema 2、写上 `bridge.profile`，并在桥的状态目录 `~/.dsh/fish-bridge/` 里放防抖设置 `local-bridge.debounce.json`
   （同一个聊天接连来的几条攒 10 秒、最多 60 秒再一起送；只在没有时放，之后是她的）。钉着却没装上：拒（退 2）。
-- 主人的称呼、她的名字要是桥认得的叫法（1–8 个字，不带空白、标点、代词，见 [`packages/config/SCHEMA.md`](../../packages/config/SCHEMA.md#叫法的规矩)），不认就整次不写（退 3）。
+- 主人的称呼、她的名字最好是桥认得的叫法（不带空白、标点，不是代词，见 [`packages/config/SCHEMA.md`](../../packages/config/SCHEMA.md#叫法的规矩)）。
+  桥 0.3.0 起用不上就换成缺省的叫法，装的时候说一句；更早的桥只认 1–8 个字，不认就整次不写（退 3）。
 - 她专属的功能（帮手、教学、游戏、画图等）全部缺省关：身份配置里不写 `features` 就都不开。要开先读[桥的模块文档](../../docs/zh/bridge/README.md)。
 - 桥的状态目录里有聊天原文（群近况、防抖攒着的），按私密数据备份。`bin/upgrade.sh`、`RESTART=1 bin/install-config.sh` 等她空闲时，
   也等那里没有防抖攒着没送的（`local-bridge.debounce-pending.json`）。
@@ -349,7 +352,7 @@ Linux 上跑，要 Node 24 和 bash，不要 root、不要 Docker、不连外网
 | 测试 | 测什么 |
 |---|---|
 | `test-entry.sh` | 容器入口：拒起的几种情况、起的参数、收到 TERM 先停 dsh 再停压缩代理并等它真退出、代理不理 TERM 时 KILL、dsh 自己退时带着退出码退 |
-| `test-install-config.mjs` | 拿 `.env.example` 在临时家目录里装一遍配置：证据账插件没钉、没装上、依赖版本不对时什么都不写，占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对、第二次不改东西、参数不对什么都不写、钉了桥又装上了时加桥那一项并把身份配置升到 schema 2（钉了没装上拒、桥钉的 config 版本不对拒、称呼桥不认拒）、改门（证据账插件不在时拒） |
+| `test-install-config.mjs` | 拿 `.env.example` 在临时家目录里装一遍配置：证据账插件没钉、没装上、依赖版本不对时什么都不写，占位全换掉、JSON 都能解析、身份配置认得、证据账的根建对、第二次不改东西、参数不对什么都不写、钉了桥又装上了时加桥那一项并把身份配置升到 schema 2（钉了没装上拒、桥钉的 config 版本不对拒、旧桥不认称呼拒、新桥用不上称呼只说一句）、改门（证据账插件不在时拒） |
 | `test-webproxy-unit.mjs` | 出网代理的地址分类（各段头尾和紧挨着的公网地址）、主机名、CONNECT 目标、DNS 报文、配置校验 |
 | `test-webproxy-robust.mjs` | 真起代理、接假上游：坏状态码不崩、客户端走了上游跟着断、隧道和明文的时长上限、连接数上限、自家公网地址 |
 | `test-forward.mjs` | 真起转发：放行的来源连得通、别的来源立刻断、目标连不上不崩、配置写错退 2 |
@@ -364,8 +367,8 @@ on a real Docker host, and neither has the pinned DSH 0.2.3-alpha.2 with these p
 follow the DSH upgrade steps below). The compression proxy (`@mochi-fish/trillion-context`, a fork of billion-context, required: the
 water level and the rule pack are written for it), the ledger plugin (`@mochi-fish/fish-ledger`, required: the tool gate lives there) and
 the bridge (`@mochi-fish/fish-bridge`, optional) are installed from npm like the other plugins and pinned in `pkgs/pins.txt`
-(version, URL, a sha256 computed from the downloaded tgz); without the proxy or the ledger plugin `bin/fetch-pkgs.sh` stops. The bridge needs DSH
-0.2.3-alpha.2 or later (before 0.3).**
+(version, URL, a sha256 computed from the downloaded tgz); without the proxy or the ledger plugin `bin/fetch-pkgs.sh` stops. The pins are the versions this
+recipe was written with, not the latest; the pinned bridge needs DSH 0.2.3-alpha.2 or later (before 0.3).**
 
 - **Architecture.** Three containers from one image (Node 24 + pinned DSH and pnpm), one non-root uid, no capabilities:
   `fish-dsh` (DSH web host, plugins, the context-compression proxy) sits only on an *internal* network with no default route;

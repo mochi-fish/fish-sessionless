@@ -6,8 +6,8 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import yaml from 'js-yaml'
 import semver from 'semver'
-import { bridgeView, ledgerRootOf, loadIdentity } from '../packages/config/index.mjs'
-import { loadKey, pseudoId, readMeta } from '../packages/ledger-core/ledger-core.mjs'
+import { bridgeView, fishHomeDir, ledgerRootOf, loadIdentity } from '../packages/config/index.mjs'
+import { loadKey, ownerMatches, readMeta } from '../packages/ledger-core/ledger-core.mjs'
 
 const fish = 'dsh-fish'
 const bridge = 'fish-bridge'
@@ -53,7 +53,11 @@ function check (profile, version) {
         if (!Array.isArray(p.insert)) throw Error()
         for (const row of p.insert) {
           const kind = plugins.get(row.name) ?? oldIds.get(row.id) ?? row.id
-          if ([fish, bridge, ledger, tc, bc, gate, oldGate].includes(kind)) rows.push({ ...row, kind })
+          if (![fish, bridge, ledger, tc, bc, gate, oldGate].includes(kind)) continue
+          // 同一个 id 插两次，宿主只挂后写的那条（桥以前要手写 insert，升级后留着就是这样）。dsh-fish 新旧两个包名同装的照旧提醒。
+          const same = rows.findIndex(r => r.id && r.id === row.id && (r.name === row.name || kind !== fish))
+          if (same >= 0) rows.splice(same, 1)
+          rows.push({ ...row, kind })
         }
       } else if (p.id) {
         // DSH 整项替换 inject。后续全局补丁也可能把前面丢掉的依赖补回来。
@@ -109,6 +113,12 @@ function check (profile, version) {
       } else conflict(name + ' 的 engines.dsh 不包含本次宿主，可能被跳过。请更新对应插件并检查实际安装副本。')
     }
   }
+  /** 装的那份是不是到了这个版本。本地路径装的看不出版本，当成新的 */
+  const since = (k, least) => {
+    const names = rows.filter(r => r.kind === k && r.disabled !== true).map(r => r.name)
+    const version = semver.valid(installed.get(names.find(name => installed.has(name)))?.version)
+    return !version || semver.gte(version, least)
+  }
   const active = new Map()
   for (const k of [fish, bridge, ledger, tc, bc, gate, oldGate]) {
     const matches = rows.filter(r => r.kind === k)
@@ -126,8 +136,8 @@ function check (profile, version) {
     const state = live.length ? '声明启用' : matches.length ? '已停用' : names.length ? '仅安装' : '未选'
     const release = names.length === 1 && semver.valid(installed.get(names[0])?.version)
     console.log(k.padEnd(18) + state + (release ? '  ' + release : ''))
-    if (state === '仅安装') note(k + (k === bridge
-      ? ' 需要手动 insert，想接桥时按安装页添加一次。'
+    if (state === '仅安装') note(k + (k === bridge && !installed.get(names[0])?.dsh?.bundle?.patch
+      ? ' 这一版要手动 insert 才会加载。更新到 0.3.0 或更新，装上就会自己加载。'
       : ' 没有启用入口，想用时核对本 profile 的 dsh.profile.bundles。'))
   }
   if ((active.has(tc) || active.has(gate)) && (active.has(bc) || active.has(oldGate))) {
@@ -152,16 +162,20 @@ function check (profile, version) {
     }
     root ||= join(home, '.dsh-fish')
     if (active.has(bridge)) {
-      const dir = active.get(bridge).fishHome || join(env.DSH_FISH_HOME || join(home, '.dsh-fish'), 'home')
+      // 桥 0.3.0 起没写 fishHome 就跟着搬家指针走，以前的只认 DSH_FISH_HOME 和缺省位置
+      const dir = active.get(bridge).fishHome || join(since(bridge, '0.3.0') ? fishHomeDir() : env.DSH_FISH_HOME || join(home, '.dsh-fish'), 'home')
       if (relative(canonical(dir), canonical(join(root, 'home')))) conflict('桥的 fishHome 与 dsh-fish 当前的 home 不一致。迁移后请让两边使用同一份数据。')
     }
     const file = join(root, 'config.json')
     const tools = existsSync(file) ? json(file, 'dsh-fish config.json').tools : null
-    const wanted = [...(active.has(tc) ? ['compress', 'search_context', 'decompress'] : []), ...(active.has(bridge) ? ['im_send'] : [])]
+    // dsh-fish 1.4.7 起会问插件要工具名，会答的插件不用手填名单
+    const asks = since(fish, '1.4.7') && tools?.fromPlugins !== false
+    const wanted = [...(active.has(tc) && !(asks && since(tc, '1.1.14')) ? ['compress', 'search_context', 'decompress'] : []),
+      ...(active.has(bridge) && !(asks && since(bridge, '0.3.0')) ? ['im_send'] : [])]
     const missing = wanted.filter(n => !tools?.allow?.includes(n))
     if (tools?.restrict !== false && missing.length) note('若需要这些能力，请在鱼的工具白名单核对 ' + missing.join('、') + '。保留原有选择。')
   }
-  if (active.has(bridge) || active.has(ledger)) checkIdentity(active, profile, root)
+  if (active.has(bridge) || active.has(ledger)) checkIdentity(active, profile, root, since(bridge, '0.3.0'))
 }
 
 function canonical (path) {
@@ -169,10 +183,10 @@ function canonical (path) {
   return existsSync(file) ? realpathSync(file) : file
 }
 
-function checkIdentity (active, profile, fishRoot) {
+function checkIdentity (active, profile, fishRoot, hostNamed) {
   let shared
   const roots = new Set()
-  let owner
+  let owner // 读到身份配置才核对账本：QQ 号，没写 QQ 的是 null
   for (const k of [bridge, ledger]) {
     const cfg = active.get(k)
     if (!cfg) continue
@@ -191,12 +205,17 @@ function checkIdentity (active, profile, fishRoot) {
       conflict(k + ' 的 identityFile 无法读取或格式不对。请检查绝对路径、schema 和身份字段。')
       continue
     }
-    const ids = identity.owner?.ids.qq
-    if (ids?.length === 1) owner = ids[0]
+    if (identity.owner) owner = identity.owner.ids.qq?.[0] ?? null
     if (k === bridge) {
       const view = bridgeView(identity)
-      if (!view.ok) note('桥认不出主人。需要主人权限时，请核对身份文件中的单个 QQ 号和称呼。')
-      if (view.profile !== profile) note('bridge.profile 与本次 profile 不同。桥会到另一处寻找配套插件。')
+      if (!view.ok) note('身份文件里没写主人（owner），桥按没有主人运行。')
+      if (view.notes.includes('no-qq')) note('主人没写 QQ 号，QQ 上谁的话都按别人的算。桌面和 Telegram 不受影响。')
+      if (view.notes.includes('many-qq')) note('主人写了几个 QQ 号，桥和账本只认第一个。')
+      if (view.notes.some(n => n.endsWith('ame'))) note('主人的称呼或她的名字太长，或者有空格、标点。桥会换成缺省的叫法，别的照用。')
+      const written = identity.bridge?.profile
+      if (hostNamed) {
+        if (written && written !== profile) note('身份文件里的 bridge.profile 与本次 profile 不同。桥 0.3.0 起听宿主的，这一格可以删掉。')
+      } else if (view.profile !== profile) note('bridge.profile 与本次 profile 不同。桥会到另一处寻找配套插件。')
     }
     if (k === ledger && fishRoot && identity.mainSession?.by === 'fish-home' &&
         relative(canonical(identity.mainSession.file), canonical(join(fishRoot, 'home.json')))) {
@@ -216,8 +235,10 @@ function checkIdentity (active, profile, fishRoot) {
     const key = loadKey(root)
     if (!meta && !key && !existsSync(root)) note('账本尚未就绪。新装要准备 meta.json 和 salt，迁移要找回整份旧账本。')
     else if (!meta || !key) conflict('账本中的 meta.json 或 salt 丢失或格式不对。请从同一份备份恢复。')
-    else if (owner && pseudoId(key, 'qq:private', owner) !== meta.owner.qqPrivate) {
-      conflict('身份文件中的主人与旧账本不匹配。核对身份文件、账本根和同一份备份中的 salt。')
+    else if (owner !== undefined && !ownerMatches(key, meta, owner)) {
+      conflict(owner !== null && meta.owner.qqPrivate === null
+        ? '账本是主人还没有 QQ 号时建的，身份文件里现在写了 QQ 号，对不上，不会记账。换个 ledgerRoot 另建一本，旧的留着。'
+        : '身份文件中的主人与旧账本不匹配。核对身份文件、账本根和同一份备份中的 salt。')
     }
   }
 }
