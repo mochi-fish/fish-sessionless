@@ -197,7 +197,8 @@ export function scanStateDrift({
         since: baseMs > 0 ? baseMs + 1 : undefined,
         limit: 10,
       })
-      const privateHits = res.items.filter(isPrivateOwnerOrFishHit)
+      // 只对上一部分的不算又提到了（便条「谁交房租」带着「谁」，会被当成在提问）
+      const privateHits = res.items.filter((it) => !it.partial && isPrivateOwnerOrFishHit(it))
       recentMentionCount = privateHits.length
       const resolvedHit = privateHits.find((it) => sameTurnHasKeywordAndCue(it.excerpt, kws, COMPLETION_CUES))
       if (resolvedHit) {
