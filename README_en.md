@@ -104,6 +104,7 @@ Each layer ships, verifies, and rolls back independently:
 | [`tools/`](tools/README.md) | ✅ Available | Operational guards: `model-switch-check`, `proxy-ready`, `netguard`, `offline-guard`, `run-exclusive`, `scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ Available | Synthetic-world open-book memory eval & multi-protocol forwarder sandbox with blind locks and egress privacy gates |
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ Available | Synthetic event-stream & diary recall benchmark ruler |
+| [`evals/speed`](evals/speed/README.md) | ✅ Available | Benchmarks: time added to each turn, whether recall finds the right line, whether anything leaks to the wrong audience. Run `node evals/speed/run.mjs` (a minute or two); results can be saved and compared |
 | [`recorder/`](recorder/README.md) | ✅ Available | npm `@mochi-fish/onebot-recorder` (CLIs `onebot-recorder`, `onebot-recorder-dump`) · `v0.1.0` Standalone OneBot raw-frame & SHA-256 media archive recorder (zero third-party proto files) |
 | [`deploy/linux-docker/`](deploy/linux-docker/README.md) | 🧪 Reference deployment | One companion on a Linux server: DSH host, fixed forwarder and egress proxy in three containers plus a separately started OneBot; scripts for image build, package fetch, config, upgrade, rollback, emergency stop and monitoring. This version combination has not yet run end-to-end on a real Docker host |
 

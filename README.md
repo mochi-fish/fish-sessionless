@@ -110,6 +110,7 @@
 | [`tools/`](tools/README.md) | ✅ 已就绪 | 工程与上线守卫：`model-switch-check`（切模型窗口与图片上限门禁）、`proxy-ready`、`netguard`、`offline-guard`、`run-exclusive`、`scratch-guard` |
 | [`evals/open-book-eval`](evals/open-book-eval/) | ✅ 已就绪 | 合成世界开卷记忆评测与多协议转发沙盒（Anthropic / OpenAI / Gemini / DeepSeek），带盲测锁与出站隐私门 |
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ 已就绪 | 基于合成事件流与合成日记的回忆命中评测尺子 |
+| [`evals/speed`](evals/speed/README.md) | ✅ 已就绪 | 跑分：每一轮多等多久、翻旧话准不准、有没有漏给别人。`node evals/speed/run.mjs`，一两分钟，能存下来和以前比 |
 | [`recorder/`](recorder/README.md) | ✅ 已就绪 | npm `@mochi-fish/onebot-recorder`（命令 `onebot-recorder`、`onebot-recorder-dump`）· `v0.1.0` OneBot 全量原始帧与媒体归档录制器（独立第二 WebSocket 客户端，媒体按 SHA-256 去重，不含任何第三方协议定义） |
 | [`deploy/linux-docker/`](deploy/linux-docker/README.md) | 🧪 参考部署 | Linux + Docker 从零起一只：DSH 宿主、固定转发、出网代理三个容器，加一个单独起的 OneBot；建镜像、备包、放配置、升级、退回、急停、巡检都有脚本。这套版本组合还没在真的 Docker 宿主上整套起过 |
 
