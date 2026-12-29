@@ -91,8 +91,8 @@ const model = createServer(async (req, res) => {
   res.end('data: [DONE]\n\n')
 })
 
-/** 探针：报每一条的状态，再开一条普通会话说句话 */
-const probe = (out, dir, hello) => `
+/** 探针：报每一条的状态，等 tools 都登记了，再开一条普通会话说句话 */
+const probe = (out, dir, hello, tools) => `
 import { writeFileSync } from 'node:fs'
 export const name = 'combo-probe'
 export function apply(ctx) {
@@ -107,10 +107,13 @@ export function apply(ctx) {
     if (same === 8) { clearInterval(timer); report.rows = rows; save() }
   }, 250)
   ctx.effect(() => () => clearInterval(timer))
-  ctx.inject(['sessionController', 'workspaceRegistry'], async inner => {
+  ctx.inject(['sessionController', 'workspaceRegistry', 'tools'], async inner => {
     try {
       const sc = inner.get('sessionController'), reg = inner.get('workspaceRegistry')
       for (let i = 0; !report.rows && i < 200; i++) await new Promise(r => setTimeout(r, 200))
+      // 压缩代理是另一个进程，机器忙时起得慢；插件自己只等两秒就先算装好，工具晚一点才登记。一直不来的，照样往下走，由后面报
+      const here = n => { try { return inner.tools.get(n) !== undefined } catch { return false } }
+      for (let i = 0; !${JSON.stringify(tools)}.every(here) && i < 150; i++) await new Promise(r => setTimeout(r, 200))
       const id = crypto.randomUUID()
       inner.on('session/event', (s, e) => {
         if (String(s?.id ?? '') !== id || e.type !== 'turn/end') return
@@ -177,7 +180,7 @@ async function check(ids, specs, overrides) {
       writeFileSync(join(home, '.dsh-fish', 'config.json'), JSON.stringify({ tools: { fromPlugins: true, allow: ids.flatMap(id => ALL[id].tools ?? []).filter(n => old || n === 'subagent') } }))
     }
     const patchFile = join(profile, 'cordis.patch.yml')
-    writeFileSync(join(dir, 'probe.mjs'), probe(join(dir, 'probe.json'), seat, `${HELLO}-${tag}-plain`))
+    writeFileSync(join(dir, 'probe.mjs'), probe(join(dir, 'probe.json'), seat, `${HELLO}-${tag}-plain`, ids.flatMap(id => ALL[id].everyone ? ALL[id].tools : [])))
     writeFileSync(patchFile, JSON.stringify([
       { insert: [{ id: 'combo-probe', name: pathToFileURL(join(dir, 'probe.mjs')).href }] },
       { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { mock: { api: 'openai-completions', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
