@@ -276,14 +276,15 @@ describe('schema 1 的老文件', () => {
     assert.deepEqual([...v.notes], ['owner.displayName', 'companion.name'])
   })
 
-  test('带空格的、长一点的外文名字能用', () => {
+  test('长一点的外文名字能用；带空格的退回缺省叫法', () => {
     const o = v1()
     o.owner.displayName = 'Mary Ann'
     o.companion.name = 'Christopher'
     const v = view(o)
-    assert.equal(v.label, 'Mary Ann')
+    assert.equal(v.ok, true)
+    assert.equal(v.label, null)
     assert.equal(v.selfName, 'Christopher')
-    assert.deepEqual([...v.notes], [])
+    assert.deepEqual([...v.notes], ['owner.displayName'])
   })
 
   test('schema 2 不写 bridge 段：和 schema 1 一样', () => {
@@ -375,14 +376,25 @@ describe('bridge 段的规矩', () => {
     assertInvalid((o) => { o.bridge = 'x' })
   })
 
-  test('叫法：写了 bridge 段，owner.displayName、companion.name 要是桥认得的叫法', () => {
-    for (const bad of ['Rabbit  Owner', 'Rabbit\tOwner', '兔\u3000兔', '她', 'TA', '你', '兔·兔', '兔:', '「兔」', '字'.repeat(25), 'a/b', '兔​', '兔!', '']) {
-      assertInvalid((o) => { o.owner.displayName = bad })
+  test('叫法：写了 bridge 段，名字桥没法用也不连累别的；全名、记号跟着叫法一起不用', () => {
+    for (const bad of ['Rabbit Owner', '兔\\u3000兔', '她', 'TA', '你', '兔·兔', '兔:', '「兔」', '字'.repeat(25), 'a/b', '兔!']) {
+      const v = view(mutated((o) => { o.owner.displayName = JSON.parse(`"${bad}"`) }))
+      assert.equal(v.ok, true, bad)
+      assert.equal(v.ownerQq, OWNER_QQ)
+      assert.equal(v.features.helper, true)
+      assert.equal(v.label, null, bad)
+      assert.equal(v.fullName, null)
+      assert.equal(v.marks, null)
+      assert.deepEqual([...v.notes], ['owner.displayName'])
     }
-    assertInvalid((o) => { o.companion.name = '大（肥）鱼' })
-    assertInvalid((o) => { o.companion.name = '它' })
+    assertInvalid((o) => { o.owner.displayName = '' })
+    for (const bad of ['大（肥）鱼', '它']) {
+      const v = view(mutated((o) => { o.companion.name = bad }))
+      assert.equal(v.ok, true)
+      assert.equal(v.selfName, null)
+      assert.deepEqual([...v.notes], ['companion.name'])
+    }
     assert.equal(view(mutated((o) => { o.owner.displayName = '字'.repeat(24) })).label, '字'.repeat(24))
-    assert.equal(view(mutated((o) => { o.owner.displayName = 'Mary Ann' })).label, 'Mary Ann')
   })
 
   test('叫法：NFC 规整以后再核', () => {

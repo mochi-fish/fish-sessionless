@@ -55,8 +55,8 @@ const CHAT_RULES = Object.freeze({
 // 名字里不许有的字：控制字符、代理项、私用区、没分配的码位、行 / 段分隔符、改变文字方向的控制符
 const BAD_NAME_CHAR = /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 const SESSION_ID_RE = /^[\x21-\x7e]{1,256}$/
-// 桥认的叫法（给陪伴体看的字里怎么叫主人，以及她自己的名字）：1–24 个字；词和词之间可以隔一个空格；不许有别的空白、看不见的字、
-// 各种括号和引号、标签里当分隔符用的「·」「:」、路径和正则里有意思的符号；也不许正好是代词
+// 桥认的叫法（给陪伴体看的字里怎么叫主人，以及她自己的名字）：1–24 个字；不许有空白、看不见的字、各种括号和引号、
+// 标签里当分隔符用的「·」「:」、路径和正则里有意思的符号（来信的抬头和认冒充都靠它，不能放宽）；也不许正好是代词
 const BRIDGE_LABEL_BAD = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Mn}\p{Me}()（）[\]［］{}｛｝【】〔〕〖〗〘〙⦅⦆❨❩⟮⟯「」『』《》〈〉⟨⟩﹙﹚⁽⁾₍₎｟｠<>＜＞·・:：;；,，、。.．!！?？"'“”‘’`\\/|@#$%^&*=+~]/u
 const BRIDGE_LABEL_NOT = new Set(['他', '她', 'TA', 'Ta', 'ta', '它', '你', '我', '您'])
 const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
@@ -233,20 +233,19 @@ function checkLedgerRoot (v, home, P) {
 
 // ---------------------------------------------------------------- bridge 段（schema 2）
 
-/** 桥认的叫法：NFC 以后 1–24 个字、按空格隔开的每个词里没有 BRIDGE_LABEL_BAD 里的字、不是代词；不对回 null */
+/** 桥认的叫法：NFC 以后 1–24 个字、没有 BRIDGE_LABEL_BAD 里的字、不是代词；不对回 null */
 function labelOf (v) {
   if (!isStr(v)) return null
   const s = v.normalize('NFC')
   const n = [...s].length
-  if (n < 1 || n > LIMITS.labelChars || BRIDGE_LABEL_NOT.has(s)) return null
-  if (s.split(' ').some((w) => w === '' || BRIDGE_LABEL_BAD.test(w))) return null
+  if (n < 1 || n > LIMITS.labelChars || BRIDGE_LABEL_BAD.test(s) || BRIDGE_LABEL_NOT.has(s)) return null
   return s
 }
 
 /** 是不是一个桥认得的叫法（给调用方核自己的缺省值用） */
 export const isBridgeLabel = (v) => labelOf(v) !== null
 
-const LABEL_WHY = `要 1–${LIMITS.labelChars} 个字，词之间最多隔一个空格，不许有别的空白、括号、引号、标点和路径符号，也不能只是代词`
+const LABEL_WHY = `要 1–${LIMITS.labelChars} 个字，不许有空白、括号、引号、标点和路径符号，也不能只是代词`
 
 function checkLabel (v, at, P) {
   const s = labelOf(v)
@@ -398,7 +397,7 @@ function dayOrNull (v) {
 
 /**
  * bridge 段 → 规整后的对象；不写回 null。
- * ctx：{ ownerNameSet, companionNameSet, owner, companion }（和主人、陪伴体那两段对着核）
+ * ctx：{ ownerNameSet, owner }（和主人那一段对着核）
  */
 function checkBridge (v, home, ctx, P) {
   if (v === undefined || v === null) return null
@@ -418,9 +417,7 @@ function checkBridge (v, home, ctx, P) {
   const features = checkFeatures(v.features, P)
   // Mem 自动存到哪一天：只是给她看的一句话里的日期，写错了当没写（null），不记错，不连累整份
   const memSyncedUntil = dayOrNull(v.memSyncedUntil)
-  // 和主人、陪伴体那两段对着核：写了 bridge 段，名字就要是桥认得的叫法；全名、单字记号只给写死叫法（写了 displayName）的用
-  if (ctx.ownerNameSet && ctx.owner) checkLabel(ctx.owner.displayName, 'owner.displayName', P)
-  if (ctx.companionNameSet && ctx.companion) checkLabel(ctx.companion.name, 'companion.name', P)
+  // 全名、单字记号只给写死叫法（写了 displayName）的用。名字桥没法用不算错：主人靠号认，不靠名字，bridgeView 那边只把叫法退回缺省
   const fixed = ctx.ownerNameSet && ctx.owner !== null
   if (ownerLabel && ownerLabel.fullName !== null && !fixed) P.add('bridge.ownerLabel.fullName', '要先在 owner 里写 displayName')
   if (ownerLabel && ownerLabel.marks !== null && !fixed) P.add('bridge.ownerLabel.marks', '要先在 owner 里写 displayName')
@@ -458,7 +455,7 @@ export function validateIdentity (obj, opts = {}) {
       ownerNameSet: isPlain(obj.owner) && hasOwn(obj.owner, 'displayName'),
       companionNameSet: isPlain(obj.companion) && hasOwn(obj.companion, 'name'),
     }
-    const bridge = schema === 2 && hasOwn(obj, 'bridge') ? checkBridge(obj.bridge, home, { ...meta, owner, companion }, P) : null
+    const bridge = schema === 2 && hasOwn(obj, 'bridge') ? checkBridge(obj.bridge, home, { ...meta, owner }, P) : null
     if (P.list.length > 0) return fail('invalid', source, P.list)
     return result({ ok: true, why: 'ok', source, problems: [], schema, owner, companion, proactiveChats, mainSession, ledgerRoot, bridge }, meta)
   } catch {
@@ -605,7 +602,7 @@ function profileOf (host, written, argv, env) {
  * memSyncedUntil 是 "YYYY-MM-DD" 或 null：没写、写 null、写得不合格都是 null（写错不算错，不影响有没有主人）。
  *
  * ownerQq 是 '0' = 主人没写 QQ 号（只用 Telegram、只在桌面上聊的人），QQ 上谁的话都按别人的算，别的照用；写了几个只认第一个。
- * 名字桥没法用时（带标点、太长、只是代词）只退回缺省的叫法，不连累主人的号和功能。这几处都记在 notes 里（见 BRIDGE_NOTES），桥照着写日志。
+ * 名字桥没法用时（带空格或标点、太长、只是代词）只退回缺省的叫法，不连累主人的号和功能。这几处都记在 notes 里（见 BRIDGE_NOTES），桥照着写日志。
  *
  * label 是 null = 没写死叫法（照 dsh-fish 认出的称呼走，还没认出用 fallback）。
  * nameTrigger 每次现编一个 RegExp（不分大小写）；groups 是 null = 没写 allow。

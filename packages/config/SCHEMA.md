@@ -103,9 +103,9 @@ schema 2 = schema 1 + 一个 `bridge` 段（只有装了桥才用得上）。sch
 
 ### 叫法的规矩
 
-写了 `bridge` 段时，`owner.displayName`、`companion.name`、`ownerLabel.fallback`、`ownerLabel.fullName` 都要是桥认得的叫法：NFC 规整以后 1–24 个字；词之间可以隔一个空格，不许有别的空白、看不见的字、各种括号和引号、`·` `:` 这类标点、路径和正则里有意思的符号；也不能正好是代词（他、她、TA、它、你、我、您）。`marks`、`shownLike` 的每个字也按这个规矩。
+桥认得的叫法：NFC 规整以后 1–24 个字；不许有空白、看不见的字、各种括号和引号、`·` `:` 这类标点、路径和正则里有意思的符号；也不能正好是代词（他、她、TA、它、你、我、您）。`ownerLabel.fallback`、`fullName`，还有 `marks`、`shownLike` 的每个字都要合这个规矩，不合整份不认。
 
-schema 1 的文件（或者 schema 2 没写 `bridge` 段）里，`displayName`、`name` 只按「名字」的规矩核；交给桥时不是桥认得的叫法，桥那边就用缺省的叫法（`bridgeView` 的 `notes` 里有 `owner.displayName` 或 `companion.name`），主人的号和功能照用。
+`owner.displayName`、`companion.name` 只按上面「名字」的规矩核。交给桥时不是桥认得的叫法（比如带空格的 `Mary Ann`），桥那边就用缺省的叫法（`bridgeView` 的 `notes` 里有 `owner.displayName` 或 `companion.name`），主人的号和功能照用。
 
 ### `groups`
 
