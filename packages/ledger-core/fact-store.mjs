@@ -2691,26 +2691,46 @@ export function searchFacts(db, opts = {}) {
 }
 
 /** 问法、泛泛的说法和说今天昨天的词：答的那句里多半没有，不要求它有。 */
-const ASKING_WORDS = [...QUESTION_WORDS, ...HUB_WORDS, '那件事', '这件事', '的事', '谁', '哪', '几', '没有', '没', '今天', '昨天', '前天', '最近', '现在', '目前'].sort((a, b) => b.length - a.length)
-
-const WEAK_RE = new RegExp(`[${[...WEAK_CHARS].join('')}]+`)
+const ASKING_WORDS = [
+  ...QUESTION_WORDS, '时候', '事情', '那件事', '这件事', '的事', '那件', '这件', '那个', '这个', '一下', '过来', '没有', '今天', '昨天', '前天', '最近', '现在', '目前',
+].sort((a, b) => b.length - a.length)
+/** 单个的字：语气词、代词去掉就行；别的也不要求它有，可它常和旁边的字是一个词（上海、没收、小说），去掉以后要看一眼。 */
+const ASKED_BARE = new Set(Array.from('的吗呢吧啊呀嘛啦我你他她它们谁'))
+const ASKED_SOFT = new Set([...WEAK_CHARS, ...'没几说聊讲提问写看'].filter((ch) => !ASKED_BARE.has(ch)))
+/** 开头是这些字，多半和后面是一个词；去、在、和、给开头的多半不是。 */
+const ASKED_LEAD = new Set(Array.from('上下里来没几会能过了着说讲提问写看'))
 const ASKED_PART_RE = /[a-z0-9][a-z0-9_-]*|[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+|(?:(?![a-z0-9\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])[\p{L}\p{N}\p{M}])+/gu
 
-/** 问的是什么：去掉问法和虚词，剩下的中文片段、英文词、别的文字（假名这些，库里没有索引）。 */
+/**
+ * 问的是什么：去掉问法和虚词，剩下的中文片段、英文词、别的文字（假名这些，库里没有索引）。
+ * pairs 是每个片段要连着出现的两个字，有一组就行：「上海」去掉「上」只剩「海」，得找「上海」，不然「海边」也算了。
+ */
 function askedParts(asked) {
   let s = String(asked ?? '').toLowerCase()
   for (const w of ASKING_WORDS) s = s.split(w).join(' ')
   const runs = []
+  const pairs = []
   const words = []
   const others = []
   for (const [part] of s.matchAll(ASKED_PART_RE)) {
-    if (isCjkCode(part.charCodeAt(0))) runs.push(...part.split(WEAK_RE).filter(Boolean))
-    else if (isAsciiAlnum(part.charCodeAt(0))) words.push(part.replace(/[-_]+$/, ''))
-    else others.push(part)
+    if (isAsciiAlnum(part.charCodeAt(0))) { words.push(part.replace(/[-_]+$/, '')); continue }
+    if (!isCjkCode(part.charCodeAt(0))) { others.push(part); continue }
+    for (let i = 0, j = 0; i < part.length; i = j + 1) {
+      for (j = i; j < part.length && !ASKED_BARE.has(part[j]) && !ASKED_SOFT.has(part[j]);) j++
+      if (j === i) continue
+      const run = part.slice(i, j)
+      runs.push(run)
+      if (i === 1 && ASKED_LEAD.has(part[0])) pairs.push([part.slice(0, 2)])
+      if (run.length > 1) pairs.push([...run].slice(1).map((ch, k) => run[k] + ch))
+      else {
+        const glued = [i > 0 && ASKED_SOFT.has(part[i - 1]) && part.slice(i - 1, j), ASKED_SOFT.has(part[j]) && part.slice(i, j + 1)].filter(Boolean)
+        if (glued.length > 0) pairs.push(glued)
+      }
+    }
   }
   const content = words.filter((w) => !EN_STOP_WORDS.has(w))
   // 全是虚词的照原样要：the who 也可能是乐队名
-  return { runs, words: content.length + runs.length + others.length > 0 ? content : words, others }
+  return { runs, pairs, words: content.length + runs.length + others.length > 0 ? content : words, others }
 }
 
 /**
@@ -2742,9 +2762,8 @@ export function hasOwnerOnlyMatch(db, opts = {}) {
     for (const row of rows) {
       if (hasNegative(row, parsed.negativeTerms)) continue
       const text = textOf(row).toLowerCase()
-      // 字都在，还要有两个是挨着的：「小区的树林」不是小林
-      const near = (run) => run.length < 2 || [...run].some((ch, i) => i > 0 && text.includes(run[i - 1] + ch))
-      if (asked.runs.every(near) && asked.others.every((w) => text.includes(w))) return true
+      // 字都在，还要有挨着的：「小区的树林」不是小林
+      if (asked.pairs.every((any) => any.some((p) => text.includes(p))) && asked.others.every((w) => text.includes(w))) return true
     }
     return false
   })
