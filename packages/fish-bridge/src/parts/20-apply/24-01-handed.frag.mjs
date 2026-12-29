@@ -156,6 +156,8 @@
       ...(out.length + unsure.length > 0 ? ['要是断之前就已经答完了，什么都不用发。'] : []),
     ]
   }
+  /** 那边现在发不发得出去：插件没装、QQ 还没连上的时候叫她，她答了也到不了。onebot 每 30 秒问一次 QQ 在不在，连着的话总会来一帧*/
+  const handedLinked = (channel) => channels.has(channel) && (channel !== 'qq' || (qqConn !== null && qqConn.connected !== false))
   /** 一个聊天里没答完的那几条，合成一轮交给她；档取最严的那一条的，和攒成一轮时一样*/
   const handedAgain = async (items, sends, sent) => {
     const at = (it) => Number(HANDED_ID_RE.exec(it.id)[1])
@@ -228,11 +230,12 @@
     if (done.size > 0) handedDrop((e) => done.has(e.id))
     // 又有新话攒着的聊天先不动：让她答新的，她看得到上面那条
     const fresh = [...dbOpen.values(), ...[...dbSending.values()].map((s) => s.batch)].filter((b) => !b.restoredOnly).map((b) => b.key)
-    const ready = [...chats].filter(([address]) => !fresh.includes(address))
+    const still = [...chats].filter(([address]) => !fresh.includes(address))
     // 崩了的话，没到她眼前的还排在宿主那里，一叫醒她就先轮到它们：都拿下来，换成下面这样一个聊天一轮
-    for (const it of ready.flatMap(([, items]) => items)) for (const id of it.queued) agent.inbox.remove(id)
-    if (ready.length === 0) return
-    const [address, items] = ready[0]
+    for (const it of still.flatMap(([, items]) => items)) for (const id of it.queued) agent.inbox.remove(id)
+    const ready = still.find(([, items]) => handedLinked(items[0].channel))
+    if (ready === undefined) return
+    const [address, items] = ready
     const from = Math.min(...items.map((it) => it.turn ?? turns.length))
     await handedAgain(items, turns.slice(from).flatMap((t) => t.sends).filter((s) => s.address === address), handedRead().sent)
   }).catch((err) => { handedErr('没接上', err); warn(`重启前没答完的没接上：${err?.message ?? err}`) }))

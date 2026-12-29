@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "77a50d49e818708cc8c16869ed6281dbc2270b704bfe47087d327ed7009f84e0",
-    "bytes": 1066981
+    "sha256": "038ea144937ba8e1a5b4ae2bd2394274e8d8a176b7509e57f45f71bb3a383dc0",
+    "bytes": 1067510
   },
   "modules": [
     {
@@ -698,8 +698,8 @@
       "files": [
         {
           "path": "parts/20-apply/17-00-group-digest.frag.mjs",
-          "sha256": "86044677cded68dbf05fca1f325093264a69142a79460149a0f257b0aa0da74c",
-          "bytes": 14329,
+          "sha256": "cc6355c7ff82902e831f3799afae0244d42c82750bd08573f15ae322385a70fb",
+          "bytes": 14448,
           "lines": [
             6963,
             7191
@@ -850,8 +850,8 @@
       "files": [
         {
           "path": "parts/20-apply/24-01-handed.frag.mjs",
-          "sha256": "547d4fb23ee14cec081f17bb170e94f6e90393a694389c65f5529d6f111af3c2",
-          "bytes": 15549,
+          "sha256": "efcfba5957f2a839d6bb7bcbab4b25740e8405f50a41b093712bccc3f79c185d",
+          "bytes": 15937,
           "lines": [
             0,
             0
@@ -888,8 +888,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "9e692c89abc755f03aa35757c646ae5047558257db0e80f859f38c1ce3b20339",
-          "bytes": 28699,
+          "sha256": "ae7cb7adb09960e0fb655c3c0ac99c84f2bcd6f83630a027eeb056304f8aea63",
+          "bytes": 28721,
           "lines": [
             11992,
             12422

@@ -35,6 +35,7 @@
   let onebotGroupAllowed = null
   let onebotNormalize = null
   let groupBridge = null // onebot 的 ChatBridge 实例：借它下载群里的图
+  let qqConn = null // onebot 的连接：QQ 那头来过一帧才知道是哪一个（第 71 条看它连没连着）
   let groupSaveTimer = null
   const flushGroups = () => {
     if (groupSaveTimer !== null) clearTimeout(groupSaveTimer)

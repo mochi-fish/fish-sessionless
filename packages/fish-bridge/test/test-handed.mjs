@@ -1,6 +1,7 @@
 // 第 71 条：交给她了、还没答完，DSH 就关了（崩了，或者好好退出）。重启后接着答一次：还是原来那个人的话，不重说，不没完没了。
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import * as AUD from '@mochi-fish/audience'
 import { done, GROUP, GUEST, identity, MAIN_SESSION, mount, ok, OWNER, scratch, sleep, until } from './_harness.mjs'
 
@@ -60,11 +61,16 @@ const world = async (name, { ms = 10 } = {}) => {
     Object.assign(w.m.mainAgent.session, { snapshotEvents: () => [...w.events] })
     w.file = join(w.m.stateDir, 'local-bridge.handed.json')
     w.pending = join(w.m.stateDir, 'local-bridge.debounce-pending.json')
-    w.tg = w.m.listeners['mochi-fish/telegram'][0]({ messageKey: (chat, id) => `fixture:${chat}:${id}`, send: deliver })
+    w.attachTelegram = () => { w.tg = w.m.listeners['mochi-fish/telegram'][0]({ messageKey: (chat, id) => `fixture:${chat}:${id}`, send: deliver }) }
+    w.attachTelegram()
     const Bridge = await w.m.ChatBridge()
     await until(() => Bridge.prototype.dispatchFollowup.toString().includes('lbAdminRole'))
     w.qq = new Bridge({ admins: [OWNER], groups: [GROUP] })
     w.qq.sendToChat = deliver
+    w.qq.onSessionEvent() // 宿主的会话事件都经过 onebot，桥从这儿拿到它
+    const { OneBotConnection } = await import(pathToFileURL(join(w.m.onebotLib, 'connection.js')).href)
+    w.link = new OneBotConnection()
+    if (!w.offline) w.link.onFrame('{}')
     w.up = true
   }
   const down = (keep) => {
@@ -254,6 +260,38 @@ const three = '第一句先说。\n第二句接着。\n第三句说完。'
   await w.boot()
   const t = textOf(await more(w, 2))
   ok(w.sent.length === 3 && t.includes('「第一句先说。」「第二句接着。」「第三句说完。」') && !t.includes('不知道到没到') && t.includes('什么都不用发'), 'p2 退出的那几秒里剩下几段也发完了：说全都发了，宿主写着 aborted 也不当没发')
+}
+
+for (const [name, what, off, on] of [
+  ['qq-offline', 'QQ', () => {}, (w) => w.link.onFrame('{}')],
+  ['qq-dropped', 'QQ', (w) => { w.link.onFrame('{}'); w.link.connected = false }, (w) => { w.link.connected = true }],
+  ['tg-gone', 'Telegram', (w) => w.tg.close(), (w) => w.attachTelegram()],
+]) {
+  const w = await world(name)
+  await (what === 'QQ' ? w.owner('在吗') : w.in(() => w.tg.receive('在吗', null, null, { id: 11, original: '在吗' })))
+  w.crash()
+  w.offline = true
+  await w.boot()
+  off(w)
+  ok(await quiet(w, 1) && existsSync(w.file), `l1 起来以后 ${what} 还没连上：答了也发不出去，先不叫`)
+  on(w)
+  ok(/接着答/.test(textOf(await more(w, 2, 3000))), `l2 ${what} 连上了：接着答`)
+}
+{
+  const w = await world('offline-queued')
+  await w.owner('在吗')
+  await w.group('排着的一句')
+  w.crash()
+  w.offline = true
+  await w.boot()
+  await quiet(w, 2)
+  await w.in(() => w.tg.receive('先说这个', null, null, { id: 11, original: '先说这个' }))
+  w.finish()
+  ok(w.n === 2, 'l2a QQ 没连上时，宿主那里还排着的 QQ 消息也不会跟着别处的话先给她')
+  w.link.onFrame('{}')
+  await more(w, 4, 3000)
+  w.finish()
+  ok(textOf(await more(w, 5, 3000)).includes('排着的一句'), 'l2b 连上了：两个聊天都接着答')
 }
 
 {

@@ -314,6 +314,7 @@
     }
     if (originalOnFrame !== null) {
       connProto.onFrame = function (data) {
+        qqConn = this
         try {
           const fixed = obTypedMediaFix(typeof data === 'string' ? data : data?.toString?.() ?? '')
           if (fixed !== null) return originalOnFrame.call(this, typeof data === 'string' ? fixed : Buffer.from(fixed))
