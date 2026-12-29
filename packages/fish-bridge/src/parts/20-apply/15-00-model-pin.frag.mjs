@@ -480,7 +480,7 @@
         const gate = AUD.turnGate(AUD.turnOf(gateTable, agent.session.id), AUD.POLICY_DEFAULT)
         const ownerPostId = mainTurnOpen && !gate.uncertain && telegramTurnPost?.address === gate.single
           ? telegramTurnPost.id : undefined
-        return tool.execute(args, { trusted: gate.cls === 'open' && !dikeIsNonOwner(agent), single: gate.single, ownerPostId })
+        return tool.execute(args, { trusted: gate.cls === 'open' && !dikeIsNonOwner(agent), single: gate.single, ownerPostId, signal: exec.signal })
       },
     })
   }
