@@ -1,5 +1,9 @@
 # 改动记录
 
+## 0.3.1
+
+- 用 `ledger-core` 0.2.7，和 `@mochi-fish/fish-ledger` 0.3.1 一起升。
+
 ## 0.3.0
 
 **以前装了但没启用的人，升级后会自动启用；不想要就写 `disabled: true`**（在 profile 的 `cordis.patch.yml` 里加一条 `- { id: fish-bridge, disabled: true }`）。
