@@ -23,11 +23,11 @@ node evals/memory-bench/run.mjs --data ~/bench-data \
 | `--dsh-fish`、`--trillion-context`、`--memtle` `<目录>` | 那个仓库在哪。后两个要先在那边 `npm ci` |
 | `--memtle-models <目录>` | MEMTLE 要的向量模型 `Xenova/all-MiniLM-L6-v2` 放在哪，怎么放见它的 README |
 | `--half dev`、`--half held` | 只看一半，见下面「两半」 |
-| `--every <N>` | 每 N 题挑一题，先看个大概 |
+| `--every <N>` | 大约每 N 题挑一题，先看个大概。按题号散开挑，每次挑的一样 |
 | `--smoke` | CI 跑的：中文题、原话库 |
 | `--json`、`--compare`、`--write-baseline`、`--only` | 和 [speed](../speed/README.md) 一样 |
 
-退出码：0 是过了，1 是比以前差或没过底线，2 是没跑成。
+退出码：0 是过了，1 是比以前差或没过底线，2 是没跑成。一个引擎跑坏了别的照跑，跑完的照样给，退出码还是 2。
 
 ## 题
 
@@ -39,18 +39,39 @@ node evals/memory-bench/run.mjs --data ~/bench-data \
 | `perltqa-zh` | [PerLTQA](https://github.com/Elvin-Yiming-Du/PerLTQA) 的中文部分：三十来个人物的生平和对话混成一个库，八千多题 | `git clone` 到 `perltqa/` |
 | `longmemeval`、`longmemeval-turns` | [LongMemEval S](https://github.com/xiaowu0162/LongMemEval)：每题自带五十来段聊天，问在哪一段。前一个整段存，后一个一句一句存 | `longmemeval_s_cleaned.json` 直接放在目录里 |
 
-公开题各有各的许可（PerLTQA 不许商用），仓库里不带，也别传进来。
+公开题各有各的许可（LoCoMo 和 PerLTQA 都不许商用），仓库里不带，也别传进来。
 
-`zh-state` 是固定种子生成的，十六段互不相干的群聊，每段三百来句，大半是闲聊。问四样：
+几处和官方对齐的地方：
+
+- LoCoMo 里发图的句子带上图里是什么，和官方拿去检索的一样；题里几种写法的出处编号都认，指到没有的句子上的会数出来。
+- LongMemEval 按整段存时只放主人说的话，答案只在助手话里的题跳过，这两条照官方；按句存时两边的话都放，那些题也算。
+- PerLTQA 的事件和对话用数据里写的日期。有四分之一没写清是哪天，和没有日期的生平、关系一起排在最前面。原题是一人一库，这里混成一个，更难，数不能和论文里的比。
+
+`zh-state` 是固定种子生成的，十六段互不相干的群聊，每段三百来句，大半是不重样的闲聊。问六样：
 
 | 列 | 问什么 | 怎么算 |
 |---|---|---|
 | 先后说过的都翻到几成 | 「小林先后搬去过哪些地方？」 | 该有的几句，头 5 条里占几成 |
 | 最新的那句排第一 | 「小林现在住在哪里？」 | 最后一次说的排第一才算 |
 | 旧说法没排在前面 | 同一题 | 最新的翻到了，而且前面没有同一件事的旧说法 |
+| 不写「现在」也排第一 | 「小林住在哪里？」 | 同一批事，问的时候不写「现在」「目前」这类词 |
 | 说不的那句排第一 | 「谁不吃香菜？」 | 说不吃的排第一才算；库里也有人说爱吃 |
+| 没说过的没当成翻到 | 「小林的摩托车是什么牌子？」 | 没人说过。说没有，或者标明只对上一部分，才算。总是摆出几条、说不出「没有」的引擎这格空着 |
 
-这套题是我们自己编的，量的是我们在意的事。拿它和别人比，只能说在这几种问法上谁好，不能说谁整体更强。
+这套题是我们自己编的，量的是我们在意的事。拿它和别人比，只能说在这几种问法上谁好，不能说谁整体更强。「现在」那一列尤其偏向我们：原话库认得的正是「现在」「目前」「如今」「最近」这些词，所以另有一列不写它们的。
+
+## 引擎
+
+| 名字 | 是什么 |
+|---|---|
+| `ledger-core` | 这个仓库的原话库，`context_search` 用的就是它 |
+| `dsh-fish` | `her_recall` |
+| `trillion-cjk` | `trillion-context` 的 cjk 引擎，设置里 `compress.search.engine` 写成 `cjk` 才用它 |
+| `trillion-substring` | `trillion-context` 不改设置时用的，原样找这几个字，所以整句问什么都找不到 |
+| `trillion-hybrid` | `trillion-context` 内核里的另一种算法，`search_context` 不用它 |
+| `memtle` | MEMTLE 的检索，词和向量一起搜 |
+| `memtle-recall` | MEMTLE 整条走完。它自己定给几条，多半只给一条，拿不准时一条不给，所以「翻到几成」天生吃亏；一条最多收 750 个字，长的拆开存 |
+| `minilm` | 只用 MEMTLE 那个小模型的向量，不看字面 |
 
 ## 看哪个数
 

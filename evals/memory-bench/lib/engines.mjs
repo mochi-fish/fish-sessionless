@@ -1,4 +1,5 @@
-// 谁来翻。每个引擎都是：open(options) 开一次，得到 build(world)；build 把一个库装好，得到 { search(问句, 要几条), close() }，search 回 doc 的 id，按名次排。
+// 谁来翻。每个引擎都是：open(options) 开一次，得到 build(world)；build 把一个库装好，得到 { search(问句, 要几条), sure?(问句), close() }。search 回 doc 的 id，按名次排；sure 是它有没有说翻到了（只对上一部分的不算），
+// 总是摆出几条、说不出「没有」的引擎不给。left 是有几条它收不下。
 //
 // 自己的 ledger-core 总在；别的要给出放在哪个目录。都是调它们自己的代码，这里只管把聊天换成它们收的样子。
 // 装库时一律当作主人和她的私聊，全部看得见；谁能看见什么不在这里量。
@@ -19,8 +20,10 @@ async function ledgerCore() {
       factId: `f${i}`, seq: i + 1, refId: `m${i}`, ts: d.ts, channel: 'bench', speaker: d.role, role: d.role, kind: 'utterance', topic: '', body: d.text, readers: ['fish', 'owner'],
     })))
     const at = new Map(docs.map((d, i) => [`f${i}`, d.id]))
+    const ask = (q, limit) => searchFacts(db, { query: q, limit, audience: { mode: 'owner' } }).items
     return {
-      search: (q, limit) => searchFacts(db, { query: q, limit, audience: { mode: 'owner' } }).items.map((x) => at.get(x.factId)),
+      search: (q, limit) => ask(q, limit).map((x) => at.get(x.factId)),
+      sure: (q) => ask(q, 8).some((x) => !x.partial),
       close: () => db.close(),
     }
   }
@@ -61,18 +64,19 @@ async function trillionCjk({ 'trillion-context': dir }) {
         const r = rankWindows(q, settings, index, windows, true)
         return (r.listed ?? (r.passed.length > 0 ? r.passed : r.near)).slice(0, limit).map((x) => docs[x.doc].id)
       },
+      sure: (q) => rankWindows(q, settings, index, windows, true).passed.length > 0,
       close() {},
     }
   }
 }
 
-/** trillion-context 的缺省引擎 */
-async function trillionHybrid({ 'trillion-context': dir }) {
+/** trillion-context 内核里的检索。search_context 不改设置时用 substring（原样找这几个字）；hybrid 只有内核自己的跑分在用 */
+const trillionKernel = (algorithm) => async ({ 'trillion-context': dir }) => {
   await trillion(dir)
   const { messageDocs, searchBlocks } = await load(dir, 'kernel/src/search.ts')
   return async ({ docs }) => {
     const built = messageDocs(docs.map((d) => ({ ref: d.id, role: d.role, text: d.text })))
-    return { search: (q, limit) => searchBlocks(built, q, { algorithm: 'hybrid', limit }).map((r) => r.ref), close() {} }
+    return { search: (q, limit) => searchBlocks(built, q, { algorithm, limit }).map((r) => r.ref), close() {} }
   }
 }
 
@@ -123,10 +127,44 @@ async function memtleRecall(options) {
     const no = indexOf(docs)
     const key = (id) => `d${String(no.get(id)).padStart(6, '0')}`
     const at = new Map(docs.map((d) => [key(d.id), d.id]))
-    for (const d of docs) if (d.text.trim() !== '') await memory.observe({ id: key(d.id), text: d.text, at: d.ts })
+    // 它一条最多收 750 个字，长的拆开存，翻到哪一截都算翻到这条；它认为带隐私的会不收，数出来
+    let left = 0
+    for (const d of docs) {
+      for (let i = 0; i < d.text.length; i += 700) {
+        const text = d.text.slice(i, i + 700)
+        if (text.trim() === '') continue
+        const id = i === 0 ? key(d.id) : `${key(d.id)}-${i}`
+        at.set(id, d.id)
+        try { await memory.observe({ id, text, at: d.ts }) } catch (e) {
+          if (e.message !== 'Unsupported source') throw e
+          left++
+        }
+      }
+    }
+    const found = async (q) => [...new Set((await memory.recall({ question: q })).evidence.map((e) => at.get(e.id)).filter(Boolean))]
     return {
-      search: async (q) => (await memory.recall({ question: q })).evidence.map((e) => at.get(e.id)).filter(Boolean),
+      left,
+      search: found,
+      sure: async (q) => (await found(q)).length > 0,
       close() { memory.close?.(); rmSync(dir, { recursive: true, force: true }) },
+    }
+  }
+}
+
+/** 只用 MEMTLE 那个小模型的向量，不看字面：看看光靠向量能到哪 */
+async function minilm(options) {
+  const embed = await memtleEmbed(options)
+  return async ({ docs }) => {
+    const kept = docs.filter((d) => d.text.trim() !== '')
+    const vectors = []
+    for (const d of kept) vectors.push(await embed(d.text))
+    return {
+      async search(q, limit) {
+        const v = await embed(q)
+        const score = vectors.map((w) => w.reduce((a, x, i) => a + x * v[i], 0))
+        return score.map((_, i) => i).sort((a, b) => score[b] - score[a]).slice(0, limit).map((i) => kept[i].id)
+      },
+      close() {},
     }
   }
 }
@@ -136,7 +174,9 @@ export const ENGINES = {
   'ledger-core': { title: '这个仓库的原话库', open: ledgerCore },
   'dsh-fish': { title: 'dsh-fish 的 her_recall', needs: 'dsh-fish', open: dshFish },
   'trillion-cjk': { title: 'trillion-context 的 cjk 引擎', needs: 'trillion-context', open: trillionCjk },
-  'trillion-hybrid': { title: 'trillion-context 的缺省引擎', needs: 'trillion-context', open: trillionHybrid },
+  'trillion-substring': { title: 'trillion-context 不改设置时用的', needs: 'trillion-context', open: trillionKernel('substring') },
+  'trillion-hybrid': { title: 'trillion-context 内核的 hybrid', needs: 'trillion-context', open: trillionKernel('hybrid') },
   memtle: { title: 'MEMTLE 的检索', needs: 'memtle', open: memtle },
+  minilm: { title: '只用 MiniLM 向量', needs: 'memtle', open: minilm },
   'memtle-recall': { title: 'MEMTLE 整条走完', needs: 'memtle', open: memtleRecall },
 }
