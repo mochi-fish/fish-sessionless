@@ -58,5 +58,5 @@
     },
   }
   const addGroupSwitchTool = (agent) => {
-    try { agent.ctx.tools.register(groupSwitchTool) } catch (err) { warn(`${GROUP_SWITCH_TOOL} 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, groupSwitchTool) } catch (err) { warn(`${GROUP_SWITCH_TOOL} 注册失败：${err?.message ?? err}`) }
   }

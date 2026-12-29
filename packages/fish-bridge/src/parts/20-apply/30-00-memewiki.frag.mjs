@@ -18,11 +18,12 @@
     return { ...decision, content: [{ type: 'text', text }] }
   })
 
+  const addrShown = () => (!LB_OWNER_KNOWN && channels.has('telegram') ? 'telegram:owner' : ADDR_EXAMPLE)
   const imSend = {
     name: IM_SEND,
     // 回复器没配地址时不提「润：」，所以说明是读的时候现算的
     get description () {
-      return (channels.has('telegram') ? 'Telegram 可用 telegram:owner、telegram:private:用户ID、telegram:聊天ID 或 telegram:群ID:话题ID。' : '') + lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${OWNER_ADDRESS}（${OWNER()}的 QQ 私聊）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
+      return (channels.has('telegram') ? 'Telegram 可用 telegram:owner、telegram:private:用户ID、telegram:聊天ID 或 telegram:群ID:话题ID。' : '') + lbImText(`把一句话发到某个聊天。chat 原样填消息上标的地址，如 ${addrShown()}（${LB_OWNER_KNOWN ? `${OWNER()}的 QQ 私聊` : channels.has('telegram') ? `${OWNER()}的 Telegram 私聊` : '对方的 QQ 私聊'}）或 qq:group:${EXAMPLE_GROUP()}。你在对话里写的字不会自动发出去，只有调这个才会。` +
         'text_ja_jp 和 text_zh_cn 都要填，是同一句话的日语和中文，先写日语那句；发出去的只有 text_zh_cn。' +
         'QQ 上 text_zh_cn 里换行的地方会拆成几条依次发，一段太长也会在句号后拆开。text_zh_cn 只写「[戳一戳]」且不带引用、转发时，回戳本聊天最近戳你的人。只认 QQ 戳一戳通知（私聊限主人），文字不算。' +
         (replierConfig() === null ? '' : 'text_zh_cn 开头写「润：」的那条会交给回复器帮你顺一句（它跑偏就还发原话）。') +
@@ -35,7 +36,7 @@
     parameters: {
       type: 'object',
       properties: {
-        chat: { type: 'string', description: ('地址：渠道:聊天，如 qq:private:' + OWNER_QQ + '、qq:group:' + EXAMPLE_GROUP()) },
+        chat: { type: 'string', description: ('地址：渠道:聊天，如 ' + ADDR_EXAMPLE + '、qq:group:' + EXAMPLE_GROUP()) },
         ...(LB_FEAT.bilingual ? {
           text_ja_jp: { type: 'string', description: '这句话的日语，纯文本，先写这个。不会发出去' },
           text_zh_cn: { type: 'string', description: '同一句话的中文，纯文本。发出去的是这一句' },
@@ -83,7 +84,7 @@
       // 没带渠道前缀（private:… / group:…）按 QQ 算
       const address = /^(private|group):/.test(raw) ? `qq:${raw}` : raw
       const m = address.match(/^([a-z][a-z0-9-]*):(.+)$/)
-      if (m === null) { try { ledgerImSendEarly({ exec, status: 'rejected', reason: 'address' }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, message: `chat 要写成「渠道:聊天」，比如 ${OWNER_ADDRESS}` } }
+      if (m === null) { try { ledgerImSendEarly({ exec, status: 'rejected', reason: 'address' }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, message: `chat 要写成「渠道:聊天」，比如 ${addrShown()}` } }
       const channel = channels.get(m[1])
       if (channel === undefined) { try { ledgerImSendEarly({ exec, address, status: 'rejected', reason: 'channel' }) } catch { /* 第 49 条：记不上只计数*/ } return { ok: false, message: `现在没有接上 ${m[1]}，发不出去` } }
       // QQ 支持引用和合并转发，Telegram 支持引用。教学审批只认一句话。
@@ -208,7 +209,7 @@
   }
   const addImSend = (agent) => {
     try {
-      agent.ctx.tools.register(imSend)
+      regTool(agent, imSend)
       if (telegramAgent !== agent) {
         detachTelegramTool?.()
         detachTelegramTool = undefined
@@ -221,8 +222,8 @@
           detachTelegramTool = undefined
         }
       })
-      if (LB_FEAT.teach) try { agent.ctx.tools.register(imReview) } catch (err) { warn(`im_review 注册失败：${err?.message ?? err}`) }
-      try { agent.ctx.tools.register(qqOpsTool) } catch (err) { warn(`${QQ_OPS_TOOL} 注册失败：${err?.message ?? err}`) }
+      if (LB_FEAT.teach) try { regTool(agent, imReview) } catch (err) { warn(`im_review 注册失败：${err?.message ?? err}`) }
+      try { regTool(agent, qqOpsTool) } catch (err) { warn(`${QQ_OPS_TOOL} 注册失败：${err?.message ?? err}`) }
       note({ session: String(agent?.session?.id ?? ''), imSend: true })
     } catch (err) {
       warn(`${IM_SEND} 注册失败：${err?.message ?? err}`)

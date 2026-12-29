@@ -1,6 +1,6 @@
 function apply(ctx) {
   if (!LB_STATE_OK) {
-    ctx.logger?.warn?.(`[${name}] 状态目录在 node_modules 下面（${LB_STATE_DIR}）：不起。插件配置的 stateDir 换个地方`)
+    fishTell(ctx, `状态目录在 node_modules 下面（${LB_STATE_DIR}）：不起。插件配置的 stateDir 换个地方`)
     return
   }
   const status = {
@@ -54,4 +54,7 @@ function apply(ctx) {
     status.recent.unshift({ at: new Date().toISOString(), ...entry })
     status.recent.length = Math.min(status.recent.length, MAX_RECENT)
   }
+  const info = (msg) => ctx.logger?.info?.(`[${name}] ${msg}`)
+  const tell = (msg) => fishTell(ctx, msg)
+  for (const n of lbIdNotices()) (n.level === 'warn' ? tell : info)(n.text)
 

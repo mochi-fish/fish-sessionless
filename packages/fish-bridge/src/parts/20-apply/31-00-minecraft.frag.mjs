@@ -227,7 +227,7 @@
     },
   }
   const addMcTool = (agent) => {
-    try { agent.ctx.tools.register(mcTool) } catch (err) { warn(`mc 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, mcTool) } catch (err) { warn(`mc 注册失败：${err?.message ?? err}`) }
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => () => { void mcStopProcesses() }, 'local-bridge.mc')
   else ctx.on('dispose', () => { void mcStopProcesses() })

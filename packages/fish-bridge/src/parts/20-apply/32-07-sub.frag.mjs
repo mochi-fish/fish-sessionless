@@ -217,7 +217,7 @@
   }
   const addVrcTool = (agent) => {
     if (!vrcOn) return
-    try { agent.ctx.tools.register(vrcTool) } catch (err) { warn(`vrc 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, vrcTool) } catch (err) { warn(`vrc 注册失败：${err?.message ?? err}`) }
   }
   if (vrcOn) {
     // 这个监听比主会话那个先注册：同一条 user/message，triggerRoles 里那一项这时候还在

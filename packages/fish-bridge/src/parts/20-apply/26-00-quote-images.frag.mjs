@@ -412,13 +412,18 @@
   if (routerOn) {
     let undoQQ = null
     let stopped = false
-    void attachQQ().then((undo) => {
+    // 没装 dsh-onebot-qq 是正常装法（只用 Telegram、只用桌面），记一句就完；profile 的清单里写了却找不到，才是装坏了，照旧告警
+    const listed = () => { try { return JSON.parse(readFileSync(join(LB_PROFILE_DIR, 'package.json'), 'utf8')).dependencies?.['dsh-onebot-qq'] !== undefined } catch { return false } }
+    if (!existsSync(ONEBOT_BRIDGE_JS) && !listed()) {
+      status.router.qq = 'not-installed'
+      info(`没装 dsh-onebot-qq（找的是 ${ONEBOT_BRIDGE_JS}），QQ 不接。要接就装它再重启 DSH`)
+    } else void attachQQ().then((undo) => {
       if (stopped) undo()
       else undoQQ = undo
     }, (err) => {
       status.router.qq = 'failed'
       status.router.lastError = `${new Date().toISOString()} ${String(err?.message ?? err).slice(0, 160)}`
-      warn(`接不上 dsh-onebot-qq，QQ 照旧每个聊天各自一个会话：${err?.message ?? err}`)
+      tell(`接不上 dsh-onebot-qq，QQ 照旧每个聊天各自一个会话：${err?.message ?? err}`)
       writeStatus()
     })
     const stopRouter = () => {

@@ -82,7 +82,7 @@
       dikeState.activeAud = dikeState.pendingAud ?? (dikeState.ownerOnly ? 'self' : 'mixed')
       dikeState.pendingAud = null
     } else if (type === 'user/message') {
-      const d = event?.data ?? {}
+      const d = gateAsHers(sid, session, event?.data ?? {})
       const src = d.source ?? {}
       if (src.kind === 'retry') {
         if (dikeState.snap !== null) {
@@ -254,8 +254,10 @@
     /\.dsh-fish-ledger\b/i,
     ...LB_PRIVATE_DIR_RES,
   ]
+  const DIKE_FISH_ROOT_RES = fishRootRes('(?![\\w.-])') // 数据目录搬过家：照真的目录认
   const DIKE_SHELL_NONOWNER_RE = [
     /\.dsh-fish\b/i,
+    ...DIKE_FISH_ROOT_RES,
     /\.dsh\b/i,
     ...LB_PRIVATE_DIR_RES,
     /群信箱/,
@@ -505,7 +507,7 @@
         return '这一轮有别人的话，命令行里不访问本机回环服务。'
       }
       if (DIKE_SHELL_NONOWNER_RE.some((re) => re.test(cmd)) || !isAbsolute(String(cwd ?? '')) || dikePathIn(fishRealish(resolve(String(cwd))), FISH_HOME)) {
-        if (/\.md\b|cat\b|type\b|get-content\b|set-content\b|out-file\b|add-content\b|remove-item\b|copy-item\b|move-item\b|ri\b|rm\b|cp\b|mv\b|gc\b|sc\b|ac\b|>>|>|\.dsh|(?:billion|trillion)-context/i.test(cmd) || LB_PRIVATE_DIR_RES.some((re) => re.test(cmd))) {
+        if (/\.md\b|cat\b|type\b|get-content\b|set-content\b|out-file\b|add-content\b|remove-item\b|copy-item\b|move-item\b|ri\b|rm\b|cp\b|mv\b|gc\b|sc\b|ac\b|>>|>|\.dsh|(?:billion|trillion)-context/i.test(cmd) || [...LB_PRIVATE_DIR_RES, ...DIKE_FISH_ROOT_RES].some((re) => re.test(cmd))) {
           status.dike.nonOwnerWriteRefused += 1
           statusDirty = true
           return '这一轮有别人的话，命令行里不读写你家目录的文件、归档和配置。'
@@ -1600,7 +1602,7 @@
     const sp = agent?.ctx?.systemPrompt
     if (typeof sp?.context !== 'function') return
     try {
-      sp.context({ name: 'local-bridge:fact-map', order: 9480, interpolate: false, text: () => readResidentOverviewSafe() })
+      agentKeep(agent, sp.context({ name: 'local-bridge:fact-map', order: 9480, interpolate: false, text: () => readResidentOverviewSafe() }))
     } catch { /* 假宿主或老宿主没有 context() 时不影响主链 */ }
   }
 
