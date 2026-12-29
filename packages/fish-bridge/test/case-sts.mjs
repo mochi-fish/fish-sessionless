@@ -154,7 +154,7 @@ const main = { session: { id: 'session-main', header: { cwd: FISH } } }
 const newAgent = () => { const reg = new Map(); return { reg, agent: { ...main, ctx: { tools: { ...tools, register: (t) => reg.set(t.name, t) }, on: () => {} } } } }
 const ev = (type, data = {}) => { for (const fn of l['session/event']) fn({ id: 'session-main' }, { type, data }) }
 const assemble = async () => (await l['system-prompt/assemble'][0](null, { agent: main }, async () => ({ sections: [], contexts: [], tools: [], variables: {} }))).sections
-const hasSection = async () => (await assemble()).some((s) => s.name === 'local-bridge:sts')
+const hasSection = async () => (await assemble()).some((s) => s.name === 'local-bridge:sts' && s.text !== '') // 空的那份是用来撤掉以前的
 const until = async (cond, ms = 4000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) if (cond()) return true; return cond() }
 
 // 没有 local-bridge.sts.json：不接，也不给她工具

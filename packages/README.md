@@ -10,7 +10,7 @@
 | [`@mochi-fish/ledger-core`](ledger-core/) | 0.2.6 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`；读旧账时旧别名认作 `'owner'`） |
 | [`@mochi-fish/audience`](audience/) | 1.5.0 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（图名表只收结构化附件；含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
 | [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.3.0 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根、门按线上算）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
-| [`@mochi-fish/fish-bridge`](fish-bridge/) | 0.3.0 | 在 | DSH 插件「桥」（`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，装上就在跑）：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包。功能开关全部缺省关；没配身份配置时没有主人、门按 `enforce`。源是片段（`src/`），发的是 `scripts/build.mjs` 拼好的单文件 |
+| [`@mochi-fish/fish-bridge`](fish-bridge/) | 0.3.1 | 在 | DSH 插件「桥」（`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，装上就在跑）：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包。功能开关全部缺省关；没配身份配置时没有主人、门按 `enforce`。源是片段（`src/`），发的是 `scripts/build.mjs` 拼好的单文件 |
 | [`@mochi-fish/fish-telegram`](fish-telegram/) | 0.1.5 | 在 | Telegram 私聊与白名单群，共用她的主会话。要和 fish-bridge 一起装，0.2.12 或更新。 |
 | [`@mochi-fish/fish-minecraft-bot`](fish-minecraft-bot/) | 0.1.0 | 在（不发 npm） | 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它。mineflayer 钉在 GitHub 的一个提交上，等 mineflayer 发了带这个提交的正式版再发 npm |
 | [`@mochi-fish/fish-subagent`](fish-subagent/) | 0.2.1 | 在 | DSH 插件：让她安全地用 DSH 自带的 subagent。分出去的只能看、不带她的身份，带回来的写明是转述，弹幕和群友引起的那几轮派不了活。要 DSH 0.4 起 |

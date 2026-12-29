@@ -110,7 +110,7 @@ ok(!t.includes('接着说的是'), 'c2b) 私聊那一段不附群里的话')
   ev('turn/start')
 }
 ok(!/日记|想一想|复盘|记一笔|growth|回想/.test(t), 'c3) 不派活：没有日记、growth_commit、回想这类字眼')
-ok(!(await assemble()).some((s) => /night|reach|after/.test(s.name)), 'c4) 不往系统提示里挂段落（免得历史里多一份系统提示）')
+ok(!(await assemble()).some((s) => /night|reach|after/.test(s.name) && s.text !== ''), 'c4) 不往系统提示里挂段落（免得历史里多一份系统提示）')
 turn('10:15', 0, [{ type: 'tool-call', name: 'her_recall' }, { type: 'tool-call', name: 'growth_commit' }, { type: 'text', text: '……' }])
 const st = status()
 ok(st.lastOutcome === 'did' && st.lastTools.join(',') === 'her_recall,growth_commit' && st.fired === 1 && !JSON.stringify(st).includes('……'), 'd) 回合结束：只记她动了哪些工具和次数，不记写了什么')
