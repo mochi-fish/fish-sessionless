@@ -133,7 +133,7 @@ dsh plugin --profile <你的 profile> exec fish-ledger-init "身份文件的绝�
 | `FISH_IDENTITY_FILE` | 身份文件在哪。插件配置里写了 `identityFile` 就只认那边的 |
 | `FISH_LEDGER_DIR` | 账本目录，要绝对路径。身份文件里也写了 `ledgerRoot` 的，两处要指同一个目录，不然哪边都不记 |
 | `DSH_FISH_HOME`、`DSH_FISH_LOCATION` | 见[她的数据放在哪](#她的数据放在哪) |
-| `FISH_FACT_DB` | 可选。原话库 `fact.db` 的路径，也可以写成插件配置 `factDb`。写了会多出 `context_search`、`context_query` 两个只读的工具，群里只查得到那个群自己的话 |
+| `FISH_FACT_DB` | 可选。原话库 `fact.db` 的路径，也可以写成插件配置 `factDb`。写了会多出 `context_search`、`context_query` 两个只读的工具，群里只查得到那个群自己的话。整轮都是主人自己在说时，`context_search` 会多说一句私聊里有没有相关的，不带内容 |
 | `FISH_TOMBSTONES_DIR`、`FISH_READERS_DIR` | 撤回记录、读者索引另放的目录，缺省是账本里的 `tombstones/`、`readers/` |
 | `FISH_LEDGER_CORE`、`FISH_LEDGER_AUDIENCE`、`FISH_LEDGER_CONFIG` | 指定三个依赖的绝对路径，给测试用 |
 
