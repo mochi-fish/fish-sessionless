@@ -110,16 +110,18 @@ test('旧桥收不了访客，状态里写明', async t => {
   }
 })
 
-/** 把设置页按这份状态画一遍，返回里面所有的字 */
+/** 把控制台里那一节按这份状态画一遍，返回里面所有的字 */
 function page(data) {
-  let plugin, panel, n = 0
+  let plugin
   const react = {
-    createElement: (type, props, ...children) => typeof type === 'function' ? type(props ?? {}) : { type, props, children },
-    useEffect() {}, useRef: current => ({ current }), useState: v => [n++ ? v : data, () => {}],
+    createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : { type, props, children },
+    useEffect() {}, useRef: current => ({ current }), useState: v => [v, () => {}],
   }
   new Function('window', readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load({ factory }) { plugin = factory(() => react) } } })
-  plugin.apply({ get: () => ({ inject: (_, f) => f(), register: (_, p) => { panel = p } }) })
-  return JSON.stringify(panel({}).children.slice(1)) // 头一个是样式表
+  plugin.apply({ effect: f => f(), slots: { inject: (_, f) => f(), register() {} } })
+  const section = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  section.feed.set(data)
+  return JSON.stringify(section.view({}).children.slice(1)) // 头一个是样式表
 }
 
 test('设置页：没配对就看得到还要装桥；等主会话时说清怎么补', () => {

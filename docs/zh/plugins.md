@@ -50,7 +50,7 @@ dsh plugin --profile <你的 profile> add <包名>
 ## 装了没反应
 
 1. 看 DSH 的日志，搜插件的短名（比如 `fish-telegram`）。缺什么、配置哪里写错了，会写在那里。
-2. 看它的设置页：DSH 的「设置」里，dsh-fish、fish-live、fish-telegram、fish-skills、trillion-context 各有一页。
+2. 看它的设置页：DSH 侧栏的「大肥鱼」是这几个插件共用的控制台，dsh-fish、fish-live、fish-telegram、fish-skills 装了哪个就有哪一块，都在一个入口里。trillion-context 的在 DSH 的「设置」里。
 3. 日志里有 `skipping profile bundle`：插件不认你的 DSH 版本，先更新插件。
 4. 她说工具「这一轮不开」，可明明是你在说话：日志里有 `dsh-fish … 太老` 就更新 dsh-fish。1.4.5 和更早的分不出它页面上的话是你说的还是来客说的，装着新的 `fish-bridge` 或 `fish-ledger` 时会一起挡。
 5. 还看不出来，用[只读检查器](plugin-migration.md#先只读检查再试一轮)扫一遍，或者[开个 issue](https://github.com/mochi-fish/fish-sessionless/issues)，附上 DSH 版本、装了哪几个、日志里那几行。

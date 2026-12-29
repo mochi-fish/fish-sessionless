@@ -2,7 +2,7 @@
 
 **简体中文** ｜ [English](./README_en.md)
 
-把 Telegram 接到 dsh-fish 正在用的那条会话。可以只接 Telegram，也可以和 QQ 一起用。一个系统用户配一个专用机器人，配对、白名单和开关都在 DSH 本机的 **设置 → Telegram**。
+把 Telegram 接到 dsh-fish 正在用的那条会话。可以只接 Telegram，也可以和 QQ 一起用。一个系统用户配一个专用机器人，配对、白名单和开关都在 DSH 侧栏的 **大肥鱼 → Telegram**。
 
 ## 接入
 
@@ -12,7 +12,7 @@
    dsh plugin --profile <你的 profile> add @mochi-fish/fish-bridge @mochi-fish/fish-telegram
    ```
    少装了桥也不要紧，设置页会说，并给出命令。
-3. 在 [@BotFather](https://t.me/BotFather) 用 `/newbot` 为她建一个机器人。用 DSH 主人账号在本机打开 **设置 → Telegram**，填入 Bot Token，再用自己的 Telegram 账号点开一次性链接，按「开始」。链接十分钟内有效，谁先完成这步谁就配成主人，请勿转发或截图。
+3. 在 [@BotFather](https://t.me/BotFather) 用 `/newbot` 为她建一个机器人。用 DSH 主人账号在本机打开侧栏的 **大肥鱼 → Telegram**，填入 Bot Token，再用自己的 Telegram 账号点开一次性链接，按「开始」。链接十分钟内有效，谁先完成这步谁就配成主人，请勿转发或截图。
 4. 在这个私聊直接发一句话。配对指令不会送进会话。要看照片、贴纸时再分别打开私聊和群聊的看图开关。要看图还需要支持图片的模型和宿主附件服务。
 
 通过长轮询连接 Telegram，无需开放公网端口。配对会读取消费这个机器人的待收更新。已有 webhook 会留在原处，插件会停止配对。请勿同时运行第二个收信程序或第二个使用相同机器人的 profile。

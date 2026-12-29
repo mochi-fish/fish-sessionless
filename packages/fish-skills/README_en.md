@@ -7,7 +7,7 @@ Let the dsh-fish companion write down things she does often as small skills. The
 DSH scans several skill folders and activates anything new on the next step without asking. She reads live chat and messages from other people, and she has a command line. So this plugin sets one rule for her sessions: **a skill either ships with DSH or a plugin, or the owner approved it. Everything else is invisible.**
 
 - **She writes drafts** to `~/.dsh-fish/home/skill-drafts/<name>/SKILL.md`. Scripts go in the same folder. The built-in skill `my-skills` tells her how.
-- **The owner approves.** DSH Settings gets a page called 「技能点头」 (skill approval). It shows the full content, marks changed lines, and spells out invisible characters like `⟦200B⟧`. Click 「启用」 and she can use the skill right away, no restart needed.
+- **The owner approves.** The 大肥鱼 console in the DSH sidebar gets a page called 「技能」 (skills), and the sidebar shows how many are waiting. The page shows the full content, marks changed lines, and spells out invisible characters like `⟦200B⟧`. Click 「启用」 and she can use the skill right away, no restart needed.
 - **Approval covers the content you saw.** The whole skill is copied at that moment and only the copy is used. Later edits to the draft change nothing until you approve again. Scripts run from a copy in `~/.dsh/fish-approved/`, which is checked and restored before every run.
 - **Turn it off any time.** Click 「停用」 and it is gone on her next step. The draft stays.
 
@@ -18,10 +18,10 @@ The plugin adds no tools and does not touch the system prompt, so installing, ap
 Sessions you open in other projects don't follow her rule:
 
 - Project skills (`.dsh/skills`, `.agents/skills`) work as usual.
-- In the personal skill folders (`~/.dsh/skills`, `~/.agents/skills`), skills that **were there before you installed this plugin** work as usual. New or changed ones need one approval on the settings page.
+- In the personal skill folders (`~/.dsh/skills`, `~/.agents/skills`), skills that **were there before you installed this plugin** work as usual. New or changed ones need one approval on the 「技能」 page.
 - Approved skills work in every session.
 
-The list of existing skills is recorded on the first start, and both name and content must match. If you upgraded from 0.1.0 there is no such list, so everything in the personal folders needs approval. The top of the settings page explains how to record a new one. Extra skill folders set in the DSH config (`customSkillDirs`) are not on the list and need approval too.
+The list of existing skills is recorded on the first start, and both name and content must match. If you upgraded from 0.1.0 there is no such list, so everything in the personal folders needs approval. The top of the 「技能」 page explains how to record a new one. Extra skill folders set in the DSH config (`customSkillDirs`) are not on the list and need approval too.
 
 Her rule covers the main session, sessions it delegates to, sessions where she is out or has taken over, sessions opened inside her home folder, the `fish-bridge` helper, sessions that have ever received a message from QQ, Telegram or a live stream (your own QQ messages count too, because they cannot be told apart), and sessions without a known working directory. If dsh-fish is installed but the main session cannot be identified, every session follows her rule until it can, and the settings page says so.
 
@@ -54,12 +54,12 @@ dsh plugin --profile <your profile> add "<absolute path to the repository>/packa
 
 This links to the folder, so keep the repository where it is, including `packages/audience` and `packages/config`. To update, `git pull` and restart DSH. To switch to the npm package later, run the first command again.
 
-The main session needs the tools `skill` and `write`. The top of the settings page says how to add whichever is missing:
+The main session needs the tools `skill` and `write`. The top of the 「技能」 page says how to add whichever is missing:
 
 - `skill` lets her use approved skills. dsh-fish 1.4.7 or newer provides it by itself.
-- `write` lets her write drafts. It can create and change any file on this computer, not just drafts, so it is never added automatically. Add it yourself to the allowed tools (「她能用的工具」) in DSH Settings → 大肥鱼 → 插件. If QQ or live streaming is connected, install `fish-bridge` first, or `fish-ledger` with an identity file, so it is blocked in turns where other people speak. You can also leave it out, write the drafts into that folder yourself, and approve them on the page.
+- `write` lets her write drafts. It can create and change any file on this computer, not just drafts, so it is never added automatically. Add it yourself to the allowed tools (「她能用的工具」) on the 插件 page of 大肥鱼 in the DSH sidebar. If QQ or live streaming is connected, install `fish-bridge` first, or `fish-ledger` with an identity file, so it is blocked in turns where other people speak. You can also leave it out, write the drafts into that folder yourself, and approve them on the page.
 
-She sees none of the skills already in the skill folders. They are listed on the settings page as 「别处找到的」 (found elsewhere). Enable one and she can use it. From then on the copy in the drafts folder counts, so edit it there. Project skills are only listed while a session in that project is open.
+She sees none of the skills already in the skill folders. They are listed on the 「技能」 page as 「别处找到的」 (found elsewhere). Enable one and she can use it. From then on the copy in the drafts folder counts, so edit it there. Project skills are only listed while a session in that project is open.
 
 Text files only, up to 50 files and 200,000 characters per skill. Images and other files that cannot be shown on the page are refused. To use such a skill in your own sessions, put it in the project's `.agents/skills`.
 

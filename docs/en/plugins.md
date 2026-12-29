@@ -50,7 +50,7 @@ Any names work for the companion and the owner. You do not need a QQ number, and
 ## Installed, but nothing happens
 
 1. Search the DSH log for the short name of the plugin, for example `fish-telegram`. Missing pieces and config mistakes are reported there.
-2. Open its settings page. dsh-fish, fish-live, fish-telegram, fish-skills and trillion-context each have one in DSH settings.
+2. Open its settings page. 大肥鱼 in the DSH sidebar is one console shared by dsh-fish, fish-live, fish-telegram and fish-skills: each one you install adds its own section there. trillion-context has its page in DSH settings.
 3. `skipping profile bundle` in the log means the plugin does not support your DSH version. Update the plugin first.
 4. She says a tool is off for this turn although you are the one talking, and the log says `dsh-fish … 太老` (too old): update dsh-fish. Versions up to 1.4.5 cannot tell your words on its page from a guest's, so a current `fish-bridge` or `fish-ledger` blocks both.
 5. Still stuck? [Open an issue](https://github.com/mochi-fish/fish-sessionless/issues) with your DSH version, the plugins you installed and those log lines.
