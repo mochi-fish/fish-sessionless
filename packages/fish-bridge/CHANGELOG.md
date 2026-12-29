@@ -1,5 +1,9 @@
 # 改动记录
 
+## 未发布
+
+- 发 Telegram 的长回话会分成几条按次序发，断在半路时告诉她前几条到了、没发的从哪一句开始（要同一批的 fish-telegram）。断线时照实说这句可能没送到，仍然叫她别照原样重发。
+
 ## 0.3.0
 
 **以前装了但没启用的人，升级后会自动启用；不想要就写 `disabled: true`**（在 profile 的 `cordis.patch.yml` 里加一条 `- { id: fish-bridge, disabled: true }`）。

@@ -4,13 +4,15 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { telegramTool } from './operations.mjs'
 import { groupsFor, addressed } from './groups.mjs'
 import { digest, previewOf, uploadSticker, forQQ } from './media.mjs'
-import { BotError, fromPrivate } from './bot.mjs'
+import { BotError, TEXT_MAX, fromPrivate, splitText } from './bot.mjs'
 import { save } from './account.mjs'
 import { createControl, settingsHandler } from './settings.mjs'
 
 export const name = 'fish-telegram'
 
 const BRIDGE = '@mochi-fish/fish-bridge'
+// 限流时一条最多一共等这么多秒。她这一轮停在这里等，别的聊天也得等她
+const FLOOD_MAX = 60
 
 /** 桥缺了什么：{ text, command }。桥在、或者看不出来，都是 undefined。
  * 不能发 mochi-fish/telegram 去问，那会真的把这条通道占住，所以只数有没有人在听 */
@@ -91,10 +93,12 @@ export function incoming(message, owner, groups = [], me, albums, guests = []) {
 
 export async function listen(account, call, bind, signal, dir, report) {
   let { owner, offset, bot } = account
-  const state = { received: 0, sent: 0, ignored: 0 }
-  const status = (phase, code) => {
+  const state = { received: 0, sent: 0, ignored: 0, failed: 0 }
+  let step = []
+  const status = (...next) => {
     if (signal.aborted) return
-    const data = { ...state, phase, code, at: Date.now() }
+    if (next.length) step = next // 不带参数：收信走到哪一步没变，只写新的计数
+    const data = { ...state, phase: step[0], code: step[1], at: Date.now() }
     save(join(dir, 'status.json'), data)
     report?.(data)
   }
@@ -122,6 +126,47 @@ export async function listen(account, call, bind, signal, dir, report) {
   const saved = existsSync(stickers) ? JSON.parse(readFileSync(stickers, 'utf8')) : {}
   const refs = saved.bot === bot && saved.owner === owner ? saved.refs : {}
   if (signal.aborted) return
+  const peerOf = chat => destination(chat).split(':')[0].replace(/^owner$/, owner)
+  // 同一个聊天一件发完再发下一件：限流要等、长的要分几条，后来的不能插到中间。别的聊天各排各的
+  const lanes = new Map()
+  async function turn(chat) {
+    const key = peerOf(chat)
+    const before = lanes.get(key)
+    let done
+    const mine = new Promise(r => { done = r })
+    lanes.set(key, mine)
+    await before
+    return () => {
+      if (lanes.get(key) === mine) lanes.delete(key)
+      done()
+    }
+  }
+  // 429 是明确没收下，等够了再发同一条。5xx 和断线说不准到没到，不重发。
+  // 没发成的都记下来给设置页：几次，最后一次是哪个聊天、是没收下还是说不准（unsure）
+  async function post(chat, method, body, landed = () => true) {
+    let left = FLOOD_MAX
+    try {
+      for (;;) {
+        const off = signal.aborted
+        try {
+          const result = await call(method, body, signal)
+          if (!landed(result)) throw new BotError()
+          return result
+        } catch (err) {
+          if (off) throw new BotError(499) // 断开以后才轮到它，根本没出门
+          const wait = err.code === 429 ? err.wait > 0 ? err.wait : 5 : Infinity
+          if (wait > left) throw err
+          left -= wait
+          await delay(wait * 1000, undefined, { signal }).catch(() => { throw err })
+        }
+      }
+    } catch (err) {
+      state.failed++
+      state.lastFailure = { at: Date.now(), chat: peerOf(chat) === String(owner) ? 'owner' : String(chat), unsure: !(err.code < 500), code: err.code, text: err.message }
+      status()
+      throw err
+    }
+  }
   async function send(chat, method, params) {
     const match = /^(owner|-?[1-9]\d*|@[a-zA-Z0-9_]+)(?::([1-9]\d*))?$/.exec(destination(chat))
     if (!match) throw new BotError(400)
@@ -136,8 +181,7 @@ export async function listen(account, call, bind, signal, dir, report) {
       if (match[2]) body.set('message_thread_id', match[2])
       body.set('sticker', params.sticker)
     }
-    const result = await call(method, body, signal)
-    if (!(result?.message_id > 0) || !result.chat || (!named && result.chat.id !== target)) throw new BotError()
+    const result = await post(chat, method, body, r => r?.message_id > 0 && r.chat && (named || r.chat.id === target))
     state.sent++
     status('listening')
     return [String(result.message_id)]
@@ -160,13 +204,13 @@ export async function listen(account, call, bind, signal, dir, report) {
   }
   const bridge = bind({
     // Telegram 的编号只在一个聊天里唯一。同一群的各话题共用这套编号。
-    messageKey(chat, id) {
-      const peer = destination(chat).split(':')[0]
-      return digest(bot + ':' + (peer === 'owner' ? owner : peer) + ':' + id)
-    },
-    tool: account.operations ? telegramTool(call, owner, dir, signal, (chat, id) => bridge.recalled?.(chat, id)) : undefined,
+    messageKey: (chat, id) => digest(bot + ':' + peerOf(chat) + ':' + id),
+    tool: account.operations ? telegramTool(call, owner, dir, signal, (chat, id) => bridge.recalled?.(chat, id), { post, turn }) : undefined,
+    split: text => splitText(text),
+    turn,
+    // 一次一条。长的由桥先 split，占住 turn 再一条条发，发到第几条它记得住
     send(chat, text, { replyTo } = {}) {
-      if ([...text].length > 4096) throw new BotError(400)
+      if (text.length > TEXT_MAX) throw new BotError(400)
       if (replyTo && (!/^[1-9]\d*$/.test(replyTo) || !Number.isSafeInteger(Number(replyTo)))) throw new BotError(400)
       return send(chat, 'sendMessage', replyTo ? { text, reply_parameters: { message_id: Number(replyTo) } } : { text })
     },
@@ -174,7 +218,8 @@ export async function listen(account, call, bind, signal, dir, report) {
       const id = refs[data ? digest(data) : key]
       if (!id && !data) throw new BotError(400)
       const sticker = id || await uploadSticker(data, ext, signal)
-      return send(chat, 'sendSticker', { sticker })
+      const done = await turn(chat)
+      try { return await send(chat, 'sendSticker', { sticker }) } finally { done() }
     },
     async forQQ(key) {
       if (!Object.hasOwn(refs, key)) throw new BotError(400)

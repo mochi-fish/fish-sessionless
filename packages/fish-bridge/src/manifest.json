@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "ac7e8fb31bba638eff03452aba4f28a317adb9a2443f81177636cf4128bfd74c",
-    "bytes": 1049916
+    "sha256": "161ee610bc54ca9d0fc657b431c2469a7f216aa3d063c70c7d9ada8f3a2ecbeb",
+    "bytes": 1051011
   },
   "modules": [
     {
@@ -429,8 +429,8 @@
       "files": [
         {
           "path": "parts/20-apply/04-00-meme-to-qq.frag.mjs",
-          "sha256": "e5acbceebddcb6bdea2fa6dc4aa4af21ca35b65f628e4955a3bd6ddeecf22f61",
-          "bytes": 7706,
+          "sha256": "55fb3f6e441588015e7897d43de153a643024a10395a21967998e4da79280c4c",
+          "bytes": 7878,
           "lines": [
             4563,
             4641
@@ -907,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "802ba44b134e49c85c3e9ab8bc7f23332597adf27886ce0811fe386c1e7d0a6f",
-          "bytes": 46309,
+          "sha256": "dafc1631b54252b1ee0531ea9b8b05d8c21374ce66de5b3a8fc4036eccb67855",
+          "bytes": 47232,
           "lines": [
             12458,
             13135

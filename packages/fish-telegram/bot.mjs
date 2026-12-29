@@ -3,10 +3,39 @@ export class BotError extends Error {
   constructor(code, wait) {
     super(code === 403 ? 'Telegram 拒绝发送，请检查机器人与收件人的会话或发言权限'
       : code === 400 ? 'Telegram 未能处理请求，请检查聊天 ID、消息长度或贴纸格式'
+      : code === 429 ? 'Telegram 正在限流' + (wait ? `，请等 ${wait} 秒` : '')
+      : code === 499 ? 'Telegram 已经断开' // 不是 Telegram 回的：还没发，这边先停了
       : code ? `Telegram API ${code}` : 'Telegram 连接失败，无法确认结果')
     this.code = code
     this.wait = wait
   }
+}
+
+export const TEXT_MAX = 4096
+export const CAPTION_MAX = 1024
+
+// 能断开的地方，先后就是喜好：空行、换行、句末、空格
+const BREAKS = [
+  /(?=\n\s*\n)/g, /(?=\n)/g,
+  /(?<=[。！？…][」”』）》】]*)(?![。！？…」”』）》】])|(?<=[.!?]["')\]]*)(?=\s)/g,
+  /(?=\s)/g,
+]
+
+/** 超长的拆成几条，第一条最多 first，后面每条最多 4096。Telegram 按 UTF-16 数，和 length 一样；放得下的一个字不动 */
+export function splitText(text, first = TEXT_MAX) {
+  const parts = []
+  let rest = text, max = first
+  while (rest.length > max) {
+    const near = rest.slice(0, max + 2)
+    // 太靠前的不算，免得拆得太碎。后半截里一处都没有才硬切，硬切也不把一个字切成两半
+    const at = BREAKS.map(re => [...near.matchAll(re)].findLast(m => m.index <= max && m.index > max / 2)?.index).find(Boolean) ??
+      (/[\ud800-\udbff]/.test(rest[max - 1]) ? max - 1 : max)
+    const head = rest.slice(0, at).trimEnd()
+    if (head) { parts.push(head); max = TEXT_MAX }
+    rest = rest.slice(at).replace(/^(?:\s*\n| )/, '')
+  }
+  if (rest.trim() || !parts.length) parts.push(rest)
+  return parts
 }
 
 export function botApi(token) {

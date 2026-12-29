@@ -1,13 +1,16 @@
 import { test } from 'node:test'
+import { syncBuiltinESMExports } from 'node:module'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { botApi, bindOwner, BotError } from '../bot.mjs'
+import * as api from '../bot.mjs'
 import { changeGroup, groupTarget, groupsFor } from '../groups.mjs'
 import { beginPair } from '../pair.mjs'
 import { telegramTool } from '../operations.mjs'
 import { incoming, listen, replyContext } from '../index.mjs'
+
+const { botApi, bindOwner, BotError } = api
 
 function directory(t) {
   const path = mkdtempSync(join(tmpdir(), 'telegram-test-'))
@@ -257,4 +260,162 @@ test('群相册只有一张带点名时整组都收，别人的和没点名的�
     async receive(text, picture, room, context) { received.push(context.id); return true },
   }), controller.signal, dir)
   assert.deepEqual(received, [1, 2, 6])
+})
+
+/** 接上一只机器人，收信挂着不动。answer(body, method) 决定每次发送的结果，给 Error 就抛；outs 是每次请求的内容 */
+async function sender(t, answer, options) {
+  const controller = new AbortController()
+  const seen = [], outs = []
+  let adapter, ready
+  const polling = new Promise(r => { ready = r })
+  const call = async (method, body, signal) => {
+    if (method === 'getMe') return bot
+    if (method === 'getUpdates') {
+      ready()
+      return new Promise((_, no) => signal.addEventListener('abort', () => no(new BotError()), { once: true }))
+    }
+    outs.push({ method, ...body })
+    const result = await answer(body, method)
+    if (result instanceof Error) throw result
+    return result ?? { message_id: 100 + outs.length, chat: { id: body.chat_id } }
+  }
+  const running = listen({ ...account, ...options }, call, a => { adapter = a; return { ready: () => true, close() {} } }, controller.signal, directory(t), s => seen.push(s))
+  await polling
+  const close = () => { controller.abort(); return running }
+  t.after(close)
+  return { adapter, outs, close, status: () => seen.at(-1) }
+}
+/** 假时钟。包里用的是 timers/promises 的具名导入，换掉以后要同步一次才生效 */
+function fakeTime(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  syncBuiltinESMExports()
+  t.after(() => { t.mock.timers.reset(); syncBuiltinESMExports() })
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
+
+test('长的拆成几条：按 UTF-16 数，先在空行、换行、句末断，不切坏一个字，内容不丢', () => {
+  const { splitText } = api
+  const bare = text => text.replace(/\s/g, '')
+  const check = (text, first) => {
+    const parts = splitText(text, first)
+    assert.ok(parts.every((p, i) => p.trim() && p.length <= (i ? 4096 : first ?? 4096) && p.isWellFormed()))
+    assert.equal(bare(parts.join('')), bare(text))
+    return parts
+  }
+  const full = ' 开头\n\n' + '字'.repeat(4091)
+  assert.equal(full.length, 4096)
+  assert.deepEqual(splitText(full), [full]) // 放得下就一个字不动
+  assert.deepEqual(check('字'.repeat(4097)).map(p => p.length), [4096, 1])
+  assert.deepEqual(check('😺'.repeat(2049)).map(p => p.length), [4096, 2]) // 2049 个字，4098 个单位
+  assert.deepEqual(check('a' + '😺'.repeat(2048)).map(p => p.length), [4095, 2])
+  const a = '甲。'.repeat(1200), b = '乙。'.repeat(700), c = '丙。'.repeat(700)
+  assert.deepEqual(check(a + '\n\n' + b + '\n' + c), [a, b + '\n' + c]) // 空行比更靠后的换行、句末先
+  assert.deepEqual(check(a + '\n' + b + c), [a, b + c])
+  assert.deepEqual(check('x'.repeat(4000) + '。」' + 'y'.repeat(4000)), ['x'.repeat(4000) + '。」', 'y'.repeat(4000)])
+  assert.deepEqual(check('x'.repeat(4000) + '. ' + 'y'.repeat(4000)), ['x'.repeat(4000) + '.', 'y'.repeat(4000)])
+  assert.deepEqual(check('字'.repeat(4096) + '\n\n    缩进'), ['字'.repeat(4096), '    缩进']) // 正好满一条
+  assert.deepEqual(check('头\n\n' + '字'.repeat(4096)).map(p => p.length), [4096, 3]) // 断得太靠前的不算
+  assert.deepEqual(check('字'.repeat(6000), 1024).map(p => p.length), [1024, 4096, 880])
+  assert.deepEqual(check('\n'.repeat(1500) + '字'.repeat(1100), 1024).map(p => p.length), [1024, 76]) // 开头一片空行，第一条照样不超
+})
+
+test('限流就等够再发，同一个聊天不乱序，别的聊天不等；等不起就照实说没发', async t => {
+  let flood = [3]
+  const { adapter, outs, status, close } = await sender(t, body => body.chat_id === account.owner && flood.length ? new BotError(429, flood.shift()) : undefined)
+  fakeTime(t)
+  const texts = () => outs.map(o => o.text ?? o.method)
+  const done = await adapter.turn('owner')
+  const first = adapter.send('owner', '第一句').finally(done)
+  const second = adapter.turn('private:' + account.owner).then(free => adapter.send('owner', '第二句').finally(free))
+  await settle()
+  assert.deepEqual(texts(), ['第一句'])
+  const free = await adapter.turn('-10003:9')
+  assert.deepEqual(await adapter.send('-10003:9', '群里'), ['102'])
+  free()
+  t.mock.timers.tick(2999)
+  await settle()
+  assert.deepEqual(texts(), ['第一句', '群里'])
+  t.mock.timers.tick(1)
+  assert.deepEqual([await first, await second], [['103'], ['104']])
+  assert.deepEqual(texts(), ['第一句', '群里', '第一句', '第二句'])
+  assert.deepEqual([status().failed, status().sent], [0, 3])
+
+  // 一次就要等太久：马上说，不耗着
+  flood = [61]
+  await assert.rejects(adapter.send('owner', '太久'), err => err.code === 429 && /限流，请等 61 秒/.test(err.message))
+  assert.deepEqual([status().failed, status().lastFailure.unsure, status().lastFailure.code], [1, false, 429])
+  // 每次都不长，加起来也有头
+  outs.length = 0
+  flood = Array(9).fill(25)
+  const never = assert.rejects(adapter.send('owner', '一直限流'), { code: 429 })
+  for (let i = 0; i < 9; i++) { await settle(); t.mock.timers.tick(25000) }
+  await never
+  assert.equal(outs.length, 3)
+  // 等着的时候断开了：没发就是没发，不说成不知道
+  flood = [30]
+  const cut = assert.rejects(adapter.send('owner', '等着'), { code: 429 })
+  await settle()
+  await close()
+  await cut
+})
+
+test('说不准到没到的只发一次，状态里数得到，写着最后一次是怎么回事', async t => {
+  let fault
+  const { adapter, outs, status, close } = await sender(t, () => fault)
+  assert.deepEqual([status().failed, status().lastFailure], [0, undefined])
+  for (const [i, err] of [new BotError(), new BotError(502), { message_id: 5, chat: { id: 1 } }].entries()) {
+    fault = err
+    await assert.rejects(adapter.send('owner', '你好'), e => e instanceof BotError && !(e.code < 500))
+    assert.equal(outs.length, i + 1)
+    const { failed, lastFailure, phase } = status()
+    assert.deepEqual([failed, lastFailure.unsure, lastFailure.chat, phase], [i + 1, true, 'owner', 'listening'])
+    assert.ok(lastFailure.at > 0 && lastFailure.text)
+  }
+  fault = new BotError(403)
+  await assert.rejects(adapter.sticker('owner', undefined, undefined), { code: 400 }) // 没有这张贴纸，没去发
+  await assert.rejects(adapter.send('-10003', '你好'), { code: 403 })
+  assert.deepEqual([status().failed, status().lastFailure.unsure, status().lastFailure.code, status().lastFailure.chat], [4, false, 403, '-10003'])
+  fault = undefined
+  await adapter.send('owner', '好了')
+  assert.deepEqual([status().sent, status().failed, status().lastFailure.code], [1, 4, 403]) // 后来发成了，丢过的照样看得到
+  // 断开以后才轮到的：根本没出门，说得准
+  await close()
+  fault = new BotError()
+  await assert.rejects(adapter.send('owner', '晚了'), { code: 499 })
+})
+
+test('文件的说明太长：前一段跟着文件，后面的接着发；带格式的原样交；限流也等，断在半路说清', async t => {
+  let faults = []
+  const { adapter, outs, status } = await sender(t, () => faults.shift(), { operations: true })
+  const run = params => adapter.tool.execute({ method: 'sendPhoto', params: { chat_id: 'owner', photo: 'id', ...params } }, { trusted: true })
+  const caption = '说'.repeat(1000) + '。' + '明'.repeat(5000)
+  const same = { message_thread_id: 9, protect_content: true }
+  let r = await run({ caption, reply_parameters: { message_id: 7 }, ...same })
+  assert.ok(r.ok && /接着发了 2 条/.test(r.message) && JSON.parse(r.message.slice(r.message.indexOf('['))).length === 3)
+  assert.deepEqual(outs.splice(0), [
+    { method: 'sendPhoto', chat_id: account.owner, photo: 'id', caption: '说'.repeat(1000) + '。', reply_parameters: { message_id: 7 }, ...same },
+    { method: 'sendMessage', chat_id: account.owner, ...same, text: '明'.repeat(4096) },
+    { method: 'sendMessage', chat_id: account.owner, ...same, text: '明'.repeat(904) },
+  ])
+  for (const x of [{ caption: '短' }, { caption, parse_mode: 'HTML' }, { caption, caption_entities: [] }]) {
+    await run(x)
+    assert.deepEqual(outs.splice(0), [{ method: 'sendPhoto', chat_id: account.owner, photo: 'id', ...x }])
+  }
+  const media = [{ type: 'photo', media: 'a' }, { type: 'photo', media: 'b', caption: '图'.repeat(1025) }]
+  await adapter.tool.execute({ method: 'sendMediaGroup', params: { chat_id: 'owner', media } }, { trusted: true })
+  assert.deepEqual(outs.splice(0).map(o => o.media?.map(x => x.caption?.length) ?? o.text), [[undefined, 1024], '图'])
+  assert.equal(media[1].caption.length, 1025)
+
+  faults = [undefined, new BotError(502)]
+  r = await run({ caption })
+  assert.ok(!r.ok && /分成 3 条，前 1 条已经发出.*无法确认结果/.test(r.message))
+  assert.equal(outs.splice(0).length, 2)
+  assert.deepEqual([status().failed, status().lastFailure.unsure, status().lastFailure.chat], [1, true, 'owner'])
+  fakeTime(t)
+  faults = [new BotError(429, 3)]
+  const waited = run({ caption: '短' })
+  await settle()
+  t.mock.timers.tick(3000)
+  assert.ok((await waited).ok)
+  assert.equal(outs.length, 2)
 })
