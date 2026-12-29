@@ -53,7 +53,7 @@ export default async function (b) {
       return { value: (hit / db.needles.length) * 100, n: db.needles.length }
     }
     if (b.wants('store.recall-words')) b.quality('store.recall-words', '拿关键词翻，该找到的那句在不在头 8 条', { ...await recall('keywords'), floor: 100 }, params)
-    if (b.wants('store.recall-asked')) b.quality('store.recall-asked', '照口语整句问，该找到的那句在不在头 8 条', { ...await recall('query'), floor: 67 }, params)
+    if (b.wants('store.recall-asked')) b.quality('store.recall-asked', '照口语整句问，该找到的那句在不在头 8 条', { ...await recall('query'), floor: 92 }, params)
 
     if (b.wants('store.search-noise')) {
       let noise = 0
