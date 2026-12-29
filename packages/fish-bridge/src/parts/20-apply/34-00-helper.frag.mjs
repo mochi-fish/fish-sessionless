@@ -509,15 +509,21 @@
    * 从来没推过正文的，空的那份 DSH 不记，历史里一个字都不多
 */
   const PASSING_SECTIONS = new Map([
-    ['local-bridge:qq-reach', '前面说「这一轮没人找你」的那段，讲的是那一次，已经过去了。'],
-    ['local-bridge:night', '前面说「这一轮没人找你」的那段，讲的是那一夜，已经过去了。'],
+    // 这两句会和新一次叫醒的处境挨着（夜里那轮之后紧接着去找主人；有的线路还把它排在来信后面），所以要说清是哪一次、别把眼前这份也说没了
+    ['local-bridge:qq-reach', '以前叫你去找人说话的那一轮，写的处境已经过去了；这一轮要是另写了处境，照这一轮的看。'],
+    ['local-bridge:night', '以前夜里叫醒你的那一轮，写的处境已经过去了；这一轮要是另写了处境，照这一轮的看。'],
     ['local-bridge:sts', '杀戮尖塔这会儿没在打，前面讲怎么打的那段先不算。'],
     ['local-bridge:group-digest', '前面摘的群里的话已经过时，不用再看。'],
     ['local-bridge:bili-scroll-seen', '前面列的 bili-scroll 刷过的视频已经过时，不用再看。'],
   ])
-  const withdrawPassed = (assembled) => {
+  // 这两段只挂在主会话上：路由关了、换了房，旧会话里那份也要撤，不然它一直教她用一个已经没有的 im_send
+  const HOME_SECTIONS = new Map([
+    ['local-bridge:im', '消息不再都送到这条对话，前面讲怎么用 im_send 回话的那段不算了。'],
+    ['local-bridge:life', '前面讲「以前的日子」去哪儿翻的那段不算了。'],
+  ])
+  const withdrawPassed = (assembled, home) => {
     const there = new Set(assembled.sections.map((sec) => sec?.name))
-    for (const [name, replacement] of PASSING_SECTIONS) {
+    for (const [name, replacement] of home ? [...PASSING_SECTIONS, ...HOME_SECTIONS] : PASSING_SECTIONS) {
       if (!there.has(name)) assembled.sections.push({ name, order: OWN_SECTION_ORDER.get(name), text: '', replacement })
     }
   }
@@ -556,7 +562,8 @@
         if (digest !== '') pushOwn(assembled, 'local-bridge:group-digest', digest)
         statusDirty = true
       }
-      if (main || isOnebotAgent(agent) || isFishAgent(agent)) withdrawPassed(assembled)
+      // home.json 一时读不到（主会话是谁不知道）时先不撤 im、life：读回来又要整段重发一遍
+      if (main || isOnebotAgent(agent) || isFishAgent(agent)) withdrawPassed(assembled, !isOnebotAgent(agent) && (main || !routerOn || mainSessionId() !== null))
     } catch (err) {
       warn(`系统提示修正失败：${err?.message ?? err}`)
     }

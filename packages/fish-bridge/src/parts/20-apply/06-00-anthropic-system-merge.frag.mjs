@@ -12,7 +12,7 @@
       const hidden = hideSet()
       if (hidden.size > 0) {
         const kept = withoutHidden(messages, hidden)
-        if (kept.length !== messages.length) {
+        if (kept !== messages) {
           status.contextHidden = messages.length - kept.length
           messages = kept
         }

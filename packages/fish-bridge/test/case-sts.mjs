@@ -396,7 +396,8 @@ ok(r.ok && voted.status === 'completed' && voted.state.map.local_vote === '1,1' 
 // 先不玩了
 const n1 = prompts.length
 r = await sts.execute({ action: 'leave' })
-ok(r.ok && !(await hasSection()), 'u) leave：系统提示那一段撤掉')
+const left = (await assemble()).find((s) => s.name === 'local-bridge:sts')
+ok(r.ok && left?.text === '' && left.replacement !== '', 'u) leave：系统提示那一段撤掉（推一份空的，光是不推，DSH 会当它还算数）')
 state = combat(4, ['strike', 'bash'])
 emit('player_action_window_opened', {})
 await sleep(1800)

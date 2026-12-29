@@ -60,5 +60,16 @@ const kept = (list) => { send(list); return JSON.stringify(sent.at(-1).messages.
 ok(kept([part('p1', false, 'fish:identity', 'fish:notes'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4), part('p3', false, 'fish:notes')]) === '["p1","p2","p3"]', 'h) 开头那份不带 reset、后面只追加改动：一条都不扔，身份段还在')
 ok(kept([part('p1', true, 'fish:identity', 'fish:notes'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4), part('p3', false, 'fish:notes')]) === '["p1","p2","p3"]', 'i) 压缩后重建的整份（带 reset）在最前：它和后面的改动都留')
 ok(kept([part('p1', false, 'fish:identity'), ...msgs.slice(0, 4), part('p2', false, 'fish:notes'), ...msgs.slice(4, 9), part('p3', true, 'fish:identity', 'fish:notes'), ...msgs.slice(9), part('p4', false, 'fish:notes')]) === '["p3","p4"]', 'j) 中途换过整份：更早的才扔')
+// 藏掉的来信后面正好是一条系统提示改动：整句拿掉，改动前面就没有来信了，DeepSeek 的适配器会拒绝整个请求
+{
+  const turn = (n) => [{ id: 'u' + n, role: 'user', content: [{ type: 'text', text: '（QQ 私聊 · 他 · qq:private:111111111）\n第 ' + n + ' 句' }] }, { id: 'a' + n, role: 'assistant', content: [{ type: 'text', text: '嗯 ' + n }] }]
+  const list = [part('p1', false, 'fish:identity'), ...turn('一'), part('p2', false, 'fish:notes'), ...turn('二'), ...turn('三'), ...filler]
+  writeFileSync(join(PDIR, 'local-bridge.context-hide.json'), JSON.stringify({ ids: ['u二', 'u三'] }))
+  send(list)
+  const out = sent.at(-1).messages
+  const at = out.findIndex((m) => m.id === 'p2')
+  ok(out[at + 1]?.id === 'u二' && out[at + 1].role === 'user' && out[at + 1].content[0].text === '（这句收起来了）' && out[at + 2].id === 'a二', 'k) 只剩系统提示改动的空档留一句占位')
+  ok(!out.some((m) => m.id === 'u三') && !JSON.stringify(out).includes('第 二 句'), 'l) 别处照旧整条去掉，藏掉的原话也不在了')
+}
 for (const f of ['local-bridge.context-hide.json', 'local-bridge.context-dump.json']) rmSync(join(PDIR, f), { force: true })
 process.exit()
