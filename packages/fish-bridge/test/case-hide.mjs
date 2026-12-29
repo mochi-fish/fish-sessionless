@@ -70,6 +70,25 @@ ok(kept([part('p1', false, 'fish:identity'), ...msgs.slice(0, 4), part('p2', fal
   const at = out.findIndex((m) => m.id === 'p2')
   ok(out[at + 1]?.id === 'u二' && out[at + 1].role === 'user' && out[at + 1].content[0].text === '（这句收起来了）' && out[at + 2].id === 'a二', 'k) 只剩系统提示改动的空档留一句占位')
   ok(!out.some((m) => m.id === 'u三') && !JSON.stringify(out).includes('第 二 句'), 'l) 别处照旧整条去掉，藏掉的原话也不在了')
+  const hideOnly = (ids, messages) => { writeFileSync(join(PDIR, 'local-bridge.context-hide.json'), JSON.stringify({ ids })); send(messages); return sent.at(-1).messages }
+  const text = (m) => m?.content.map((b) => b.text).join('')
+  const one = hideOnly(['u二'], list)
+  ok(one.length === list.length && text(one.find((m) => m.id === 'u二')) === '（这句收起来了）' && !JSON.stringify(one).includes('第 二 句'), 'm) 只藏一句、正好换成占位：条数没变也要换上')
+  const tail = [...filler, ...turn('一'), part('p8', false, 'fish:notes'), turn('四')[0]]
+  ok(text(hideOnly(['u四'], [part('p1', false, 'fish:identity'), ...tail]).at(-1)) === '（这句收起来了）', 'n) 藏的是最末尾那句：也留占位')
+  const time = { id: 'time', role: 'user', source: { kind: 'time-context' }, content: [{ type: 'text', text: '几点了' }] }
+  const crowd = hideOnly(['u二'], [part('p1', false, 'fish:identity'), ...turn('一'), part('p2', false, 'fish:notes'), time, ...turn('二'), ...filler, ...turn('三')])
+  ok(!crowd.some((m) => m.id === 'u二') && crowd.some((m) => m.id === 'time'), 'o) 空档里还有别的来信：不用占位')
+  // 「失败后继续」是一条空的 user 消息，适配器会跳过它，不算来信
+  const retry = { id: 'retry', role: 'user', source: { kind: 'retry' }, content: [] }
+  const again = hideOnly(['u二'], [part('p1', false, 'fish:identity'), ...turn('一'), part('p2', false, 'fish:notes'), turn('二')[0], retry, turn('二')[1], ...filler, ...turn('三')])
+  ok(text(again.find((m) => m.id === 'u二')) === '（这句收起来了）', 'p) 空档里只剩「继续」那条空消息：留占位')
+  // 一步里并行调两个工具、只藏一个结果：另一个结果也要跟着去掉，不然它找不到自己的调用
+  const pair = [
+    { id: 'a9', role: 'assistant', content: [{ type: 'tool-call', id: 'c8', name: 'x', arguments: '{}' }, { type: 'tool-call', id: 'c9', name: 'y', arguments: '{}' }] },
+    { id: 't8', role: 'tool', toolCallId: 'c8', content: [{ type: 'text', text: '甲' }] }, { id: 't9', role: 'tool', toolCallId: 'c9', content: [{ type: 'text', text: '乙' }] },
+  ]
+  for (const id of ['t8', 't9']) ok(!hideOnly([id], [...msgs, ...pair, ...turn('五')]).some((m) => ['a9', 't8', 't9'].includes(m.id)), `q) 并行的两个工具只藏 ${id}：调用和两个结果一起去掉`)
 }
 for (const f of ['local-bridge.context-hide.json', 'local-bridge.context-dump.json']) rmSync(join(PDIR, f), { force: true })
 process.exit()

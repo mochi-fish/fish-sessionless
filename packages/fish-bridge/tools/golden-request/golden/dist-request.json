@@ -1,6 +1,6 @@
 {
  "bridge": "fish-bridge.mjs",
- "sha256": "c538bf33c20a14929ccb28a27207c357599eb4bdfc9da924fe21fcb42d83c8c9",
+ "sha256": "f6dabf50f55c190f9a9bfb769b88f8e65c137cbde45d30609d6cc0f20f3a8097",
  "identity": {
   "ok": true,
   "why": null
@@ -8909,17 +8909,6 @@
      ]
     },
     {
-     "id": "dev-1",
-     "role": "developer",
-     "kind": null,
-     "blocks": [
-      {
-       "type": "tool-addition",
-       "toolName": "her_dream"
-      }
-     ]
-    },
-    {
      "id": "a-mid-1",
      "role": "assistant",
      "kind": null,
@@ -8953,6 +8942,17 @@
      ]
     },
     {
+     "id": "sysprompt-3",
+     "role": "system",
+     "kind": "system-prompt",
+     "blocks": [
+      {
+       "type": "text",
+       "text": "系统提示 第三份（最新）"
+      }
+     ]
+    },
+    {
      "id": "desk-3",
      "role": "user",
      "kind": "user",
@@ -8960,21 +8960,6 @@
       {
        "type": "text",
        "text": "（桌面 · 兔直接打的，写在这里兔看得到）\n最后一句桌面打字"
-      }
-     ]
-    },
-    {
-     "id": "dev-2",
-     "role": "developer",
-     "kind": null,
-     "blocks": [
-      {
-       "type": "text",
-       "text": "系统提示 第三份（最新）"
-      },
-      {
-       "type": "tool-addition",
-       "toolName": "qzone_read"
       }
      ]
     },
@@ -10054,17 +10039,6 @@
      ]
     },
     {
-     "id": "dev-1",
-     "role": "developer",
-     "kind": null,
-     "blocks": [
-      {
-       "type": "tool-addition",
-       "toolName": "her_dream"
-      }
-     ]
-    },
-    {
      "id": "a-mid-1",
      "role": "assistant",
      "kind": null,
@@ -10094,17 +10068,6 @@
       {
        "type": "text",
        "text": "（又一步）"
-      }
-     ]
-    },
-    {
-     "id": "dev-2",
-     "role": "developer",
-     "kind": null,
-     "blocks": [
-      {
-       "type": "tool-addition",
-       "toolName": "qzone_read"
       }
      ]
     },

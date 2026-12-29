@@ -130,7 +130,10 @@
     })
     messages.forEach((m, i) => {
       if (m?.role === 'tool' && dropCalls.has(String(m.toolCallId))) drop.add(i)
-      if (callsOf(m).some((c) => dropCalls.has(c))) drop.add(i)
+      const calls = callsOf(m)
+      if (!calls.some((c) => dropCalls.has(c))) return
+      drop.add(i)
+      for (const c of calls) dropCalls.add(c)
     })
     if (drop.size === 0) return messages
     const kept = []
@@ -146,7 +149,7 @@
       }
       if (m?.role === 'assistant') closeGap()
       else if (m?.role === 'system') gap.update = true
-      else if (m?.role === 'user' || m?.role === 'tool') gap.said = true
+      else if (m?.role === 'tool' || (m?.role === 'user' && !isMemRecall(m) && Array.isArray(m.content) && m.content.some((b) => b?.type !== 'text' || b.text))) gap.said = true
       kept.push(m)
     })
     closeGap()
