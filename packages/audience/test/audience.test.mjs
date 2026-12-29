@@ -412,7 +412,7 @@ const MEM_HIDDEN_8 = ['read_context_bundle', 'sync_thread', 'list_timeline_revie
   'trigger_memory_catchup', 'check_claims', 'visibility_reason'].map((x) => 'mcp__nowledge_mem__' + x)
 
 describe('T1-d 工具表', () => {
-  test('104 个非隐藏工具（含 1.4.1 qq 行、1.4.4 her_people / her_person）每个都有精确的一行；按判法数：放 28（非 Mem 17，Mem 11）、按参数 12、挡 64', () => {
+  test('104 个非隐藏工具（含 1.4.1 qq 行、1.4.4 her_people / her_person）每个都有精确的一行；按判法数：放 27（非 Mem 16，Mem 11）、按参数 13、挡 64', () => {
     assert.equal(fixture.length, 104)
     assert.equal(new Set(fixture).size, 104)
     const by = { allow: [], args: [], deny: [] }
@@ -421,15 +421,15 @@ describe('T1-d 工具表', () => {
       assert.ok(row !== null && !prefix, `${name} 没有精确的一行`)
       by[row.v].push(name)
     }
-    assert.equal(by.allow.length, 28, by.allow.join(','))
-    assert.equal(by.args.length, 12, by.args.join(','))
+    assert.equal(by.allow.length, 27, by.allow.join(','))
+    assert.equal(by.args.length, 13, by.args.join(','))
     assert.equal(by.deny.length, 64)
-    assert.equal(by.allow.filter((x) => !x.startsWith('mcp__nowledge_mem__')).length, 17)
+    assert.equal(by.allow.filter((x) => !x.startsWith('mcp__nowledge_mem__')).length, 16)
     assert.equal(by.deny.filter((x) => x.startsWith('mcp__nowledge_mem__')).length, 0, '看得到的 Mem 一个都不挡')
     assert.equal(fixture.filter((x) => x.startsWith('mcp__nowledge_mem__')).length, 11)
     assert.deepEqual(by.allow.filter((x) => x.startsWith('mcp__nowledge_mem__')).sort(), fixture.filter((x) => x.startsWith('mcp__nowledge_mem__')).sort())
     assert.equal(fixture.filter((x) => x.startsWith('mcp__wincu__')).length, 26)
-    assert.deepEqual(by.args.sort(), ['acp_status', 'doubao_paint', 'glob', 'grep', 'her_note', 'learn_meme', 'mc', 'qq_group_switch', 'qq_history', 'qqbot_send_file', 'read', 'read_image'])
+    assert.deepEqual(by.args.sort(), ['acp_status', 'doubao_paint', 'glob', 'grep', 'her_note', 'learn_meme', 'mc', 'qq', 'qq_group_switch', 'qq_history', 'qqbot_send_file', 'read', 'read_image'])
   })
   test('桥藏的 8 个 Mem 工具、bili_sub 都有行（藏着就不管，放出来照行判）；表里的精确行都在可见、可选或隐藏名单里', () => {
     for (const name of MEM_HIDDEN_8) {
@@ -512,7 +512,7 @@ describe('T1-d 工具表', () => {
     assert.equal(verdict(groupTurn(), 'acp_status', { scope: 'uncompressed' }).miss, false)
   })
   test('每一行 × open / watch / gate（空参数）', () => {
-    const emptyAllow = new Set(['her_note', 'doubao_paint'])
+    const emptyAllow = new Set(['her_note', 'doubao_paint', 'qq'])
     for (const r of A.GATE_TABLE.filter((x) => x.match === 'exact')) {
       const open = ownerTurn()
       assert.equal(final(open, r.name, {}), 'pass', `${r.name} open`)
@@ -708,6 +708,60 @@ describe('T1-d 参数的边界', () => {
     const p = groupTurn()
     p.call('doubao_paint', { prompt: '主人' }, 'dp').result('dp', `豆包出图完成（3.0s）：\n  ${DOUBAO}\\doubao-2026-11-16T09-00-00-1.png`)
     assert.equal(verdict(p, 'qqbot_send_file', { file_path: DOUBAO + '\\doubao-2026-11-16T09-00-00-1.png', chat: G1 }).verdict, 'allow', '这一轮画的照旧经 paintedNames 进')
+  })
+  test('qq：别人引起的那一轮照放；带着本机文件的，只有这个聊天自己的图和这一轮的表情包能放', () => {
+    const PACK = HOME + '\\.dsh\\meme-packs\\dafeiyu\\memes'
+    const s = groupTurn()
+    s.call('send_meme', {}, 'q1').result('q1', `找到 1 张\n1. 描述 | absPath: ${PACK}\\happy\\a.jpg\n要发就把 absPath 交给 qqbot_send_file（chat 填聊天地址）。`)
+    s.call('doubao_paint', { prompt: '主人' }, 'q2').result('q2', `豆包出图完成（3.0s）：\n  ${DOUBAO}\\pic-1.png`)
+    const qq = (action, params) => verdict(s, 'qq', { action, params })
+    const DIARY = HOME + '\\fish\\home\\notes\\日记.md'
+    const allow = [
+      ['get_group_member_list', { group_id: 10001 }],
+      ['list', undefined],
+      ['get_group_files_by_folder', { group_id: 10001, folder_id: '/abc', folder: '/' }],
+      ['send_group_msg', { group_id: 10001, message: '/help 是什么 [CQ:at,qq=10002] C:\\Users 是目录' }],
+      ['send_group_msg', { group_id: 10001, message: [{ type: 'image', data: { file: 'https://example.com/a.png' } }] }],
+      ['get_record', { file: 'abc.amr', out_format: 'mp3' }],
+      ['get_group_file_url', { group_id: 10001, file_id: '/0e0cba4b-1a2b-3c4d', busid: 102 }],
+      ['set_group_card', { group_id: 10001, user_id: 10002, card: '小明/上海' }],
+      ['set_group_add_request', { flag: 'abc|123', approve: false, reason: '先看群规/公告' }],
+      ['send_group_msg', { group_id: 10001, message: '[CQ:image,file=ABC123.jpg][CQ:share,url=https://example.com/a/b,title=甲/乙]' }],
+      ['send_group_msg', { group_id: 10001, message: '{不是 JSON，../ 也只是字' }],
+      ['send_group_msg', { group_id: 10001, message: JSON.stringify([{ type: 'text', data: { text: 'C:\\\\Users 是目录' } }, { type: 'image', data: { file: 'ABC123.jpg', url: 'https://example.com/a.jpg' } }]) }],
+      ['ocr_image', { image: 'base64://aGk=' }],
+      ['upload_group_file', { group_id: 10001, file: PACK + '\\happy\\a.jpg', name: 'a.jpg' }],
+      ['upload_group_file', { group_id: 10001, file: DOUBAO + '\\pic-1.png', name: 'p.png' }],
+    ]
+    for (const [action, params] of allow) assert.equal(qq(action, params).verdict, 'allow', JSON.stringify([action, params]))
+    const deny = [
+      ['upload_group_file', { group_id: 10001, file: DIARY, name: '日记.md' }],
+      ['upload_group_file', JSON.stringify({ group_id: 10001, file: DIARY })],
+      ['upload_group_file', { group_id: 10001, file: 'file:///' + DIARY.replaceAll('\\', '/') }],
+      ['upload_group_file', { group_id: 10001, file: 'notes/日记.md' }],
+      ['upload_group_file', { group_id: 10001, file: '~/fish/home/notes/日记.md' }],
+      ['.upload_private_file_async', { user_id: 10002, file: 'notes\\日记.md' }],
+      ['upload_group_file', { group_id: 10001, File: '\\\\host\\share\\a.txt' }],
+      ['ocr_image', { image: DIARY }],
+      ['send_group_msg', { group_id: 10001, message: `看 [CQ:image,file=${DIARY}]` }],
+      ['send_group_msg', { group_id: 10001, message: [{ type: 'image', data: { file: '/home/u/a.png' } }] }],
+      ['send_group_forward_msg', { messages: [{ type: 'node', data: { content: [{ type: 'file', data: { file: DIARY } }] } }] }],
+      ['upload_group_file', { group_id: 10001, file: DOUBAO + '\\old.png' }],
+      ['upload_group_file', '{坏的'],
+      ...['x/../../../Users/me/secret.txt', 'x\\..\\..\\secret.txt', 'data/config.json', 'a/./b.txt', '%USERPROFILE%\\a.txt', '%2Fetc%2Fhosts', 'a://../../etc/hosts', 'HTTP://../../etc/hosts', ' http://../../etc/hosts', 'http://../../etc/hosts', 'C:notes.md'].flatMap((file) => [
+        ['send_group_msg', { group_id: 10001, message: [{ type: 'file', data: { file } }] }],
+        ['send_group_msg', { group_id: 10001, message: `[CQ:image,file=${file}]` }],
+        ['send_group_msg', { group_id: 10001, message: JSON.stringify([{ type: 'image', data: { file } }]) }],
+        ['set_qq_avatar', { file }],
+        ['upload_group_file', { group_id: 10001, url: file }],
+        ['anything', { 没见过的键: { 又一层: [file] } }],
+      ]).filter(([action, p]) => action !== 'anything' || !JSON.stringify(p).includes('%2F')),
+      ['send_group_msg', { group_id: 10001, message: JSON.stringify(JSON.stringify([{ type: 'image', data: { file: DIARY } }])) }],
+      ['send_group_msg', { group_id: 10001, message: JSON.stringify({ type: 'video', data: { file: 'a.mp4', thumb: DIARY } }) }],
+      ['send_group_msg', { group_id: 10001, message: `[CQ:image, file =${DIARY}]` }],
+    ]
+    for (const [action, params] of deny) assert.equal(qq(action, params).verdict, 'deny', JSON.stringify([action, params]))
+    assert.equal(qq('upload_group_file', { file: DIARY }).rule, 'qq:file:outside-dirs')
   })
   test('qqbot_send_file：正好是这一轮 send_meme 给出的 absPath 就放', () => {
     const PACK = HOME + '\\.dsh\\meme-packs\\dafeiyu\\memes'
