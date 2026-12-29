@@ -1,5 +1,13 @@
 # 改动记录
 
+## 0.2.6
+
+- 主人没有 QQ 也能有账本：`meta.json` 的 `owner.qqPrivate` 写 `null`。漏写、写坏照旧不认。
+- 新导出 `ownerMatches(key, meta, ownerQq)`，核账本是不是这位主人的。两边都没有 QQ 才算对得上，只有一边没有不算。
+- 原话库（`./fact-store`）按哪个时区分日子，现在存在库里。新建的库用建库那台机器的时区，以前建的库照旧是 UTC+9。写和查都从库里拿，`appendTurnFactsAsync`、`searchFacts` 这些不用改调用。以前不在 UTC+9 的机器上，「昨天」会差几个小时。
+- 新导出 `localTzOffsetMin`、`factTzOffsetMin`、`tzLabel`。
+- 宿主自己写的通知多认十七种（改审批方式、`/技能名`、计划模式这些），跟 `audience` 1.5.0 不算来信的那几种对齐。以前记成来路不明，现在记成宿主。读者没变，还是只有她。
+
 ## 0.2.5
 
 - Telegram 访客私聊按各自的聊天定读者，只有她和那位访客能看。

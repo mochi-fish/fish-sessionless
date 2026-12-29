@@ -34,7 +34,7 @@ import { performance } from 'node:perf_hooks'
 // ---------------------------------------------------------------- 3.1 常量
 
 export const SCHEMA = 1
-export const VERSION = '0.2.5' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
+export const VERSION = '0.2.6' // 用它的桥、插件核 SCHEMA === 1 且 VERSION 以认得的大版本开头（0.2.0 起认 '0.1.' 或 '0.2.'）；否则 state 'mismatch'
 /** 主人的角色键（读者、作者）。 */
 export const OWNER_ROLE = 'owner'
 /** 旧账里主人的别名：读的时候认成 OWNER_ROLE，写的时候改掉。 */
@@ -230,7 +230,10 @@ export function readMeta(root, opts) {
     if (!m || m.schema !== 1) return null
     if (!Number.isSafeInteger(m.epoch) || m.epoch < 1) return null
     if (!Number.isInteger(m.tzOffsetMin) || m.tzOffsetMin < -720 || m.tzOffsetMin > 840) return null
-    if (!isObj(m.owner) || typeof m.owner.qqPrivate !== 'string' || !/^h[0-9a-f]{16}$/.test(m.owner.qqPrivate)) return null
+    // 0.2.6：主人没有 QQ 的账本明写 null（漏写、写坏照旧不认）
+    if (!isObj(m.owner)) return null
+    const q = m.owner.qqPrivate
+    if (q !== null && !(typeof q === 'string' && /^h[0-9a-f]{16}$/.test(q))) return null
     return m
   } catch {
     return null
@@ -443,6 +446,21 @@ export function pseudoId(key, ns, raw) {
   }
 }
 
+/**
+ * 身份里的主人和这本账是不是同一个人（0.2.6）。ownerQq 是身份里主人的 QQ 号；没有 QQ 给 null、空串或 '0'（bridgeView 的写法）。
+ * 两边都没有 QQ 才算对得上；只有一边有、或者号对不上，都是 false，写账的人照旧按 owner-mismatch 停。
+ */
+export function ownerMatches(key, meta, ownerQq) {
+  try {
+    const book = meta.owner.qqPrivate
+    if (ownerQq === null || ownerQq === undefined || ownerQq === '' || ownerQq === '0') return book === null
+    const mine = pseudoId(key, 'qq:private', ownerQq)
+    return mine !== null && mine === book
+  } catch {
+    return false
+  }
+}
+
 export function pseudoChat(key, channel, chat) {
   try {
     if (typeof channel !== 'string' || typeof chat !== 'string') return null
@@ -602,7 +620,11 @@ export function classifyRoute(key, opts) {
   }
 }
 
-const HOST_KINDS = new Set(['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'retry'])
+// 宿主自己塞进来的上下文和通知，没有人说话。和 audience 不算来信的那几种对齐（0.2.6 跟到 1.5.0；fish-ledger 的测试逐个对）
+const HOST_KINDS = new Set(['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'retry',
+  'plan-mode', 'ptc-mode', 'compact-checkpoint',
+  'user-approval', 'skill-invocation', 'plugin-reference', 'action-cards', 'tool-goal', 'todo-reminder', 'working-directory', 'timeline-priority',
+  'tmux-context', 'latest-reminder', 'cua-activity', 'cua-held-inputs', 'cua-inputs-released', 'cordis-host-runner'])
 const TEACH_PREFIX = '（教学模式：'
 // Mem（dsh-mcp-client 的 serverName nowledge_mem）的工具名前缀；它们的结果是从 Mem 里所有会话整理出来的派生物（见 docs/zh/evidence-ledger.md「读者怎么定」）
 export const MEM_TOOL_PREFIX = 'mcp__nowledge_mem__'
