@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "d498a6a1d7bcb6c20e81529c62524996dc0bbe5d39967d38a66ff756213697ce",
-    "bytes": 1049067
+    "sha256": "ac7e8fb31bba638eff03452aba4f28a317adb9a2443f81177636cf4128bfd74c",
+    "bytes": 1049916
   },
   "modules": [
     {
@@ -379,8 +379,8 @@
         },
         {
           "path": "parts/20-apply/02-08-guard-backstop.frag.mjs",
-          "sha256": "3303929f99cbe5d0c2b1bcc7a3ed62e38da9b71c91525d906ee53ba9e88fe618",
-          "bytes": 21680,
+          "sha256": "fc1d6222a2e32982e86963e023f3c18a3e0e1f0e98db70a86dbbef7be4bc5c28",
+          "bytes": 22529,
           "lines": [
             4101,
             4455

@@ -563,6 +563,7 @@ await part('13. fish-ledger 自己没开（off）', async () => {
   m.emit('user/message', { id: 'odd-viewer', content: [{ type: 'text', text: '一句' }], source: { kind: 'user', clientTimeZone: 'UTC', principal: { kind: 'guest' } } })
   m.emit('user/message', { id: 'odd-say', content: [{ type: 'text', text: '一句' }], source: { kind: 'user', rpcId: 'say-2026-11-16-1-1' } })
   ok(call('her_recall')?.info?.code === 'AUDIENCE_GATE_BRIDGE' && await downgraded() === 'enforce 5 0', `l12 主人的轮里插进看分享的人说的、经 /say 递的：照挡，门不退步（${await downgraded()}）`)
+  ok(!warns(m).some((t) => t.includes('太老')), 'l13 看不出 dsh-fish 的版本：不说它太老')
   // 桥这边看是主人的轮，插件那边有递来的话：看它判定里写的是哪几种
   m.endTurn(4)
   m.turn(5, '在吗', { kind: 'user', clientTimeZone: 'UTC' })
@@ -598,6 +599,21 @@ await part('13. fish-ledger 自己没开（off）', async () => {
   const hit = warns(m).filter((t) => t.includes('门误挡了'))
   ok(hit.length === 1 && hit[0].includes(`在 ${join(process.env.FISH_LEDGER_DIR, 'gate.json')} 里加上`) && /"rearm": "\d{4}-/.test(hit[0]), `l5 自动退了一步：告警一次，写明怎么收回来（${hit[0] ?? '没有'}）`)
   delete process.env.FISH_LEDGER_TEST
+
+  // dsh-fish 1.4.5 和更早的，主人在它页面上说的话和来客的分不开，挡了要说一声
+  for (const [version, times] of [['1.4.5', 1], ['1.4.6', 0]]) {
+    const w = await mount({ tmp: at(`old-say-${version}`), identity: await identity(), test: false })
+    writeFileSync(join(w.fishRoot, 'instance.json'), JSON.stringify({ version }))
+    let denied = 0
+    for (const n of [1, 2]) {
+      w.turn(n, '在吗', { kind: 'user', rpcId: `say-2026-11-16-1-${n}` })
+      denied += w.runGuards({ name: 'her_recall', arguments: {} })?.info?.code === 'AUDIENCE_GATE_BRIDGE' ? 1 : 0
+      w.endTurn(n)
+    }
+    const old = warns(w).filter((t) => t.includes(`dsh-fish ${version} 太老`) && t.includes('更新到 1.4.6'))
+    ok(denied === 2 && old.length === times, `l14 dsh-fish ${version}，页面上递来的话挡了：${times ? '说一次要更新' : '不说'}（挡 ${denied}，说 ${old.length}）`)
+    await w.dispose?.()
+  }
 
   // 没有 gate.json：给的是能直接存成文件的一整份，照着写真的收得回来。连账本目录也没有：只记在内存里，说重启
   const slip = async (name, dir) => {

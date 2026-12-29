@@ -1122,6 +1122,24 @@ describe('fish-ledger 0.3.0：她派出去跑腿的子会话', () => {
     r.end()
   })
 
+  test('dsh-fish 太老，主人在它页面上说的话和来客的分不开：挡了会说要更新，只说一次；1.4.6 起的、看不出版本的不说', async () => {
+    const warn = console.warn
+    try {
+      for (const [version, times] of [['1.4.5', 1], ['1.4.6', 0], ['1.10.0', 0], [undefined, 0]]) {
+        const lines = []
+        console.warn = (line) => lines.push(String(line))
+        const r = await errand()
+        fs.writeFileSync(path.join(r.h.fishHome, '..', 'instance.json'), JSON.stringify({ version }))
+        for (const n of [1, 2]) {
+          assert.deepEqual(mainTurn(r, { id: `old-say-${n}`, content: [{ type: 'text', text: '在吗' }], source: { kind: 'user', rpcId: `say-2026-11-16-1-${n}` } }), ['unknown'])
+          assert.equal(await mainUse(r, 'her_recall', { query: '约定' }), 'deny')
+        }
+        assert.equal(lines.filter((l) => l.includes(`dsh-fish ${version} 太老`) && l.includes('更新到 1.4.6')).length, times, `${version}：${lines.join('\n')}`)
+        r.end()
+      }
+    } finally { console.warn = warn }
+  })
+
   test('主人的轮里，认不清的来路都看得见（会话之间递的、看分享的人、经 /say 递的）：照挡，门不退步；还有别的认不清的、判定自己出错的，照旧退', async () => {
     const odd = (kind, principal) => ({ id: `odd-${kind}`, content: [{ type: 'text', text: '一句' }], source: { kind, ...(principal === undefined ? {} : { principal }) } })
     const RELAYED = ['agent-message', 'subagent-settled', 'team-message', 'session-auto-resume']

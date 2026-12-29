@@ -12,7 +12,8 @@ dsh plugin --profile <your profile> add <package>
 
 - **Profile**: the desktop app uses `desktop` (install from its plugin page, or with the CLI bundled in the app). DSH installed from npm usually uses `web`. Put every plugin into the **same** profile; plugins in different profiles cannot see each other.
 - Restart DSH afterwards.
-- Some versions of pnpm wait a day before picking a fresh release. To get it now, name the version: `add @mochi-fish/fish-live@<version>`.
+- DSH from npm installs plugins with pnpm. If you see `spawn pnpm ENOENT`, run `npm install -g pnpm` first.
+- Recent versions of pnpm wait a day before picking a fresh release. To get it now, name the version: `add @mochi-fish/fish-live@<version>`.
 - DSH from npm has its own Node requirement (0.4 needs 24.22.3 or newer). The desktop app ships its own runtime.
 
 ## Which one
@@ -51,7 +52,8 @@ Any names work for the companion and the owner. You do not need a QQ number, and
 1. Search the DSH log for the short name of the plugin, for example `fish-telegram`. Missing pieces and config mistakes are reported there.
 2. Open its settings page. dsh-fish, fish-live, fish-telegram, fish-skills and trillion-context each have one in DSH settings.
 3. `skipping profile bundle` in the log means the plugin does not support your DSH version. Update the plugin first.
-4. Still stuck? [Open an issue](https://github.com/mochi-fish/fish-sessionless/issues) with your DSH version, the plugins you installed and those log lines.
+4. She says a tool is off for this turn although you are the one talking, and the log says `dsh-fish … 太老` (too old): update dsh-fish. Versions up to 1.4.5 cannot tell your words on its page from a guest's, so a current `fish-bridge` or `fish-ledger` blocks both.
+5. Still stuck? [Open an issue](https://github.com/mochi-fish/fish-sessionless/issues) with your DSH version, the plugins you installed and those log lines.
 
 ## What is tested
 

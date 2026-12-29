@@ -128,6 +128,7 @@ node tools/combo-check.mjs --dsh next --from fish=../dsh-fish --from live=../fis
 
 - 短名：`fish`（dsh-fish）、`trillion`、`live`、`bridge`、`ledger`、`telegram`、`subagent`、`skills`。
 - 本仓库的包用仓库里的，别的从 npm 装最新版；`--from 短名=<目录、压缩包或 npm 包>` 换来源。
+- 机器上没有 pnpm 时，自己装一份最新的在临时目录里用。
 - `--jobs` 是同时跑几种（缺省 3）。`--host`、`--report`、`--keep` 和退出码同 host-check。
 
 一种大约十秒。CI 在改插件时跑 45 种，每天跑一遍全部。

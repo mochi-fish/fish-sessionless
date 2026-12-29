@@ -164,6 +164,16 @@
   // 会话之间递的话、重启后宿主自动续跑的那句、宿主写明不是主人说的（看 LiveShare 分享的人）、群友和来客经 dsh-fish 的 /say 递的
   const GATE_TRACED = /^(?:kind\|(?:agent-message|subagent-settled|team-message|session-auto-resume)$|(?:principal|say)\|)/
   const gateTracedOnly = (g) => g.uncertainKinds.length > 0 && g.uncertainKinds.every((u) => GATE_TRACED.test(u))
+  // dsh-fish 1.4.6 起，主人在它页面上说的话才带记号；更早的和来客的分不开，只能一起挡。真挡到了就说一声，不然看不出是它太老
+  let gateOldSayLooked = false
+  const gateOldSay = (g) => {
+    if (gateOldSayLooked || !g.uncertainKinds.includes('say|user')) return
+    gateOldSayLooked = true
+    let version
+    try { version = JSON.parse(readFileSync(join(FISH_STATE_ROOT, 'instance.json'), 'utf8')).version } catch { return /* 看不出版本就不说*/ }
+    const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
+    if (v && (v[0] - 1 || v[1] - 4 || v[2] - 6) < 0) tell(`dsh-fish ${v.join('.')} 太老，分不出它页面上的话是你说的还是来客说的，刚才那一轮按来客挡了她的工具。把 dsh-fish 更新到 1.4.6 或更新的版本`)
+  }
   const gateDeny = () => ({ reason: AUD.GATE_TEXT, info: { ...AUD.GATE_INFO, code: AUD.GATE_CODES.bridge } })
   const gateVctx = (exec, cfg, heard) => ({
     config: cfg, heard,
@@ -323,6 +333,7 @@
     if (action === 'deny' || action === 'would-deny') gateRow(exec, name, v, g, action, bc, disagree, down, cfg)
     if (action !== 'deny') return undefined
     if (noVerdict) gateStat.fallbackDenied += 1
+    gateOldSay(g)
     return gateDeny()
   }
   /** guard 里门的那一条：只管她工作区里的会话；拒绝时回 { reason, info }（code AUDIENCE_GATE_BRIDGE），放行回 undefined*/

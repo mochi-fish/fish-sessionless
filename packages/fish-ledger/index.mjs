@@ -1663,6 +1663,16 @@ function createLedgerPlugin(ctx, config) {
   // 群友和来客经 dsh-fish 的 /say 递的。算误挡的话，别人插一句就能让门自己放松。还有别的认不清的、判定自己出错的，照旧算误挡
   const TRACED = /^(?:kind\|(?:agent-message|subagent-settled|team-message|session-auto-resume)$|(?:principal|say)\|)/
   const tracedOnly = (gate) => gate.uncertainKinds.length > 0 && gate.uncertainKinds.every((u) => TRACED.test(u))
+  // dsh-fish 1.4.6 起，主人在它页面上说的话才带记号；更早的和来客的分不开，只能一起挡。真挡到了就说一声，不然看不出是它太老
+  let oldSayLooked = false
+  function oldSay(gate) {
+    if (oldSayLooked || !Array.isArray(gate.uncertainKinds) || !gate.uncertainKinds.includes('say|user')) return
+    oldSayLooked = true
+    let version
+    try { version = JSON.parse(nodeFs.readFileSync(join(dirname(FISH_HOME), 'instance.json'), 'utf8')).version } catch { return /* 看不出版本就不说 */ }
+    const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
+    if (v && (v[0] - 1 || v[1] - 4 || v[2] - 6) < 0) say('warn', `dsh-fish ${v.join('.')} 太老，分不出它页面上的话是你说的还是来客说的，刚才那一轮按来客挡了她的工具。把 dsh-fish 更新到 1.4.6 或更新的版本`)
+  }
   /** 计数、gate-made 行、退回 */
   function settle(exec, sid, J, by, args, executed) {
     const { v, gate } = J
@@ -1710,7 +1720,10 @@ function createLedgerPlugin(ctx, config) {
       G.uncertainBlocked++
       if (gate.retryNoSnap === true) G.retryNoSnapBlocked++
     }
-    if (action === 'deny') G.lastDenyAt = isoAt(nowMs())
+    if (action === 'deny') {
+      G.lastDenyAt = isoAt(nowMs())
+      oldSay(gate)
+    }
     if (action === 'deny' || action === 'would-deny') {
       enqueueGate({
         type: 'gate-made', sid, callId: exec?.callId, tool, turn: gate.n, by, status: action === 'deny' ? 'denied' : 'would-deny',

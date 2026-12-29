@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -60,12 +60,15 @@ function run(cmd, args, { cwd, env, shell = false } = {}) {
   })
 }
 const npm = (cwd, ...args) => run(win ? 'npm.cmd' : 'npm', [...args, '--no-audit', '--no-fund'], { cwd, shell: win })
+// Windows 上这一项叫 Path；照原来的名字改，免得同时有两份
+const PATH = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
+let path = process.env[PATH]
 
 /** 假模型：听到招呼，就把手上我们关心的工具各叫一次，再答一句 */
 const wanted = new Set(IDS.flatMap(id => ALL[id].tools ?? []))
 const ARGS = { compress: {}, subagent: { description: '看看', prompt: '看看这里有什么' }, skill: { name: 'my-skills', skill: 'my-skills' } }
 let calls = 0
-const heard = new Map() // 哪一组、谁 → { tools, results }
+const heard = new Map() // 哪一组、谁 → { tools, called: [{ id, name }], results: [{ id, text }] }
 const model = createServer(async (req, res) => {
   let text = ''
   for await (const c of req) text += c
@@ -73,17 +76,17 @@ const model = createServer(async (req, res) => {
   const messages = body.messages ?? []
   const key = new RegExp(`${HELLO}-(\\w+-\\w+)`).exec(JSON.stringify(messages.filter(m => m.role === 'user')))?.[1]
   const tools = (body.tools ?? []).map(t => t.function?.name)
-  const results = messages.filter(m => m.role === 'tool').map(m => JSON.stringify(m.content))
+  const results = messages.filter(m => m.role === 'tool').map(m => ({ id: m.tool_call_id, text: JSON.stringify(m.content) }))
   let picks = []
   // 起标题的那种请求也带着这句话，但一个工具也没有，不算
   if (key && tools.length) {
     const was = heard.get(key)
-    if (!was) picks = tools.filter(n => wanted.has(n))
+    if (!was) picks = tools.filter(n => wanted.has(n)).map(name => ({ id: 'call-' + ++calls, name }))
     if (!was || results.length) heard.set(key, { tools: was?.tools ?? tools, called: was?.called ?? picks, results })
   }
   const chunk = (delta, finish_reason = null) => ({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'mock', choices: [{ index: 0, delta, finish_reason }] })
   res.writeHead(200, { 'content-type': 'text/event-stream' })
-  const delta = picks.length ? { tool_calls: picks.map((name, index) => ({ index, id: 'call-' + ++calls, type: 'function', function: { name, arguments: JSON.stringify(ARGS[name] ?? {}) } })) } : { content: '好。' }
+  const delta = picks.length ? { tool_calls: picks.map(({ id, name }, index) => ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(ARGS[name] ?? {}) } })) } : { content: '好。' }
   for (const e of [chunk({ role: 'assistant' }), chunk(delta), { ...chunk({}, picks.length ? 'tool_calls' : 'stop'), usage: { prompt_tokens: 80, completion_tokens: 10, total_tokens: 90 } }]) res.write('data: ' + JSON.stringify(e) + '\n\n')
   res.end('data: [DONE]\n\n')
 })
@@ -148,7 +151,7 @@ async function check(ids, specs, overrides) {
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) =>
       !/KEY|TOKEN|SECRET|CREDENTIAL|PASSWORD|^(DSH|FISH|BILI|ACP|TRILLION|XDG|NODE)_/i.test(k) || k === 'NODE_EXTRA_CA_CERTS')),
     HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'),
-    DSH_TELEMETRY_DISABLED: '1', NO_PROXY: '127.0.0.1,localhost', npm_config_store_dir: join(work, 'store'),
+    DSH_TELEMETRY_DISABLED: '1', NO_PROXY: '127.0.0.1,localhost', npm_config_store_dir: join(work, 'store'), [PATH]: path,
   }
   const logFile = join(dir, 'host.log')
   let host
@@ -197,8 +200,12 @@ async function check(ids, specs, overrides) {
     const reach = (who, of) => {
       for (const id of of) for (const tool of ALL[id].tools ?? []) {
         const got = see(who)
-        if (!got?.tools.includes(tool)) problems.push(`${id} 的 ${tool} 没到${who === 'her' ? '她' : '普通会话'}手上`)
-        else if (got.results.some(r => REFUSED.test(r))) problems.push(`${id} 的 ${tool} 看得见用不了：${got.results.find(r => REFUSED.test(r)).slice(0, 160)}`)
+        const at = who === 'her' ? '她' : '普通会话'
+        if (!got?.tools.includes(tool)) { problems.push(`${id} 的 ${tool} 没到${at}手上`); continue }
+        const call = got.called.find(c => c.name === tool)
+        const answer = got.results.find(r => r.id === call?.id)?.text
+        if (answer === undefined) problems.push(`${id} 的 ${tool}，${at}叫了没有下文`)
+        else if (REFUSED.test(answer)) problems.push(`${id} 的 ${tool} ${at}看得见用不了：${answer.slice(0, 160)}`)
       }
     }
     reach('plain', ids.filter(id => ALL[id].everyone))
@@ -248,6 +255,13 @@ const results = []
 try {
   const list = combos()
   const used = [...new Set(list.flat())]
+  // dsh plugin add 靠 pnpm。没装的机器（CI）给它装一份最新的，用户现在装到的也是这个
+  if (!await run('pnpm', ['--version'], { shell: win }).catch(() => false)) {
+    mkdirSync(join(work, 'pnpm'))
+    writeFileSync(join(work, 'pnpm', 'package.json'), '{"private":true}')
+    await npm(join(work, 'pnpm'), 'install', '--ignore-scripts', 'pnpm@latest')
+    path = join(work, 'pnpm', 'node_modules', '.bin') + delimiter + path
+  }
   if (!opt.host) {
     mkdirSync(hostDir, { recursive: true })
     writeFileSync(join(hostDir, 'package.json'), '{"private":true}')
@@ -257,7 +271,8 @@ try {
   // 目录先打成包，和用户从 npm 装到的一样；自家还没发的依赖也换成仓库里的
   const specs = { manifests: {} }
   const overrides = {}
-  const pack = async dir => join(work, JSON.parse((await npm(dir, 'pack', '--json', '--pack-destination', work)).replace(/^[^]*?(?=^\[\s*\{)/m, '').replace(/\]\s*[^\]]*$/, ']'))[0].filename)
+  const packed = async (cwd, ...args) => JSON.parse((await npm(cwd, 'pack', ...args, '--json', '--pack-destination', work)).replace(/^[^]*?(?=^\[\s*\{)/m, '').replace(/\]\s*[^\]]*$/, ']'))[0]
+  const pack = async dir => join(work, (await packed(dir)).filename)
   const own = async manifest => {
     for (const [name, version] of Object.entries(manifest?.dependencies ?? {})) {
       const dir = join(PACKAGES, name.split('/').at(-1))
@@ -274,8 +289,10 @@ try {
       await own(specs.manifests[id])
       specs[id] = await pack(from)
     } else {
-      specs[id] = from
-      specs.manifests[id] = { name: from.replace(/(.)@.*$/, '$1') }
+      // 新的 pnpm 遇上刚发的版本会改装上一版，所以查出版本号写明了装，和 docs/zh/plugins.md 说的一样
+      const file = existsSync(from) && resolve(from)
+      const { name, version } = specs.manifests[id] = await packed(work, file || from, '--dry-run')
+      specs[id] = file || `${name}@${version}`
     }
   }
   await new Promise(r => model.listen(0, '127.0.0.1', r))
