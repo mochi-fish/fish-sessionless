@@ -86,7 +86,7 @@ Everything is optional.
 
 - She can always read her own drafts and follow them. This plugin controls what appears in the skill list by itself.
 - Only skills are covered, not `AGENTS.md`, memories or notes.
-- Paths are recognised by their text. A command that splits them up, or a script written first and run later, gets past the check. If she has full access to the computer she can also change the plugin or the DSH config.
+- Paths in commands are recognised by their text, so some are missed. If she has full access to the computer she can also change the plugin or the DSH config.
 - When a session works on another machine, skills in that machine's personal folders are neither visible nor listed. Project skills work.
 - Without this plugin, or if DSH skips it, DSH behaves as it always did: anything written to `~/.dsh/skills` takes effect. Drafts and approved copies do not.
 
