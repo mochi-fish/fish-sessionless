@@ -109,7 +109,7 @@ export function zhState(half, { worlds = 8, seed = 20261230 } = {}) {
     const docs = ordered.map((l, i) => {
       const id = `m${i}`
       if (l.tag) idOf.set(l.tag, id)
-      return { id, text: `${l.who}：${l.text}`, role: 'user', ts: Date.UTC(2026, 0, 1) + l.day * 86_400_000 + i * 60_000, sess: `day${l.day}` }
+      return { id, text: `${l.who}：${l.text}`, who: l.who, said: l.text, role: 'user', ts: Date.UTC(2026, 0, 1) + l.day * 86_400_000 + i * 60_000, sess: `day${l.day}` }
     })
     const map = (t) => idOf.get(t)
     out.push({ id: `${half}-${w}`, docs, qs: qs.map((q, i) => ({ id: `${half}-${w}-${i}`, q: q.q, type: q.type, gold: q.gold.map(map), ...(q.stale ? { stale: q.stale.map(map) } : {}) })) })

@@ -19,7 +19,7 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
-import { addContext, bestSpot, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, weighUnits } from './fact-rank.mjs'
+import { addContext, bestSpot, judge, nameParts, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, weighUnits, without } from './fact-rank.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
 export const DEFAULT_TZ_OFFSET_MIN = 540 // 0.2.6 以前建的库都按 UTC+9；新库按建库那台机器，存在库里（见 factTzOffsetMin）
@@ -2353,7 +2353,7 @@ function rankKeywords(rows, parsed) {
  * 先只取看得见的行号，数清每个词在看得见的行里出现几次，再决定哪几行列出来。
  * 词频要是按整张表数，群里的人问一句，翻出来的条数会随着别人私聊里有没有那个词变。
  */
-function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap }) {
+function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker }) {
   const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
   const containing = db.prepare(ftsUsesRowid(db)
     ? 'SELECT rowid AS n FROM facts_fts WHERE facts_fts MATCH ?'
@@ -2379,7 +2379,7 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   collect(uncovered(plan, new Map(units.map((u, i) => [u.key, df[i]]))))
 
   const total = Number(db.prepare('SELECT max(rowid) AS n FROM facts').get()?.n ?? 0)
-  const weights = weighUnits(units, df, total)
+  let weights = weighUnits(units, df, total)
   const candidates = []
   for (const hit of found.values()) {
     hit.has = units.map((_, i) => hit.has[i] === true)
@@ -2391,24 +2391,50 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const loaded = new Map()
   const rowStmt = db.prepare(`SELECT ${select}, 0.0 AS bm25_raw FROM facts f WHERE f.rowid IN (SELECT value FROM json_each(?))`)
   for (const row of rowStmt.all(JSON.stringify([...picked.keys()]))) loaded.set(row.row_no, row)
-  const rows = dedupeCrossSourceMirrors([...picked.keys()].map((n) => loaded.get(n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
+
+  // 问的是谁的事。说话人只看翻到的这些行里的，都是看得见的
+  const subject = subjectOf(parsed.asked, [...loaded.values()].map((row) => String(row.speaker)), asker)
+  const nameIn = (row) => subject?.who.get(String(row.speaker)) ?? ''
+  if (subject) {
+    // 存的原话里没有说话人的名字，名字在 speaker 那一栏：这个人说的每一行都算写着自己的名字
+    const parts = nameParts(units, plan.runs, subject.names)
+    const by = db.prepare(`SELECT count(*) AS n FROM facts f WHERE f.speaker = ? AND ${whereSql}`)
+    const spoken = [...subject.who].reduce((a, [speaker, name]) => a + (name ? Number(by.get(speaker, ...params).n) : 0), 0)
+    weights = without(weighUnits(units, df.map((d, i) => (parts[i] === 'name' ? d + spoken : d)), total), parts.map((p) => p === 'edge'))
+    // 对没对上要看问的那件事：光对上名字不算
+    const topic = without(weights, parts.map(Boolean))
+    const other = subject.names.length > 0 ? NOT_NAMED : NOT_ASKER
+    for (const [n, hit] of picked) {
+      const row = loaded.get(n)
+      if (!row) continue
+      const { relevant, whole } = judge(hit.has, topic)
+      const name = nameIn(row)
+      hit.about = subject.who.has(String(row.speaker)) || subject.names.some((x) => String(row.body).toLowerCase().includes(x)) ? 1 : other
+      const { share } = judge(hit.has.map((yes, i) => yes || (parts[i] === 'name' && name.includes(units[i].key))), weights)
+      Object.assign(hit, { share: share * hit.about, relevant, whole: whole && hit.about === 1 })
+    }
+  }
+  const order = [...picked.values()]
+  if (subject) order.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
+  const rows = dedupeCrossSourceMirrors(order.map((hit) => loaded.get(hit.n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
 
   const near = rows.slice(0, RANK_ROWS)
-  const own = scoreOwn(near, weights)
+  const own = scoreOwn(near.map((row) => (nameIn(row) ? { ...row, body: `${nameIn(row)} ${row.body}` } : row)), weights)
   const entries = near.map((row, i) => {
     const hit = picked.get(row.row_no)
     const check = scoreRunIntegrity(textOf(row), plan.runs, [], { strict: false })
     return {
       row, id: Number(row.row_no), channel: String(row.channel), ts: hit.ts, tf: own[i].tf,
-      base: own[i].own * (1 + 0.5 * check.exactRatio),
+      base: own[i].own * (1 + 0.5 * check.exactRatio) * (subject?.names.length === 0 ? hit.about : 1),
       share: hit.share, relevant: hit.relevant, whole: hit.whole,
     }
   })
   const nextStmt = db.prepare('SELECT rowid AS n FROM facts WHERE channel = ? AND ts >= ? AND tombstoned = 0 AND NOT (ts = ? AND rowid <= ?) ORDER BY ts ASC, rowid ASC LIMIT 1')
   addContext(entries, weights, (a, b) => Number(nextStmt.get(a.channel, a.ts, a.ts, a.id)?.n) === b.id)
+  if (subject) for (const e of entries) e.score *= picked.get(e.id).about
   const out = ({ row, ts, share, whole }, score) => ({ row, ts, share, score, coverage: Math.round(share * 100), partial: !whole })
   const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score))
-  if (plan.latest) preferLatest(ranked)
+  if (plan.latest || (plan.still && subject)) preferLatest(ranked)
   // 没细算的尾巴接在后面，彼此按对上的分量排，一样的新的在前
   const floor = ranked.reduce((m, r) => Math.min(m, r.score), 1)
   const tail = rows.slice(RANK_ROWS).map((row) => ({ ...picked.get(row.row_no), row })).filter((hit) => hit.relevant)
@@ -2558,7 +2584,7 @@ export function searchFacts(db, opts = {}) {
     let truncated
     let weights = null
     if (plan) {
-      const result = searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap })
+      const result = searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker: isStr(opts?.asker) ? normalizeSpeaker(opts.asker) : '' })
       scored = result.ranked
       truncated = result.truncated
       weights = result.weights

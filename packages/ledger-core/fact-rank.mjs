@@ -4,7 +4,8 @@
 // 问句不一样：答案经常是「问句在上一条、答句在下一条」，一句话里只剩一两个能对上的词。所以这里：
 //   1. 英文把词的各种写法都算上（painted / painting / paints 是一个词），不数 what / did / the 这类词；
 //   2. 上一条、下一条对上了这一条没说到的词时，这一条跟着加分；
-//   3. 同一段对话整体对得上时，段里的每一条都加分，按段里这些词有多密来加。
+//   3. 同一段对话整体对得上时，段里的每一条都加分，按段里这些词有多密来加；
+//   4. 问句里点了名、或者说了「我」时，这个人说的排在别人说的前面。
 //
 // 调用方只传读者看得见的行，词频也只数看得见的行：看不见的那些行有没有某个词，不能改变翻出来的是哪几条。
 
@@ -25,14 +26,18 @@ const EN_SENTENCE_WORDS = 4
 const ASKING_EN = /\?|^\W*(?:what|when|where|who|whom|whose|which|why|how|did|do|does|is|are|was|were|has|have|had|can|could|will|would|should|tell|remember)\b/i
 /** 问现状的词。 */
 const NOW_WORDS_ZH = /(?:现在|目前|如今|眼下|这阵子|最新(?![款版]))的?|最近(?:一次)?(?![的几])/
+/** 问的是有没有变过、那时候怎样、是哪一次：不能只给最新的。 */
+const PAST_ZH = /过|先后|前后|哪些|哪几|以前|之前|从前|原来|曾|最早|第一|当时|当初|那[次天时年]|时候|几月|几号|多久|为什么|谁/
+/** 问法里的零碎，不是要找的事。 */
+const FILLER_ZH = /先后|前后|总共|一共|分别|到底|究竟/
 const NOW_WORDS_EN = new Set(['now', 'currently', 'current', 'latest', 'nowadays'])
 /** 单独一个字时没有意思的字。 */
 const WEAK_CHARS = new Set(Array.from('的了是在也就都和吗呢吧啊呀嘛啦着过把被让给向从到与及我你他她它们有个这那哪么不很还又再会能要去来上下里'))
-const K1 = 1.2
+const K1 = 1
 const B = 0.75
 /** 上一条的分占得比下一条多：人先问、后答，答句常常不再重复问句里的词。 */
-const W_PREV = 0.7
-const W_NEXT = 0.4
+const W_PREV = 0.6
+const W_NEXT = 0.3
 const W_SESSION = 0.6
 /** 整句提问时，一行至少要对上一个「少见」的词：出现在库里不到这个比例（或不超过两行）的才算。 */
 const RARE_SHARE = 0.135
@@ -42,6 +47,10 @@ const MIN_SHARE = 0.1
 const WHOLE_SHARE = 0.5
 /** 对上的词到最全那条的这个比例，才算和它说的是同一件事。 */
 const LATEST_BAND = 0.75
+/** 点了名的：别人说的、又没提到这个人的，总分打这个折。 */
+export const NOT_NAMED = 0.7
+/** 说「我」的：别人说的打这个折，并且不再给前后的句子加分。对方的长回答常把问句里的词全说一遍，不压住会把「我」说的挤下去。 */
+export const NOT_ASKER = 0.4
 /** 同频道里隔得比这久就算另一段对话。 */
 const SESSION_GAP_MS = 3_600_000
 /** 只给对上分量最多的这么多条细算；其余的按分量排，接在它们后面。 */
@@ -53,6 +62,7 @@ const isAlnum = (c) => (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a)
 /**
  * 把问句拆成计分单位：中文按相邻两字，英文和数字按词。不是在提问时返回 null。
  * asked 是去掉排除词之后的原文，runs 是 parseFactQuery 切好的片段（「什么时候」之类已经去掉了）。
+ * latest 是问现状（现在住哪）；still 是没说「现在」、也没问从前的中文问句（小林住哪），点了名时也当成问现状。
  * singles 是单独的字：住在哪 / 起住大连 里的「住」只落在跨词的两字组合上，那两个组合都对不上时才用它（见 uncovered）。
  */
 export function planQuestion(asked, runs) {
@@ -92,21 +102,70 @@ export function planQuestion(asked, runs) {
         continue
       }
       // 「现在」问的是哪一次说的算数，不是要找写着「现在」的那句；「最近的地铁站」「最新款」里的不是
-      const parts = dropNow ? run.split(NOW_WORDS_ZH) : [run]
+      // 切词时句尾的「在」会被去掉，「小林现在怎么上班」切出来是「小林现」
+      const full = run.endsWith('现') && asked.includes(`${run}在`) ? `${run}在` : run
+      const parts = dropNow ? full.split(NOW_WORDS_ZH) : [run]
       if (parts.length > 1) latest = true
-      for (const part of parts) if (part) addCjk(part)
+      for (const part of parts.flatMap((x) => x.split(FILLER_ZH))) if (part) addCjk(part)
     }
     return { units: [...units.values()], singles: [...singles.values()], runs: kept }
   }
   let plan = build(true)
   // 去掉「最近」就什么都不剩（最近怎么样），那它自己就是要找的
   if (plan.units.length === 0 && plan.singles.length === 0) plan = build(false)
-  return { ...plan, latest }
+  return { ...plan, latest, still: chinese && words.length < runs.length && !PAST_ZH.test(asked) }
 }
 
 /** 哪些字没有着落：带着它的两字组合在看得见的行里一个都没有。hits 是 unitKey → 看得见的行数。 */
 export function uncovered(plan, hits) {
   return plan.singles.filter((u) => !u.unless.some((pair) => hits.get(pair) > 0))
+}
+
+/** 说话人在问句里叫什么：群友按昵称，主人按「主人」。一个字的、和虚词一样的不认，免得昵称叫「在」「May」的到处都是。 */
+function nameOf(speaker) {
+  if (speaker === 'owner') return '主人'
+  const nick = /^(?:member|guest|user):(.+)$/.exec(speaker)?.[1].trim().toLowerCase() ?? ''
+  return nick.length >= 2 && !EN_STOP_WORDS.has(nick) && !/^\d+$/.test(nick) ? nick : ''
+}
+
+const FIRST_PERSON = /我(?!们)|(?<![a-z])(?:i|me|my|mine|myself)(?![a-z])/i
+/** 你推荐过什么、what did you suggest：问的是对方说的，这时「我」不算数。 */
+const YOU_SAID = /你(?:之前|上次|当时|刚才)?(?:说|讲|提|推荐|建议|给我|教|写|列|发)|(?<![a-z])(?:did you|you(?:'ve|'d| have| had)?(?: also| previously| just)? (?:said|say|told|mentioned|recommended|suggested|gave|provided|listed|shared|wrote|described|explained|advised))(?![a-z])/i
+
+/**
+ * 问的是谁的事。speakers 是翻到的那些行的说话人；asker 是问话的人自己（「我」指谁），不知道就不给，「我」就不算数。
+ * 返回 { who: 说话人 → 名字（「我」的名字是空的）, names: 问句里出现的名字 }；没点名就返回 null。
+ */
+export function subjectOf(asked, speakers, asker) {
+  const text = asked.toLowerCase()
+  const who = new Map()
+  for (const speaker of new Set(speakers)) {
+    const name = nameOf(speaker)
+    if (!name) continue
+    const said = isCjk(name.charCodeAt(0)) ? text.includes(name) : new RegExp(`(?<![a-z0-9])${name.replace(/[^\w\s]/g, '\\$&')}(?![a-z0-9])`).test(text)
+    if (said) who.set(speaker, name)
+  }
+  if (asker && !who.has(asker) && FIRST_PERSON.test(text) && !YOU_SAID.test(text)) who.set(asker, '')
+  return who.size > 0 ? { who, names: [...new Set(who.values())].filter(Boolean) } : null
+}
+
+/**
+ * 每个单位跟名字是什么关系：'name' 是名字自己；'edge' 是骑在名字边上的两字组合（「小林先」里的「林先」），不成词，不算分；
+ * 其余是要找的事，记成 ''。
+ */
+export function nameParts(units, runs, names) {
+  const pairs = (t) => (t.length < 2 ? [t] : [t, ...Array.from({ length: t.length - 1 }, (_, i) => t.slice(i, i + 2))])
+  const words = new Set(names.flatMap((n) => n.split(/[^a-z0-9_-]+/)))
+  const own = (u) => (u.kind === 'c' ? names.some((n) => n.includes(u.key)) : words.has(u.key))
+  const topic = new Set(runs.flatMap((run) => names.reduce((parts, n) => parts.flatMap((x) => x.split(n)), [run]).flatMap(pairs)))
+  return units.map((u) => (own(u) ? 'name' : u.kind === 'c' && u.key.length > 1 && !topic.has(u.key) ? 'edge' : ''))
+}
+
+/** 去掉几个单位的分量。全去掉就等于什么都没问，那就照原样。 */
+export function without(weights, drop) {
+  const idf = weights.idf.map((x, i) => (drop[i] ? 0 : x))
+  const mass = idf.reduce((a, x) => a + x, 0)
+  return mass > 0 ? { ...weights, idf, rare: weights.rare.map((r, i) => r && !drop[i]), mass } : weights
 }
 
 /** 一个计分单位的 FTS5 写法。 */

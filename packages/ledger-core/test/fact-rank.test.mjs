@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ingestFacts, openFactStore, searchFacts } from '../fact-store.mjs'
 import { wordForms } from '../en-forms.mjs'
-import { addContext, planQuestion } from '../fact-rank.mjs'
+import { addContext, planQuestion, subjectOf } from '../fact-rank.mjs'
 
 const T0 = Date.UTC(2026, 10, 1)
 const MIN = 60_000
@@ -164,4 +164,47 @@ test('候选超过细算的条数时，后面的仍接在下面、不重不漏',
     }
   }
   assert.equal(seen.size, 700)
+})
+
+test('点了名：名字在说话人那一栏也算对上，本人说的排在别人说的前面，提到他的也算', () => {
+  const by = (who) => ({ speaker: `member:${who}`, readers: ['fish', 'owner', GROUP] })
+  const db = store([
+    [0, '我早上改喝豆浆了', by('小林')], [3000, '我早上改喝拿铁了', by('阿澈')], [6000, '小林早上又喝豆浆', by('南枝')], [9000, '下雨了', by('小林')],
+  ])
+  assert.deepEqual(bodies(find(db, '小林早上喝什么？')), ['小林早上又喝豆浆', '我早上改喝豆浆了', '我早上改喝拿铁了'])
+  // 光对上名字不算翻到，别人对全了也只算一部分
+  assert.ok(find(db, '小林的摩托车是什么牌子？').items.every((x) => x.partial))
+  assert.equal(find(db, '小林早上喝什么？').items[2].partial, true)
+})
+
+test('说「我」：给了问话的是谁才算数；问对方说过什么时不算', () => {
+  const lines = [[0, '我喜欢吃辣的火锅'], [1, '辣的火锅确实好吃，辣的锅底、辣的蘸料，火锅配什么都行', { speaker: 'fish', role: 'assistant' }]]
+  const first = (query, asker) => bodies(find(store(lines), query, { asker }))[0]
+  assert.equal(first('我喜欢吃什么火锅？', 'owner'), lines[0][1])
+  assert.equal(subjectOf('我喜欢吃什么火锅？', [], ''), null)
+  assert.equal(subjectOf('你推荐我吃什么火锅？', [], 'owner'), null)
+  assert.equal(subjectOf('What did you recommend for my trip?', [], 'owner'), null)
+  assert.deepEqual([...subjectOf('What is my plan for the trip?', [], 'owner').who.keys()], ['owner'])
+})
+
+test('认名字：一个字的、虚词、纯数字不认，字母要整词对上，叫「主人」就是主人', () => {
+  const who = (q, ...speakers) => [...(subjectOf(q, speakers, '')?.who.keys() ?? [])]
+  assert.deepEqual(who('在哪见过主人', 'member:在', 'owner', 'member:小满'), ['owner'])
+  assert.deepEqual(who('What may Jon want in 2024?', 'member:May', 'member:Jon', 'member:2024', 'member:Jonathan'), ['member:Jon'])
+  assert.deepEqual(who('A+B 说过什么', 'member:A+B', 'member:A'), ['member:A+B'])
+})
+
+test('点了名、没问从前：几次说法里新的在前；问从前的不动', () => {
+  const by = { speaker: 'member:小林' }
+  const db = store([[0, '我养了只猫，叫年糕', by], [30 * 1440, '我养了只猫，叫汤圆', by]])
+  assert.equal(bodies(find(db, '小林养的猫叫什么？'))[0], '我养了只猫，叫汤圆')
+  assert.equal(planQuestion('小林养的猫叫什么？', ['小林养', '猫叫']).still, true)
+  for (const q of ['小林以前养的猫叫什么？', '小林养过哪些猫？', '小林什么时候养的猫？', 'what is the cat called now?']) assert.equal(planQuestion(q, q.split(/[\s？?]+/).filter(Boolean)).still, false, q)
+})
+
+test('「现在」后面跟着怎么、哪里时也认得出来', () => {
+  const plan = planQuestion('小林现在怎么上班？', ['小林现', '上班'])
+  assert.equal(plan.latest, true)
+  assert.deepEqual(plan.units.map((u) => u.key), ['小林', '上班'])
+  assert.deepEqual(planQuestion('小林先后搬去哪些地方？', ['小林先后搬去']).units.map((u) => u.key), ['小林', '搬去'])
 })
