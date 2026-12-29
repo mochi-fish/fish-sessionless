@@ -215,8 +215,8 @@ async function show(get, apart = false, alone = false) { // 缺省是另开会�
   const { key } = await state()
   const stage = await get(`/fish-live/stage/${key}/events`) // 开着不读，就算舞台页连上了
   const started = await get('/fish-live/panel/start', alone ? { handoff: '检查', confirm: true } : { apart })
-  if ((apart || alone) && /^0\.2\./.test(report.dsh)) {
-    // 0.2 没有封会话要的接口，应该一开始就说清楚
+  if ((apart || alone) && /^0\.2\.[0-2]\b/.test(report.dsh)) {
+    // 0.2.2 和更早的没有封会话要的接口，应该一开始就说清楚
     const { error = '' } = started.status === 200 ? {} : await started.json()
     check(at('旧 DSH 封不住，开播前就拒绝'), error.includes('太旧'), error)
     await get('/fish-live/panel/stop', {})
