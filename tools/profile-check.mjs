@@ -168,8 +168,8 @@ function check (profile, version) {
     }
     const file = join(root, 'config.json')
     const tools = existsSync(file) ? json(file, 'dsh-fish config.json').tools : null
-    // dsh-fish 1.4.7 起会问插件要工具名，会答的插件不用手填名单
-    const asks = since(fish, '1.4.7') && tools?.fromPlugins !== false
+    // dsh-fish 1.4.7 起能问插件要工具名，会答的插件不用手填名单；这个开关缺省是关的，明确打开了才算
+    const asks = since(fish, '1.4.7') && tools?.fromPlugins === true
     const wanted = [...(active.has(tc) && !(asks && since(tc, '1.1.14')) ? ['compress', 'search_context', 'decompress'] : []),
       ...(active.has(bridge) && !(asks && since(bridge, '0.3.0')) ? ['im_send'] : [])]
     const missing = wanted.filter(n => !tools?.allow?.includes(n))
