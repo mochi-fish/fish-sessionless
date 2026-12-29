@@ -23,6 +23,7 @@ const ownerOnly = (home) => [
   // 她家里和主人电脑上的文件
   ['read', { file_path: join(home, 'notes', 'a.md') }], ['grep', { pattern: '热干面', path: home }], ['glob', { pattern: '**/*.md', path: home }],
   ['write', { file_path: join(home, 'notes', 'a.md'), content: '改掉' }], ['edit', { file_path: join(home, 'notes', 'a.md') }],
+  ['qq', { action: 'upload_group_file', params: { group_id: GROUP, file: join(home, 'notes', 'a.md'), name: 'a.md' } }],
   // 主人的屏幕、耳朵、桌面
   ['screen_look', {}], ['hear_recent', {}], ['mouth_say', { text: '喂' }], ['mcp__wincu__windows_computer_use_screenshot', {}], ['mcp__wincu__windows_computer_use_type_text', { text: '喂' }],
   // 替主人发东西、装东西、定闹钟

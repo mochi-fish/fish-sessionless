@@ -69,9 +69,13 @@ const boot = async (tag) => {
   const l = {}; const effects = []; const registered = new Map()
   const tools = { guard: () => () => {}, restrict: () => () => {}, view: () => ({ visible: new Map(), restrictableNames: new Set() }), get: () => undefined, register: () => () => {} }
   const ctx = { tools, get: (n) => (n === 'sessionController' ? sc : undefined), on: (ev, fn) => { (l[ev] ??= []).push(fn) }, effect: (fn) => effects.push(fn()), logger: { warn: (m) => console.log('  WARN', m) } }
+  const hooked = async () => (await import(pathToFileURL(join(lib, 'bridge.js')).href)).ChatBridge.prototype.dispatchFollowup
+  const before = await hooked()
   const mod = await import(pathToFileURL(pluginPath).href + '?t=' + realNow() + tag)
   mod.apply(ctx)
   await sleep(80)
+  // 第二次起，原型上已经是上一份桥换的方法，下面那个等法马上就返回。要等到这一份也换上，不然接下来的话还是上一份在记
+  for (const end = realNow() + 5000; await hooked() === before && realNow() < end;) await sleep(10)
   await (await import('./_lib/attach.mjs')).waitOnebotAttached() // 等桥真接上 onebot（慢的机器上固定睡几十毫秒不够；没有假 onebot 时马上返回）
   const a = { session: { id: 'session-main', header: { cwd: FISH } } }
   a.ctx = { tools: { ...tools, register: (t) => registered.set(t.name, t) }, on: () => {} }
