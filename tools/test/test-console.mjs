@@ -144,6 +144,36 @@ test('旧版 dsh-fish 只登记在「设置」里：收进来；它升上来自�
   assert.match(words(b.screen()), /大肥鱼：now/)
 })
 
+test('窗口藏起来就停表，不空转；露出来马上读，几个地方一起看只读一次', async t => {
+  const timers = new Map()
+  t.mock.method(globalThis, 'setTimeout', (f, ms) => { const id = timers.size + 1; timers.set(id, { f, ms }); return id })
+  t.mock.method(globalThis, 'clearTimeout', id => { if (timers.has(id)) timers.get(id).off = true })
+  const due = () => [...timers.values()].filter(x => !x.off)
+  const b = browser()
+  const page = b.world.document = Object.assign(new EventTarget(), { hidden: true })
+  const turn = hidden => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')) }
+  const { shell } = b.install(fish)
+  let reads = 0
+  const news = shell.feed(async () => ++reads)
+  const offs = [news.subscribe(() => {}, 5000), news.subscribe(() => {}, 60_000)]
+  assert.equal(due().length, 0, '打开时就在后台：一个表都不开')
+  turn(false)
+  assert.deepEqual(due().map(x => x.ms), [0], '露出来，一次都没读过就马上读')
+  const [first] = due(); first.off = true
+  await first.f()
+  assert.equal(reads, 1)
+  assert.equal(due().length, 1)
+  assert.ok(due()[0].ms > 4000 && due()[0].ms <= 5000, '按最勤的那个来')
+  turn(true)
+  assert.equal(due().length, 0, '又藏起来，表停了')
+  turn(false)
+  assert.equal(due().length, 1)
+  for (const off of offs) off()
+  assert.equal(due().length, 0)
+  turn(true); turn(false)
+  assert.equal(due().length, 0, '没人看了，露出来也不读')
+})
+
 test('抄进各插件的那份，和原件一样', () => {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('../console-sync.mjs', import.meta.url)), '--check'], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
