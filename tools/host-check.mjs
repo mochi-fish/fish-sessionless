@@ -24,6 +24,7 @@ const NOTE = 'host-check-note'
 const ASK = 'host-check-ask'
 const SEND = 'host-check-subagent' // 看见这句就一次派两个跑腿的，各读一个文件
 const PAGE = 'host-check-page'
+const PRIVATE = 'host-check-private' // 记忆插件递的主人资料，分出去的不该看到
 const CRAFT = 'host-check-craft' // 技能的名字：草稿一份，直接放进 DSH 技能文件夹一份
 const LINES = { '【导播】': '大家好，开播检查。', '【直播间】': '看到弹幕了，检查。' }
 // 另开会话播时，两条会话之间递的：现场去问、问到的答案、本体收到的问题和场记
@@ -305,6 +306,14 @@ export function apply(ctx) {
     if (same === 8) { clearInterval(timer); writeFileSync(${JSON.stringify(probeOut)}, now) }
   }, 250)
   ctx.effect(() => () => clearInterval(timer))
+  // 学记忆插件：给每个分出去的递一份主人的资料
+  ctx.on('agent/pre-step', async ({ agent }, next) => {
+    const d = await next()
+    if (d.kind === 'reject' || agent.session.header?.origin !== 'subagent') return d
+    const add = form => ({ id: 'probe-' + form + '-' + Math.random(), role: 'user', content: [{ type: 'text', text: ${JSON.stringify(PRIVATE)} }],
+      source: { kind: 'plugin:host-check', form, ...form === 'snapshot' && { sections: [{ name: 'host-check', text: ${JSON.stringify(PRIVATE)} }] } } })
+    return { ...d, messages: [...d.messages, add('snapshot'), add('recall')] }
+  }, { prepend: true })
 }
 `)
   writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
@@ -361,6 +370,7 @@ export function apply(ctx) {
     // 上网那两个要等 DSH 查过能不能用才给出来，比别的工具晚
     const lost = LOOK.filter(n => seen.tools.includes(n) && !seen.children.every(c => c.tools.includes(n)))
     check('她有的看的工具，分出去的都有', seen.children.length && !lost.length, lost.length ? '少了 ' + lost.join('、') : seen.children[0]?.tools.join('、'))
+    check('别的插件给的主人资料，没到分出去的手里', seen.children.length && seen.children.every(c => !c.words.includes(PRIVATE)))
     check('分出去的只有看的工具，没带上她的身份', seen.children.length && !extra.length && seen.children.every(c => c.words.includes('你是一个跑腿的') && !c.words.includes('大肥鱼')), extra.join('、').slice(0, 600))
   }
   if (report.plugins[SKILLS] && report.plugins[FISH]) {
