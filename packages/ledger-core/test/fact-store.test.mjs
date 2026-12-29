@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { spawnSync } from 'node:child_process'
 import {
   FACT_SCHEMA_VERSION,
   openFactStore,
@@ -31,6 +33,9 @@ import {
   computeUtteranceStrippedHash,
   loadOrCreateFactHmacKey,
   toKeyedPrivateChannel,
+  localTzOffsetMin,
+  factTzOffsetMin,
+  tzLabel,
 } from '../fact-store.mjs'
 import {
   scanStateDrift,
@@ -1477,5 +1482,86 @@ describe('drift-scanner：零代写离线状态失步查证与常驻地图', () 
     assert.deepEqual(redundant[0].items.map((x) => x.id), ['n-dup-1', 'n-dup-2'])
     assert.equal(redundant[1].kind, 'belief')
     assert.deepEqual(redundant[1].items.map((x) => x.id), ['b-dup-1', 'b-dup-2'])
+  })
+})
+
+describe('fact-store：时区存在库里，写和读用同一个（0.2.6）', () => {
+  const owner = { audience: { mode: 'owner' } }
+  const fact = (ts, id = 'tz-1') => ({ factId: id, seq: 1, refId: 'm-' + id, ts, channel: 'qq:private', speaker: 'owner', role: 'user', kind: 'utterance', body: '窗台上的薄荷发芽了', readers: ['fish', 'owner'] })
+  const dayOf = (file) => {
+    const db = openFactStore(file, { readOnly: true })
+    try { return db.prepare('SELECT day_key FROM facts').get().day_key } finally { db.close() }
+  }
+  // 11 月 1 日 19:30（UTC）：UTC+9 是 2 日 04:30，已经过了换日；UTC-5 是 1 日 14:30
+  const TS = Date.parse('2026-11-01T19:30:00.000Z')
+
+  test('新库记建库那台机器的时区；谁都不传，写的 day_key 和按日期查的界也对得上', () => {
+    const file = path.join(TMP, 'tz-new.db')
+    const mod = new URL('../fact-store.mjs', import.meta.url).href
+    // 在另一个时区的进程里建库、写一条，不传时区（桥就是这样写的）
+    const code = `import { appendTurnFacts, appendTurnFactsAsync, closeFactSqlWorkers } from ${JSON.stringify(mod)}
+await appendTurnFactsAsync(process.argv[1], { facts: [${JSON.stringify(fact(TS))}] })
+appendTurnFacts(process.argv[2], { facts: [${JSON.stringify(fact(TS))}] })
+closeFactSqlWorkers()`
+    const sync = path.join(TMP, 'tz-new-sync.db')
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, file, sync], { env: { ...process.env, TZ: 'America/Bogota' }, encoding: 'utf8', timeout: 60_000 })
+    assert.equal(r.status, 0, r.stderr)
+    for (const f of [file, sync]) {
+      assert.equal(dayOf(f), '2026-11-01', f)
+      const db = openFactStore(f, { readOnly: true })
+      try {
+        assert.equal(factTzOffsetMin(db), -300, f)
+        // 这边的进程在别的时区，查的时候照库里的算
+        assert.equal(searchFacts(db, { query: '薄荷', since: '2026-11-01', until: '2026-11-01', ...owner }).totalMatched, 1)
+        assert.equal(searchFacts(db, { query: '薄荷', since: '2026-11-02', until: '2026-11-02', ...owner }).totalMatched, 0)
+        assert.equal(aggregateFacts(db, { mode: 'count', since: '2026-11-01', until: '2026-11-01', ...owner }).summary.total, 1)
+      } finally {
+        db.close()
+      }
+    }
+  })
+
+  test('0.2.6 以前建的库没记时区：读按 540，接着写也按 540 并补记，不会改成本机的', () => {
+    const file = path.join(TMP, 'tz-old.db')
+    openFactStore(file, { tzOffsetMin: -300 }).close()
+    const raw = new DatabaseSync(file)
+    raw.exec("DELETE FROM meta WHERE k = 'tz_offset_min'")
+    raw.close()
+    const ro = openFactStore(file, { readOnly: true })
+    assert.equal(factTzOffsetMin(ro), 540)
+    ro.close()
+    const code = `import { appendTurnFacts } from ${JSON.stringify(new URL('../fact-store.mjs', import.meta.url).href)}
+appendTurnFacts(process.argv[1], { facts: [${JSON.stringify(fact(TS))}] })`
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, file], { env: { ...process.env, TZ: 'America/Bogota' }, encoding: 'utf8', timeout: 60_000 })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(dayOf(file), '2026-11-02')
+    const db = openFactStore(file)
+    try {
+      assert.equal(db.prepare("SELECT v FROM meta WHERE k = 'tz_offset_min'").get().v, '540')
+      ingestBeliefs(db, [{ beliefId: 'b-tz', ts: TS, body: '薄荷喜欢晒太阳', readers: ['fish', 'owner'] }])
+      assert.equal(db.prepare('SELECT day_key FROM beliefs').get().day_key, '2026-11-02')
+    } finally {
+      db.close()
+    }
+  })
+
+  test('再打开不改已经记下的；建库时给了时区就记那个，写得不对的当没给', () => {
+    const file = path.join(TMP, 'tz-keep.db')
+    openFactStore(file, { tzOffsetMin: 330 }).close()
+    const db = openFactStore(file, { tzOffsetMin: 60 })
+    assert.equal(factTzOffsetMin(db), 330)
+    db.close()
+    for (const bad of [900, 1.5, 'x', null]) {
+      const mem = openFactStore(':memory:', { tzOffsetMin: bad })
+      assert.equal(factTzOffsetMin(mem), localTzOffsetMin(), String(bad))
+      mem.close()
+    }
+    const rec = path.join(TMP, 'tz-reconcile.db')
+    reconcileFactStore(rec, { facts: [fact(TS)] }, { tzOffsetMin: -300 })
+    assert.equal(dayOf(rec), '2026-11-01')
+  })
+
+  test('tzLabel：整点、半点、零、往西', () => {
+    assert.deepEqual([540, 330, 0, -210, -300].map(tzLabel), ['UTC+9', 'UTC+5:30', 'UTC', 'UTC-3:30', 'UTC-5'])
   })
 })

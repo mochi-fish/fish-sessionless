@@ -307,6 +307,38 @@ describe('openWriter 打不开时什么都不写', () => {
     const ok = mkRoot('bommeta', { meta: '\ufeff' + JSON.stringify(META) })
     assert.equal(C.readMeta(ok)?.epoch, 1, 'BOM 去掉以后照读')
   })
+  test('主人没有 QQ：qqPrivate 明写 null 就是一本好账，漏写、写成别的照旧不认（0.2.6）', () => {
+    const root = mkRoot('noqq', { meta: JSON.stringify({ ...META, owner: { qqPrivate: null } }) })
+    const w = W({ root, now: clock().now })
+    assert.equal(w.state().state, 'on')
+    assert.equal(w.meta.owner.qqPrivate, null)
+    w.close('test')
+    for (const owner of [{}, { qqPrivate: '' }, { qqPrivate: 0 }, { qqPrivate: false }, null]) {
+      assert.equal(C.readMeta(mkRoot('noqqbad', { meta: JSON.stringify({ ...META, owner }) })), null, JSON.stringify(owner))
+    }
+    // 这样的账里没有主人的 QQ 私聊：哪个号的私聊都按那个聊天算，不会当成主人；桌面和 Telegram 的主人照认
+    const cls = (o) => C.classifyUserMessage(KEY, { ownerPseudo: null, ...o })
+    const dm = cls({ rpcId: 'sys-im-qq-1794000000000-1-m', blocks: '（QQ 私聊 · qq:private:' + OWNER_QQ + '）\nx' })
+    assert.deepEqual(dm.readers, ['fish', 'qq:private:' + OWNER])
+    assert.deepEqual(cls({ sourceKind: 'user', clientTimeZone: 'Asia/Tokyo' }).readers, ['fish', 'owner'])
+    assert.deepEqual(cls({ rpcId: 'sys-im-telegram-1794000000000-1-a', blocks: '（Telegram 私聊 · telegram:owner）\nx' }).readers, ['fish', 'owner'])
+  })
+  test('ownerMatches：两边都没有 QQ 才算对得上，只有一边有就不是同一本账（0.2.6）', () => {
+    const book = { owner: { qqPrivate: OWNER } }
+    const noQq = { owner: { qqPrivate: null } }
+    assert.equal(C.ownerMatches(KEY, book, OWNER_QQ), true)
+    assert.equal(C.ownerMatches(KEY, book, GROUP_QQ), false)
+    for (const none of ['0', '', null, undefined]) {
+      assert.equal(C.ownerMatches(KEY, noQq, none), true, String(none))
+      assert.equal(C.ownerMatches(KEY, book, none), false, '账本有、身份没有：' + String(none))
+    }
+    assert.equal(C.ownerMatches(KEY, noQq, OWNER_QQ), false, '身份有、账本没有')
+    for (const bad of [null, undefined, {}, { owner: null }, { owner: {} }]) {
+      assert.equal(C.ownerMatches(KEY, bad, '0'), false)
+      assert.equal(C.ownerMatches(KEY, bad, OWNER_QQ), false)
+    }
+    assert.equal(C.ownerMatches(null, book, OWNER_QQ), false, '没有盐')
+  })
   test('salt 缺 / 坏 → off/no-salt；没有键时写者不写、不退回裸 sha256', () => {
     for (const s of [false, 'xyz', SALT_HEX.toUpperCase(), SALT_HEX.slice(1), SALT_HEX + '\n\n', ' ' + SALT_HEX, SALT_HEX + '\r\n']) {
       const root = mkRoot('badsalt', { salt: s })
@@ -1442,7 +1474,8 @@ describe('信封、门、读者', () => {
     // 6、7、8
     assert.deepEqual(pick(cls({ sourceKind: 'fish-wake' })), ['self', 'dsh-fish', 'dsh-fish', ['fish'], 'rule'])
     assert.deepEqual(pick(cls({ sourceKind: 'schedule' })), ['self', 'fish', 'host', ['fish'], 'rule'])
-    for (const k of ['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'retry']) {
+    for (const k of ['time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'retry',
+      'plan-mode', 'ptc-mode', 'compact-checkpoint', 'user-approval', 'skill-invocation', 'cordis-host-runner']) {
       const h = cls({ sourceKind: k })
       assert.deepEqual([...pick(h), h.derived, h.foreign], ['host', 'host', 'host', ['fish'], 'rule', null, false], k)
     }
@@ -1455,7 +1488,8 @@ describe('信封、门、读者', () => {
     assert.equal(cls({ sourceKind: 'plugin:nowledge-mem', rpcId: 'sys-im-qq-1794000000000-10-a', blocks: '（主人 · qq:private:' + OWNER_QQ + '）\nx' }).origin, 'route', '路由来的先认')
     assert.equal(cls({ sourceKind: 'user', clientTimeZone: 'Asia/Tokyo' }).derived, null)
     // 第 8 行只认列出的名字：别的 plugin: 来源（含 onebot 直接送进旧群会话的）落到 10，按最严；名字里只是带 nowledge 的不算
-    for (const k of ['plugin:foo', 'plugin:dsh-onebot', 'plugin:', 'plugin', 'time-context-x', 'x-nowledge', 'Plugin:nowledge-mem']) {
+    for (const k of ['plugin:foo', 'plugin:dsh-onebot', 'plugin:', 'plugin', 'time-context-x', 'x-nowledge', 'Plugin:nowledge-mem',
+      'agent-message', 'subagent-settled', 'session-auto-resume', 'user-question-reply']) {
       const u = cls({ sourceKind: k })
       assert.deepEqual([...pick(u), u.derived], ['unknown', 'unknown', null, ['fish'], 'strictest', null], k)
     }

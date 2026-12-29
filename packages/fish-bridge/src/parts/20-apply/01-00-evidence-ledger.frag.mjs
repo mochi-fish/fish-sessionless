@@ -55,7 +55,7 @@
   let ledgerCore = null // 核心模块（载入成功、版本对了才有）
   let ledgerW = null // 写者（openWriter 的结果；state 不一定是 on）
   let ledgerRootDir = null // 算出来的根；路径挡板也挡它
-  let ledgerOwner = null // 主人的私聊的假名（和 meta.json 的 owner.qqPrivate 核过）
+  let ledgerOwner = null // 主人的私聊的假名（和 meta.json 的 owner.qqPrivate 核过）；主人没有 QQ 是 null
   let ledgerCacheKey = null
   let ledgerCache = new WeakMap() // 消息对象 → 摘要（宿主在请求之间复用冻结过的消息对象）
   let ledgerToolCache = new WeakMap() // tools / toolHistory 对象 → { tools, toolhist }
@@ -120,15 +120,14 @@
     ledgerPrev.clear()
     ledgerOwner = null
     if (key === null) return null
-    const mine = ledgerCore.pseudoId(key, 'qq:private', REACH_CHAT.replace(/^private:/, ''))
-    if (mine === null || mine !== ledgerW.meta?.owner?.qqPrivate) {
+    if (!lbLedgerOwnerOk(ledgerCore, key, ledgerW.meta)) {
       const w = ledgerW
       ledgerW = null
       try { w.close('owner-mismatch') } catch { /* 不抛*/ }
       ledgerSet('off', 'owner-mismatch')
       return null
     }
-    ledgerOwner = mine
+    ledgerOwner = LB_OWNER_KNOWN ? ledgerCore.pseudoId(key, 'qq:private', OWNER_QQ) : null
     return key
   }
   const ledgerOn = () => {

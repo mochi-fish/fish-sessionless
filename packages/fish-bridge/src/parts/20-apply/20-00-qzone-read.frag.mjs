@@ -559,11 +559,11 @@
   if (!LB_FEAT.qzoneRead && !LB_FEAT.qzoneWrite) { /* 第 54 条：QQ 空间两样都关着，不试探*/ } else if (typeof ctx.effect === 'function') ctx.effect(startQzoneProbe, 'local-bridge.qzone-probe')
   else ctx.on('dispose', startQzoneProbe())
   const addQzoneTool = (agent) => {
-    if (LB_FEAT.qzoneRead) { try { agent.ctx.tools.register(qzoneTool) } catch (err) { warn(`${QZONE_TOOL} 注册失败：${err?.message ?? err}`) } } // 第 54 条
-    if (LB_FEAT.qzoneWrite) { try { agent.ctx.tools.register(qzoneWriteTool) } catch (err) { warn(`${QZONE_WRITE_TOOL} 注册失败：${err?.message ?? err}`) } }
+    if (LB_FEAT.qzoneRead) { try { regTool(agent, qzoneTool) } catch (err) { warn(`${QZONE_TOOL} 注册失败：${err?.message ?? err}`) } } // 第 54 条
+    if (LB_FEAT.qzoneWrite) { try { regTool(agent, qzoneWriteTool) } catch (err) { warn(`${QZONE_WRITE_TOOL} 注册失败：${err?.message ?? err}`) } }
   }
   const addQqHistoryTool = (agent) => {
-    try { agent.ctx.tools.register(qqHistoryTool) } catch (err) { warn(`${QQ_HISTORY_TOOL} 注册失败：${err?.message ?? err}`) }
+    try { regTool(agent, qqHistoryTool) } catch (err) { warn(`${QQ_HISTORY_TOOL} 注册失败：${err?.message ?? err}`) }
   }
   const groupBlock = (lines) => qqIndentLines(lines.map(groupLine).join('\n'))
   const markShown = (gid, seq) => {

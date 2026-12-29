@@ -18,11 +18,10 @@
   "proactiveChats": [
     { "channel": "qq", "chat": "private:10001" }
   ],
-  "mainSession": { "by": "fish-home", "file": "~/.dsh-fish/home.json" },
+  "mainSession": { "by": "fish-home" },
   "ledgerRoot": "~/.dsh-fish-ledger",
   "bridge": {
     "$comment": "只有装了桥（@mochi-fish/fish-bridge）才用得上这一段；不写就是功能全关。",
-    "profile": "desktop",
     "ownerLabel": { "fallback": "主人" },
     "groups": { "allow": ["30001", "30002"], "example": "30001", "nameTrigger": "大肥鱼" },
     "helper": { "model": { "provider": "example-provider", "model": "example-model" } },

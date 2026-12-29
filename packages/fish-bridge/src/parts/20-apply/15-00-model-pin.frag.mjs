@@ -471,7 +471,7 @@
     const tool = channels.get('telegram')?.tool
     const agent = telegramAgent
     if (!tool || !agent || detachTelegramTool) return
-    detachTelegramTool = agent.ctx.tools.register({
+    detachTelegramTool = regTool(agent, {
       ...tool,
       execute(args, exec) {
         if (agent !== telegramAgent || exec?.agent !== agent || !isMainAgent(agent) || channels.get('telegram')?.tool !== tool) {
@@ -484,20 +484,27 @@
       },
     })
   }
+  // 桥卸了、停了以后，fish-telegram 手里还拿着这一份的接口：不再收，那几条的编号它不往前记，等新的一份桥起来再递
+  let telegramGone = false
+  if (typeof ctx.effect === 'function') ctx.effect(() => () => { telegramGone = true }, 'local-bridge.telegram')
+  else ctx.on('dispose', () => { telegramGone = true })
   const attachTelegram = (adapter) => {
     if (!routerOn || channels.has('telegram')) return false
     channels.set('telegram', adapter)
     addTelegramTool()
     return {
-      ready: () => mainSessionId() !== null && typeof ctx.get?.('sessionController')?.prompt === 'function',
+      gone: () => telegramGone,
+      ready: () => !telegramGone && mainSessionId() !== null && typeof ctx.get?.('sessionController')?.prompt === 'function',
       receive: async (text, picture, group, context = {}) => {
+        if (telegramGone) return false
         if (await debounceHooks.holdTelegram({ text, picture, group, context, messageKey: adapter.messageKey })) return true // 第 55 条
+        if (telegramGone) return false // 存图的工夫里卸了
         return route({
           channel: 'telegram', chat: group?.chat ?? 'owner', role: group ? 'member' : 'admin', label: telegramLabel(group, context.id),
           text, picture, group, telegram: { ...context, messageKey: adapter.messageKey }, others: !!context.foreign,
         })
       },
-      receiveGuest: (text, id, speakerName, context) => route({
+      receiveGuest: async (text, id, speakerName, context) => !telegramGone && route({
         channel: 'telegram', chat: 'private:' + id, role: 'member', label: 'Telegram 访客私聊 · 这条编号 ' + context.id,
         text, others: !!context.foreign,
         telegram: { ...context, guest: { speakerId: 'telegram:' + id, speakerName }, messageKey: adapter.messageKey },

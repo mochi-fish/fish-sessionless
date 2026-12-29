@@ -6,9 +6,9 @@
 
 陪伴体「大肥鱼」用的 DSH 插件：把她在各处收到的话送进**同一条会话**，给每条话标上是谁说的，在她用工具之前替门把一道关，把她说的话按原样发回去，并且在请求发给模型之前做几处必要的改写。
 
-[fish-sessionless](https://github.com/mochi-fish/fish-sessionless) 的其它包（身份配置、证据账、受众判定、门的插件）单独装都拼不成能聊天的系统，缺的就是这一块。
+[fish-sessionless](https://github.com/mochi-fish/fish-sessionless) 的别的插件各自单独也能用；要把 QQ、Telegram 上的话送进她这一条会话，就得有它。
 
-> **状态：早期（0.2.x）。** 接口、配置和状态文件的格式都还会变，没有版本承诺。改动记录见 [CHANGELOG.md](./CHANGELOG.md)。
+> 还在早期：接口、配置和状态文件的格式会变，变了写在 [CHANGELOG.md](./CHANGELOG.md) 里，没有长期不变的承诺。每天自动在几个 DSH 版本上、在 Linux 和 Windows 上把整套装起来跑一遍，用的是假模型。真的 QQ、Telegram 账号不在这个检查里，macOS 没试过。
 
 ## 它做什么
 
@@ -17,7 +17,7 @@
 | [会话与路由](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | 所有渠道的话进她一条会话；标作者；防抖；请求期改写 | 开 |
 | [群](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | 群里的近况、戳一戳、引用里的图、每个群的开关、撤回、群信箱 | 开（群信箱关） |
 | [QQ 适配](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | 表情包发真图、收图、`im_send` 的几种发法、`qq` 操作工具、QQ 空间 | 开（QQ 空间关） |
-| [和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | 身份段和叫醒段改实话、主动找主人、夜里那一轮、卡片、便条 | 大部分开 |
+| [和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | 身份段和叫醒段改实话、便条；接了 QQ 时还有主动找主人、夜里那一轮、卡片转到 QQ | 大部分开 |
 | [门与证据账](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/gate-and-ledger.md) | 证据账、门的桥这一侧、路径门、网址先解析再判、撤回墓碑、heard | 开，门缺省 `enforce` |
 | [记忆指路](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/memory-pointers.md) | `qq_history`、旧话去哪翻、相对日期、时间目录、答前递旧话 | 部分开 |
 | [可选活动](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/activities.md) | 我的世界、杀戮尖塔 2、VRChat、豆包画图 | 关 |
@@ -29,47 +29,64 @@
 
 ## 要什么
 
-- Node.js 22 或更新。
-- 这份源码的 DSH 范围是 `0.2.1-rc.4` 或 `>=0.2.2-rc.5 <0.5.0`，覆盖 0.3.x 和 0.4.x。已安装的旧包可能仍有较窄的上界。用实际的 Harness 版本做[安装与迁移检查](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md)。
-  0.2.2-rc.5 的网页服务不认路由上写的 `auth`，也不把认出来的 peer 交给接口：审批面板的接口这时由桥自己调宿主的 `connection.admit` 认（rc.5 就有），放行的规矩和 alpha 上一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。
-  rc.5 上验过：真的 rc.5 CLI 按 `engines.dsh` 放行安装；桥能加载、钩子都触发、门的自检过、能跑完一轮（[#1](https://github.com/mochi-fish/fish-sessionless/issues/1)）；面板的接口不带凭据回 401，带主人的浏览器凭据回 200，带着凭据但 Origin 是别处的回 403。
-  更早的 0.2.2-rc.x 没验过，想试：`dsh plugin --profile <名字> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 以后再 `add`，自担风险。
-- [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 或更新：她本体。桥认它的段名、叫醒行、工具说明，读它的几份内部模块。
-- [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 或更新：要接 QQ 就要它，还有一个 OneBot v11 的实现。桥要靠它给每条 QQ 消息套的信封（`<user_message …>`）分出说话的人自己的字。它的平常话格式（`promptStyle: 'plain'`）要 0.11.1 起，桥两种格式都认。
-- 共用身份配置（`@mochi-fish/config` 的 schema 2）：告诉桥主人是谁。没有也能起，只是没有主人（见下面「没配置时」）。
-- 门的主判在另一个 DSH 插件 [`@mochi-fish/fish-ledger`](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger)；桥是同一张表的兜底。两样都装。
+- DSH：`0.2.1-rc.4`，或 `>=0.2.2-rc.5 <0.5.0`，包括 0.3.x 和 0.4.x。不在范围里的，宿主会跳过整个插件。
+- Node：桌面版自带，不用管。npm 装的 DSH 看它自己的要求（0.4 要 24.22.3 起的 24，或者 26.13.1 起），桥没有别的要求。
+- [dsh-fish](https://github.com/mochi-fish/dsh-fish)：她本体，没有它桥不知道哪条会话是她。1.0 起能用，建议用最新的：1.4.7 起，桥带来的工具她直接能用（更早的要手填，见下面「和别的插件怎么搭」）。
+- 要接 QQ：[dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 或更新，还有一个 OneBot v11 的实现。它的平常话格式（`promptStyle: 'plain'`）要 0.11.1 起，桥两种格式都认。不接 QQ 就不用装，桥在日志里记一句就过去了。
+  **DSH 0.4 上**：dsh-onebot-qq 最新版（写这一段时是 0.12.1）还没声明支持 0.4。新装时命令行会拒绝，并印出一条写好版本号的 `allow-version` 命令，照着运行一次再 `add`。从 0.3 升到 0.4 的，宿主会不声不响地跳过它，QQ 就没反应，也是同样办。这个组合我们没有完整验过。只用 Telegram 的，装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme) 就行。
+- 身份配置（`@mochi-fish/config` 的 schema 2）：告诉桥主人是谁。没有也能起，只是没有主人（见下面「没配置时」）。
+
+更老的 DSH：0.2.2-rc.5 的网页服务不认路由上写的 `auth`，审批面板的接口由桥自己调宿主的 `connection.admit` 认人，放行的规矩一样（见[教学与面板](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md)）。更早的 0.2.2-rc.x 没验过，想试就先运行 `dsh plugin --profile <你的 profile> allow-version "@mochi-fish/fish-bridge@<版本>" --dsh-version <你的 DSH 版本> --accept-risk` 再 `add`，风险自己担。
 
 可选的（每样对应一个缺省关的功能）：dsh-meme、dsh-memewiki、dsh-doubao-painter、nowledge-mem-deepseek-harness、dsh-computer-use-win、dsh-watch-together、dsh-bili-humanism、压缩代理（[trillion-context](https://github.com/mochi-fish/trillion-context)，billion-context 的陪伴向 fork；原版 billion-context 也能用）。VRChat 还要另外装身体和动作服务器（见下面「身体要另外装」），门要 `@mochi-fish/audience` ≥ 1.4.4。
 
 ## 装
 
-DSH 停着的时候做。
-
-1. 装包：
+1. 装包，然后重启 DSH：
 
    ```bash
-   dsh plugin --profile desktop add @mochi-fish/fish-bridge
+   dsh plugin --profile <你的 profile> add @mochi-fish/fish-bridge
    ```
 
-2. 在 profile 的 `cordis.patch.yml` 里手加一行 insert（这个包**不会**自己加：桥会改她会话的系统提示、每次请求的历史和发出去的消息，装上就生效太重）：
+   桌面版的 profile 叫 `desktop`，在 DSH 的「插件 → 添加插件」里填包名，或者用桌面版自带的那个 `dsh`。npm 装的 DSH 一般叫 `web`。**所有插件要装进同一个 profile**，装在两处的互相看不见。
+
+   装上就在跑，不用再手写一行。只想先装着、不让它跑，在下面那个文件里写 `- { id: fish-bridge, disabled: true }`。
+
+2. 写身份配置（下一节「配置」），再告诉桥它在哪。打开 `<DSH_HOME，缺省 ~/.dsh>/profiles/<你的 profile>/cordis.patch.yml`，加上：
 
    ```yaml
-   - insert:
-       - id: fish-bridge
-         name: '@mochi-fish/fish-bridge'
-         config:
-           identityFile: '~/.config/fish/identity.json'
-           # stateDir: '~/.dsh/fish-bridge'
-           # fishHome: '~/.dsh-fish/home'
+   - id: fish-bridge
+     config:
+       identityFile: '~/.config/fish/identity.json'
+   - id: fish-ledger          # 装了 fish-ledger 才写这一条，两边指同一份文件
+     config:
+       identityFile: '~/.config/fish/identity.json'
    ```
 
-   审批面板在同一个包里（`exports` 的 `./client`），这一行就带上了，不用另加。
+   文件里原来只有 `[]` 的，用上面这段换掉它。`config` 是整个换掉，不是一格一格合并：要写别的键（`stateDir`、`fishHome`），和 `identityFile` 写在一起。
 
-3. 写身份配置（下一节），起 DSH。
+3. 重启 DSH，看它起来了没有：状态目录里有 `local-bridge.status.json`，启动时间是刚才（见下面「看它跑没跑」）。
 
-4. 看它起来了没有：状态目录里有 `local-bridge.status.json`，启动时间是刚才（见下面「看它跑没跑」）。
+**以前手写过 `- insert:` 那几行的**：编号是 `fish-bridge` 就留着，照样用你写的那份配置。编号写成了别的，就成了两条：桥只挂写了配置的那一条，说一句提醒；把配置挪到 `- id: fish-bridge` 下面，删掉手写的那条，再重启。
 
-插件之间的加载顺序不能声明。桥对 dsh-fish、dsh-onebot-qq 这些都是晚绑定：用到时才去找，找不到那一样功能就不开，`status` 里记一笔。
+审批面板在同一个包里（`exports` 的 `./client`），不用另加。插件装的先后不要紧：桥对 dsh-fish、dsh-onebot-qq 这些都是用到时才去找，找不到，那一样功能就不开，`status` 里记一笔。
+
+### 和别的插件怎么搭
+
+| 装了 | 会怎样 | 要做什么 |
+|---|---|---|
+| 只有桥和 dsh-fish | 桌面上照常聊。没有渠道接进来时，桥只做请求改写和把门 | 不用 |
+| 加 dsh-onebot-qq | QQ 群聊、私聊进同一条会话 | 身份配置里写主人的 QQ 号 |
+| 加 fish-telegram | Telegram 进同一条会话，不用 QQ，也不用 QQ 号 | 在它的设置页配对 |
+| 加 fish-ledger | 门由两边各判一次，有一边坏了另一边照挡；多一本不含原文的账 | 两边写同一份 `identityFile`。它没写身份配置时自己不挡，桥照挡 |
+| 加 fish-subagent | 桥平时藏着 `subagent`、`send_message`、`interrupt_agent`、`list_agents`，它装着就放出来 | 不用。只在主人和她自己的那几轮能用，派出去的交回结果的那一轮也算她自己的。也装了 fish-ledger 的，要 0.3.0 或更新；更早的不认得派出去的那条，门真挡时它看不了东西 |
+| 加 fish-skills | 同上，放出来的是 `skill` | 不用 |
+| 加 fish-live | 弹幕和群聊碰在一起时，按更严的那边算 | 不用 |
+| 不用 dsh-fish | 桥不知道哪条会话是她，日志里说一句，不接渠道 | 装 dsh-fish |
+
+桥藏着的别的工具（命令行、后台任务、工作流这些），别的插件报了也不放。**别人说话引起的那几轮，装得再多，她能用的也不会变多。**
+
+dsh-fish 1.4.6 和更早的版本不会来问桥有哪些工具，她会收得到话、回不了。到「设置 → 大肥鱼 → 插件」的「她能用的工具」加上 `im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了哪个可选功能再加哪个的工具名。新版的把「插件报上来的工具自动放行」关了，也是一样。缺了 `im_send`，桥会把要加的名字列出来。`qq`（撤回、踢人这些）桥不替她要，想给就自己写上。
 
 ### 身体要另外装（只有 VRChat 用得上）
 
@@ -128,7 +145,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 | 层 | 在哪 | 管什么 | 改了什么时候生效 |
 |---|---|---|---|
-| 插件配置 | `cordis.patch.yml` 那一行的 `config` | 三个键：`identityFile`、`stateDir`、`fishHome` | 重启 DSH |
+| 插件配置 | `cordis.patch.yml` 里 `id: fish-bridge` 那一条的 `config` | 三个键：`identityFile`、`stateDir`、`fishHome` | 重启 DSH |
 | 身份配置 | `identityFile` 指的文件（不写就看环境变量 `FISH_IDENTITY_FILE`） | 主人是谁、她是谁、哪些功能**能**开 | 重启 DSH |
 | 开关文件 | 状态目录里 | 哪些功能**现在**开着 | 大多每次现读 |
 
@@ -140,7 +157,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 |---|---|---|
 | `identityFile` | 环境变量 `FISH_IDENTITY_FILE`；都没有 = 没有主人 | 身份配置文件 |
 | `stateDir` | `<DSH_HOME>/fish-bridge` | 状态目录。不能在任何 `node_modules` 下面，否则桥不起 |
-| `fishHome` | 照 dsh-fish 的缺省 | 她的家目录 |
+| `fishHome` | 跟着 dsh-fish 走：环境变量 `DSH_FISH_HOME`，再是搬家时留下的位置文件，再是 `~/.dsh-fish`，后面接 `home` | 她的家目录。只有在 dsh-fish 的插件配置里用 `root` 指到别处时才要写 |
 
 ### 身份配置（schema 2）
 
@@ -153,7 +170,6 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
   "companion": { "name": "大肥鱼", "ids": { "qq": ["20000"] } },
   "ledgerRoot": "~/.dsh-fish-ledger",
   "bridge": {
-    "profile": "desktop",
     "ownerLabel": { "fallback": "主人" },
     "groups": { "example": "30000" },
     "privacy": { "blockBridgeDir": true },
@@ -167,7 +183,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 | 键 | 说明 |
 |---|---|
-| `profile` | DSH 的 profile 名；不写照 `--profile`、`DSH_PROFILE`、`desktop` 的顺序 |
+| `profile` | 不用写：宿主会告诉桥现在是哪个 profile，写了也以宿主说的为准。只有宿主太老、说不出来时才看它，再往后是 `--profile`、`DSH_PROFILE`、`desktop` |
 | `ownerLabel.fallback` | 她还没认出怎么叫主人时用的叫法，缺省「主人」 |
 | `ownerLabel.fullName` | 审批面板上「X 觉得这样表达更好」那一句里的名字 |
 | `ownerLabel.marks`、`ownerLabel.shownLike` | 群里有人冒充主人记号时要认的写法 |
@@ -183,7 +199,11 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 `bridge` 段只认上面这些键，多写一个（哪怕是拼错）整份身份配置就算不对，按没有主人处理。
 
-主人的号：QQ 上只认**正好一个**，多于一个按没有主人。身份配置的 `proactiveChats` 桥不看：主动找人只找主人的 QQ 私聊（见[和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md#主动找主人夜里那一轮)）。
+主人的号：没有 QQ 就不写 `qq`，写别的渠道的号，比如 `"ids": { "telegram": ["你的数字编号"] }`。这时 QQ 上谁的话都按别人的算，桌面和 Telegram 照常。写了几个 QQ 号的，桥只认第一个，日志里说一句。
+
+主人和她叫什么都行。名字太长（多于 24 个字）、带空格或标点的，桥写给她看的字里换成缺省的叫法（「主人」），别的照用，日志里也说一句。
+
+身份配置的 `proactiveChats` 桥不看：主动找人只找主人的 QQ 私聊（见[和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md#主动找主人夜里那一轮)）。
 
 ### 功能开关（全部缺省关）
 
@@ -217,7 +237,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 ## 没配置时
 
-身份配置没写、读不到或者读坏了，桥照样起，按最严的那一边：
+身份配置没写、读不到或者读坏了，桥照样起，按最严的那一边。没写时日志里记一句怎么写；写坏了会告警，说清是哪个文件、哪一格：
 
 | 项 | 行为 |
 |---|---|
@@ -235,7 +255,9 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 ## 看它跑没跑
 
 - 状态目录的 `local-bridge.status.json`：启动时间、各功能的状态和计数，只有计数和词，没有聊天原文。有事件时才落盘。
-- 身份配置读得怎么样也在里面：`status.identity.file` 是 `ok`，或者读不了的原因（`no-file`、`not-json`、`invalid`、`no-owner`、`owner-qq` 等）；`status.identity.features` 列出开着的功能开关。
+- 身份配置读得怎么样也在里面：`status.identity.file` 是 `ok`，或者读不了的原因（`no-file`、`not-json`、`invalid`、`no-owner` 等）；认了、但有几处用不上的，写在 `status.identity.notes`（`no-qq`、`many-qq`、`owner.displayName`、`companion.name`）；`status.identity.features` 列出开着的功能开关。
+- 起来 20 秒后桥自己查一遍：找不到她的会话记录（`home.json`），`status.fishHome` 是 `missing`；dsh-fish 太老（或者关了自动放行）、名单里又没有 `im_send`，`status.fishTools.missing` 列着要加的名字。两样都会说怎么补。
+- 要人动手的事（身份配置写坏、找不到 `home.json`、工具没放行、门退了一步、桥挂了两份），日志里记一份，起 DSH 的那个终端上也印一份，开头是 `[fish-bridge]`。DSH 0.4 的日志不往终端印，桥别的话只在日志里。
 - **DSH 的兼容检查会悄悄跳过插件。** DSH 的版本不在这个包声明的范围里，整个插件不加载，桌面版不报错。看出来的办法：重启 DSH 以后 `local-bridge.status.json` 的启动时间没变，她手上没有 `im_send`。这时先对一下 DSH 的版本和这个包 `package.json` 里的 `engines`。
 
 ## 安全模型
@@ -244,7 +266,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 - **作者记号**：每条送进她会话的话都标上是主人的、别人的、还是带着别人话的主人消息。门、帮手、眼耳嘴、游戏里的身体都照它判。
 - **QQ 上怎么认主人**：dsh-onebot-qq 把发话人列在 `adminUsers` 里还不够。主人的 QQ 私聊算主人的；别处（群里、别的私聊），这条消息里每一段信封、每一段平常话抬头上的 QQ 号都得是身份配置里的主人号，有一段不是（比如按群合并投递时混进了群友的话）、或者一段都认不出，就按别人的话算。被这样改判的次数在 `status.groups.adminNotOwner`。
-- **门**：群和来客那几轮挡能翻旧事、碰本机的工具。开关读不到按 `enforce`；放行表缺省只有 `acp_status`。主判在 fish-ledger，桥兜底。
+- **门**：群和来客那几轮挡能翻旧事、碰本机的工具。开关读不到按 `enforce`；放行表缺省只有 `acp_status`。主判在 fish-ledger，桥兜底：fish-ledger 没装、没开、出了错，都由桥自己判。误挡了主人的一轮时，门会自动退一步（认不清的那几轮只记不挡，群、来客、弹幕照挡），告警一次，写着怎么收回来。
 - **证据账**：只记指针、编号和带盐的哈希，不记原文，放在她的工具碰不到的地方。
 - **路径门**：她的文件工具碰不到证据账、桥的状态目录、身份副本和 `privateDirs`。
 - **网址先解析再判**：取网页、收表情包只放公网主机。
@@ -262,7 +284,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 ## 停用
 
 1. 先把状态目录里的 `local-bridge.debounce.json` 写成 `{"ms":0}`，等攒着的话送完；开着教学模式的，先在面板里关掉。
-2. 停 DSH，删掉 `cordis.patch.yml` 里 `id: fish-bridge` 那一行，再起。
+2. 停 DSH，运行 `dsh plugin --profile <你的 profile> remove @mochi-fish/fish-bridge`，删掉 `cordis.patch.yml` 里 `id: fish-bridge` 的那几行，再起。只想停一阵，留着包，写 `- { id: fish-bridge, disabled: true }`。
 3. 状态目录和证据账不会被删。写进 dsh-fish 事件流的 heard 删不掉。
 
 ## 测试

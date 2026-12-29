@@ -6,11 +6,12 @@
 
 ## 接入
 
-1. 准备 Node.js 22 或更新版本、DeepSeek Harness、dsh-fish，以及装好并启用的 [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) 0.2.10 或更新版本。桥要按它的说明在 profile 的 `cordis.patch.yml` 手工启用。使用 fish-ledger 的话请一起更新到 0.2.13 或更高版本。Telegram 插件自带加载配置，不用再加一份。
-2. 停下这个 profile，按实际名字运行下面的命令，随后启动 DSH。支持的宿主范围见本包 `package.json` 的 `engines.dsh`。
+1. 准备 Node.js 22 或更新版本、DeepSeek Harness（DSH）、dsh-fish 和 [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme)。桥最低要 0.2.12。0.3.0 起装上就自动加载，更早的要按它的说明在 profile 的 `cordis.patch.yml` 手工加一行。使用 fish-ledger 的话请一起更新到 0.2.13 或更高版本。
+2. 停下这个 profile，运行下面的命令，随后启动 DSH。桌面版的 profile 叫 `desktop`，npm 装的 DSH 一般叫 `web`。几个插件要装进同一个 profile。支持的宿主范围见本包 `package.json` 的 `engines.dsh`。
    ```sh
-   dsh plugin --profile desktop add @mochi-fish/fish-telegram
+   dsh plugin --profile <你的 profile> add @mochi-fish/fish-bridge @mochi-fish/fish-telegram
    ```
+   少装了桥也不要紧，设置页会说，并给出命令。
 3. 在 [@BotFather](https://t.me/BotFather) 用 `/newbot` 为她建一个机器人。用 DSH 主人账号在本机打开 **设置 → Telegram**，填入 Bot Token，再用自己的 Telegram 账号点开一次性链接，按「开始」。链接十分钟内有效，谁先完成这步谁就配成主人，请勿转发或截图。
 4. 在这个私聊直接发一句话。配对指令不会送进会话。要看照片、贴纸时再分别打开私聊和群聊的看图开关。要看图还需要支持图片的模型和宿主附件服务。
 
@@ -18,12 +19,29 @@
 
 ## 谁能说话
 
-- 默认只收配对账号的私聊。在 **私聊白名单** 填写对方的数字用户 ID，点击 **添加访客**。访客直接打开机器人的普通聊天链接，点击开始再发消息即可。不要分享主人配对链接。访客共用主会话，没有主人权限，图片和贴纸只显示说明。移除后停止接收此人的新私聊，不删除历史。旧桥缺少访客入口时只收配对账号的私聊。
+- 默认只收配对账号的私聊。在 **私聊白名单** 填写对方的数字用户 ID，点击 **添加访客**。访客直接打开机器人的普通聊天链接，点击开始再发消息即可。不要分享主人配对链接。访客共用主会话，没有主人权限，图片和贴纸只显示说明。移除后停止接收此人的新私聊，不删除历史。桥比 0.2.12 旧的，只收配对账号的私聊，设置页会提醒。
 - 配对账号私聊支持文字、照片、按文件发送的 JPEG / PNG / WebP 图和贴纸。直接转发的文字和代发正文跳过。引用中保留 Telegram 提供的作者、消息编号、原文或选段和附件说明，转发与外部来源单独标出。
 - 先把机器人加入群，再在设置里填公开群链接、@群名、Bot API 负数群 ID 或超级群 Peer ID。插件会向 Telegram 核实群和机器人身份。群内只接明确提及机器人的消息、发给它的命令、对它消息的直接回复。要在群里单发贴纸，可以回复它的某条消息。仅在同一个话题发言不会触发。群内发言按群聊处理，即使是本人发的。
 - 打开看图后，本条和被回复消息里的可用画面会交给当前模型，宿主可能长期保留附件。WebP 贴纸给静态画面，TGS、WebM 尽量按顺序拼成四帧。解码失败会尝试缩略图，拿不到时会注明未附画面。WebM 预览、跨平台贴纸转换和普通图库转贴纸需要 PATH 上的 FFmpeg（含 libvpx、libwebp）。原生贴纸可按编号复用。
 - 同一个私聊、群或话题里接连来的消息先攒一会儿，合成一轮给她：静 10 秒，或从第一条起满 60 秒。这由桥来做，和 QQ 共用[同一份设置](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md#传入消息防抖)，`ms` 写 0 是关。群里发相册，只要其中一张点名，同一个人发的整组都收。桥是旧版或关掉防抖时，相册每张各算一条。
 - 白名单控制**来信**。桥的 `im_send` 可以跨渠道发信，地址如 `telegram:owner`、`telegram:private:用户ID`、`telegram:群ID`、`telegram:群ID:话题ID`。需要引用时填该聊天里的消息编号。可用来信中的 `tg-sticker-` 编号回发贴纸。使用图库还需要相应的表情包插件。请在发出前核对收件人和内容，Telegram 仍会检查机器人自身的权限。
+
+## 她会不会主动发来
+
+会，但只接 Telegram 时比接了 QQ 少几样：
+
+- **都有的**：dsh-fish 自己的定时叫醒和主动说话。那些轮里她能用 `im_send` 发到 `telegram:owner`。
+- **接了 QQ 才有的**：桥另加的「主动找主人」、夜里那一轮、聊完以后那一下。这三样现在只认 QQ，没接 QQ 时不会跑。说明见[和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md)。
+
+## 和别的插件怎么搭
+
+| 一起装的 | 会怎样 | 要做什么 |
+|---|---|---|
+| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | 消息进它的主会话。少了它，收信会一直停在「等待会话」 | 装上，打开过一次主会话。数据目录搬过家的，桥要 0.3.0 或更新，更早的在它的配置里写 `fishHome` |
+| [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) | 消息靠它送进主会话、发出去。少了它，设置页和日志里都会说 | 0.2.12 或更新，建议 0.3.0 |
+| QQ（dsh-onebot-qq） | 两边进同一条会话，她能跨渠道发 | 不用。没有 QQ 号也行 |
+| [fish-ledger](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger#readme) | 群和访客引起的那几轮多一道门；能记原话 | 0.2.13 或更新 |
+| [fish-live](https://github.com/mochi-fish/fish-live)、[fish-subagent](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-subagent#readme)、[fish-skills](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-skills#readme) | 群友和访客说话的那几轮，派活、动技能都不行 | 不用 |
 
 ## 可选的 Bot API
 
@@ -41,6 +59,8 @@
 
 ## 维护
 
-设置页能暂停收发、重连、移除群、解除配对。若提示桥未接上，请核对桥版本及加载项，再点重连。若等候主会话，请先启动 dsh-fish。401 请检查 Token，409 请先停止另一个收信程序。没有设置页的环境可在停机时用交互终端运行 `fish-telegram-pair`（可加 `--images`），用 `fish-telegram-group add @群名` 或 `fish-telegram-group remove 负数群ID` 管理群。命令位于 profile 的 `node_modules/.bin/`。
+设置页能暂停收发、重连、移除群、解除配对。提示没装桥的，照页面上的命令装。提示没接上桥的，看桥是不是 0.2.12 或更新、单会话路由有没有关，再点重连。桥只是关掉了的，打开就自己接回来，不用点，也不用重启 DSH；关着时来的话 Telegram 最多替你留 24 小时。停在「等待会话」的，确认装了 dsh-fish 并打开过它的主会话；数据目录搬过家的，把桥升到 0.3.0 或更新，还不行就在它的配置里写 `fishHome`。401 请检查 Token，409 请先停止另一个收信程序。没有设置页的环境可在停机时用交互终端运行 `fish-telegram-pair`（可加 `--images`），用 `fish-telegram-group add @群名` 或 `fish-telegram-group remove 负数群ID` 管理群。命令位于 profile 的 `node_modules/.bin/`。
 
 配对资料存放于 `~/.dsh-fish-telegram/`。Windows 用当前用户的 DPAPI 保护 Token，其他系统以权限 0600 写入本机文件。请勿共享目录、备份或登录链接。解除配对会删除本机凭据、白名单、游标和贴纸索引，保留交换文件、宿主聊天及附件。若 Token 泄露，请在 BotFather 撤销。
+
+改动记录见 [CHANGELOG.md](./CHANGELOG.md)。

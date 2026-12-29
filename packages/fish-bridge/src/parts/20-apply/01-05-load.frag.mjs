@@ -12,7 +12,7 @@
     // 主人的假名先核：和 meta.json 里的不一样就不开写者（不拿锁、不写行）
     const meta = core.readMeta(ledgerRootDir)
     const key = core.loadKey(ledgerRootDir)
-    if (meta !== null && key !== null && core.pseudoId(key, 'qq:private', REACH_CHAT.replace(/^private:/, '')) !== meta.owner?.qqPrivate) {
+    if (meta !== null && key !== null && !lbLedgerOwnerOk(core, key, meta)) {
       ledgerEarly.length = 0
       ledgerSet('off', 'owner-mismatch')
       return

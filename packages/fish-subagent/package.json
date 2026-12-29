@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/fish-subagent",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "让大肥鱼安全地用 DSH 自带的 subagent：分出去的只能看、不带她的身份，带回来的写明是转述，别人的话引起的那几轮派不了活。",
   "keywords": [
     "dsh",
@@ -28,6 +28,8 @@
     "index.mjs",
     "cordis.patch.yml",
     "README.md",
+    "README_en.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -38,7 +40,8 @@
     "test": "node --test \"test/*.test.mjs\""
   },
   "dependencies": {
-    "@mochi-fish/audience": "1.4.8"
+    "@mochi-fish/audience": "1.5.0",
+    "@mochi-fish/config": "0.3.0"
   },
   "dsh": {
     "bundle": {

@@ -1,5 +1,20 @@
 # 变更记录
 
+## 1.5.0
+
+- 认直播弹幕（`fish-live` 递的）：信封是 `live:danmaku`、编号是 `sys-im-live-…-m` 的消息归新种类 `live`，进了 `AUDIENCE_KINDS`、`KNOWN_GATED`，`POLICY_DEFAULT` 是 `gate`，`gate.json` 的 `classes` 可以改。以前落成 `unknown`（认不清），门自动退回 `uncertain-only` 以后，弹幕那几轮什么工具都能用；现在照旧真挡。
+- 弹幕不归 `group`：和群消息排进同一轮时，`qq_history` 照旧挡，那个群的话不进直播间。`gate.json` 的 `classes` 把 `live` 改成 `open`、`watch` 也一样。
+- `classes` 里放宽过 `unknown` 的：弹幕以前跟着它走，现在不跟了，要放宽得另写 `live`。
+- 工具表多六行 `fish-live` 的工具。`live_say`、`live_block`、`live_end`、`mc_do`、`mc_chat` 只在这一轮的话全是弹幕（可以掺主人和她自己的）时放，不用再往 `gate.json` 的 `allowTools` 里加；加着的话每一轮都放，群友也能让她下播，建议删掉。`live_peek` 别人引起的轮都挡。`turnGate` 的结果多一个 `onlyLive`。
+- 宿主自己写的通知不算来信：`user-approval`、`skill-invocation`、`plugin-reference`、`action-cards`、`tool-goal`、`todo-reminder`、`working-directory`、`timeline-priority`、`tmux-context`、`latest-reminder`、`cua-activity`、`cua-held-inputs`、`cua-inputs-released`、`cordis-host-runner`。以前主人在桌面上改一次审批方式、用一次 `/技能名`，那一轮就算认不清是谁。只有通知、没有来信的轮照旧挡。
+- `agent-message`、`subagent-settled`、`session-auto-resume`、`user-question-reply` 照旧按认不清挡，理由写在 `test/host-kinds.test.mjs` 的清单里。清单登记了宿主每一种 `source.kind` 归成什么；设 `FISH_HOST_DIR` 能拿真宿主对一遍。
+- `dsh-fish` 的 `/say` 递进来的群友、来客的话不再当成主人说的。编号以 `say-owner-` 开头的才是主人（`dsh-fish` 1.4.6 起这样写），其余 `say-` 按认不清挡。更早的 `dsh-fish` 两种编号一样，主人用 `/say` 说的也会被挡，升到 1.4.6 就好。
+- 宿主写明不是主人递的话（`source.principal`，`LiveShare` 的看客）按认不清挡。以前这样的话带着时区，会当成主人在桌面上打的字。
+- 工具表补 `dsh-fish` 漏写的十行，都是挡：`bili_look`、`bili_watch`、`bili_speak`、`her_scene`、`her_say`、`her_make`、`her_soul`、`her_stance`、`her_work`、`her_shelf`。判定没变，只是不再算表外的名字。
+- 宿主的 `subagent`、`send_message`、`interrupt_agent`、`list_agents`、`skill` 写明挡。判定没变，只是不再算表外的名字。
+- `selfTest` 多核弹幕那一轮、弹幕和群消息混在一起的那一轮。
+- 给她看的字和别的判定与 1.4.8 相同。配合它用的 `fish-bridge`、`fish-ledger` 要一起升：两边版本不一样时，弹幕那几轮按严的算，`live_say` 会被挡。
+
 ## 1.4.8
 
 - 会话压缩插件写进来的 `compact-checkpoint` 卡片不再算一条来信，主人独处的那一轮压缩过上下文以后，不会再被当成有别人在场。名单以外的来源照旧按拿不准挡。

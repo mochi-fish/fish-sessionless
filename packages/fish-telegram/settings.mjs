@@ -15,15 +15,19 @@ function problem(err) {
   return err.constructor === Error ? err.message : '操作未完成，请检查本机配置。'
 }
 
-export function createControl(listen, bind) {
+/** need：桥缺了什么，没配对的时候也查得到 */
+export function createControl(listen, bind, need = () => undefined) {
   let account, call, pairing, controller, running, error
   let status = { phase: 'unpaired' }
   let busy = false
+  let asked = false // 这次收信问过桥没有
+  let again = false // 桥又起来了一份，等着重新接
+  let closed = false // 插件卸了，别再收
 
   function state() {
     const { ids, names } = groupList(directory, account?.bot)
     return {
-      status, error, paired: existsSync(file),
+      status, error, paired: existsSync(file), bridge: need(),
       pairing: pairing && { username: pairing.username, link: pairing.link, until: pairing.until },
       username: account?.username, guests: account?.guests ?? [],
       images: account?.images, groupImages: account?.groupImages, operations: account?.operations,
@@ -33,27 +37,59 @@ export function createControl(listen, bind) {
 
   function start() {
     error = undefined
+    asked = false
     if (!existsSync(file)) { status = { phase: 'unpaired' }; return }
     try {
       account = readAccount()
       call = botApi(account.token)
       if (account.paused) { status = { phase: 'paused' }; return }
-      const { signal } = controller = new AbortController()
-      running = listen(account, call, bind, signal, directory, info => { status = info }).catch(err => {
-        if (signal.aborted) return
-        status = { phase: 'error' }
-        error = problem(err)
-      })
+      receive()
     } catch (err) {
       status = { phase: 'error' }
       error = problem(err)
     }
   }
 
+  function receive() {
+    if (closed) return
+    error = undefined
+    asked = false
+    const { signal } = controller = new AbortController()
+    running = listen(account, call, adapter => { asked = true; return bind(adapter) }, signal, directory, info => { status = info }).catch(err => {
+      if (signal.aborted) return
+      status = { phase: 'error' }
+      error = problem(err)
+    })
+  }
+
   async function stop() {
     controller?.abort()
     await running
     pairing = undefined
+  }
+
+  function close() {
+    closed = true
+    return stop()
+  }
+
+  /** 桥起来了一份：旧的收信停干净，再接到新的上。
+   * 停的时候会等手上那一条递完、记下编号，所以同一个机器人不会有两处在收，也不会收两遍 */
+  async function rebind() {
+    again = true
+    if (busy) return // 正在改设置，改完再接
+    busy = true
+    try {
+      while (again) {
+        again = false
+        // 没配对、停着、正在连：还没问到桥，问的时候找到的就是新的。Telegram 那边不让收（Token 失效、别处在收）的，和桥无关，等主人来点重连
+        if (!asked || status.phase === 'poll-stopped') break
+        await stop()
+        receive()
+      }
+    } finally {
+      busy = false
+    }
   }
 
   async function pair(token) {
@@ -112,9 +148,10 @@ export function createControl(listen, bind) {
       return state()
     } finally {
       busy = false
+      if (again) rebind()
     }
   }
-  return { start, stop, state, change }
+  return { start, close, state, change, rebind }
 }
 
 export function settingsHandler(ctx, control) {

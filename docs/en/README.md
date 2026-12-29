@@ -1,6 +1,6 @@
 # fish-sessionless: English summary
 
-The Chinese documents in [`docs/zh/`](../zh/README.md) are canonical. This page is a short summary. Status: early, built mainly for our own use; formats and layout will change.
+The Chinese documents in [`docs/zh/`](../zh/README.md) are canonical. This page is a short summary. To choose and install plugins, see [Pick any plugins, in any combination](plugins.md). Still early: formats and layout will change.
 
 ## The problem
 
@@ -28,13 +28,13 @@ Three invariants: the companion has one life history; owner turns keep working a
 
 P0 ledger only → P0.5 owner's words into the companion's "heard" record (count only until the gate enforces) → P1 tool gate (audit first, then enforce) → P2 per-audience request assembly and outbound checks → W water level (independent of the ledger) → P3 delivery ledger → P3.5 tombstones → P4 item cards for promises and their changes → P5 volume rotation with a hand-off package → P6 optional external memory recall.
 
-## Shipped contents (`v0.3.0`)
+## Shipped contents
 
-Docs and architecture page, shared identity config (`0.2.0`), deterministic relative-date annotator (`reldate 0.3.0` / `v3`), ledger core (`0.2.0`), audience reducer & DNS-first `url-public` gate (`1.4.4`), the `fish-ledger` DSH plugin (`0.2.6`, including monotonic tombstones and endogenous `readers <= currentAudience` post-filtering; it writes nothing and blocks nothing until a ledger root is configured), the Chinese rule pack `0.4.0` for the compression proxy, tools (privacy scan, model-switch guard, offline guard, test queue), evals on synthetic data only, and a OneBot recorder (without any protocol definition files). The packages and the two CLIs (`privacy-scan`, `onebot-recorder`) are published on npm under `@mochi-fish/`. The compression proxy we use is [`trillion-context`](https://github.com/mochi-fish/trillion-context), a companion-oriented fork of billion-context (npm package `@mochi-fish/trillion-context` from `1.0.0`, the fork's own version line on top of upstream billion-context `0.1.213`; the earlier `v0.1.213-fish.1129` is a GitHub release under the old package name). The bridge, [`@mochi-fish/fish-bridge`](../../packages/fish-bridge/README_en.md) (`0.2.0`), is public too: it recognizes who is speaking, routes every channel into one session, rewrites requests and sends replies; together with dsh-fish and dsh-onebot-qq it makes a working chat system. Companion-specific features are all off by default, with their tool names hidden. Bridge module docs (Chinese): [`docs/zh/bridge/README.md`](../zh/bridge/README.md).
+Versions are listed in [`packages/README.md`](../../packages/README.md). Docs and architecture page, shared identity config, deterministic relative-date annotator (`reldate`), ledger core, audience reducer & DNS-first `url-public` gate, the `fish-ledger` DSH plugin (including monotonic tombstones and endogenous `readers <= currentAudience` post-filtering; it writes nothing and blocks nothing until a ledger root is configured), the Chinese rule pack for the compression proxy, tools (privacy scan, model-switch guard, offline guard, test queue), evals on synthetic data only, and a OneBot recorder (without any protocol definition files). The packages and the two CLIs (`privacy-scan`, `onebot-recorder`) are published on npm under `@mochi-fish/`. The compression proxy we use is [`trillion-context`](https://github.com/mochi-fish/trillion-context), a companion-oriented fork of billion-context (npm package `@mochi-fish/trillion-context` from `1.0.0`, the fork's own version line on top of upstream billion-context `0.1.213`; the earlier `v0.1.213-fish.1129` is a GitHub release under the old package name). The bridge, [`@mochi-fish/fish-bridge`](../../packages/fish-bridge/README_en.md), is public too: it recognizes who is speaking, routes every channel into one session, rewrites requests and sends replies; together with dsh-fish and dsh-onebot-qq it makes a working chat system. Companion-specific features are all off by default, with their tool names hidden. Bridge module docs (Chinese): [`docs/zh/bridge/README.md`](../zh/bridge/README.md).
 
-## Requirements (tested combinations only)
+## Requirements
 
-DSH 0.2.2-rc.3 to rc.5 and 0.2.3-alpha.2 (the bridge needs 0.2.2-rc.5 or later, below 0.3, from its 0.2.0; 0.1.0 needed 0.2.3-alpha.2); dsh-fish 1.0.x; dsh-onebot-qq 0.10 to 0.11; trillion-context 1.0.0, our fork of billion-context (upstream billion-context 0.1.213 or later also works, without the water level). Node 22 for tests (`node --test`).
+Each plugin states the DSH versions it supports in `engines.dsh` of its `package.json`; the host skips a plugin outside that range. Today that is 0.2.2-rc.5 up to, but not including, 0.5 (`fish-subagent` and `fish-skills` need 0.4). QQ also needs dsh-onebot-qq; its newest release does not yet declare DSH 0.4, see the [bridge README](../../packages/fish-bridge/README_en.md). Upstream billion-context 0.1.213 or later can replace trillion-context, without the water level. Node 22 for tests (`node --test`).
 
 ## Reference deployment (Linux + Docker)
 

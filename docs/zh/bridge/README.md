@@ -33,8 +33,8 @@
 
 | 层 | 在哪 | 改了以后 |
 |---|---|---|
-| 插件配置 | profile 的 `cordis.patch.yml` 里桥那一行的 `config`：`identityFile`、`stateDir`、`fishHome` 三个键，都可省 | 重启 DSH |
-| 身份配置 | 共用的身份配置文件（schema 2）。主人是谁、她是谁、跑在哪个 profile、哪些功能**能**开 | 重启 DSH（载入时读一次） |
+| 插件配置 | profile 的 `cordis.patch.yml` 里 `id: fish-bridge` 那一条的 `config`：`identityFile`、`stateDir`、`fishHome` 三个键，都可省 | 重启 DSH |
+| 身份配置 | 共用的身份配置文件（schema 2）。主人是谁、她是谁、哪些功能**能**开 | 重启 DSH（载入时读一次） |
 | 开关文件 | 状态目录里的 `local-bridge.*.json` 等。哪些功能**现在**开着 | 大多每次用到时现读，不用重启；例外在[运维开关](operations.md)里逐个写明 |
 
 **规则：身份配置里的功能开关决定「能不能开」，开关文件决定「现在开没开」。** 功能开关关着时，开关文件写什么都不算。

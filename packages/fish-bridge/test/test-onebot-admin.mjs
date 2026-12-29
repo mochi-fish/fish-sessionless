@@ -55,11 +55,27 @@ ok(await send(`group:${GROUP}`, env(GUEST, '信封里的话'), 'admin') === 'm',
 ok(await send(`group:${GROUP}`, `${head(OWNER, 'group', 9)}\n${body('member 的')}`, 'member') === 'm', 'a12 onebot 说 member 的不往上抬')
 ok(await adminNotOwner() === 6, `a13 降了几次记几次（${await adminNotOwner()}）`)
 
-// 主人的号配了不止一个：QQ 这条渠道上按没有主人
+// 主人的号配了不止一个：只有第一个算主人（记一句），第二个照样是别人
 const id2 = await identity()
-id2.owner.ids.qq = [OWNER, '10003']
+id2.owner.ids.qq = [OWNER, GUEST]
 const m2 = await mount({ tmp: join(m.tmp, 'two'), identity: id2 })
+writeFileSync(join(m2.stateDir, 'local-bridge.debounce.json'), '{"ms":0}')
 const st2 = await m2.readStatus()
-ok(st2.identity?.owner === false, 'a14 主人的号配了两个：按没有主人')
+ok(st2.identity?.owner === true && st2.identity?.notes?.includes('many-qq') && m2.logs.some((l) => /只认第一个/.test(l.text)), 'a14 主人的号配了两个：认第一个，日志里说一句')
+const Bridge2 = await m2.ChatBridge()
+await until(() => Bridge2.prototype.dispatchFollowup.toString().includes('lbAdminRole'))
+const ob2 = new Bridge2({ admins: [OWNER, GUEST], groups: [GROUP] })
+ob2.onSessionEvent()
+const roles = []
+for (const qq of [OWNER, GUEST]) {
+  await ob2.dispatchFollowup(`private:${qq}`, `${head(qq, 'private', 20 + roles.length)}\n${body('在吗')}`, 'admin', '某人')
+  await until(() => m2.prompts.length > roles.length)
+  const req = m2.prompts.at(-1)
+  roles.push(String(req?.requestId ?? '').slice(-1))
+  m2.deliver(req, roles.length)
+  m2.endTurn(roles.length)
+}
+ok(roles[0] === 'a', 'a15 第一个号的私聊、onebot 说 admin：-a')
+ok(roles[1] === 'm', 'a16 第二个号的私聊、onebot 说 admin：照样 -m')
 
 done(m.tmp)

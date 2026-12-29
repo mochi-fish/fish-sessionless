@@ -2,6 +2,9 @@
   "allowBinary": [
     "docs/assets/banner.jpg"
   ],
+  "allowLarge": [
+    "packages/fish-bridge/dist/fish-bridge.mjs"
+  ],
   "allow": [
     { "path": "<commit * author>", "rule": "email", "reason": "维护者决定不查提交邮箱（2026-12-25）。名字和提交说明照查。" },
     { "path": "<commit * committer>", "rule": "email", "reason": "同上" },

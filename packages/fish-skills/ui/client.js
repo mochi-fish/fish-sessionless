@@ -1,4 +1,4 @@
-// DSH「设置」里的「她写的技能」一页：看她写了什么，点启用或停用。
+// DSH「设置」里的「技能点头」一页：看有哪些没点过头的，点启用或停用。
 // 不自动刷新：主人看着的这份，和点下去认的那份，必须是同一份。
 window.__ModuleLoader__.load({
   id: '@mochi-fish/fish-skills', // 要和 package.json 的包名一样
@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
       }, err => setError({ name: body?.name, text: err.message }))
       useEffect(() => { run('state') }, [])
       const card = s => {
-        const word = { new: s.path ? '别处找到的，没点头，她看不见' : s.problem ? '还没写对' : '等你点头', changed: '在用旧的那版，新的等你点头', on: '在用' }[s.state]
+        const word = { new: s.path ? s.others ? '别处找到的，别的会话照常能用，主会话看不见' : '别处找到的，没点过头，看不见' : s.problem ? '还没写对' : '等你点头', changed: '在用旧的那版，新的等你点头', on: '在用' }[s.state]
         return h('section', { key: s.name, 'aria-label': s.name, style: { display: 'grid', gap: 6, padding: 12, border: '1px solid rgba(128, 128, 128, .4)', borderRadius: 8 } },
           h('div', null, h('strong', null, s.name), '　' + word + (s.at ? `（${new Date(s.at).toLocaleString()} 点的头）` : '')),
           s.path && h('div', { style: { opacity: .7, overflowWrap: 'anywhere' } }, s.path),
@@ -47,9 +47,10 @@ window.__ModuleLoader__.load({
           error?.name === s.name && h('div', { role: 'alert' }, error.text))
       }
       return h('div', { style: { display: 'grid', gap: 12, fontSize: 14, lineHeight: 1.6 } },
-        h('div', null, '她写的技能要你看过、点了启用才能用。启用的是你看到的这一份，之后草稿或文件再被改，不会跟着变。'),
+        h('div', null, '这里的技能要你看过、点了启用，主会话才能用。启用的是你看到的这一份，之后草稿或文件再被改，不会跟着变。'),
+        state?.notes?.map(text => h('div', { key: text, role: 'note', style: { padding: '8px 12px', border: '1px solid rgba(210, 153, 34, .6)', borderRadius: 8, overflowWrap: 'anywhere' } }, text)),
         state?.broken && h('div', { role: 'alert' }, '点头的记录对不上，可能被改过，原来启用的已经全部停了。看过再重新点。'),
-        !state ? '正在读取…' : state.skills.length ? state.skills.map(card) : `还没有。她写的草稿会出现在这里，放在 ${state.drafts}。`,
+        !state ? '正在读取…' : state.skills.length ? state.skills.map(card) : `还没有。写好的草稿会出现在这里，放在 ${state.drafts}。`,
         h('div', null, button('刷新', () => run('state')), error && !error.name && h('div', { role: 'alert' }, error.text)))
     }
 
@@ -57,7 +58,7 @@ window.__ModuleLoader__.load({
       inject: ['slots'],
       apply(ctx) {
         ctx.effect(() => ctx.slots.inject('settings.section', () =>
-          ctx.slots.register({ name: 'settings.section', id: 'fish-skills', order: 9, label: () => '她写的技能' }, SkillsSection), 'fish-skills settings'), 'fish-skills settings')
+          ctx.slots.register({ name: 'settings.section', id: 'fish-skills', order: 9, label: () => '技能点头' }, SkillsSection), 'fish-skills settings'), 'fish-skills settings')
       },
     }
   },

@@ -10,6 +10,23 @@ import { createControl, settingsHandler } from './settings.mjs'
 
 export const name = 'fish-telegram'
 
+const BRIDGE = '@mochi-fish/fish-bridge'
+
+/** 桥缺了什么：{ text, command }。桥在、或者看不出来，都是 undefined。
+ * 不能发 mochi-fish/telegram 去问，那会真的把这条通道占住，所以只数有没有人在听 */
+export function bridgeNeed(ctx) {
+  let entry, profile
+  try { if (ctx.events.dispatch('bail', ['mochi-fish/telegram']).length) return } catch { return }
+  try { entry = [...ctx.get('loader').entries()].find(e => e.options.name === BRIDGE) } catch { /* 列表读不到就当没有这一条 */ }
+  try { profile = ctx.get('profileContext')?.name } catch { /* 下面写占位的 */ }
+  if (entry?.options.disabled) return { text: BRIDGE + ' 装了，但没有启用，Telegram 的消息送不进主会话。在 DSH 的插件管理里打开它。' }
+  if (entry) return { text: BRIDGE + ' 装了，但没有跑起来，Telegram 的消息送不进主会话。看一下 DSH 启动时终端里的报错。' }
+  return {
+    text: '没装 ' + BRIDGE + '，或者装了没有加载。Telegram 的消息要靠它送进主会话，最低 0.2.12。0.3.0 起装上就自动加载，更早的要按它的说明在 profile 的 cordis.patch.yml 里手工加一行。先停下 DSH，装好再启动。',
+    command: 'dsh plugin --profile ' + (profile || '<你的 profile>') + ' add ' + BRIDGE,
+  }
+}
+
 function stickerLabel(sticker) {
   const kind = sticker.is_video ? 'WebM' : sticker.is_animated ? 'TGS' : 'WebP'
   const key = 'tg-sticker-' + digest(sticker.file_unique_id).slice(0, 16)
@@ -166,9 +183,11 @@ export async function listen(account, call, bind, signal, dir, report) {
     },
   })
   if (!bridge) return status('bridge-missing')
+  if (!bridge.receiveGuest) state.guests = false // 0.2.11 和更早的桥收不了访客的私聊
   const albums = new Set()
   try {
     while (!signal.aborted) {
+      if (bridge.gone?.()) return status('bridge-missing') // 桥关了、卸了。再起来的那份会喊一声，那时重新接
       if (!bridge.ready()) {
         status('waiting-for-session')
         await delay(2000, undefined, { signal })
@@ -221,6 +240,7 @@ export async function listen(account, call, bind, signal, dir, report) {
             ? await bridge.receiveGuest(item.text, String(m.from.id), person(m.from), context)
             : await bridge.receive(item.text, current.picture, item.group, context)
           if (!delivered) {
+            if (bridge.gone?.()) break // 编号没往前记，这一条留给下一份桥
             status('waiting-for-session')
             await delay(2000, undefined, { signal })
             break
@@ -249,13 +269,39 @@ export async function listen(account, call, bind, signal, dir, report) {
 }
 
 export function apply(ctx) {
-  const control = createControl(listen, adapter => ctx.bail('mochi-fish/telegram', adapter))
-  ctx.on('mochi-fish/telegram-ready', () => {
-    if (control.state().status.phase === 'bridge-missing') return control.change('reconnect', {})
-  })
+  // 同一件事只说一次。DSH 0.4 的 ctx.logger 只存在内存里，所以终端上也写一份
+  const said = new Set()
+  function warn(text) {
+    if (said.has(text)) return
+    said.add(text)
+    const line = '[fish-telegram] ' + text
+    try { ctx.logger?.warn?.(line) } catch { /* 日志坏了不耽误收信 */ }
+    try { console.warn(line) } catch { /* 终端没了也一样 */ }
+  }
+  // 桥可能比这里起得晚，过一会儿再看。宿主里定时器抛错会让整个 DSH 退出，所以包住
+  let timer
+  function checkLater() {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      try {
+        const need = bridgeNeed(ctx)
+        if (need) warn(need.text + (need.command ? ' ' + need.command : ''))
+        else if (control.state().status.phase === 'bridge-missing') warn('fish-bridge 在跑，但没有让 Telegram 接进来，现在收不了信。看看它的单会话路由是不是关了，或者另有一个 fish-telegram 已经接上。')
+      } catch (err) { warn('没查成桥在不在：' + (err?.message ?? err)) }
+    }, 3000)
+    timer.unref?.()
+  }
+  const control = createControl(listen, adapter => {
+    const bridge = ctx.bail('mochi-fish/telegram', adapter)
+    if (!bridge) checkLater()
+    return bridge
+  }, () => bridgeNeed(ctx))
+  // 桥每次起来都喊一声：起得比这里晚、关掉再打开、改了配置重挂
+  ctx.on('mochi-fish/telegram-ready', () => control.rebind())
   ctx.effect(() => {
+    checkLater()
     control.start()
-    return control.stop
+    return () => { clearTimeout(timer); return control.close() }
   }, 'fish-telegram.receive')
   ctx.inject(['webServer'], inner => {
     inner.effect(() => inner.webServer.register({

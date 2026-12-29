@@ -4,7 +4,8 @@
       { let gg; try { gg = gateGuard(exec) } catch { gg = gateFail(exec) } if (gg !== undefined) return gg } // 第 52 条：门（最前面）
       if (HIDDEN.includes(exec.name)) return HIDDEN_REASON
       if (MEM_FISH_HIDDEN.includes(exec.name) && isFishAgent(exec.agent)) return MEM_HIDDEN_REASON
-      if ((FISH_TOOL_HIDDEN.includes(exec.name) || lbFeatureHidden(exec.name)) && inFishWorkspace(exec.agent)) return FISH_TOOL_HIDDEN_REASON // 第 54 条：wincu 关着时按名字前缀藏
+      if (PEER_TOOLS.includes(exec.name) && inFishWorkspace(exec.agent)) { const no = peerGuard(exec); if (no !== undefined) return no }
+      else if ((FISH_TOOL_HIDDEN.includes(exec.name) || lbFeatureHidden(exec.name)) && inFishWorkspace(exec.agent)) return FISH_TOOL_HIDDEN_REASON // 第 54 条：wincu 关着时按名字前缀藏
       // 第 41 条：decompress 带 toFile 由 trillion-context（billion-context 的 fork）的代理进程自己写盘，哪道门都管不到：她的工作区、帮手那边一律不开
       if (exec.name === 'decompress' && decompressToFile(exec) && (inFishWorkspace(exec.agent) || helperSide(exec.agent))) {
         status.toFileBlocked = (status.toFileBlocked ?? 0) + 1
@@ -50,8 +51,53 @@
   const hiddenFor = (agent) => [
     ...HIDDEN,
     ...(isFishAgent(agent) ? MEM_FISH_HIDDEN : []),
-    ...(inFishWorkspace(agent) ? FISH_TOOL_HIDDEN : []),
+    ...(inFishWorkspace(agent) ? FISH_TOOL_HIDDEN.filter((n) => !PEER_TOOLS.includes(n)) : []),
   ]
+  // PEER_TOOLS 单独藏：有插件报了就撤掉重藏剩下的，那个插件卸了、停了再藏回去。会话新建、工具有变、每轮开头各看一次
+  const peerAgents = new Set()
+  const peerHide = (agent) => {
+    const tools = agent.ctx.tools
+    const free = peerReleased(String(agent?.session?.id ?? ''))
+    let was = fishPeerHide.get(agent)
+    if (was?.names.some((n) => free.has(n))) {
+      for (const off of was.off) off()
+      fishPeerHide.delete(agent)
+      was = undefined
+    }
+    let known
+    try { known = toolView(tools, agent).restrictableNames } catch { return }
+    const todo = PEER_TOOLS.filter((n) => !free.has(n) && known.has(n) && !was?.names.includes(n))
+    if (todo.length === 0) return
+    const off = tools.restrict({ deny: todo })
+    fishPeerHide.set(agent, { names: [...(was?.names ?? []), ...todo], off: [...(was?.off ?? []), ...(typeof off === 'function' ? [off] : [])] })
+  }
+  // restrict 自己也会触发 tools/change，防止重入
+  let busy = false
+  const peerSweep = (agents) => {
+    for (const agent of agents) {
+      try { peerHide(agent) } catch (err) { warn(`藏或放派活、技能那几样工具失败：${err?.message ?? err}`) }
+    }
+  }
+  const peerTurn = (sid) => {
+    if (busy) return
+    busy = true
+    try { peerSweep([...peerAgents].filter((a) => String(a.session?.id ?? '') === sid)) } finally { busy = false }
+  }
+  // 给她的会话装的工具、上下文：桥卸载时都拿掉。改了插件配置宿主会把桥卸掉重挂，会话还在，不拿掉重挂的桥就装不上自己那份
+  const agentOffs = new Map()
+  const agentKeep = (agent, off) => {
+    if (typeof off !== 'function') return off
+    if (!agentOffs.has(agent)) agentOffs.set(agent, [])
+    agentOffs.get(agent).push(off)
+    return off
+  }
+  const regTool = (agent, tool) => agentKeep(agent, agent.ctx.tools.register(tool))
+  const agentsClear = () => {
+    for (const offs of agentOffs.values()) for (const off of offs.reverse()) { try { off() } catch { /* 会话先没了 */ } }
+    agentOffs.clear()
+  }
+  if (typeof ctx.effect === 'function') ctx.effect(() => agentsClear, 'local-bridge.agent-tools')
+  else ctx.on('dispose', agentsClear)
   const hide = (agent) => {
     const done = pending.get(agent)
     if (!done) return
@@ -74,16 +120,16 @@
     }
     note({ session: String(agent?.session?.id ?? ''), cwd: String(agentCwd(agent) ?? ''), hidden: [...done] })
   }
-  // restrict 自己也会触发 tools/change，防止重入
-  let busy = false
   const sweep = () => {
-    if (busy || pending.size === 0) return
+    if (busy) return
+    const some = pending.size > 0
     busy = true
     try {
       for (const agent of [...pending.keys()]) hide(agent)
+      peerSweep([...peerAgents])
     } finally {
       busy = false
     }
-    writeStatus()
+    if (some) writeStatus()
   }
 

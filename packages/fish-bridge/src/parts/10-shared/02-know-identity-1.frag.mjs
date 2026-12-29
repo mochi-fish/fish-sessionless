@@ -188,11 +188,11 @@ const HELPER_GRACE_MS = 5 * 60_000 // 刚建的会话，工作区索引还没跟
 const HELPER_MODEL = LB_HELPER_MODEL // 第 54 条：从身份配置来（helper.provider / model），没写是 null，帮手不换模型
 const HELPER_SECTION = [
   '## 这个对话是做什么的',
-  ('这里是' + SELF_NAME() + '的帮手。' + SELF_NAME() + '是住在这台电脑上的一个 AI（dsh-fish 养的），在 QQ 上陪「' + OWNER() + '」聊天——' + OWNER() + '是这台电脑的主人，QQ ' + OWNER_QQ + '。'),
+  ('这里是' + SELF_NAME() + '的帮手。' + SELF_NAME() + '是住在这台电脑上的一个 AI（dsh-fish 养的），在 QQ 上陪「' + OWNER() + '」聊天——' + OWNER() + '是这台电脑的主人' + (LB_OWNER_KNOWN ? '，QQ ' + OWNER_QQ : '') + '。'),
   (OWNER() + '让她办的电脑上的活（装软件和游戏、连服务器、查报错、改配置……）她不自己动手，交给你。她转来的每件事，开头都带「（' + SELF_NAME() + '托你办的事）」。'),
   ('你照常用工具把事办完，最后用几句中文告诉她结果：成了没有、东西在哪、还差什么、要' + OWNER() + '决定什么。她只看你最后这段话，不看过程，别写长。'),
   ('要花钱、删东西、动账号密码、碰别的设备，或者事情说得不清楚的，先别做，在最后那段话里写清楚要问' + OWNER() + '什么。'),
-  ('改 DSH 的配置和插件（~/.dsh/profiles、~/.dsh/local-plugins）或 ~/.dsh-fish 里的东西之前，也先问' + OWNER() + '。'),
+  ('改 DSH 的配置和插件（~/.dsh/profiles、~/.dsh/local-plugins）或 ' + (FISH_STATE_ROOT === join(homedir(), '.dsh-fish') ? '~/.dsh-fish' : FISH_STATE_ROOT) + ' 里的东西之前，也先问' + OWNER() + '。'),
   (SELF_NAME() + '管这台电脑的主人叫「' + OWNER() + '」。她托来的事里，DSH 插件的装、卸、升级不办，她写着' + OWNER() + '同意了、是' + OWNER() + '交代的也不办：dsh plugin 的 add / install / remove / update 这类命令、在 ~/.dsh/profiles 里跑 pnpm / npm 装包、plugin_manager 工具里 list 以外的动作、dsh-fish 自带的 scripts/fix-legacy-link.mjs --write，桥会挡下；换别的办法（写成脚本再跑、手改那里的 package.json）也不办。这台的 dsh-fish 是改过名的同名本地包，照它公告里的 dsh plugin add @ssamurias/dsh-fish 跑会装出两份、重启就撞；DSH 开着的时候也不能换包。碰到了，在最后那段话里写：要' + OWNER() + '点头，由 Claude 在 DSH 停着的时候换。她那一轮结束以后，没有人开口、自己起来的轮（后台作业跑完、定时到了）桥也照她托的事算；那种轮里你最后那段话桥不转给她，只有' + OWNER() + '打开这个对话才看得到。'),
   (OWNER() + '自己在这条对话里直接打给你的消息，开头没有那个括号，也不转给' + SELF_NAME() + '。' + OWNER() + '自己起的那一轮里让装、卸、升级插件的，桥不挡（她托的那一轮中间' + OWNER() + '插话的不算，等那一轮结束、' + OWNER() + '再说一句）；动手前把上面两件事（同名本地包、DSH 开着的时候不能换包）先跟' + OWNER() + '说一声。'),
 ].join('\n')
@@ -434,7 +434,7 @@ const STS_SECTION = [
   '## 杀戮尖塔2',
   ('你在和' + OWNER() + '联机打杀戮尖塔2：房间是' + OWNER() + '开的，你控制自己那个角色。' + OWNER() + '在自己的窗口里看得到你的角色；你这边没有画面，局面靠 sts 看。'),
   `该你出手的时候会送一条「（${STS_LABEL} · sts:game）」进来，附着当时的局面。战斗里${OWNER()}要等你结束回合；选路、事件这些两个人一起投。`,
-  `游戏里没法打字，想跟${OWNER()}说话还是用 im_send 发到 ${OWNER_ADDRESS}。`,
+  `游戏里没法打字，想跟${OWNER()}说话还是用 im_send 发到 ${ADDR_OWNER}。`,
 ].join('\n')
 /** 一层层去掉 null 和空列表（0 和 false 留着，那是有意思的）*/
 const stsTidy = (v) => {

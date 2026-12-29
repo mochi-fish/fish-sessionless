@@ -7,26 +7,31 @@ const samePath = (a, b) => {
 }
 // 根的真位置两种写法都认：realpathSync（JS 版）不展开 8.3 短名（PROGRA~1 这种）、不把 subst 出来的盘换成底下那块盘；
 // 要比的路径经 fishRealish 走的是 realpathSync.native，短名展开了、盘换了。只认 JS 版那一种的话，根写成短名或在 subst 盘上时，根下面的路径和根对不上
-const isInside = (file, root) => {
+const realsOf = (root) => {
   const reals = []
-  try { reals.push(realpathSync(root)) } catch { return false }
+  try { reals.push(realpathSync(root)) } catch { return reals }
   try { const n = realpathSync.native(root); if (n !== reals[0]) reals.push(n) } catch { /* 只有 JS 版那一种*/ }
+  return reals
+}
+/** 在 root 里面（不含 root 自己）*/
+const isInside = (file, root) => {
   const win = process.platform === 'win32'
   const f = win ? file.toLowerCase() : file
-  return reals.some((real) => {
+  return realsOf(root).some((real) => {
     const prefix = real.endsWith(sep) ? real : real + sep
     return f.startsWith(win ? prefix.toLowerCase() : prefix)
   })
 }
 const agentCwd = (agent) => agent?.session?.header?.cwd ?? agent?.header?.cwd ?? agent?.session?.cwd
+// 数据目录是个链接（挪到别的盘再链回来）时，宿主记的 cwd 是真地址：正好是家的真地址也算
 const isFishAgent = (agent) => {
   const cwd = agentCwd(agent)
-  return typeof cwd === 'string' && cwd !== '' && samePath(cwd, FISH_HOME)
+  return typeof cwd === 'string' && cwd !== '' && (samePath(cwd, FISH_HOME) || realsOf(FISH_HOME).some((real) => samePath(cwd, real)))
 }
-// 工作区里的会话：cwd 就是 ~/.dsh-fish/home 或在它下面（她自己的 her 目录等）
+// 工作区里的会话：cwd 就是 ~/.dsh-fish/home 或在它下面（她自己的 her 目录等）。补上分隔符再比，家的真地址自己也算在里面（和 fish-ledger 一个认法）
 const inFishWorkspace = (agent) => {
   const cwd = agentCwd(agent)
-  return typeof cwd === 'string' && cwd !== '' && (samePath(cwd, FISH_HOME) || isInside(resolve(cwd), FISH_HOME))
+  return typeof cwd === 'string' && cwd !== '' && (samePath(cwd, FISH_HOME) || isInside(resolve(cwd) + sep, FISH_HOME))
 }
 /** 她用这个工具碰不碰得了这个路径，碰不了就返回拒绝理由：身份副本能读不能写；~/.dsh-fish 里 home 以外的地方都不行*/
 /**
@@ -50,7 +55,8 @@ const fishHomeDrive = fishDriveOf(homedir())
 const fishLiteralOnly = (abs, alsoRoots = []) => {
   const d = fishDriveOf(abs)
   if (d === '' || d === fishHomeDrive) return false
-  return ![FISH_STATE_ROOT, FISH_HOME, LB_BRIDGE_DIR, LB_STATE_DIR, SESSIONS_DIR, ...DIKE_BC_STATE_DIRS, ...LB_PRIVATE_DIRS, ...alsoRoots]
+  // 数据目录是个链接时，她的东西其实在它指到的那块盘上，那块盘也要取
+  return ![FISH_STATE_ROOT, FISH_HOME, ...realsOf(FISH_STATE_ROOT), ...realsOf(FISH_HOME), LB_BRIDGE_DIR, LB_STATE_DIR, SESSIONS_DIR, ...DIKE_BC_STATE_DIRS, ...LB_PRIVATE_DIRS, ...alsoRoots]
     .some((r) => typeof r === 'string' && r !== '' && fishDriveOf(resolve(r)) === d)
 }
 // 第 43 条：去每段末尾的点和空格不再用 /(?<=[^\\/.])[. ]+(?=[\\/]|$)/g：一串空格后面跟一个字，每个起点都要扫到头，耗时是平方的
@@ -413,7 +419,7 @@ const lookBrief = (visible) => {
 // 第 41 条：Nowledge Mem 的两个开关在桌面 profile 的 cordis.patch.yml 里（nowledge-mem 那一段的 config）。
 // 桥启动时读一次（只读）：在设置里改了，要等 DSH 重启身份段才跟着变。认不出（没有这一段、有好几段、写法不是一行 true / false）就当关：
 // 那样身份段不说「会自动存」「会自动附上」（nowledge 自己在没写时按开算，这里宁可少说）。disabled: true 就是两样都关
-const DESK_PATCH_YML = join(DSH_HOME, 'profiles', LB_PROFILE, 'cordis.patch.yml')
+const DESK_PATCH_YML = join(LB_PROFILE_DIR, 'cordis.patch.yml')
 const memSwitchesFrom = (text) => {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
   const entries = []

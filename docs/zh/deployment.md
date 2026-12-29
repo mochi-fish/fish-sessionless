@@ -1,14 +1,14 @@
 # 部署前提
 
-**先说清楚**：这是自用为主的项目，下面写的是我们自己跑过的组合。别的版本没验过，不保证能用。桥（`@mochi-fish/fish-bridge`）配上 dsh-fish、dsh-onebot-qq 就是能聊天的整套；不装桥时，别的包也能各自单独用（见「当前仓库能单独用什么」）。
+只想挑几个插件装上，看[选插件](plugins.md)就够了。这一页写的是要长期跑一只、自己升级宿主时得知道的事。自动试过什么、没试过什么，也写在那一页的末尾。
 
 ## 宿主：DSH
 
 | 项 | 要求 |
 |---|---|
-| DSH 版本 | 本仓库的桥声明 `>=0.2.2-rc.5 <0.5.0`，账本声明 `>=0.2.2-rc.3 <0.5.0`。旧包（桥 0.2.11、账本 0.2.13 及更早）在 0.4 上会被跳过，先做[组合与迁移检查](plugin-migration.md)。rc.5 上审批面板由桥调用宿主的 `connection.admit` 验证访问者，见[教学与面板](bridge/teach-panel.md) |
+| DSH 版本 | 看各包 `package.json` 的 `engines.dsh`，不在范围里的会被宿主跳过。旧包（桥 0.2.11、账本 0.2.13 及更早）在 0.4 上就是这样，先做[组合与迁移检查](plugin-migration.md)。rc.5 上审批面板由桥调用宿主的 `connection.admit` 验证访问者，见[教学与面板](bridge/teach-panel.md) |
 | 用到的插件口子 | 会话事件（落盘以后通知）、工具执行前、工具执行后、工具执行、工具结果、系统提示拼装、模型请求流 |
-| 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`（包里带 bundle 补丁层）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂。桥从 npm 装：`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，再在 profile 的 `cordis.patch.yml` 里手加一行 insert（包不自己加，见 [packages/fish-bridge/README.md](../../packages/fish-bridge/README.md)） |
+| 加载方式 | 两种：本地插件按路径加载（放进 profile 的本地插件目录，在 profile 的 `cordis.patch.yml` 里插一行）；或者从 npm 装 `dsh plugin --profile <名字> add @mochi-fish/fish-ledger`，包里带着加载用的补丁，装上就在（桥从 0.3.0 起也是）。同一个 `id` 两种都挂时以 profile 那一层为准，不要两份同时挂 |
 | Node | 插件跑在宿主自带的运行时里。离线测试用 Node 22 起 |
 
 宿主升级时要注意的几件事：
@@ -21,7 +21,7 @@
 
 | 项 | 要求 |
 |---|---|
-| 版本 | 1.0.x（1.0.2 上验过） |
+| 版本 | 用最新的。1.4.7 起，别的插件带来的工具她直接能用；更早的要在设置里手填 |
 | 用到的东西 | 它的事件流格式、「听到过」的写入函数、配置读取、回想工具的输出格式 |
 
 dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：heard 靠 dsh-fish 内部函数的参数顺序和返回形状，只有拿真的包才核得到。
@@ -30,7 +30,7 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 | 项 | 要求 |
 |---|---|
-| QQ 接入插件 | dsh-onebot-qq 0.10 到 0.11 跑过 |
+| QQ 接入插件 | dsh-onebot-qq。它最新版还没声明支持 DSH 0.4，怎么办见[桥的 README](../../packages/fish-bridge/README.md) |
 | OneBot 实现 | 任何有正向 WebSocket 的 OneBot v11 实现。我们只在一种实现上跑过 |
 | 录制器 | 以第二个客户端连 OneBot 实现的正向 WebSocket，和宿主那条连接互不影响。要求实现把事件推给每个连着的客户端 |
 
@@ -50,7 +50,7 @@ dsh-fish 每次升级，都要拿新版重跑一遍桥和 heard 的测试：hear
 
 Nowledge Mem 这类外部记忆库可以接。自动回忆、自动存建议关着（见[记忆和原话](memory.md#外部记忆库mem)）。
 
-## 当前仓库（`v0.3.0`）能单独用什么
+## 当前仓库能单独用什么
 
 | 东西 | 单独能用吗 |
 |---|---|

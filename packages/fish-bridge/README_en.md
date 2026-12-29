@@ -6,9 +6,9 @@ For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-session
 
 A DSH plugin for the companion agent "Dafeiyu" (大肥鱼, "the big fat fish"). It routes everything she receives, from every channel, into **one session**; marks who said each message; acts as a second gate before she uses a tool; sends her words back out as she wrote them; and makes a few necessary rewrites to each request before it reaches the model.
 
-The other packages in [fish-sessionless](https://github.com/mochi-fish/fish-sessionless) (identity config, evidence ledger, audience rules, the gate plugin) do not add up to a working chat system on their own. This is the missing piece.
+The other plugins in [fish-sessionless](https://github.com/mochi-fish/fish-sessionless) each work on their own. This one is what brings QQ and Telegram into her single session.
 
-> **Status: early (0.2.x).** Interfaces, configuration and state file formats will change. No compatibility promises yet. See [CHANGELOG.md](./CHANGELOG.md).
+> Still early: interfaces, configuration and state file formats will change, and changes are listed in [CHANGELOG.md](./CHANGELOG.md). There is no long-term compatibility promise. Every day the whole set is installed and run automatically on several DSH versions, on Linux and Windows, with a fake model. Real QQ and Telegram accounts are not part of that check, and macOS has not been tried.
 
 The Chinese documentation is the canonical version; module pages are linked below.
 
@@ -19,7 +19,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 | [Sessions and routing](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | All channels into one session; author marks; inbound debounce; request-time rewrites | on |
 | [Groups](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | Recent group lines, pokes, images inside quotes, per-group switch, recalls, group inbox | on (inbox off) |
 | [QQ adapters](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | Real images for stickers, receiving images, `im_send` variants, the `qq` operations tool, QQ Zone | on (QQ Zone off) |
-| [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | Truthful identity and wake sections, reaching out to the owner, the night turn, cards, notes | mostly on |
+| [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | Truthful identity and wake sections, notes; with QQ connected also reaching out to the owner, the night turn and cards relayed to QQ | mostly on |
 | [Gate and ledger](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/gate-and-ledger.md) | Evidence ledger, the bridge side of the gate, path gate, resolve-then-judge URLs, recall tombstones, heard | on, gate defaults to `enforce` |
 | [Memory pointers](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/memory-pointers.md) | `qq_history`, where old words live, relative date notes, time directory, offering old lines before she answers | partly on |
 | [Optional activities](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/activities.md) | Minecraft, Slay the Spire 2, VRChat, Doubao painting | off |
@@ -31,47 +31,64 @@ The Chinese documentation is the canonical version; module pages are linked belo
 
 ## Requirements
 
-- Node.js 22 or newer.
-- This source tree declares DSH `0.2.1-rc.4` or `>=0.2.2-rc.5 <0.5.0`, including 0.3.x and 0.4.x. Older installed packages may still have a lower ceiling. Check the Harness version in your actual profile against the [migration guide](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/plugin-migration.md) (Chinese).
-  On 0.2.2-rc.5 the web server ignores a route's `auth` and hands no peer to the handler, so the approval panel's API checks each request itself through the host's `connection.admit` (already in rc.5), with the same rules as on alpha (see [Teaching and panel](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md), Chinese).
-  Checked on rc.5: the real rc.5 CLI accepts the install under `engines.dsh`; the bridge loads, every hook fires, the gate self-test passes and a full turn runs ([#1](https://github.com/mochi-fish/fish-sessionless/issues/1)); the panel API answers 401 without credentials, 200 with the owner's browser credential, and 403 when that credential comes with a foreign Origin.
-  Earlier 0.2.2-rc.x releases are unchecked. To try one anyway, at your own risk: `dsh plugin --profile <name> allow-version "@mochi-fish/fish-bridge@<version>" --dsh-version <your DSH version> --accept-risk`, then `add`.
-- [dsh-fish](https://github.com/mochi-fish/dsh-fish) 1.0 or newer: the companion itself. The bridge recognizes its section names, wake lines and tool descriptions and reads a few of its internal modules.
-- [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 or later, plus a OneBot v11 implementation, if you want QQ. The bridge relies on the envelope it puts around every QQ message (`<user_message …>`) to tell the speaker's own words apart. Its plain prompt style (`promptStyle: 'plain'`) needs 0.11.1 or later; the bridge understands both formats.
-- The shared identity config (`@mochi-fish/config`, schema 2), which tells the bridge who the owner is. The bridge starts without it, but then there is no owner (see "Without configuration").
-- The gate's main judge lives in another DSH plugin, [`@mochi-fish/fish-ledger`](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger); the bridge is the fallback for the same table. Install both.
+- DSH: `0.2.1-rc.4`, or `>=0.2.2-rc.5 <0.5.0`, which includes 0.3.x and 0.4.x. Outside this range the host skips the whole plugin.
+- Node: the desktop app brings its own. For an npm-installed DSH, DSH's own requirement decides (0.4 needs 24.22.3 or later in the 24 line, or 26.13.1 or later); the bridge asks for nothing more.
+- [dsh-fish](https://github.com/mochi-fish/dsh-fish): the companion itself. Without it the bridge cannot tell which session is hers. 1.0 is enough, the latest is recommended: from 1.4.7 on she can use the bridge's tools right away (older versions need them listed by hand, see "Combining it with other plugins" below).
+- For QQ: [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 or later, plus a OneBot v11 implementation. Its plain prompt style (`promptStyle: 'plain'`) needs 0.11.1 or later; the bridge understands both formats. If you do not want QQ, leave it out; the bridge writes one log line and carries on.
+  **On DSH 0.4**: the latest dsh-onebot-qq (0.12.1 at the time of writing) does not declare support for 0.4 yet. A fresh install is refused, and the CLI prints an `allow-version` command with the exact versions filled in; run it once, then `add` again. After upgrading from 0.3 to 0.4 the host skips the package silently and QQ goes quiet; the same command fixes it. We have not fully tested this combination. If you only want Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) instead.
+- The identity config (`@mochi-fish/config`, schema 2), which tells the bridge who the owner is. The bridge starts without it, but then there is no owner (see "Without configuration").
+
+Older DSH: on 0.2.2-rc.5 the web server ignores a route's `auth`, so the approval panel's API checks each request itself through the host's `connection.admit`, with the same rules (see [Teaching and panel](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/teach-panel.md), Chinese). Earlier 0.2.2-rc.x releases are unchecked. To try one at your own risk: `dsh plugin --profile <your profile> allow-version "@mochi-fish/fish-bridge@<version>" --dsh-version <your DSH version> --accept-risk`, then `add`.
 
 Optional, each behind a feature switch that is off by default: dsh-meme, dsh-memewiki, dsh-doubao-painter, nowledge-mem-deepseek-harness, dsh-computer-use-win, dsh-watch-together, dsh-bili-humanism, and a context compression proxy ([trillion-context](https://github.com/mochi-fish/trillion-context), the companion-oriented fork of billion-context; the original billion-context works too). VRChat additionally needs a separately installed body and motion server (see "The body is installed separately" below), and the gate needs `@mochi-fish/audience` 1.4.4 or later.
 
 ## Install
 
-Do this while DSH is stopped.
-
-1. Install the package:
+1. Install the package and restart DSH:
 
    ```bash
-   dsh plugin --profile desktop add @mochi-fish/fish-bridge
+   dsh plugin --profile <your profile> add @mochi-fish/fish-bridge
    ```
 
-2. Add one insert line to the profile's `cordis.patch.yml` by hand. The package does **not** add it for you: the bridge changes her system prompt, the history in every request and the messages she sends, which is too much to switch on silently at install time.
+   In the desktop app the profile is `desktop`; add the package on DSH's plugin page, or use the `dsh` that ships with the app. An npm-installed DSH usually calls it `web`. **Install every plugin into the same profile**; plugins in different profiles cannot see each other.
+
+   It runs as soon as it is installed; there is no line to add by hand. To install it without running it, write `- { id: fish-bridge, disabled: true }` in the file below.
+
+2. Write the identity config (see "Configuration" below) and tell the bridge where it is. Open `<DSH_HOME, default ~/.dsh>/profiles/<your profile>/cordis.patch.yml` and add:
 
    ```yaml
-   - insert:
-       - id: fish-bridge
-         name: '@mochi-fish/fish-bridge'
-         config:
-           identityFile: '~/.config/fish/identity.json'
-           # stateDir: '~/.dsh/fish-bridge'
-           # fishHome: '~/.dsh-fish/home'
+   - id: fish-bridge
+     config:
+       identityFile: '~/.config/fish/identity.json'
+   - id: fish-ledger          # only if fish-ledger is installed; point both at the same file
+     config:
+       identityFile: '~/.config/fish/identity.json'
    ```
 
-   The approval panel ships in the same package (`exports["./client"]`), so this one line covers it.
+   If the file only contains `[]`, replace that with the lines above. `config` is replaced as a whole, not merged key by key: put other keys (`stateDir`, `fishHome`) next to `identityFile`.
 
-3. Write the identity config (next section) and start DSH.
+3. Restart DSH and check that it started: `local-bridge.status.json` in the state directory shows a fresh start time (see "Is it running").
 
-4. Check that it started: `local-bridge.status.json` in the state directory shows a fresh start time (see "Is it running").
+**If you wrote an `- insert:` block by hand for an older version**: with the id `fish-bridge` it can stay, and your config in it is still used. With any other id there are now two entries: the bridge runs only the one that has a config and says so once. Move the config under `- id: fish-bridge`, delete the hand-written block and restart.
 
-Plugin load order cannot be declared. The bridge binds late to dsh-fish, dsh-onebot-qq and the others: it looks them up when first needed, and if one is missing, only that feature stays off and `status` records it.
+The approval panel ships in the same package (`exports["./client"]`); nothing else to add. The order in which plugins are installed does not matter: the bridge looks up dsh-fish, dsh-onebot-qq and the others when first needed, and if one is missing, only that feature stays off and `status` records it.
+
+### Combining it with other plugins
+
+| Installed | What happens | What you do |
+|---|---|---|
+| Just the bridge and dsh-fish | Desktop chat works as usual. With no channel connected, the bridge only rewrites requests and gates tools | Nothing |
+| plus dsh-onebot-qq | QQ groups and private chats join the same session | Put the owner's QQ number in the identity config |
+| plus fish-telegram | Telegram joins the same session; no QQ and no QQ number needed | Pair on its settings page |
+| plus fish-ledger | Both judge every gated call, so if one breaks the other still blocks; you also get a ledger without any chat text | Use the same `identityFile` for both. Without one, fish-ledger does not block by itself, the bridge still does |
+| plus fish-subagent | The bridge normally hides `subagent`, `send_message`, `interrupt_agent` and `list_agents`; with it installed they become available | Nothing. Only in the owner's turns and her own; the turn in which a result comes back counts as her own. If fish-ledger is installed too, it must be 0.3.0 or newer; older versions do not recognise the session she hands work to, and with their gate enforcing it cannot read anything |
+| plus fish-skills | Same, for `skill` | Nothing |
+| plus fish-live | When live comments and a group chat meet in one turn, the stricter rules apply | Nothing |
+| No dsh-fish | The bridge cannot tell which session is hers, says so in the log and connects no channel | Install dsh-fish |
+
+Nothing else the bridge hides (command line, background jobs and the like) is released, whatever another plugin reports. **In turns caused by other people, installing more plugins never gives her more tools.**
+
+dsh-fish 1.4.6 and earlier does not ask the bridge for its tools: she receives messages but cannot answer. Go to dsh-fish's settings (设置 → 大肥鱼 → 插件, 「她能用的工具」) and add `im_send`, `qq_history`, `qqbot_send_file` and `qq_group_switch`, plus `telegram` if Telegram is connected, plus the tool of any optional feature you turned on. The same goes for a newer version whose switch for tools reported by plugins (「插件报上来的工具自动放行」) is off. If `im_send` is missing, the bridge lists the names to add. The bridge never asks for `qq` (recalling messages, removing members); add it yourself if you want her to have it.
 
 ### The body is installed separately (VRChat only)
 
@@ -142,7 +159,7 @@ Three layers:
 |---|---|---|
 | `identityFile` | env `FISH_IDENTITY_FILE`; neither = no owner | Identity config file |
 | `stateDir` | `<DSH_HOME>/fish-bridge` | State directory. Must not be under any `node_modules`, or the bridge refuses to start |
-| `fishHome` | dsh-fish's default | Her home directory |
+| `fishHome` | Follows dsh-fish: `DSH_FISH_HOME`, then the location file it leaves after a move, then `~/.dsh-fish`, with `home` appended | Her home directory. Only needed if dsh-fish's own plugin config points elsewhere with `root` |
 
 ### Identity config (schema 2)
 
@@ -155,7 +172,6 @@ Three layers:
   "companion": { "name": "大肥鱼", "ids": { "qq": ["20000"] } },
   "ledgerRoot": "~/.dsh-fish-ledger",
   "bridge": {
-    "profile": "desktop",
     "ownerLabel": { "fallback": "主人" },
     "groups": { "example": "30000" },
     "privacy": { "blockBridgeDir": true },
@@ -169,7 +185,7 @@ Keys in the `bridge` section:
 
 | Key | Notes |
 |---|---|
-| `profile` | DSH profile name; if absent: `--profile`, then `DSH_PROFILE`, then `desktop` |
+| `profile` | Leave it out: the host tells the bridge which profile is running, and that wins over this key. It is only read when the host is too old to say; after that come `--profile`, `DSH_PROFILE` and `desktop` |
 | `ownerLabel.fallback` | What she calls the owner before she has worked out a name; default 「主人」 ("owner") |
 | `ownerLabel.fullName` | The name used on the approval panel ("X thinks this would read better") |
 | `ownerLabel.marks`, `ownerLabel.shownLike` | Forms to recognize when someone in a group imitates the owner's mark |
@@ -185,7 +201,11 @@ Keys in the `bridge` section:
 
 The `bridge` section accepts only the keys above. One extra key (a typo included) makes the whole identity config invalid, which means no owner.
 
-On QQ the owner must have **exactly one** number; more than one means no owner. The bridge does not read `proactiveChats` from the identity config: reaching out only ever goes to the owner's QQ private chat (see [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md#主动找主人夜里那一轮), Chinese).
+The owner's number: without QQ, leave `qq` out and give another channel's id, for example `"ids": { "telegram": ["your numeric id"] }`. Everything on QQ then counts as someone else's; the desktop and Telegram work as usual. If there are several QQ numbers, the bridge uses the first one and says so once in the log.
+
+The owner and the companion can have any name. If a name is too long (over 24 characters) or contains spaces or punctuation, the text the bridge writes for her uses the default form (「主人」) instead, everything else still uses the name, and the log says so once.
+
+The bridge does not read `proactiveChats` from the identity config: reaching out only ever goes to the owner's QQ private chat (see [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md#主动找主人夜里那一轮), Chinese).
 
 ### Feature switches (all off by default)
 
@@ -219,7 +239,7 @@ See [Operations](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/z
 
 ## Without configuration
 
-If the identity config is missing, unreadable or invalid, the bridge still starts, on the strict side:
+If the identity config is missing, unreadable or invalid, the bridge still starts, on the strict side. If it is missing, one log line shows how to write it; if it is invalid, a warning names the file and the field:
 
 | Item | Behaviour |
 |---|---|
@@ -237,7 +257,9 @@ If the identity config is missing, unreadable or invalid, the bridge still start
 ## Is it running
 
 - `local-bridge.status.json` in the state directory: start time, per-feature state and counters. Counts and words only, never chat text. Written when something happens.
-- It also shows how the identity config was read: `status.identity.file` is `ok`, or the reason it could not be used (`no-file`, `not-json`, `invalid`, `no-owner`, `owner-qq`, and so on); `status.identity.features` lists the feature switches that are on.
+- It also shows how the identity config was read: `status.identity.file` is `ok`, or the reason it could not be used (`no-file`, `not-json`, `invalid`, `no-owner`, and so on). Parts that were accepted but cannot be used are in `status.identity.notes` (`no-qq`, `many-qq`, `owner.displayName`, `companion.name`); `status.identity.features` lists the feature switches that are on.
+- Twenty seconds after starting, the bridge checks itself once: if her session record (`home.json`) is not found, `status.fishHome` is `missing`; if dsh-fish is too old (or that switch is off) and its list lacks `im_send`, `status.fishTools.missing` lists the names to add. Both also say what to do.
+- Anything that needs you (a broken identity config, no `home.json`, tools not allowed, the gate having stepped back, two bridge entries) goes to the log and to the terminal DSH was started from, prefixed with `[fish-bridge]`. DSH 0.4 does not print its log to the terminal; everything else the bridge says stays in the log.
 - **DSH's compatibility check skips plugins silently.** If the DSH version is outside the range this package declares, the whole plugin is not loaded and the desktop app reports nothing. You can tell because after a DSH restart the start time in `local-bridge.status.json` has not changed and she has no `im_send`. Compare the DSH version with `engines` in this package's `package.json`.
 
 ## Security model
@@ -246,7 +268,7 @@ In one line: **if we cannot tell whose words these are, treat them as someone el
 
 - **Author marks**: every message entering her session is marked as the owner's, someone else's, or the owner's message carrying someone else's words. The gate, the helper, eyes/ears/mouth and her body in games all decide from this.
 - **Recognizing the owner on QQ**: being listed in dsh-onebot-qq's `adminUsers` is not enough. The owner's QQ private chat counts as the owner's; anywhere else (groups, other private chats) every envelope and every plain-format header in the message must carry the owner number from the identity config. If one segment carries another number (for example when queued group messages are merged and someone else's line is folded in), or no segment can be recognized at all, the message counts as someone else's. Each such downgrade is counted in `status.groups.adminNotOwner`.
-- **Gate**: in group and guest turns, tools that can dig up old conversations or reach this computer are blocked. An unreadable switch means `enforce`; the allow list contains only `acp_status` by default. fish-ledger is the main judge; the bridge is the fallback.
+- **Gate**: in group and guest turns, tools that can dig up old conversations or reach this computer are blocked. An unreadable switch means `enforce`; the allow list contains only `acp_status` by default. fish-ledger is the main judge; the bridge judges by itself when fish-ledger is not installed, not enabled or fails. If the gate wrongly blocks one of the owner's turns, it relaxes one step by itself (turns it cannot attribute are only logged; group and guest turns stay blocked) and warns once in the log, including how to undo it.
 - **Evidence ledger**: pointers, ids and salted hashes only, never text, stored where her tools cannot reach.
 - **Path gate**: her file tools cannot touch the ledger, the bridge state directory, her identity copy or `privateDirs`.
 - **Resolve, then judge URLs**: fetching pages and saving stickers only go to public hosts.
@@ -264,7 +286,7 @@ The bridge recognizes some text from dsh-fish, dsh-onebot-qq, dsh-meme, dsh-meme
 ## Uninstalling
 
 1. Write `{"ms":0}` into `local-bridge.debounce.json` in the state directory and wait until held messages are delivered. If teaching mode is on, switch it off in the panel first.
-2. Stop DSH, remove the `id: fish-bridge` insert line from `cordis.patch.yml`, start DSH again.
+2. Stop DSH, run `dsh plugin --profile <your profile> remove @mochi-fish/fish-bridge`, delete the `id: fish-bridge` lines from `cordis.patch.yml`, start DSH again. To pause it and keep the package, write `- { id: fish-bridge, disabled: true }` instead.
 3. The state directory and the ledger are not deleted. heard entries written into dsh-fish's event stream cannot be removed.
 
 ## Tests
