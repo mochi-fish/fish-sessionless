@@ -32,6 +32,8 @@
   },
   "files": [
     "ledger-core.mjs",
+    "en-forms.mjs",
+    "fact-rank.mjs",
     "fact-store.mjs",
     "drift-scanner.mjs",
     "README.md",

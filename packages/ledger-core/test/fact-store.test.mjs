@@ -29,6 +29,7 @@ import {
   sanitizeVisibleFactFields,
   scrubLocalPaths,
   mergeFactReaders,
+  dropTrailingDots,
   stripMediaAndRoutingMarkers,
   computeUtteranceStrippedHash,
   loadOrCreateFactHmacKey,
@@ -1483,6 +1484,26 @@ describe('drift-scanner：零代写离线状态失步查证与常驻地图', () 
     assert.equal(redundant[1].kind, 'belief')
     assert.deepEqual(redundant[1].items.map((x) => x.id), ['b-dup-1', 'b-dup-2'])
   })
+})
+
+test('末尾的省略号：去得和以前一样，一长串点不会卡住', () => {
+  const before = (t) => t.replace(/(?:…|\.{2,})+\s*$/g, '')
+  for (const t of ['', '.', '..', '好的……', '好的... \n', '好的.', '好。…', '…', 'a..…..', 'a.….', 'a….', 'a.. .', 'a.. b', ' .. ', 'a\u3000']) assert.equal(dropTrailingDots(t), before(t), JSON.stringify(t))
+  // 短串用旧写法逐个对，长到旧写法跑不完的只看新写法多久
+  const chars = ['.', '.', '…', ' ', '\n', 'a']
+  let n = 7
+  for (let i = 0; i < 20_000; i++) {
+    let t = ''
+    for (let k = i % 12; k > 0; k--) { n = (n * 1103515245 + 12345) % 2147483648; t += chars[Math.floor(n / 65536) % chars.length] }
+    assert.equal(dropTrailingDots(t), before(t), JSON.stringify(t))
+  }
+  const toc = `第一章${'.'.repeat(100_000)}12`
+  const db = openFactStore(':memory:')
+  const t0 = performance.now()
+  ingestFacts(db, [{ factId: 'toc', seq: 1, refId: 'm1', ts: Date.UTC(2026, 10, 1), channel: 'claude:desk', speaker: 'owner', role: 'user', kind: 'utterance', topic: '', body: toc, readers: ['fish', 'owner'] }])
+  assert.equal(searchFacts(db, { query: '第一章', audience: { mode: 'owner' } }).totalMatched, 1)
+  assert.ok(performance.now() - t0 < 5000)
+  db.close()
 })
 
 describe('fact-store：时区存在库里，写和读用同一个（0.2.6）', () => {

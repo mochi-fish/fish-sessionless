@@ -19,6 +19,7 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
+import { addContext, bestSpot, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, weighUnits } from './fact-rank.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
 export const DEFAULT_TZ_OFFSET_MIN = 540 // 0.2.6 以前建的库都按 UTC+9；新库按建库那台机器，存在库里（见 factTzOffsetMin）
@@ -319,6 +320,23 @@ function stripEnvelopeNoiseForDedup(body) {
 const FAST_NO_MARKER_RE = /[\[<@…]|\bmid=|这条编号|引用了|\.{2,}/
 
 /**
+ * 去掉末尾的省略号：「……」和两个以上连着的点，后面的空白一起去；没有省略号就原样还回去。
+ * 从后往前数，不用正则：以前那条正则遇到一长串点后面还有别的字（文档目录）会一直回溯，把整个进程卡住。
+ */
+export function dropTrailingDots(text) {
+  const end = text.trimEnd().length
+  let at = end
+  for (;;) {
+    if (text[at - 1] === '…') { at--; continue }
+    let run = at
+    while (text[run - 1] === '.') run--
+    if (at - run < 2) break
+    at = run
+  }
+  return at === end ? text : text.slice(0, at)
+}
+
+/**
  * 剥除媒体占位、CQ 码、引用标记、@提及 与内联 heard/信封标记，用于 R3/R4 跨源镜像与撤回匹配。
  */
 export function stripMediaAndRoutingMarkers(text) {
@@ -334,14 +352,14 @@ export function stripMediaAndRoutingMarkers(text) {
   s = s.replace(/\[(?:图片|表情|表情包|动画表情|语音|视频|文件|卡片|分享|联系人|位置|戳一戳|引用|引用里的图片|回复|转发|窗口抖动)(?:[:：\s][^\]\n]*)?\]/g, ' ')
   s = s.replace(/引用了(?: [^\n]{1,80}? 的话|一句)：/g, ' ')
   s = s.replace(/(?:^|(?<=[\s,，。！？；：、]))@(?:全体成员|[^\s,，。！？；：@]{1,40})/g, ' ')
-  s = s.replace(/(?:…|\.{2,})+\s*$/g, '')
+  s = dropTrailingDots(s)
   return s.replace(/\s+/g, ' ').trim()
 }
 
 function normalizeBodyCore(body) {
   let clean = stripEnvelopeNoiseForDedup(body).toLowerCase()
   if (!clean) return ''
-  clean = clean.replace(/(?:…|\.{2,})+\s*$/g, '')
+  clean = dropTrailingDots(clean)
   const stripped = clean.replace(/[\s\p{P}\p{S}]+/gu, '')
   return stripped || clean.replace(/\s+/g, '')
 }
@@ -607,7 +625,7 @@ export function parseFactQuery(rawQuery) {
     ftsQuery = `${ftsQuery} NOT ${nt}`
   }
 
-  return { empty: false, ftsQuery, positiveRuns, negativeTerms }
+  return { empty: false, ftsQuery, positiveRuns, negativeTerms, asked: posSegments.join(' ') }
 }
 
 export function normalizeReadersList(readers) {
@@ -1975,12 +1993,12 @@ function bindAudienceFunction(db, audience, liveTomb, extraExcludedFactIds = nul
   )
 }
 
-function buildExcerpt(body, positiveRuns, maxChars = 220) {
+function buildExcerpt(body, positiveRuns, maxChars = 220, weights = null) {
   const text = String(body ?? '').replace(/\s+/g, ' ').trim()
   if (text.length <= maxChars) return text
   const lower = text.toLowerCase()
-  let bestPos = -1
-  for (const r of positiveRuns) {
+  let bestPos = weights ? bestSpot(lower, weights) : -1
+  if (!weights) for (const r of positiveRuns) {
     const idx = lower.indexOf(r.toLowerCase())
     if (idx >= 0 && (bestPos < 0 || idx < bestPos)) bestPos = idx
   }
@@ -2311,6 +2329,93 @@ function findRelatedEvolutionState(db, parsed, audience, liveTomb) {
   }
 }
 
+const textOf = (row) => row.body + (row.topic ? ' ' + row.topic : '')
+const hasNegative = (row, negativeTerms) => {
+  if (negativeTerms.length === 0) return false
+  const lower = textOf(row).toLowerCase()
+  return negativeTerms.some((neg) => neg && lower.includes(neg))
+}
+
+/** 关键词查询：每个词都要基本完整地出现，分数是 bm25 乘上字面命中的加成。 */
+function rankKeywords(rows, parsed) {
+  const ranked = []
+  for (const row of rows) {
+    const check = scoreRunIntegrity(textOf(row), parsed.positiveRuns, parsed.negativeTerms, { strict: false })
+    if (check.blocked) continue
+    ranked.push({ row, score: Math.max(0.01, -Number(row.bm25_raw || 0)) * (1 + 0.5 * check.exactRatio), coverage: Math.round(check.exactRatio * 100) })
+  }
+  return ranked
+}
+
+/**
+ * 整句提问（算法见 fact-rank.mjs）。一条原话几乎不可能含有大半个问句，所以只看对上的词有多少分量，不按比例拦掉。
+ *
+ * 先只取看得见的行号，数清每个词在看得见的行里出现几次，再决定哪几行列出来。
+ * 词频要是按整张表数，群里的人问一句，翻出来的条数会随着别人私聊里有没有那个词变。
+ */
+function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap }) {
+  const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
+  const containing = db.prepare(ftsUsesRowid(db)
+    ? 'SELECT rowid AS n FROM facts_fts WHERE facts_fts MATCH ?'
+    : `SELECT f.rowid AS n FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ?`)
+  const units = []
+  const df = []
+  const found = new Map()
+  const collect = (more) => {
+    if (more.length === 0) return
+    for (const r of visible.all(more.map(unitFts).join(' OR '), ...params)) {
+      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), has: [] })
+    }
+    for (const unit of more) {
+      const i = units.push(unit) - 1
+      df.push(0)
+      for (const r of containing.all(unitFts(unit))) {
+        const hit = found.get(r.n)
+        if (hit) { hit.has[i] = true; df[i]++ }
+      }
+    }
+  }
+  collect(plan.units)
+  collect(uncovered(plan, new Map(units.map((u, i) => [u.key, df[i]]))))
+
+  const total = Number(db.prepare('SELECT max(rowid) AS n FROM facts').get()?.n ?? 0)
+  const weights = weighUnits(units, df, total)
+  const candidates = []
+  for (const hit of found.values()) {
+    hit.has = units.map((_, i) => hit.has[i] === true)
+    Object.assign(hit, judge(hit.has, weights))
+    candidates.push(hit)
+  }
+  candidates.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
+  const picked = new Map(candidates.slice(0, fetchCap).map((hit) => [hit.n, hit]))
+  const loaded = new Map()
+  const rowStmt = db.prepare(`SELECT ${select}, 0.0 AS bm25_raw FROM facts f WHERE f.rowid IN (SELECT value FROM json_each(?))`)
+  for (const row of rowStmt.all(JSON.stringify([...picked.keys()]))) loaded.set(row.row_no, row)
+  const rows = dedupeCrossSourceMirrors([...picked.keys()].map((n) => loaded.get(n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
+
+  const near = rows.slice(0, RANK_ROWS)
+  const own = scoreOwn(near, weights)
+  const entries = near.map((row, i) => {
+    const hit = picked.get(row.row_no)
+    const check = scoreRunIntegrity(textOf(row), plan.runs, [], { strict: false })
+    return {
+      row, id: Number(row.row_no), channel: String(row.channel), ts: hit.ts, tf: own[i].tf,
+      base: own[i].own * (1 + 0.5 * check.exactRatio),
+      share: hit.share, relevant: hit.relevant, whole: hit.whole,
+    }
+  })
+  const nextStmt = db.prepare('SELECT rowid AS n FROM facts WHERE channel = ? AND ts >= ? AND tombstoned = 0 AND NOT (ts = ? AND rowid <= ?) ORDER BY ts ASC, rowid ASC LIMIT 1')
+  addContext(entries, weights, (a, b) => Number(nextStmt.get(a.channel, a.ts, a.ts, a.id)?.n) === b.id)
+  const out = ({ row, ts, share, whole }, score) => ({ row, ts, share, score, coverage: Math.round(share * 100), partial: !whole })
+  const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score))
+  if (plan.latest) preferLatest(ranked)
+  // 没细算的尾巴接在后面，彼此按对上的分量排，一样的新的在前
+  const floor = ranked.reduce((m, r) => Math.min(m, r.score), 1)
+  const tail = rows.slice(RANK_ROWS).map((row) => ({ ...picked.get(row.row_no), row })).filter((hit) => hit.relevant)
+  for (const hit of tail) ranked.push(out(hit, floor * 0.99 * hit.share / tail[0].share))
+  return { ranked, weights, truncated: candidates.length > fetchCap && candidates[fetchCap].relevant }
+}
+
 /**
  * 原语一：context_search —— 受众隔离的 FTS5 全文/短语/过滤检索与 around 前后文展开（输出零真号）。
  */
@@ -2445,56 +2550,54 @@ export function searchFacts(db, opts = {}) {
     const fetchCap = Math.min(20000, Math.max(1000, (offset + limit) * 4))
     const joinCond = ftsUsesRowid(db) ? 'f.rowid = facts_fts.rowid' : 'f.fact_id = facts_fts.fact_id'
 
-    let candidateRows = []
-    if (!parsed.empty) {
-      const sql = `
-        SELECT f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
+    const select = `f.rowid AS row_no, f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
                f.role, f.kind, f.topic, f.body, f.unfolded, f.meta_json,
-               ${normSel}, ${strippedSel},
+               ${normSel}, ${strippedSel}`
+    const plan = parsed.empty ? null : planQuestion(parsed.asked, parsed.positiveRuns)
+    let scored
+    let truncated
+    let weights = null
+    if (plan) {
+      const result = searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap })
+      scored = result.ranked
+      truncated = result.truncated
+      weights = result.weights
+    } else if (!parsed.empty) {
+      const candidateRows = db.prepare(`
+        SELECT ${select},
                bm25(facts_fts) AS bm25_raw
         FROM facts_fts
         JOIN facts f ON ${joinCond}
         WHERE facts_fts MATCH ? AND ${whereSql}
         ORDER BY bm25(facts_fts) ASC, f.ts DESC
         LIMIT ?
-      `
-      candidateRows = db.prepare(sql).all(parsed.ftsQuery, ...params, fetchCap)
+      `).all(parsed.ftsQuery, ...params, fetchCap)
+      scored = rankKeywords(dedupeCrossSourceMirrors(candidateRows), parsed)
+      truncated = candidateRows.length >= fetchCap
     } else {
       const hasFilter = Boolean(opts?.since || opts?.until || opts?.speaker || opts?.channel || opts?.kind || opts?.topic)
       if (!hasFilter) {
         return { ok: true, mode: 'search', totalMatched: 0, items: [], text: '请提供要检索的关键词或筛选条件（如 since / until / speaker / topic / aroundRef）。' }
       }
-      const sql = `
-        SELECT f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
-               f.role, f.kind, f.topic, f.body, f.unfolded, f.meta_json,
-               ${normSel}, ${strippedSel},
+      const candidateRows = db.prepare(`
+        SELECT ${select},
                0.0 AS bm25_raw
         FROM facts f
         WHERE ${whereSql}
         ORDER BY f.ts DESC, f.seq DESC
         LIMIT ?
-      `
-      candidateRows = db.prepare(sql).all(...params, fetchCap)
+      `).all(...params, fetchCap)
+      scored = dedupeCrossSourceMirrors(candidateRows).filter((row) => !hasNegative(row, parsed.negativeTerms)).map((row) => ({ row, score: 0.01 * 1.5, coverage: 100 }))
+      truncated = candidateRows.length >= fetchCap
     }
 
-    const dedupedRows = dedupeCrossSourceMirrors(candidateRows)
-    const scored = []
-    for (const row of dedupedRows) {
-      const check = scoreRunIntegrity(row.body + (row.topic ? ' ' + row.topic : ''), parsed.positiveRuns, parsed.negativeTerms, { strict: false })
-      if (check.blocked) continue
-      const baseScore = Math.max(0.01, -Number(row.bm25_raw || 0))
-      const phraseBoost = 1 + 0.5 * check.exactRatio
-      const finalScore = Number((baseScore * phraseBoost).toFixed(4))
-      scored.push({ row, score: finalScore, coverage: Math.round(check.exactRatio * 100) })
-    }
-
+    for (const r of scored) r.score = Number(r.score.toFixed(4))
     scored.sort((a, b) => b.score - a.score || Number(b.row.ts) - Number(a.row.ts) || Number(b.row.seq) - Number(a.row.seq))
     const totalMatched = scored.length
-    const truncated = candidateRows.length >= fetchCap
     const page = scored.slice(offset, offset + limit)
 
-    const items = page.map(({ row, score, coverage }) => {
-      const excerptRaw = buildExcerpt(row.body, parsed.positiveRuns, excerptChars)
+    const items = page.map(({ row, score, coverage, partial }) => {
+      const excerptRaw = buildExcerpt(row.body, parsed.positiveRuns, excerptChars, weights)
       const excerpt = annotate ? annotate(excerptRaw, row.ts) : excerptRaw
       const meta = parseMetaSafe(row.meta_json)
       const vis = sanitizeVisibleFactFields({
@@ -2518,6 +2621,7 @@ export function searchFacts(db, opts = {}) {
         verdict: isStr(meta.verdict) ? meta.verdict : null,
         score,
         coverage,
+        ...(partial ? { partial: true } : {}),
         excerpt,
       }
     })
@@ -2539,7 +2643,12 @@ export function searchFacts(db, opts = {}) {
       return out
     }
 
-    const head = `当前可见范围内命中 ${totalMatched}${truncated ? '+' : ''} 条（显示 ${offset + 1}–${offset + items.length}）：`
+    const count = `${totalMatched}${truncated ? '+' : ''} 条`
+    const shown = `显示 ${offset + 1}–${offset + items.length}`
+    // 一条整句对上的都没有，多半是没说过，别让人以为翻到了
+    const head = scored.every((r) => r.partial)
+      ? `当前可见范围内没有整句对上的，有 ${count}只对上一部分，说的可能是别的事（${shown}）：`
+      : `当前可见范围内命中 ${count}（${shown}）：`
     const lines = items.map((it) => {
       const tags = [
         it.dayKey,
@@ -2548,6 +2657,7 @@ export function searchFacts(db, opts = {}) {
         it.topic ? `#${it.topic}` : '',
         it.verdict ? `verdict:${it.verdict}` : '',
         it.unfolded ? '近期未折' : '',
+        it.partial ? '只对上一部分' : '',
       ].filter(Boolean).join(' · ')
       return `- [${tags}] ${it.excerpt}（${it.refId}）`
     })
