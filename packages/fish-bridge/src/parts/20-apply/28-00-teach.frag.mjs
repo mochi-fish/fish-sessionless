@@ -387,7 +387,7 @@
       schema: { type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } },
       render: (_args, value) => [{ type: 'text', text: String(value?.message ?? '') }],
     },
-    async execute(args) {
+    async execute(args, exec) {
       const id = typeof args?.id === 'string' ? args.id.trim() : ''
       const pick0 = typeof args?.pick === 'string' ? args.pick.trim() : ''
       const pick = pick0 === TEACH_PICK_LEGACY ? 'owner' : pick0 // 旧写法
@@ -437,7 +437,7 @@
         // 「[戳一戳]」跟 im_send 一样是戳回去，不是一句话
         const r = TEACH_POKE_RE.test(text)
           ? { ...(await pokeBack(it.address)), sentParts: 1, said: '[戳一戳]' }
-          : await imDeliver({ address: it.address, m: c.m, channel: c.channel, text, sessionId: it.session, replier: pick !== 'owner', reach: false, teachId: it.id })
+          : await imDeliver({ address: it.address, m: c.m, channel: c.channel, text, sessionId: it.session, replier: pick !== 'owner', reach: false, teachId: it.id, signal: exec?.signal })
         if (!r.ok && r.sentParts === 0) {
           it.state = 'asked'
           status.teach.failed += 1
@@ -618,7 +618,7 @@
     return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS || address === 'telegram:owner' ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
   }
   /** 真发出去。结果的 outcome：sent / notsent / refused / unknown（第 47 条）*/
-  const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined }) => {
+  const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined, signal = undefined }) => {
     // 第 13 条：她在开头写「润：」的那一条才交给回复器；其余照她写的发。主人的那句不交
     const optIn = m[1] !== 'telegram' && replier && REPLIER_OPT_IN_RE.test(text)
     const plain = optIn ? text.replace(REPLIER_OPT_IN_RE, '').trim() : text
@@ -635,7 +635,7 @@
     try {
       for (const [i, part] of parts.entries()) {
         if (i > 0) await new Promise((r) => setTimeout(r, splitGap(part)))
-        const sentIds = await (i === 0 && replyTo !== undefined ? channel.send(m[2], part, { replyTo }) : channel.send(m[2], part))
+        const sentIds = await channel.send(m[2], part, { replyTo: i === 0 ? replyTo : undefined, signal })
         sentParts += 1
         try { ledgerDelivered({ address, text: part, i, of: parts.length, ids: sentIds, sessionId, callId, teachId, replierUsed: replied.text !== undefined }) } catch { /* 第 49 条：记不上只计数*/ }
         try { factRealtimeOutbound({ address, text: part, ids: sentIds, channel }) } catch { /* ignore*/ }

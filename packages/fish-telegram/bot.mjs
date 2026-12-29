@@ -4,7 +4,8 @@ export class BotError extends Error {
     super(code === 403 ? 'Telegram 拒绝发送，请检查机器人与收件人的会话或发言权限'
       : code === 400 ? 'Telegram 未能处理请求，请检查聊天 ID、消息长度或贴纸格式'
       : code === 429 ? 'Telegram 正在限流' + (wait ? `，请等 ${wait} 秒` : '')
-      : code === 499 ? 'Telegram 已经断开' // 不是 Telegram 回的：还没发，这边先停了
+      : code === 498 ? '这一轮被停下了' // 这个和下一个不是 Telegram 回的：还没发，这边先停了
+      : code === 499 ? 'Telegram 已经断开'
       : code ? `Telegram API ${code}` : 'Telegram 连接失败，无法确认结果')
     this.code = code
     this.wait = wait

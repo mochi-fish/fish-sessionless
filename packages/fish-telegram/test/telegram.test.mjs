@@ -279,7 +279,9 @@ async function sender(t, answer, options) {
     if (result instanceof Error) throw result
     return result ?? { message_id: 100 + outs.length, chat: { id: body.chat_id } }
   }
-  const running = listen({ ...account, ...options }, call, a => { adapter = a; return { ready: () => true, close() {} } }, controller.signal, directory(t), s => seen.push(s))
+  const dir = directory(t)
+  writeFileSync(join(dir, 'stickers.json'), JSON.stringify({ bot: bot.id, owner: account.owner, refs: { 'tg-sticker-1': 'id' } }))
+  const running = listen({ ...account, ...options }, call, a => { adapter = a; return { ready: () => true, close() {} } }, controller.signal, dir, s => seen.push(s))
   await polling
   const close = () => { controller.abort(); return running }
   t.after(close)
@@ -363,6 +365,27 @@ test('限流就等够再发，同一个聊天不乱序，别的聊天不等；�
   await cut
 })
 
+test('主人按了停：不再等限流，也不再发，说得准是没发', async t => {
+  const { adapter, outs, status } = await sender(t, () => new BotError(429, 30), { operations: true })
+  const params = { chat_id: 'owner', photo: 'id', caption: '看' }
+  for (const go of [
+    signal => adapter.send('owner', '你好', { signal }),
+    signal => adapter.sticker('owner', 'tg-sticker-1', undefined, undefined, signal),
+    signal => adapter.tool.execute({ method: 'sendPhoto', params }, { trusted: true, signal })
+      .then(r => { throw [429, 498].map(code => new BotError(code)).find(err => r.message.startsWith(err.message)) }),
+  ]) {
+    outs.length = 0
+    const stop = new AbortController()
+    const waiting = assert.rejects(go(stop.signal), { code: 429 })
+    await settle()
+    stop.abort()
+    await waiting
+    await assert.rejects(go(stop.signal), { code: 498 })
+    assert.equal(outs.length, 1)
+    assert.equal(status().lastFailure.unsure, false)
+  }
+})
+
 test('说不准到没到的只发一次，状态里数得到，写着最后一次是怎么回事', async t => {
   let fault
   const { adapter, outs, status, close } = await sender(t, () => fault)
@@ -412,7 +435,7 @@ test('文件的说明太长：前一段跟着文件，后面的接着发；带�
 
   faults = [undefined, new BotError(502)]
   r = await run({ caption })
-  assert.ok(!r.ok && /分成 3 条，前 1 条已经发出.*无法确认结果/.test(r.message))
+  assert.ok(!r.ok && /分成 3 条，前 1 条已经发出.*停在了从「明{20}」开始的下一条：无法确认结果/.test(r.message))
   assert.equal(outs.splice(0).length, 2)
   assert.deepEqual([status().failed, status().lastFailure.unsure, status().lastFailure.chat], [1, true, 'owner'])
   fakeTime(t)

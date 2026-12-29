@@ -7,7 +7,7 @@ import { BotError, CAPTION_MAX, splitText } from './bot.mjs'
 const reception = new Set(['getupdates', 'setwebhook', 'deletewebhook', 'logout', 'close'])
 
 /** post、turn 由收信那边给：限流等一等、没发成记一笔、同一个聊天排队 */
-export function telegramTool(call, owner, dir, signal, recalled, { post = (_chat, ...rest) => call(...rest, signal), turn = async () => () => {} } = {}) {
+export function telegramTool(call, owner, dir, signal, recalled, { post = (_chat, method, body) => call(method, body, signal), turn = async () => () => {} } = {}) {
   const files = join(dir, 'files')
   mkdirSync(files, { recursive: true, mode: 0o700 })
   return {
@@ -26,7 +26,7 @@ export function telegramTool(call, owner, dir, signal, recalled, { post = (_chat
       schema: { type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } },
       render: (_args, result) => [{ type: 'text', text: result.message }],
     },
-    async execute(args, { trusted, single, ownerPostId }) {
+    async execute(args, { trusted, single, ownerPostId, signal: stop }) {
       const method = args?.method
       const fail = message => ({ ok: false, message })
       if (typeof method !== 'string' || !/^[a-zA-Z][a-zA-Z0-9]*$/.test(method)) return fail('method 只填 Bot API 方法名，不填网址。')
@@ -88,12 +88,12 @@ export function telegramTool(call, owner, dir, signal, recalled, { post = (_chat
           }
         }
         if (posts) done = await turn(String(params.chat_id))
-        const result = await (posts ? post(params.chat_id, method, body) : call(method, body, signal))
+        const result = await (posts ? post(params.chat_id, method, body, { stop }) : call(method, body, signal))
         if (more.length) {
           sent.push(result)
           const same = Object.fromEntries(['chat_id', 'message_thread_id', 'business_connection_id', 'disable_notification', 'protect_content']
             .filter(k => params[k] !== undefined).map(k => [k, params[k]]))
-          for (const text of more) sent.push(await post(params.chat_id, 'sendMessage', { ...same, text }))
+          for (const text of more) sent.push(await post(params.chat_id, 'sendMessage', { ...same, text }, { stop }))
         }
         if (name === 'deletemessage' && result === true && !uploads.length && params.business_connection_id == null) {
           recalled?.(params.chat_id, params.message_id)
@@ -102,7 +102,8 @@ export function telegramTool(call, owner, dir, signal, recalled, { post = (_chat
           JSON.stringify(more.length ? sent : result).replace(/\d+:[\w-]{25,}/g, '[Token 已隐藏]') }
       } catch (err) {
         if (!(err instanceof BotError)) return fail('请检查文件名和交换目录。')
-        const got = sent.length ? `说明太长，要分成 ${more.length + 1} 条，前 ${sent.length} 条已经发出（第一条带着文件），下一条没成：` : ''
+        const next = more[sent.length - 1]?.replace(/\s+/g, ' ')
+        const got = next ? `说明太长，要分成 ${more.length + 1} 条，前 ${sent.length} 条已经发出（第一条带着文件），停在了从「${[...next].slice(0, 20).join('')}」开始的下一条：` : ''
         return fail(got + (err.code < 500 ? err.message : '无法确认结果，请先核实再决定是否重试。'))
       } finally { done?.() }
     },

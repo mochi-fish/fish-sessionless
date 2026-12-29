@@ -28,7 +28,7 @@
           if (targetChat.startsWith('telegram:')) {
             const destination = targetChat.slice('telegram:'.length)
             if (nativeSticker) {
-              await tg.sticker(destination, raw)
+              await tg.sticker(destination, raw, undefined, undefined, exec?.signal)
             } else {
               const file = realpathSync(resolveMemePath(raw))
               const ext = extname(file).toLowerCase()
@@ -37,7 +37,7 @@
                   !stat.isFile() || stat.size > MEME_MAX_BYTES || sniffImageExt(file) === null) {
                 return { ok: false, message: '请用 send_meme 给的图库图片或 Telegram 贴纸编号。' }
               }
-              await tg.sticker(destination, null, readFileSync(file), ext)
+              await tg.sticker(destination, null, readFileSync(file), ext, exec?.signal)
             }
             return { ok: true, message: '已发出 Telegram 贴纸。' }
           }

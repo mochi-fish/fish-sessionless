@@ -141,12 +141,13 @@ export async function listen(account, call, bind, signal, dir, report) {
       done()
     }
   }
-  // 429 是明确没收下，等够了再发同一条。5xx 和断线说不准到没到，不重发。
+  // 429 是明确没收下，等够了再发同一条。5xx 和断线说不准到没到，不重发。stop 是主人按了停：不再等，也不再发
   // 没发成的都记下来给设置页：几次，最后一次是哪个聊天、是没收下还是说不准（unsure）
-  async function post(chat, method, body, landed = () => true) {
+  async function post(chat, method, body, { stop, landed = () => true } = {}) {
     let left = FLOOD_MAX
     try {
       for (;;) {
+        if (stop?.aborted) throw new BotError(498)
         const off = signal.aborted
         try {
           const result = await call(method, body, signal)
@@ -157,17 +158,17 @@ export async function listen(account, call, bind, signal, dir, report) {
           const wait = err.code === 429 ? err.wait > 0 ? err.wait : 5 : Infinity
           if (wait > left) throw err
           left -= wait
-          await delay(wait * 1000, undefined, { signal }).catch(() => { throw err })
+          await delay(wait * 1000, undefined, { signal: stop ? AbortSignal.any([signal, stop]) : signal }).catch(() => { throw err })
         }
       }
     } catch (err) {
       state.failed++
-      state.lastFailure = { at: Date.now(), chat: peerOf(chat) === String(owner) ? 'owner' : String(chat), unsure: !(err.code < 500), code: err.code, text: err.message }
+      state.lastFailure = { at: Date.now(), chat: peerOf(chat) === String(owner) ? 'owner' : String(chat ?? ''), unsure: !(err.code < 500), code: err.code, text: err.message }
       status()
       throw err
     }
   }
-  async function send(chat, method, params) {
+  async function send(chat, method, params, stop) {
     const match = /^(owner|-?[1-9]\d*|@[a-zA-Z0-9_]+)(?::([1-9]\d*))?$/.exec(destination(chat))
     if (!match) throw new BotError(400)
     const target = match[1] === 'owner' ? owner : match[1].startsWith('@') ? match[1] : Number(match[1])
@@ -181,7 +182,7 @@ export async function listen(account, call, bind, signal, dir, report) {
       if (match[2]) body.set('message_thread_id', match[2])
       body.set('sticker', params.sticker)
     }
-    const result = await post(chat, method, body, r => r?.message_id > 0 && r.chat && (named || r.chat.id === target))
+    const result = await post(chat, method, body, { stop, landed: r => r?.message_id > 0 && r.chat && (named || r.chat.id === target) })
     state.sent++
     status('listening')
     return [String(result.message_id)]
@@ -209,17 +210,17 @@ export async function listen(account, call, bind, signal, dir, report) {
     split: text => splitText(text),
     turn,
     // 一次一条。长的由桥先 split，占住 turn 再一条条发，发到第几条它记得住
-    send(chat, text, { replyTo } = {}) {
+    send(chat, text, { replyTo, signal: stop } = {}) {
       if (text.length > TEXT_MAX) throw new BotError(400)
       if (replyTo && (!/^[1-9]\d*$/.test(replyTo) || !Number.isSafeInteger(Number(replyTo)))) throw new BotError(400)
-      return send(chat, 'sendMessage', replyTo ? { text, reply_parameters: { message_id: Number(replyTo) } } : { text })
+      return send(chat, 'sendMessage', replyTo ? { text, reply_parameters: { message_id: Number(replyTo) } } : { text }, stop)
     },
-    async sticker(chat, key, data, ext) {
+    async sticker(chat, key, data, ext, stop) {
       const id = refs[data ? digest(data) : key]
       if (!id && !data) throw new BotError(400)
       const sticker = id || await uploadSticker(data, ext, signal)
       const done = await turn(chat)
-      try { return await send(chat, 'sendSticker', { sticker }) } finally { done() }
+      try { return await send(chat, 'sendSticker', { sticker }, stop) } finally { done() }
     },
     async forQQ(key) {
       if (!Object.hasOwn(refs, key)) throw new BotError(400)
