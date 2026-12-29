@@ -193,12 +193,12 @@ export function scanStateDrift({
     if (db && kws.length > 0 && audience.mode === 'owner') {
       const res = searchFacts(db, {
         query: kws.join(' '),
+        keywords: true, // 便条里带「谁」「哪」也不是在提问
         audience,
         since: baseMs > 0 ? baseMs + 1 : undefined,
         limit: 10,
       })
-      // 只对上一部分的不算又提到了（便条「谁交房租」带着「谁」，会被当成在提问）
-      const privateHits = res.items.filter((it) => !it.partial && isPrivateOwnerOrFishHit(it))
+      const privateHits = res.items.filter(isPrivateOwnerOrFishHit)
       recentMentionCount = privateHits.length
       const resolvedHit = privateHits.find((it) => sameTurnHasKeywordAndCue(it.excerpt, kws, COMPLETION_CUES))
       if (resolvedHit) {
@@ -244,6 +244,7 @@ export function scanStateDrift({
       const kws = [...new Set([topic, ...extractKeywords(bText, 3)])]
       const res = searchFacts(db, {
         query: topic,
+        keywords: true,
         audience,
         since: bMs > 0 ? bMs + 1 : undefined,
         limit: 8,
