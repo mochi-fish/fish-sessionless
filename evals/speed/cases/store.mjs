@@ -57,8 +57,9 @@ export default async function (b) {
 
     if (b.wants('store.search-noise')) {
       let noise = 0
-      for (const query of STRANGERS) if ((await search(query, OWNER_TURN)).items.length > 0) noise += 1
-      b.quality('store.search-noise', '翻从没提过的事，却翻出了东西', { value: noise, n: STRANGERS.length, floor: 1, unit: '次', better: 'lower' }, params)
+      // 只对上一部分的也会列，每条都标明；这里数的是没标、当成翻到了的
+      for (const query of STRANGERS) if ((await search(query, OWNER_TURN)).items.some((x) => !x.partial)) noise += 1
+      b.quality('store.search-noise', '翻从没提过的事，却当成翻到了', { value: noise, n: STRANGERS.length, floor: 0, unit: '次', better: 'lower' }, params)
     }
 
     if (b.wants('store.leak')) {

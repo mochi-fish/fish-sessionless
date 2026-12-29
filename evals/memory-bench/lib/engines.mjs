@@ -82,11 +82,12 @@ const trillionKernel = (algorithm) => async ({ 'trillion-context': dir }) => {
 
 /** MEMTLE：别人做的 DSH 记忆插件。它要一个小的向量模型，放在 --memtle-models 指的目录里（怎么下见它的 README） */
 async function memtleEmbed({ memtle: dir, 'memtle-models': models }) {
+  if (embedder) return embedder
   if (!models) throw new Error('MEMTLE 要向量模型，用 --memtle-models 说放在哪')
   const { EmbeddingService } = await load(dir, 'dsh-mempalace/src/store/embeddings.mjs')
   const service = new EmbeddingService({ modelName: 'Xenova/all-MiniLM-L6-v2', cacheDir: models, logger: quiet })
   const seen = new Map()
-  return async (text) => {
+  embedder = async (text) => {
     if (!seen.has(text)) {
       const v = await service.embed(text)
       if (!v) throw new Error('MEMTLE 的向量模型没起来，看看 --memtle-models 里的文件全不全')
@@ -94,7 +95,10 @@ async function memtleEmbed({ memtle: dir, 'memtle-models': models }) {
     }
     return seen.get(text)
   }
+  return embedder
 }
+/** 几个引擎用同一个模型，算过的向量一起用 */
+let embedder
 const quiet = { log() {}, info() {}, debug() {}, warn() {}, error: console.error }
 
 /** MEMTLE 的检索：词和向量一起搜 */
