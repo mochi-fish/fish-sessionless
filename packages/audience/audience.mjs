@@ -10,7 +10,10 @@
 
 // ---------------------------------------------------------------- 常量
 
-export const AUDIENCE_VERSION = '1.4.8'
+export const AUDIENCE_VERSION = '1.5.0'
+// 1.5.0：认直播弹幕（fish-live 递的，信封 live:danmaku）：归新种类 'live'（受门管，缺省 gate）；fish-live 的六样工具有明行，出声、屏蔽、下播、玩游戏那五样
+//        只在这一轮的话全是弹幕（可以掺主人和她自己的）时放，turnGate 的结果多一个 onlyLive；宿主自己塞的纯通知（改审批方式、/技能名带进来的说明这些）不算来信；
+//        dsh-fish 漏写的十样、宿主派活的几样和 skill 补了明行。别的判定、给她看的字和 1.4.8 相同。
 // 1.4.5：补三行可选工具明行（缺省均未开，开了不再落 table-miss）：dsh-fish 1.3.0 的 her_archive（原文档案，群与来客轮挡）；
 //        fish-ledger 0.2.7 的 context_search、context_aggregate（工具内部已在只读 SQLite 层强制执行 readers ⊆ currentAudience
 //        与撤回墓碑遮罩、未知受众 Fail-Closed 返回 0 行，门放行让群轮也能安全查该群自身历史）。其余判定与 1.4.4 逐字相同。
@@ -56,16 +59,16 @@ export const GATE_CODES = Object.freeze({ plugin: 'AUDIENCE_GATE', bridge: 'AUDI
 /** 一条消息认成的种类（见 docs/zh/audience-gate.md「这一轮谁在听」）。另有两种不算触发的：ignore、retry（retry 换成上一轮的存档）。 */
 export const AUDIENCE_KINDS = Object.freeze([
   'owner', 'desk-cmd', 'instructions', 'self', 'note-own', 'sts', 'claude',
-  'group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply', 'unknown',
+  'group', 'guest', 'mc', 'vrc', 'live', 'after', 'note-others', 'helper-reply', 'unknown',
 ])
 /** 「已知该挡的」kind（见 docs/zh/audience-gate.md「主人那一轮被误挡」）：主人轮误挡的判断看并集里有没有它们。 */
-export const KNOWN_GATED = Object.freeze(['group', 'guest', 'mc', 'vrc', 'after', 'note-others', 'helper-reply'])
+export const KNOWN_GATED = Object.freeze(['group', 'guest', 'mc', 'vrc', 'live', 'after', 'note-others', 'helper-reply'])
 export const CLASS_RANK = Object.freeze({ open: 0, watch: 1, gate: 2 })
 /** 默认策略（见 docs/zh/audience-gate.md「一轮分三类」；gate.json 的 classes 可以逐个改）。 */
 export const POLICY_DEFAULT = Object.freeze({
   owner: 'open', 'desk-cmd': 'open', instructions: 'open', self: 'open', 'note-own': 'open', sts: 'open',
   claude: 'watch',
-  group: 'gate', guest: 'gate', mc: 'gate', vrc: 'gate', after: 'gate', 'note-others': 'gate', 'helper-reply': 'gate', unknown: 'gate',
+  group: 'gate', guest: 'gate', mc: 'gate', vrc: 'gate', live: 'gate', after: 'gate', 'note-others': 'gate', 'helper-reply': 'gate', unknown: 'gate',
 })
 export const MODES = Object.freeze(['off', 'audit', 'enforce'])
 export const AUTO_AUDIT = Object.freeze(['uncertain-only', 'all'])
@@ -128,6 +131,12 @@ export const GATE_TABLE = Object.freeze([
   exactRow('schedule_view', 'dsh', 'deny'),
   exactRow('plugin_manager', 'dsh', 'deny'),
   exactRow('list_subagent_models', 'dsh', 'deny'),
+  // 1.5.0：派活、接着交代、叫停（外人能借它让另一个会话替他们办事）、看分出去的都有谁、翻技能：群和来客那几轮都挡。以前表里没有，按 table-miss 挡，判定没变
+  exactRow('subagent', 'dsh', 'deny'),
+  exactRow('send_message', 'dsh', 'deny'),
+  exactRow('interrupt_agent', 'dsh', 'deny'),
+  exactRow('list_agents', 'dsh', 'deny'),
+  exactRow('skill', 'dsh', 'deny'),
   // DSH 自带的 MCP 资源三件（@deepseek-ai/dsh-mcp-resources，rc.3 packages/mcp/mcp-resources/src/tools.ts；配了任何一个 MCP 服务器就有，
   // 她这儿有 nowledge_mem、wincu 两个）：read_mcp_resource 的 server 参数能指到任何一个已配置的服务器（Nowledge 声明了 resources 能力，
   // wincu 有说明文档类的资源）。桥的 FISH_TOOL_HIDDEN 在她的工作区里一直藏着它们（整个工作区、每一轮都拒），藏着时第 2 步 pass；
@@ -151,6 +160,10 @@ export const GATE_TABLE = Object.freeze([
   exactRow('her_people', 'dsh-fish', 'deny'),
   exactRow('her_person', 'dsh-fish', 'deny'),
   exactRow('her_archive', 'dsh-fish', 'deny'), // 1.4.5：dsh-fish 1.3.0 原文档案（可选，群和来客轮挡）
+  // 1.5.0：以前漏写的十样，一直按表外挡，写明以后判定不变。bili_look、bili_watch 是带着登录的号去看的；
+  // bili_speak 拿那个号在外面发评论，外人能借她的嘴说话；her_scene、her_say、her_make 往她的记忆和作品里写；
+  // her_soul、her_stance、her_work、her_shelf 翻的是她和主人私下的东西
+  ...['bili_look', 'bili_watch', 'bili_speak', 'her_scene', 'her_say', 'her_make', 'her_soul', 'her_stance', 'her_work', 'her_shelf'].map((n) => exactRow(n, 'dsh-fish', 'deny')),
   exactRow('bili_sub', 'dsh-fish', 'allow', { hidden: 'bridge-hidden' }),
   // fish-ledger 原话事实检索与受众裁剪只读快照 SQL 查询（1.4.5，可选：工具内部先按当轮受众与撤回墓碑做物理行裁剪，未知受众回空）
   exactRow('context_search', 'fish-ledger', 'allow'),
@@ -170,6 +183,11 @@ export const GATE_TABLE = Object.freeze([
   exactRow('sts', 'local-bridge', 'allow'),
   exactRow('telegram', 'local-bridge', 'allow'), // 代理工具按当前回合区分群内表态和完整操作。
   exactRow('qq', 'local-bridge', 'allow'), // 1.4.1（合入 1.3.1）：QQ 操作，别人引起的那一轮也放
+  // fish-live（6，1.5.0）：直播时出声、屏蔽捣乱的人、下播、在游戏里动手和打字。只在这一轮的话全是弹幕（可以掺主人和她自己的）时放：
+  // 群友、来客、游戏公屏、认不清的混进来就挡，不然他们能让她在直播里说话、下播、派游戏活。
+  // live_peek 是她看自己直播间的情况，fish-live 自己在弹幕那几轮也不放：别人引起的轮都挡
+  ...['live_say', 'live_block', 'live_end', 'mc_do', 'mc_chat'].map((n) => exactRow(n, 'fish-live', 'args', { check: 'live-only' })),
+  exactRow('live_peek', 'fish-live', 'deny'),
   // trillion-context（billion-context 的 fork；6，名字来自代理的 manifest，随 fork 版本变）
   exactRow('compress', 'trillion-context', 'allow'),
   exactRow('acp_status', 'trillion-context', 'args', { check: 'acp-uncompressed' }),
@@ -374,17 +392,24 @@ const ownerPresentIn = (o) => Boolean(isObj(o) && (o.ownerPresent === true || o.
 
 // ---------------------------------------------------------------- 一条消息 → 受众记录（见 docs/zh/audience-gate.md「这一轮谁在听」）
 
+// 不算来信的：宿主和插件自己写的上下文、通知。谁引起的这一轮，看同一轮里的那条来信；一轮里只有这些的，照旧按认不清挡。
+// 宿主会写进 user/message 的每一种 kind 归哪一类、为什么，见 test/host-kinds.test.mjs 的清单；宿主加了新的，先进清单再进这里。
 const IGNORE_KINDS = new Set([
   'time-context', 'model-selection', 'runtime-context', 'tool-jobs', 'repeat-tool-reminder', 'skill-catalog', 'plan-mode', 'ptc-mode', 'compact-checkpoint',
+  // 1.5.0
+  'user-approval', 'skill-invocation', 'plugin-reference', 'action-cards', 'tool-goal', 'todo-reminder', 'working-directory', 'timeline-priority',
+  'tmux-context', 'latest-reminder', 'cua-activity', 'cua-held-inputs', 'cua-inputs-released', 'cordis-host-runner',
   'bili-humanism-post-viewing-question', 'bili-humanism-personality-review', 'bili-humanism-shadow-review',
 ])
 const IM_RE = /^(?:sys-)?im-([a-z][a-z0-9]*)-\d+(?:-\d+)?(?:-([amx]))?$/
 const SAY_RE = /^say-/
+const SAY_OWNER_RE = /^say-owner-/ // dsh-fish 1.4.6 起，主人那句带 owner；群友、来客的没有
 const SELF_RE = /^(?:sys-)?(?:wake|wake-fresh|proactive|reach|night|carry)-/
 const AFTER_R_RE = /^(?:sys-)?after-\d+-r$/
 const AFTER_RE = /^(?:sys-)?after-/
 const HELPER_O_RE = /^(?:sys-)?helper-reply-\d+-o$/
 const HELPER_RE = /^(?:sys-)?helper-reply-/
+const LIVE_RE = /^sys-im-live-\d+-\d+-m$/
 
 /**
  * 一条 user/message 的 data → 受众记录（只在内存里；地址带号码，不落盘）。
@@ -409,6 +434,8 @@ export function audienceOfMessage(data, ctx) {
     if (IGNORE_KINDS.has(sk) || sk.startsWith('plugin:') || sk.startsWith('nowledge')) return R('ignore')
     // 1′. 工作区说明文件：不算人，单独计数
     if (sk === 'agent-instructions') return R('instructions')
+    // 1″. 宿主写明是别人递的（1.5.0）：LiveShare 开着时，看分享的人也能往会话里说话，也能点「继续」，时区照样带着。宿主只在说话的不是主人时才写 principal
+    if (src.principal !== undefined && src.principal !== null && !(isObj(src.principal) && src.principal.kind === 'owner')) return R('unknown', { why: 'principal' })
     // 2. 失败后继续：换成上一轮的存档（turnReduce 做）
     if (sk === 'retry') return R('retry')
     // 3. dsh-fish 直接追加的便条
@@ -447,13 +474,16 @@ export function audienceOfMessage(data, ctx) {
       if (env.channel === 'mc' && env.chat === 'chat') return R('mc', { gate, teach, media })
       // 1.4.4：VRChat 头顶聊天框那一路（桥从游戏日志里读出来送的，里面有别人起的名字）
       if (env.channel === 'vrc' && env.chat === 'chatbox') return R('vrc', { gate, teach, media })
+      // 1.5.0：直播弹幕（fish-live 递的）。单算一种，不归 group：归了群，弹幕和群消息并进同一轮时 single 会指到那个群，qq_history 就放了
+      if (env.channel === 'live' && env.chat === 'danmaku' && sk === 'user' && LIVE_RE.test(rpc)) return R('live', { gate, teach, media })
       if (env.channel === 'sts' && env.chat === 'game') return R('sts', { gate, teach, media })
       return R('unknown', { why: 'channel', gate, teach })
     }
     // 5. 桌面打字
     if (sk === 'user' && Boolean(src.clientTimeZone)) return R('owner', { why: 'desk', media: messageMediaNames(d, ctx) })
-    // 5′. 主人在 dsh-fish 页面上用 /say 说的一句
-    if (sk === 'user' && SAY_RE.test(rpc)) return R('owner', { why: 'say' })
+    // 5′. dsh-fish 的 /say 递进来的一句。群友、来客的话也走这条路，编号带 owner 的才是主人（1.5.0；以前都算主人）。
+    //     1.4.6 以前的 dsh-fish 两种编号一样，分不开，按认不清挡
+    if (sk === 'user' && SAY_RE.test(rpc)) return SAY_OWNER_RE.test(rpc) ? R('owner', { why: 'say' }) : R('unknown', { why: 'say' })
     // 5″. /goal 起的每一轮、会话引用
     if (sk === 'goal' || sk === 'session-reference') return R('owner', { why: sk })
     // 5‴. 主人在桌面上用命令带进来的一句（kind user、没 rpcId、没时区、source 上没有 fish）
@@ -466,7 +496,10 @@ export function audienceOfMessage(data, ctx) {
     // 8 / 8′. 帮手回话：-o（交代时是只有主人或只有她的那一轮）按她自己的；没记号的按外人
     if (HELPER_O_RE.test(rpc)) return R('self', { why: 'helper-own' })
     if (HELPER_RE.test(rpc)) return R('helper-reply')
-    // 9. 别的
+    // 9. 别的。宿主的这几种有意留在这里，按认不清挡：
+    //    agent-message / subagent-settled：别的会话递来的话。消息上只有对方的会话 id，认不出是哪一轮派的，放了，群里派出去的活会带着群友的话按主人算；
+    //    session-auto-resume：重启后宿主自动续跑。被打断的那一轮是谁引起的只记在内存里，重启就没了；
+    //    user-question-reply：选项卡片晚到的回答。宿主的 LiveShare 开着时，看分享的人也能答，消息上看不出是谁
     return R('unknown', { why: 'kind' })
   } catch {
     return R('unknown', { why: 'error' })
@@ -726,14 +759,15 @@ export function turnOf(state, sessionId) {
 
 const LOST_GATE = Object.freeze({
   cls: 'gate', kinds: Object.freeze(['unknown']), gatedBy: Object.freeze([]), ownerPresent: false, single: null, uncertain: true,
-  lost: true, empty: false, onlyMc: false, onlyVrc: false, retryNoSnap: false, n: null, startSeq: null, reasons: Object.freeze(['unknown']),
+  lost: true, empty: false, onlyMc: false, onlyVrc: false, onlyLive: false, retryNoSnap: false, n: null, startSeq: null, reasons: Object.freeze(['unknown']),
   outside: Object.freeze([]), uncertainKinds: Object.freeze(['lost|-']), memes: Object.freeze([]),
 })
 const isGate = (g) => isObj(g) && hasOwn(CLASS_RANK, g.cls) && Array.isArray(g.kinds) && Array.isArray(g.gatedBy)
 
 /**
- * 一轮的汇总 → { cls, kinds, gatedBy, ownerPresent, single, uncertain, lost, empty, onlyMc, onlyVrc, retryNoSnap, n, startSeq, reasons, outside, uncertainKinds, memes }。
+ * 一轮的汇总 → { cls, kinds, gatedBy, ownerPresent, single, uncertain, lost, empty, onlyMc, onlyVrc, onlyLive, retryNoSnap, n, startSeq, reasons, outside, uncertainKinds, memes }。
  * onlyMc / onlyVrc：这一轮受门管的种类全是 mc（全是 vrc），而且没有认不清的（1.4.4 起有 onlyVrc）。
+ * onlyLive（1.5.0）：受门管的种类全是 live，别的只有主人和她自己的（缺省是 open 的那几种）。比上面两个严：gate.json 把群改成 open 或 watch 也不算，Claude 桌在场也不算。
  * policy：classes 映射（或带 classes 的 gateConfig 结果）；缺省 POLICY_DEFAULT。turn 是 null → 「表丢了」：gate、uncertain、lost。
  * 一轮里还没有任何触发 → 按认不清算（unknown，empty:true）。
  */
@@ -748,13 +782,15 @@ export function turnGate(turn, policy) {
     let cls = 'open'
     for (const k of kinds) if (CLASS_RANK[clsOf(k)] > CLASS_RANK[cls]) cls = clsOf(k)
     const gatedBy = kinds.filter((k) => k !== 'unknown' && clsOf(k) === 'gate')
-    const breaksSingle = kinds.some((k) => k !== 'group' && k !== 'guest' && clsOf(k) === 'gate')
+    // 有弹幕在场就不算「只有那一个聊天」：gate.json 把 live 改成 open、watch，观众也还在听，那个群的记录照旧不能翻
+    const breaksSingle = kinds.some((k) => k !== 'group' && k !== 'guest' && (k === 'live' || clsOf(k) === 'gate'))
     const single = turn.outside.length === 1 && !breaksSingle ? turn.outside[0] : null
     const uncertain = kinds.includes('unknown')
     return {
       cls, kinds, gatedBy, ownerPresent: ownerPresentIn(turn), single, uncertain, lost: false, empty,
       onlyMc: gatedBy.length > 0 && gatedBy.every((k) => k === 'mc') && !uncertain,
       onlyVrc: gatedBy.length > 0 && gatedBy.every((k) => k === 'vrc') && !uncertain,
+      onlyLive: gatedBy.length > 0 && gatedBy.every((k) => k === 'live') && kinds.every((k) => k === 'live' || POLICY_DEFAULT[k] === 'open'),
       retryNoSnap: turn.retryNoSnap === true, n: turn.n ?? null, startSeq: turn.startSeq ?? null,
       reasons: kinds.filter((k) => clsOf(k) === cls), outside: turn.outside.slice(),
       uncertainKinds: empty ? ['empty|-', ...turn.uncertainKinds] : turn.uncertainKinds.slice(),
@@ -1377,6 +1413,7 @@ const CHECKS = Object.freeze({
     if (VRC_BORROW.has(act)) return g.onlyVrc === true ? ok('vrc-round') : no('not-vrc-round')
     return no('action:other')
   },
+  'live-only': (a, given, g) => (g.onlyLive === true ? ok('live-round') : no('not-live-round')),
   'acp-uncompressed': (a) => {
     const KEYS = ['scope', 'view', 'sort', 'limit', 'tool']
     for (const k of Object.keys(a)) if (!KEYS.includes(k)) return no('keys')
@@ -1643,7 +1680,7 @@ export function gateConfig(raw, opts) {
 
 // ---------------------------------------------------------------- 自检（启动时走一遍，不经宿主的管线）
 
-/** → 'ok' | 'fail'：一轮合成的群消息 + 一次 her_recall 必须 deny；一轮合成的主人私聊 + 一次 her_recall 必须 pass */
+/** → 'ok' | 'fail'：一轮合成的群消息 + 一次 her_recall 必须 deny；一轮合成的主人私聊 + 一次 her_recall 必须 pass；另核网址、vrc、直播弹幕那几样 */
 export function selfTest() {
   try {
     const ctx = { ownerChat: 'qq:private:10002' }
@@ -1677,7 +1714,14 @@ export function selfTest() {
     // 1.4.4：vrc 交还不拦（群轮也放），借号的几样群轮挡
     const vv = (action) => toolVerdict({ name: 'vrc', arguments: { action } }, gg, { visible: () => true }, undefined).verdict
     const vrcFine = vv('free') === 'allow' && vv('stop') === 'allow' && vv('leave') === 'allow' && vv('join') === 'deny' && vv('do') === 'deny'
-    return fine && web && vrcFine ? 'ok' : 'fail'
+    // 1.5.0：弹幕那一轮能出声、看不了直播间；同一轮混进群消息，出声和翻那个群的记录都挡
+    let l = turnReduce(newState(), 'self-test-l', { type: 'turn/start', seq: 1, data: { turn: 1 } }, ctx)
+    l = turnReduce(l, 'self-test-l', { type: 'user/message', seq: 2, data: { id: 'st-3', content: [{ type: 'text', text: '（直播 · live:danmaku）\n自检' }], source: { kind: 'user', rpcId: 'sys-im-live-1-1-m' } } }, ctx)
+    const lv = (name, args) => toolVerdict({ name, arguments: args }, turnGate(turnOf(l, 'self-test-l'), POLICY_DEFAULT), { visible: () => true }, undefined).verdict
+    const alone = lv('live_say', { text: '自检' }) === 'allow' && lv('live_peek', {}) === 'deny' && lv('her_recall', {}) === 'deny'
+    l = turnReduce(l, 'self-test-l', { type: 'user/message', seq: 3, data: { id: 'st-4', content: [{ type: 'text', text: '（自检 · qq:group:10001）\n自检' }], source: { kind: 'user', rpcId: 'sys-im-qq-1-3-m' } } }, ctx)
+    const liveFine = alone && lv('live_say', { text: '自检' }) === 'deny' && lv('qq_history', { chat: 'qq:group:10001' }) === 'deny'
+    return fine && web && vrcFine && liveFine ? 'ok' : 'fail'
   } catch {
     return 'fail'
   }
