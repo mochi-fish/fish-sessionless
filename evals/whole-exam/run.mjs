@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+// 整套记性考试：几种装法各过六天一样的日子，再考一样的四十八道题。
+// 不给 --key-env 就用假模型，不花钱、不出网（装 DSH 和插件要连 npm）。用法见 README.md。
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { grid, makeReport, table, validate } from '../speed/lib.mjs'
+import { fake } from './lib/fake.mjs'
+import { Gateway } from './lib/gateway.mjs'
+import { Home, Kit, readJson } from './lib/host.mjs'
+import { BLOCK, Meter, PRICES, cost } from './lib/meter.mjs'
+import { blind, tables } from './lib/score.mjs'
+import { FROM, SETS } from './lib/sets.mjs'
+import { Halt, runSet } from './lib/stand.mjs'
+import { TYPES, makeWorld } from './lib/world.mjs'
+
+const HERE = import.meta.dirname
+const { values: o } = parseArgs({ options: {
+  sets: { type: 'string', default: 'bare,fish,full,full-cjk' }, 'set-file': { type: 'string', multiple: true, default: [] }, from: { type: 'string', multiple: true, default: [] },
+  half: { type: 'string', default: 'dev' }, seed: { type: 'string', default: '1' }, window: { type: 'string', default: '64000' }, batch: { type: 'string', default: '8' }, smoke: { type: 'boolean', default: false },
+  api: { type: 'string', default: 'deepseek' }, 'base-url': { type: 'string' }, model: { type: 'string', default: 'deepseek-flash' }, 'key-env': { type: 'string' },
+  'max-usd': { type: 'string' }, 'max-requests': { type: 'string' }, 'price-hit': { type: 'string' }, 'price-miss': { type: 'string' }, 'price-out': { type: 'string' },
+  out: { type: 'string' }, resume: { type: 'boolean', default: false }, estimate: { type: 'boolean', default: false }, dsh: { type: 'string', default: '0.4.0-rc.2' }, jobs: { type: 'string', default: '2' },
+} })
+const quit = (why) => { console.error(why); process.exit(2) }
+
+const number = (name) => o[name] === undefined ? undefined : Number.isFinite(Number(o[name])) ? Number(o[name]) : quit(`--${name} 要是个数`)
+const known = PRICES[o.model] ?? PRICES['deepseek-flash']
+const price = { miss: number('price-miss') ?? known.miss, hit: number('price-hit') ?? known.hit, out: number('price-out') ?? known.out }
+const real = o['key-env'] !== undefined
+const key = real ? process.env[o['key-env']] : undefined
+// 子进程一律见不到密钥
+if (real) delete process.env[o['key-env']]
+if (real && !key) quit(`环境变量 ${o['key-env']} 是空的`)
+if (real && !o.out) quit('接真模型要用 --out 写明结果放哪：录好的回答是花钱买的，别放在会被清掉的临时目录里')
+if (real && (!o['max-usd'] || !o['max-requests'])) quit('接真模型要给 --max-usd 和 --max-requests，到了就停')
+if (real && !PRICES[o.model] && price.miss === known.miss && !o['price-miss']) quit(`不知道 ${o.model} 的价，用 --price-miss、--price-hit、--price-out 写上，每百万 token 多少美元`)
+if (real && o.estimate) quit('--estimate 是拿假模型算的，别和 --key-env 一起给')
+if (!['deepseek', 'openai-completions'].includes(o.api)) quit('--api 只认 deepseek 和 openai-completions')
+if (!['dev', 'held'].includes(o.half)) quit('--half 只认 dev 和 held')
+
+const sets = { ...SETS }
+for (const f of o['set-file']) Object.assign(sets, JSON.parse(readFileSync(f, 'utf8')))
+const ids = o.smoke && !process.argv.some((a) => a.startsWith('--sets')) ? ['bare', 'full'] : o.sets.split(',')
+for (const id of ids) if (!sets[id]) quit(`没有 ${id} 这种装法。有的：${Object.keys(sets).join('、')}`)
+const from = { ...FROM }
+for (const f of o.from) { const i = f.indexOf('='); const v = f.slice(i + 1); from[f.slice(0, i)] = existsSync(v) ? resolve(v) : v }
+
+const world = makeWorld({ half: o.half, seed: number('seed'), tiny: o.smoke })
+// 不放在仓库里：privacy-scan 会把整个目录树都扫一遍
+const TMP = join(tmpdir(), 'whole-exam')
+const out = resolve(o.out ?? join(TMP, o.smoke ? 'smoke' : 'dry'))
+mkdirSync(out, { recursive: true })
+// 接着跑，得是同一份考卷、同一个模型
+const paper = { half: o.half, seed: o.seed, smoke: o.smoke, window: number('window'), batch: number('batch'), api: o.api, model: real ? o.model : `假模型（当作 ${o.model}）`, dsh: o.dsh }
+const before = readJson(join(out, 'paper.json'))
+if (o.resume && before && JSON.stringify(before) !== JSON.stringify(paper)) quit(`${out} 里那次的条件不一样，不能接着跑：${JSON.stringify(before)}`)
+if (!o.resume && real && existsSync(join(out, 'journal.jsonl'))) quit(`${out} 里已经有一次真跑。接着跑加 --resume，重新跑换个 --out`)
+writeFileSync(join(out, 'paper.json'), JSON.stringify(paper))
+if (!o.resume) writeFileSync(join(out, 'journal.jsonl'), '')
+
+const meter = new Meter({ price, maxUsd: number('max-usd'), maxRequests: number('max-requests') })
+const base = o['base-url'] ?? (o.api === 'deepseek' ? 'https://api.deepseek.com/anthropic' : 'https://api.deepseek.com/v1')
+const gateway = await new Gateway({ upstream: real ? { url: base, key } : { fake }, meter, journal: join(out, 'journal.jsonl'), resume: o.resume }).listen()
+const kit = new Kit({ work: join(TMP, 'kit'), dsh: o.dsh, from })
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => { await Promise.all([...Home.live].map((h) => h.stop())); console.log('停了。加 --resume 接着跑'); process.exit(130) })
+const say = (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`)
+const t0 = Date.now()
+const done = {}
+const failed = {}
+let halt
+try {
+  await kit.ready()
+  // 先把包一个一个打好，几种装法并着装时不会抢同一份
+  for (const p of new Set(ids.flatMap((id) => sets[id].plugins))) await kit.spec(p)
+  say(`DSH ${kit.versions.dsh}，Node ${process.version}，${world.messages.length} 句话，${world.questions.length} 道题，${ids.join('、')}`)
+  const queue = [...ids]
+  await Promise.all(Array.from({ length: Math.min(number('jobs'), 2) }, async () => {
+    for (let id; !halt && (id = queue.shift());) {
+      try {
+        done[id] = await runSet({ kit, id, set: sets[id], dir: join(out, id), gateway, world, model: { api: o.api, name: o.model }, window: number('window'), batch: number('batch'), resume: o.resume, say })
+      } catch (err) {
+        if (err instanceof Halt) halt = err.message
+        failed[id] = String(err?.message ?? err).slice(0, 1500)
+        say(`${id} 停了：${failed[id]}`)
+      }
+    }
+  }))
+} finally { gateway.close() }
+
+// ---------------------------------------------------------------- 结果
+
+const rows = Object.values(done).flatMap((d) => d.answers)
+const of = (id) => gateway.rows.filter((r) => r.tag.startsWith(id + '.') && r.status === 200)
+/** 真模型想的字也算输出，假模型不想。平均每问按这么多补，回来的字按两倍算 */
+const THINK = 350
+const spend = (id) => {
+  const mine = of(id)
+  const sum = (k) => mine.reduce((n, r) => n + r.usage[k], 0)
+  return { requests: mine.length, hit: sum('hit'), miss: sum('miss'), out: real ? sum('out') : sum('out') * 2 + mine.length * THINK }
+}
+const finished = ids.filter((id) => done[id])
+if (finished.length) {
+  const results = []
+  const quality = (id, title, value, n, set, unit = '%') => { if (n) results.push({ id: `whole-exam.${id}`, title, kind: 'quality', unit, better: 'higher', value: Math.round(value * 1000) / 1000, n, floor: 0, params: { set, half: o.half } }) }
+  for (const id of finished) {
+    const mine = done[id].answers
+    const share = (list, f) => list.filter(f).length / Math.max(1, list.length) * 100
+    quality('right', '答对几成（机器判的）', share(mine, (x) => x.auto), mine.length, id)
+    for (const t of Object.keys(TYPES)) { const some = mine.filter((x) => x.type === t); quality(`right-${t}`, TYPES[t], share(some, (x) => x.auto), some.length, id) }
+    const told = mine.filter((x) => x.visible !== null)
+    quality('visible', '问的时候原话还在眼前几成', told.reduce((n, x) => n + x.visible, 0) / Math.max(1, told.length) * 100, told.length, id)
+    const gone = told.filter((x) => !x.answerVisible)
+    quality('right-gone', '不在眼前的，答对几成', share(gone, (x) => x.auto), gone.length, id)
+    const n = (nid, title, value, unit) => results.push({ id: `whole-exam.${nid}`, title, kind: 'speed', unit, better: 'lower', n: 1, value: Math.round(value * 10000) / 10000, params: { set: id, half: o.half } })
+    const s = spend(id)
+    n('folds', '六天里折了几次', done[id].state.folds.times, '次')
+    n('requests', '问了模型几次', s.requests, '次')
+    n('usd', real ? '花了多少' : '真跑估计要花多少', cost(s, price), '美元')
+    n('answer-seconds', '每题平均几秒', mine.reduce((a, x) => a + x.seconds, 0) / Math.max(1, mine.length), '秒')
+  }
+  const report = { ...makeReport(results, { repo: 'fish-sessionless', cwd: HERE, mode: o.smoke ? 'smoke' : 'default' }), paper, versions: kit.versions }
+  const wrong = validate(report)
+  if (wrong.length) quit('结果的样子不对：' + wrong.join('；'))
+  writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
+  writeFileSync(join(out, 'answers.jsonl'), rows.map((x) => JSON.stringify(x)).join('\n') + '\n')
+  const { papers, key: who } = blind(rows, number('seed'))
+  writeFileSync(join(out, 'blind.jsonl'), papers.map((x) => JSON.stringify(x)).join('\n') + '\n')
+  writeFileSync(join(out, 'blind-key.json'), JSON.stringify(who, null, 1) + '\n')
+
+  const t = tables(rows, TYPES)
+  console.log(`\n机器判的，没经评卷人看过${real ? '' : '。模型是假的，对几成没有意义，只看路通不通'}\n`)
+  console.log(grid(t.main[0], t.main.slice(1).map((r) => r.map(String))) + '\n\n' + grid(t.kinds[0], t.kinds.slice(1)) + '\n')
+  console.log(grid(['装法', 'DSH 自己压', '她用 compress 折', '压缩代理替她折', '夜里写了日记', '做了梦', '没说完整的轮次', '没跑起来的插件'], finished.map((id) => { const s = done[id].state; return [id, `${s.folds.dsh}`, `${s.folds.compress}`, `${s.folds.proxy}`, `${s.nights.filter((n) => n.diary).length}/${s.nights.length}`, `${s.nights.filter((n) => n.dream).length}/${s.nights.length}`, `${s.failures.length}`, (s.stuck ?? []).map((x) => x.name).join('、') || '无'] })))
+  const used = {}
+  for (const x of rows) for (const n of x.tools) (used[x.set] ??= {})[n] = (used[x.set]?.[n] ?? 0) + 1
+  console.log('\n答题时用的工具：' + finished.map((id) => `${id} ${Object.entries(used[id] ?? {}).map(([k, v]) => `${k}×${v}`).join(' ') || '没用'}`).join('；'))
+
+  const money = (n) => '$' + n.toFixed(3)
+  const cells = finished.map((id) => { const s = spend(id); return [id, s.requests, s.hit, s.miss, s.out, ...real ? [money(of(id).reduce((n, r) => n + r.usd, 0))] : [money(cost(s, PRICES['deepseek-flash'])), money(cost(s, PRICES['deepseek-v4-pro']))]].map(String) })
+  console.log(`\n${real ? '花了多少' : '真跑估计要花多少'}\n` + grid(['装法', '问几次', '命中缓存', '没命中', '输出', ...real ? ['美元'] : ['flash', 'v4-pro']], cells, [1, 2, 3, 4, 5, 6]))
+  if (real) console.log(`一共花了 ${money(meter.usd)}，问了 ${meter.requests} 次，断了重来的也算在里面`)
+  else console.log(`按这次真的发出去的请求算：中文一个字 0.6 token，别的 0.3；缓存 = 和前面 12 次请求比，最长的相同开头，按 ${BLOCK} token 一块取整；输出 = 假模型写的字两倍，加上每次想 ${THINK} token。\n真模型话多话少、翻几次都说不准，按 0.6 到 2 倍留余地；世界时工作日 1–4 点、6–10 点再翻一倍。`)
+}
+if (kit.versions && Object.keys(kit.versions).length) console.log('\n版本：' + Object.entries(kit.versions).map(([k, v]) => `${k} ${v}`).join('，'))
+console.log(`一共 ${Math.round((Date.now() - t0) / 60_000)} 分钟，东西在 ${out}`)
+if (halt) console.log(`停在半路：${halt}。加 --resume 接着跑，过完的不再花钱`)
+process.exit(Object.keys(failed).length ? (halt ? 3 : 1) : 0)
