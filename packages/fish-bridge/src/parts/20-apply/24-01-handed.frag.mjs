@@ -22,7 +22,7 @@
     let j = null
     try { j = JSON.parse(readFileSync(HANDED_FILE, 'utf8')) } catch (err) { if (err?.code !== 'ENOENT') handedErr('读不出', err) }
     return {
-      list: (Array.isArray(j?.list) ? j.list : []).filter((e) => HANDED_ID_RE.test(e?.id)),
+      list: (Array.isArray(j?.list) ? j.list : []).filter((e) => HANDED_ID_RE.test(e?.id) && Number.isInteger(e.tries)), // 次数坏了的不要：数不清叫过几次
       sent: j?.sent !== null && typeof j?.sent === 'object' ? j.sent : {},
     }
   }
@@ -43,6 +43,7 @@
     if (list.length === 0) handedIn.clear()
   }
   const handedOld = new Set(handedRead().list.map((e) => e.id)) // 上次留下的：只有这些要对着会话记录看
+  status.handed.waiting = handedOld.size
   /** 这一轮是被重启打断的（崩了宿主补 interrupted，好好退出是 aborted/disposed）；主人自己按停的不算*/
   const handedCut = (r) => r?.kind === 'interrupted' || (r?.kind === 'aborted' && r.reason?.kind === 'disposed')
   Object.assign(handedHook, {
@@ -50,7 +51,7 @@
     add: (requestId, again, batch) => {
       const j = handedRead()
       if (again === undefined) j.list.push({ id: requestId, tries: 0, ...(batch === undefined ? {} : { batch }) })
-      else for (const e of j.list) if (again.ids.includes(e.id)) Object.assign(e, { tries: (e.tries ?? 0) + 1, via: requestId })
+      else for (const e of j.list) if (again.ids.includes(e.id)) Object.assign(e, { tries: e.tries + 1, via: requestId })
       handedSave(j)
     },
     back: (requestId) => handedDrop((e) => e.id === requestId),
@@ -156,6 +157,8 @@
       ...(out.length + unsure.length > 0 ? ['要是断之前就已经答完了，什么都不用发。'] : []),
     ]
   }
+  /** 几点来的；不是今天的带上日子，关了几天再开的时候不会当成刚才的*/
+  const handedWhen = (t) => { const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1} 月 ${d.getDate()} 日 `}${hhmm(t)}` }
   /** 那边现在发不发得出去：插件没装、QQ 还没连上的时候叫她，她答了也到不了。onebot 每 30 秒问一次 QQ 在不在，连着的话总会来一帧*/
   const handedLinked = (channel) => channels.has(channel) && (channel !== 'qq' || (qqConn !== null && qqConn.connected !== false))
   /** 一个聊天里没答完的那几条，合成一轮交给她；档取最严的那一条的，和攒成一轮时一样*/
@@ -167,14 +170,14 @@
     const qq = channel === 'qq'
     const lines = []
     if (seen.length > 0) {
-      const when = [...new Set(seen.map((it) => hhmm(at(it))))].join('、')
+      const when = [...new Set(seen.map((it) => handedWhen(at(it))))].join('、')
       lines.push(`（DSH 刚才重启了。上面 ${when} 从这里来的${seen.length > 1 ? `那 ${seen.length} 条` : '那条'}，你还没答完就断了，现在接着答；已经做成的事不用再做一遍。）`)
       lines.push(...handedTold(sends, sent, qq))
     }
     lines.push(...dbRestoredHead(fresh.map(() => ({ restored: true }))))
     const images = []
     fresh.forEach((it, i) => {
-      lines.push(`第 ${i + 1} 条（${dbClock(at(it))}）：`, it.text)
+      lines.push(`第 ${i + 1} 条（${handedWhen(at(it))}）：`, it.text)
       images.push(...it.message.content.filter((b) => b?.type === 'image'))
     })
     let canSee = false
@@ -188,14 +191,16 @@
       channel, chat, label, text: lines.join('\n'),
       role: letters.includes('m') ? 'member' : 'admin', others: letters.includes('x'),
       group: !qq && !guest && chat !== 'owner' ? { chat } : undefined,
-      telegram: guest ? { guest: { speakerId: `telegram:${chat.slice('private:'.length)}` } } : {}, // 重启前留下的：不给「删本人这条」的权限
+      // 重启前留下的：不给「删本人这条」的权限；只有桥写的提醒时不报是谁说的，免得记成来客的原话
+      telegram: guest ? { guest: fresh.length > 0 ? { speakerId: `telegram:${chat.slice('private:'.length)}` } : {} } : {},
       images: canSee ? { parts: images, noted: true } : undefined,
       again: { ids: items.map((it) => it.id), note: fresh.length === 0, media: items.map((it) => it.text).join('\n') },
     })
     if (routed) status.handed.recovered += items.length
   }
   const handedCheck = () => (handedRun = handedRun.then(async () => {
-    const left = handedRead().list.filter((e) => handedOld.has(e.id))
+    const { list, sent } = handedRead()
+    const left = list.filter((e) => handedOld.has(e.id))
     if (left.length === 0) handedOld.clear()
     if (handedStopped || left.length === 0) return
     handedArm(dbRestoreWait(debounceConfig())) // 这次没轮到的、没送成的，过一会儿再看
@@ -215,16 +220,17 @@
       const later = turn === undefined ? [] : turns.slice(turn + 1)
       const resumed = later.findIndex((t) => !t.resumed)
       if (turns[turn]?.ok || later.slice(0, resumed < 0 ? later.length : resumed).some((t) => t.ok)
-        || later.some((t) => t.ok && (t.from.has(m.address) || t.sends.some((s) => s.address === m.address)))) { done.add(e.id); continue }
+        || later.some((t) => t.ok && (t.from.has(m.address) || t.sends.some((s) => s.address === m.address && s.callId in sent)))) { done.add(e.id); continue }
+      if (groupChatOff(m.chat)) { done.add(e.id); continue } // 这个群她已经关了（第 23 条）
       if (agent.status !== 'idle') continue // 她在忙：这一轮完了再看，说不定就答了
-      if (m.address === undefined || (e.tries ?? 0) >= HANDED_TRIES) {
+      if (m.address === undefined || e.tries >= HANDED_TRIES) {
         done.add(e.id)
         status.handed.gaveUp += 1
         warn('重启前没答完的一条，不再接着答了。')
         continue
       }
       const queued = [m, msgs.get(e.via)].filter((x) => x !== undefined && x.turn === undefined).map((x) => x.message.id)
-      const it = { ...m, id: e.id, turn, queued }
+      const it = { ...m, id: e.id, turn, since: m.turn ?? turn, queued }
       chats.set(m.address, [...(chats.get(m.address) ?? []), it])
     }
     if (done.size > 0) handedDrop((e) => done.has(e.id))
@@ -236,8 +242,8 @@
     const ready = still.find(([, items]) => handedLinked(items[0].channel))
     if (ready === undefined) return
     const [address, items] = ready
-    const from = Math.min(...items.map((it) => it.turn ?? turns.length))
-    await handedAgain(items, turns.slice(from).flatMap((t) => t.sends).filter((s) => s.address === address), handedRead().sent)
+    const from = Math.min(...items.map((it) => it.since ?? turns.length)) // 从头一次交给她那一轮算起：接着答时又断过的，两回发的都要说
+    await handedAgain(items, turns.slice(from).flatMap((t) => t.sends).filter((s) => s.address === address), sent)
   }).catch((err) => { handedErr('没接上', err); warn(`重启前没答完的没接上：${err?.message ?? err}`) }))
   const handedArm = (ms) => {
     clearTimeout(handedTimer)

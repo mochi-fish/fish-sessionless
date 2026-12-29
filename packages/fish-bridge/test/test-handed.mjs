@@ -193,6 +193,17 @@ for (const [name, what, act] of [
   ok(/接着答/.test(textOf(await more(w, 3, 3000))), 'n2 只是别的聊天说了话：主人那条照样接着答')
 }
 {
+  const w = await world('send-failed')
+  await w.owner('在吗')
+  w.crash()
+  await w.boot()
+  w.qq.sendToChat = async () => { throw new Error('QQ 还没连上，过一会儿再发') }
+  w.say({ kind: 'user', clientTimeZone: 'UTC' }, '刚才 QQ 那条回了吗')
+  await w.send(`qq:private:${OWNER}`, '在呢')
+  w.finish()
+  ok(/接着答/.test(textOf(await more(w, 2, 3000))), 'n2a 别的一轮里往那儿发过、没发出去：不算答过')
+}
+{
   const w = await world('busy')
   await w.owner('在吗')
   w.crash()
@@ -262,6 +273,22 @@ const three = '第一句先说。\n第二句接着。\n第三句说完。'
   ok(w.sent.length === 3 && t.includes('「第一句先说。」「第二句接着。」「第三句说完。」') && !t.includes('不知道到没到') && t.includes('什么都不用发'), 'p2 退出的那几秒里剩下几段也发完了：说全都发了，宿主写着 aborted 也不当没发')
 }
 
+{
+  const w = await world('part-twice')
+  await w.owner('讲讲')
+  void w.send(`qq:private:${OWNER}`, three, 2)
+  await until(() => w.sent.length === 2, 5000)
+  w.crash()
+  await w.boot()
+  await more(w, 2)
+  void w.send(`qq:private:${OWNER}`, '换个说法接着讲。\n讲完了。', 2)
+  await until(() => w.sent.length === 4, 5000)
+  w.crash()
+  await w.boot()
+  const t = textOf(await more(w, 3))
+  ok(t.includes('已经发出去的：「第一句先说。」「换个说法接着讲。」。'), 'p3 接着答时又断了：两回发出去的都说')
+}
+
 for (const [name, what, off, on] of [
   ['qq-offline', 'QQ', () => {}, (w) => w.link.onFrame('{}')],
   ['qq-dropped', 'QQ', (w) => { w.link.onFrame('{}'); w.link.connected = false }, (w) => { w.link.connected = true }],
@@ -293,12 +320,52 @@ for (const [name, what, off, on] of [
   w.finish()
   ok(textOf(await more(w, 5, 3000)).includes('排着的一句'), 'l2b 连上了：两个聊天都接着答')
 }
+{
+  const w = await world('muted')
+  await w.group('群里喊你')
+  w.crash()
+  writeFileSync(join(w.m.stateDir, 'local-bridge.group-switch.json'), JSON.stringify({ modes: { [GROUP]: 'off' } }))
+  await w.boot()
+  ok(await quiet(w, 1) && !existsSync(w.file), 'l3 这个群她已经关了：不再拿群里的话叫她')
+}
+{
+  const w = await world('days-ago')
+  await w.owner('在吗')
+  await w.group('群里喊你')
+  const old = new Date(Date.now() - 3 * 86_400_000)
+  const aged = (s) => s.replace(/(sys-im-qq-)\d+/g, `$1${old.getTime()}`)
+  w.crash()
+  w.events.splice(0, Infinity, ...JSON.parse(aged(JSON.stringify(w.events))))
+  writeFileSync(w.file, aged(readFileSync(w.file, 'utf8')))
+  await w.boot()
+  const day = `${old.getMonth() + 1} 月 ${old.getDate()} 日 `
+  const a = textOf(await more(w, 2 + 1))
+  w.finish()
+  const b = textOf(await more(w, 4, 3000))
+  ok(a.includes(`上面 ${day}`) && b.includes(`第 1 条（${day}`), 'l4 关了几天才再开：说清是哪天来的')
+}
+{
+  const w = await world('guest-note')
+  await w.tg.receiveGuest('访客问一句', '32', '某客', { id: 13, original: '访客问一句' })
+  w.crash()
+  await w.boot()
+  await more(w, 2)
+  ok(w.sources[1]?.guest === true && w.sources[1].scene === 'private' && !w.sources[1].speakerId, 't6 桥写的提醒还算来客那一轮，但不报成来客说的原话')
+}
 
 {
   const w = await world('again-and-again')
   await w.owner('这句害她崩')
   for (let i = 0; i < 4; i++) { w.crash(); await w.boot(); await until(() => w.prompts.length >= i + 2, 1200) }
   ok(w.prompts.length === 3 && !existsSync(w.file), `r1 接着答的那一轮又崩：最多再叫两次（一共 ${w.prompts.length} 次）`)
+}
+{
+  const w = await world('bad-tries')
+  await w.owner('在吗')
+  w.crash()
+  writeFileSync(w.file, read(w.file).replace('"tries":0', '"tries":"x"'))
+  await w.boot()
+  ok(await quiet(w, 1), 'r2 记的次数坏了：不叫，免得没完没了')
 }
 {
   const w = await world('batch', { ms: 60 })

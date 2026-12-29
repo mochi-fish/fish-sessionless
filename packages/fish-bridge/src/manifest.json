@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "038ea144937ba8e1a5b4ae2bd2394274e8d8a176b7509e57f45f71bb3a383dc0",
-    "bytes": 1067510
+    "sha256": "a21cb9c3be817d82d4ddafe7bdb87a83e88b2aaf2ca9e643651b49019a5e74b0",
+    "bytes": 1068262
   },
   "modules": [
     {
@@ -850,8 +850,8 @@
       "files": [
         {
           "path": "parts/20-apply/24-01-handed.frag.mjs",
-          "sha256": "efcfba5957f2a839d6bb7bcbab4b25740e8405f50a41b093712bccc3f79c185d",
-          "bytes": 15937,
+          "sha256": "4af869f84884457469bab28c5f19f3181a511e1952dd2dbef5398e141177f42c",
+          "bytes": 16689,
           "lines": [
             0,
             0
