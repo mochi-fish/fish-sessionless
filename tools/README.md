@@ -99,11 +99,12 @@ node tools/proxy-ready.mjs replay --log <代理日志的拷贝> --since <时刻>
 
 ## host-check.mjs：在真的 DSH 上试插件
 
-从 npm 装一个指定版本的 DSH，把本仓库的插件、dsh-fish、trillion-context 和 [fish-live](https://github.com/mochi-fish/fish-live) 一起装进临时 profile，用本机的假模型跑：每个插件有没有被宿主跳过、有没有跑起来，她能不能用完一次工具，账本记没记，重启以后能不能开直播并念出弹幕（在大会话里播、另开会话播各一场，后一场还看开播单、问本体、场记递没递到）。要 Node 24.22.3 或更新（DSH 自己的要求）。
+从 npm 装一个指定版本的 DSH，把本仓库的插件、dsh-fish、trillion-context 和 [fish-live](https://github.com/mochi-fish/fish-live) 一起装进临时 profile，用本机的假模型跑：每个插件有没有被宿主跳过、有没有跑起来，她能不能用完一次工具，插件自己的页面打不打得开，账本记没记，重启以后能不能开直播并念出弹幕（在大会话里播、另开会话播各一场，后一场还看开播单、问本体、场记递没递到；没装 dsh-fish 时只写公开交接单播一场）。要 Node 24.22.3 或更新（DSH 自己的要求）。
 
 ```bash
 node tools/host-check.mjs --dsh 0.3.0-rc.5
 node tools/host-check.mjs --dsh next --plugin packages/fish-ledger
+node tools/host-check.mjs --dsh next --plugin @mochi-fish/fish-live@latest
 ```
 
 - `--dsh`：版本号，或 npm 上的标签（`latest`、`next`、`alpha`）。
@@ -113,6 +114,23 @@ node tools/host-check.mjs --dsh next --plugin packages/fish-ledger
 - 全部通过退 0，有一项没过退 1，参数不对退 2。
 
 它跑的是命令行版的 web profile。桌面版的外壳、真的模型、QQ、Telegram 和 B 站都没有试到。CI 每天对几个版本各跑一遍（`.github/workflows/dsh-versions.yml`）。要改 `engines.dsh` 的上限，先看它在新版本上过没过。
+
+## combo-check.mjs：随便挑几个一起装行不行
+
+每一种组合都用一个全新的家，照用户的装法（`dsh plugin add`）装好，除了假模型什么都不配，然后看：宿主起不起得来，每个插件在不在跑、页面打不打得开，普通会话和她各能不能聊完一轮，该给她的工具到没到她手上、用不用得了，缺了别的插件的有没有在日志里说出来。
+
+```bash
+node tools/combo-check.mjs --dsh next                                  # 单装、两两、少一个、全装，45 种
+node tools/combo-check.mjs --dsh next --every                          # 全部 255 种
+node tools/combo-check.mjs --dsh next --only fish+live --only bridge+telegram
+node tools/combo-check.mjs --dsh next --from fish=../dsh-fish --from live=../fish-live
+```
+
+- 短名：`fish`（dsh-fish）、`trillion`、`live`、`bridge`、`ledger`、`telegram`、`subagent`、`skills`。
+- 本仓库的包用仓库里的，别的从 npm 装最新版；`--from 短名=<目录、压缩包或 npm 包>` 换来源。
+- `--jobs` 是同时跑几种（缺省 3）。`--host`、`--report`、`--keep` 和退出码同 host-check。
+
+一种大约十秒。CI 在改插件时跑 45 种，每天跑一遍全部。
 
 ## model-switch-check.mjs 和 models-lib.mjs：切模型护栏
 

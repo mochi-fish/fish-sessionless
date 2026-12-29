@@ -1,10 +1,10 @@
-# 插件在多个真的 DSH 版本上能不能用（tools/host-check.mjs）。DSH 从 npm 装，模型是本机假的，不用任何 secret。
+# 插件在多个真的 DSH 版本上能不能用（tools/host-check.mjs），以及随便挑几个一起装行不行（tools/combo-check.mjs）。DSH 从 npm 装，模型是本机假的，不用任何 secret。
 # 改了插件时跑支持范围的两头和桌面版在用的版本；每天再跑全部，DSH 出了新版第二天就知道。
 name: dsh-versions
 
 on:
   pull_request:
-    paths: ['packages/**', 'tools/host-check.mjs', 'tools/init-ledger.mjs', 'tools/keeper/**', '.github/workflows/dsh-versions.yml']
+    paths: ['packages/**', 'tools/host-check.mjs', 'tools/combo-check.mjs', 'tools/init-ledger.mjs', 'tools/keeper/**', '.github/workflows/dsh-versions.yml']
   schedule:
     - cron: '41 19 * * *'
   workflow_dispatch:
@@ -43,10 +43,15 @@ jobs:
         env: # Windows 的机器上，缺省的临时目录在慢的 C 盘，光装包就要十分钟
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-      # 桥把 subagent 藏着，所以单独装一遍来试
       - name: 分活给 subagent，自己写技能
         if: matrix.dsh == 'next' && !cancelled()
         run: node tools/host-check.mjs --dsh next --plugin @ssamurias/dsh-fish@latest --plugin packages/fish-subagent --plugin packages/fish-skills
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+      - name: 只装直播，没有大肥鱼本体也能播
+        if: matrix.dsh == 'next' && !cancelled()
+        run: node tools/host-check.mjs --dsh next --plugin @mochi-fish/fish-live@latest
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
@@ -54,3 +59,19 @@ jobs:
       - name: 备份工具的测试
         if: startsWith(matrix.os, 'windows') && !cancelled()
         run: node --test "tools/test/test-keeper*.mjs"
+
+  combos:
+    name: 自由组合（DSH next）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # 改插件时跑单装、两两、少一个、全装，共 45 种；每天把 255 种全跑一遍
+      - name: 照用户的装法一种一种装起来，看有没有装了不生效又不说的
+        run: node tools/combo-check.mjs --dsh next --jobs 4 ${{ github.event_name != 'pull_request' && '--every' || '' }}

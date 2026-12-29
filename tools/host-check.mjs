@@ -16,8 +16,10 @@ const TC = '@mochi-fish/trillion-context'
 const LIVE = '@mochi-fish/fish-live' // 在自己的仓库 mochi-fish/fish-live，那边的 CI 也用这个脚本
 const SUB = '@mochi-fish/fish-subagent'
 const SKILLS = '@mochi-fish/fish-skills'
-// 桥和 Telegram 没有 bundle 补丁或要晚于 bundle 加载，在 profile 的补丁里手动插
-const INSERT = new Map([['@mochi-fish/fish-bridge', 'fish-bridge'], ['@mochi-fish/fish-telegram', 'fish-telegram']])
+const BRIDGE = '@mochi-fish/fish-bridge'
+const TELEGRAM = '@mochi-fish/fish-telegram'
+// 每个插件自己的页面或接口。条目「在跑」不等于能用：等着某个宿主服务的也是「在跑」，所以再敲一下门
+const DOORS = { [FISH]: '/dsh-fish/whoami', [LIVE]: '/fish-live/panel/', [SKILLS]: '/fish-skills/state', [TELEGRAM]: '/api/fish-telegram/state' }
 const NOTE = 'host-check-note'
 const ASK = 'host-check-ask'
 const SEND = 'host-check-subagent' // 看见这句就一次派两个跑腿的，各读一个文件
@@ -57,6 +59,12 @@ const report = { dsh: opt.dsh, node: process.version, platform: process.platform
 const check = (name, ok, detail = '') => {
   report.checks.push({ name, ok: Boolean(ok), detail })
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? '  ' + detail : ''}`)
+}
+/** 装了 name，而且版本比 a.b.c 旧 */
+const before = (name, ...than) => {
+  const v = report.plugins[name]?.version.split(/[.-]/).map(Number)
+  const i = v ? than.findIndex((n, k) => v[k] !== n) : -1
+  return i >= 0 && v[i] < than[i]
 }
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return undefined } }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -124,6 +132,7 @@ const model = createServer(async (req, res) => {
   // 宿主会在末尾再补一条时间提醒，所以看的是她上次说话以后的全部，不只最后一条
   const since = (body.messages ?? []).slice((body.messages ?? []).findLastIndex(m => m.role === 'assistant') + 1)
   const live = tools.includes('live_say') && Object.keys(LINES).find(k => since.some(m => m.role === 'user' && JSON.stringify(m.content).includes(k)))
+  seen.crowd ||= since.some(m => m.role === 'user' && JSON.stringify(m.content).includes('检查一下弹幕'))
   const pick = lines => Object.keys(lines).find(k => since.some(m => m.role === 'user' && JSON.stringify(m.content).includes(k)))
   const stage = tools.includes('ask_myself') ? pick(APART) : undefined
   const home = tools.includes('ask_myself') ? undefined : pick(HOME)
@@ -187,12 +196,17 @@ async function boot(label) {
     check(`${label}：${name} 装上并跑起来`, !no && mine.length && !bad.length,
       no ? `被宿主跳过，声明的是 ${p.range}` : !mine.length ? '没有这一条' : bad.map(b => `${b.id} 状态 ${b.state} ${b.error}`).join('；'))
   }
+  for (const [name, door] of Object.entries(DOORS)) if (report.plugins[name]) {
+    let status
+    await until(door, async () => { status = (await get(door)).status; return status === 200 }, 30_000).catch(() => {})
+    check(`${label}：${name} 的 ${door} 打得开`, status === 200, String(status))
+  }
   return get
 }
 
-/** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。apart：另开会话播，再看开播单、问本体、场记都递到了。 */
-async function show(get, apart = false) { // 缺省是另开会话，要写明白
-  const at = name => (apart ? '另开会话播：' : '') + name
+/** 开一场：连上舞台页，开播，递一条弹幕，看她两次都出声。apart：另开会话播，再看开播单、问本体、场记都递到了。alone：没有本体，只有公开交接单。 */
+async function show(get, apart = false, alone = false) { // 缺省是另开会话，要写明白
+  const at = name => (alone ? '没有本体也能播：' : apart ? '另开会话播：' : '') + name
   const page = await get('/fish-live/panel/')
   check(at('直播控制台打得开'), page.status === 200, String(page.status))
   if (page.status !== 200) return
@@ -200,8 +214,8 @@ async function show(get, apart = false) { // 缺省是另开会话，要写明�
   const said = line => until('念出来', async () => (await state()).recent.some(r => r.type === 'say' && line.startsWith(r.text)), 40_000).then(() => true, () => false)
   const { key } = await state()
   const stage = await get(`/fish-live/stage/${key}/events`) // 开着不读，就算舞台页连上了
-  const started = await get('/fish-live/panel/start', { apart })
-  if (apart && /^0\.2\./.test(report.dsh)) {
+  const started = await get('/fish-live/panel/start', alone ? { handoff: '检查', confirm: true } : { apart })
+  if ((apart || alone) && /^0\.2\./.test(report.dsh)) {
     // 0.2 没有封会话要的接口，应该一开始就说清楚
     const { error = '' } = started.status === 200 ? {} : await started.json()
     check(at('旧 DSH 封不住，开播前就拒绝'), error.includes('太旧'), error)
@@ -209,9 +223,9 @@ async function show(get, apart = false) { // 缺省是另开会话，要写明�
     return stage.body.cancel()
   }
   check(at('开播'), started.status === 200, started.status === 200 ? '' : (await started.json()).error)
-  check(at('导播的话递给了她，她出了声'), await said(LINES['【导播】']))
+  check(at('导播的话递给了她，她出了声'), await said(alone ? '好。' : LINES['【导播】']))
   await get('/fish-live/panel/event', { user: '观众', text: '检查一下弹幕' })
-  check(at('弹幕递给了她，她出了声'), await said(LINES['【直播间】']), (await state()).error ?? '')
+  check(at('弹幕递给了她，她出了声'), alone ? await until('答弹幕', () => seen.crowd, 40_000).catch(() => false) : await said(LINES['【直播间】']), (await state()).error ?? '')
   if (apart) check(at('问本体，答案递回来，她接着说'), await said(APART['【想起来了】']), (await state()).error ?? '')
   await get('/fish-live/panel/stop', {})
   await stage.body.cancel()
@@ -259,7 +273,9 @@ try {
     exempt[`${name}@${m.version}`] = [actual]
   }
   const names = Object.keys(report.plugins)
-  pkg.dsh = { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...names.filter(n => !INSERT.has(n))] } }
+  // 和 dsh plugin add 一样：带补丁的进 bundles。0.3.0 以前的桥没带，要手动插
+  const bundled = n => readJson(join(profile, 'node_modules', n, 'package.json'))?.dsh?.bundle?.patch
+  pkg.dsh = { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...names.filter(bundled)] } }
   writeFileSync(join(profile, 'package.json'), JSON.stringify(pkg, null, 2))
   if (opt['beyond-range']) writeFileSync(join(profile, 'compatibility.json'), JSON.stringify(exempt))
 
@@ -268,7 +284,7 @@ try {
   writeFileSync(join(profile, 'cordis.yml'), '[]\n')
   const patchFile = join(profile, 'cordis.patch.yml')
   const patch = [
-    { insert: [...names.filter(n => INSERT.has(n)).map(n => ({ id: INSERT.get(n), name: n })), { id: 'host-check-probe', name: pathToFileURL(join(work, 'probe.mjs')).href },
+    { insert: [...names.filter(n => !bundled(n)).map(n => ({ id: n.split('/').at(-1), name: n })), { id: 'host-check-probe', name: pathToFileURL(join(work, 'probe.mjs')).href },
       { id: 'fish-keeper-recorder', name: pathToFileURL(join(TOOLS, 'keeper', 'recorder.mjs')).href, config: { interval: 500 } }] },
     { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { mock: { api: 'openai-completions', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
       headers: { Authorization: 'Bearer mock' }, models: [{ id: 'mock', name: 'mock', contextWindow: 128000, maxTokens: 4096, reasoningEfforts: false }] } } } },
@@ -293,15 +309,16 @@ export function apply(ctx) {
 `)
   writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
     cloud: { enabled: false }, comment: { enabled: false }, at: { enabled: false }, proactive: { enabled: false },
-    tools: { allow: ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'subagent_fork', 'web_search', 'web_fetch'] } })) // 本体缺省只给她自己的工具，别的插件的要点名放行
+    // 宿主自己的工具要点名才给她。自家插件的由插件自己报上来；1.4.7 以前的本体不问，还得点名
+    tools: { allow: ['subagent_fork', 'web_search', 'web_fetch', ...before(FISH, 1, 4, 7) ? ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'im_send'] : []] } }))
   const identity = readJson(join(REPO, 'packages', 'config', 'example.identity.json'))
   Object.assign(identity, { mainSession: { by: 'fish-home', file: join(fishRoot, 'home.json') }, ledgerRoot })
-  identity.bridge.profile = 'host-check'
+  if (before(BRIDGE, 0, 3, 0)) identity.bridge.profile = 'host-check' // 以前的桥不问宿主，要写明
   writeFileSync(identityFile, JSON.stringify(identity))
   const made = spawnSync(process.execPath, [join(TOOLS, 'init-ledger.mjs'), identityFile], { env, encoding: 'utf8' })
   if (made.status !== 0) throw new Error('建测试账本失败：' + made.stderr)
-  // 门真的挡；有观众说话的那几轮，出声要在这里点名
-  writeFileSync(join(ledgerRoot, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', allowTools: ['live_say'] }))
+  // 门真的挡。0.3.0 以前的桥和账本不认识直播，有观众说话的那几轮，出声要在这里点名
+  writeFileSync(join(ledgerRoot, 'gate.json'), JSON.stringify({ schema: 1, mode: 'enforce', ...(before(BRIDGE, 0, 3, 0) || before('@mochi-fish/fish-ledger', 0, 3, 0)) && { allowTools: ['live_say'] } }))
 
   const get = await boot('第一次启动')
   if (report.plugins[FISH]) {
@@ -321,7 +338,7 @@ export function apply(ctx) {
       check('账本记下了这一轮', wrote())
     }
   }
-  if (report.plugins['@mochi-fish/fish-bridge']) {
+  if (report.plugins[BRIDGE]) {
     const status = readJson(join(dshHome, 'fish-bridge', 'local-bridge.status.json'))
     report.bridge = status
     check('桥写了状态文件', status)
@@ -368,6 +385,7 @@ export function apply(ctx) {
   writeFileSync(patchFile, JSON.stringify(patch))
   const again = await boot('重启')
   if (report.plugins[LIVE] && session) { await show(again, false); await show(again, true) }
+  else if (report.plugins[LIVE]) await show(again, false, true)
   report.ok = report.checks.every(c => c.ok)
 } catch (err) {
   check('跑完整套检查', false, err.message)
