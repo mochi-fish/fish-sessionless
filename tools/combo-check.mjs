@@ -169,11 +169,12 @@ async function check(ids, specs, overrides) {
     await run(process.execPath, [bin, 'plugin', '--profile', 'web', 'list'], { cwd: home, env }).catch(() => {})
     if (Object.keys(overrides).length) writeFileSync(join(profile, 'pnpm-workspace.yaml'), readFileSync(join(profile, 'pnpm-workspace.yaml'), 'utf8') + '\noverrides: ' + JSON.stringify(overrides) + '\n')
     for (const id of ids) await run(process.execPath, [bin, 'plugin', '--profile', 'web', 'add', specs[id]], { cwd: home, env })
-    // 1.4.7 以前的本体不问别的插件带了什么工具，要照 README 说的手填
+    // 本体不会自己放行，照 README 说的做：1.4.6 和更早的全靠手填；新的打开「自动放行」，派活的 subagent 还是要手填
     const [major, minor, patch] = readJson(join(profile, 'node_modules', '@ssamurias', 'dsh-fish', 'package.json'))?.version.split('.').map(Number) ?? []
-    if (major === 1 && (minor < 4 || (minor === 4 && patch < 7))) {
+    if (major !== undefined) {
+      const old = major === 1 && (minor < 4 || (minor === 4 && patch < 7))
       mkdirSync(join(home, '.dsh-fish'), { recursive: true })
-      writeFileSync(join(home, '.dsh-fish', 'config.json'), JSON.stringify({ tools: { allow: ids.flatMap(id => ALL[id].tools ?? []) } }))
+      writeFileSync(join(home, '.dsh-fish', 'config.json'), JSON.stringify({ tools: { fromPlugins: true, allow: ids.flatMap(id => ALL[id].tools ?? []).filter(n => old || n === 'subagent') } }))
     }
     const patchFile = join(profile, 'cordis.patch.yml')
     writeFileSync(join(dir, 'probe.mjs'), probe(join(dir, 'probe.json'), seat, `${HELLO}-${tag}-plain`))

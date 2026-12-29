@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "d8bcc42407ac83b85178a655772e84955e72749cd3b6540fb396a53ef20ca703",
-    "bytes": 1051388
+    "sha256": "956694c0cf21007b9b57afebb6e389320e1d70b594e510839b7f28d3f7a86b28",
+    "bytes": 1069734
   },
   "modules": [
     {
@@ -250,8 +250,8 @@
         },
         {
           "path": "parts/20-apply/01-03-delivery.frag.mjs",
-          "sha256": "d6ae29dc246f39af7898b58c823646d2230669110df720cebc78e493c7cd8613",
-          "bytes": 4883,
+          "sha256": "479032eb63e3d583732eba249f16c0c41e26302af7e90aa03a7db193adc984cd",
+          "bytes": 4920,
           "lines": [
             3436,
             3530
@@ -641,8 +641,8 @@
       "files": [
         {
           "path": "parts/20-apply/14-00-session-life.frag.mjs",
-          "sha256": "33481a4d45bf87b5b8722acc779ed68a9978a750c6dc48a3ecb1b783c949c208",
-          "bytes": 5389,
+          "sha256": "ad59d62b7f20dbb924ccc8d94cf40ea3390a2330850afba76efa3a8370142283",
+          "bytes": 5513,
           "lines": [
             6326,
             6356
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "dfec33be90920a74fb5bd0a74f762d0a4f5ad968b192c096d5e3464dfbfe935f",
-          "bytes": 33571,
+          "sha256": "c8858ca683cd5a7b901cc6f5a114dfd9eb2601969db97207273fb22d7e1e7d8c",
+          "bytes": 34441,
           "lines": [
             6357,
             6765
@@ -698,8 +698,8 @@
       "files": [
         {
           "path": "parts/20-apply/17-00-group-digest.frag.mjs",
-          "sha256": "86044677cded68dbf05fca1f325093264a69142a79460149a0f257b0aa0da74c",
-          "bytes": 14329,
+          "sha256": "cc6355c7ff82902e831f3799afae0244d42c82750bd08573f15ae322385a70fb",
+          "bytes": 14448,
           "lines": [
             6963,
             7191
@@ -831,11 +831,30 @@
       "files": [
         {
           "path": "parts/20-apply/24-00-debounce.frag.mjs",
-          "sha256": "abf90f383ab5a3818d7c23941ae5be899db594d41e30b87107b04f09657c0647",
-          "bytes": 36255,
+          "sha256": "b2e29b6b3c2a9e213fcc1eaa95161654939ed6d26b49204127518b08a4e3bfcc",
+          "bytes": 36740,
           "lines": [
             11361,
             11880
+          ],
+          "cut": "marker"
+        }
+      ]
+    },
+    {
+      "id": "apply-24-handed",
+      "region": "apply",
+      "section": 71,
+      "core": false,
+      "marker": "71. 重启后接着答",
+      "files": [
+        {
+          "path": "parts/20-apply/24-01-handed.frag.mjs",
+          "sha256": "4af869f84884457469bab28c5f19f3181a511e1952dd2dbef5398e141177f42c",
+          "bytes": 16689,
+          "lines": [
+            0,
+            0
           ],
           "cut": "marker"
         }
@@ -869,8 +888,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "9e692c89abc755f03aa35757c646ae5047558257db0e80f859f38c1ce3b20339",
-          "bytes": 28699,
+          "sha256": "ae7cb7adb09960e0fb655c3c0ac99c84f2bcd6f83630a027eeb056304f8aea63",
+          "bytes": 28721,
           "lines": [
             11992,
             12422

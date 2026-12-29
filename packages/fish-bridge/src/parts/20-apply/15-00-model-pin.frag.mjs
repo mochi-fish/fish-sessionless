@@ -352,6 +352,8 @@
 
   // 第 35 条：放行、不发了的结果附在下一条送进她会话的消息后面；夜里数说过话时减掉没发出去的（教学模式那段里换成真的）
   let teachHook = { take: () => [], back: () => {}, adjust: () => new Map() }
+  // 第 71 条：交给她了、还没答完的记一笔，重启后接着答（24-01 换成真的）
+  const handedHook = { add: () => {}, back: () => {}, landed: () => Promise.resolve(), part: () => {}, first: () => {}, got: () => false }
   /** 宿主的附件仓。没有，或者当前模型看不了图，返回 null*/
   const telegramStore = async () => {
     const store = ctx.get('attachments')
@@ -377,7 +379,7 @@
   }
   const telegramLabel = (group, id) => (group ? 'Telegram 群聊' : 'Telegram 私聊 · ' + OWNER()) + (id ? ' · 这条编号 ' + id : '')
   /** 把一条 IM 消息交给她：成功返回 true；false 时调用方走原来的路，消息不丢*/
-  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false, picture, group, telegram, images }) => {
+  const routeNow = async ({ channel, chat, label, text, role: roleAsked = 'member', him: himAsked, others = false, look = false, quotes = undefined, debounced = undefined, inbox = false, picture, group, telegram, images, batch, again }) => {
     // Telegram 私聊由独立配对确认身份，不依赖 QQ 号。
     const known = LB_OWNER_KNOWN || (channel === 'telegram' && chat === 'owner')
     const role = known ? roleAsked : 'member'
@@ -405,9 +407,11 @@
       triggerRoles.delete(oldest)
       telegramOwnerPosts.delete(oldest)
     }
-    const teachNotes = inbox ? [] : teachHook.take(chatScope, { role, others })
-    const p4Card = cardsP4NoteFor({ channel, chat, text, role, others, inbox })
-    const offerBlock = offerMaybePick({ channel, chat, text, role, others, inbox })
+    // again（第 71 条）：重启后接着答原来那几条，没有人新开口，不夹别的
+    const teachNotes = inbox || again ? [] : teachHook.take(chatScope, { role, others })
+    const p4Card = again ? '' : cardsP4NoteFor({ channel, chat, text, role, others, inbox })
+    const offerBlock = again ? '' : offerMaybePick({ channel, chat, text, role, others, inbox })
+    const handed = !inbox && (channel === 'qq' || channel === 'telegram')
     const extraBlocks = [...teachNotes, ...(p4Card !== '' ? [p4Card] : []), ...(offerBlock !== '' ? [offerBlock] : [])]
     let ledgerIn = null
     try {
@@ -426,23 +430,27 @@
         else if (got.quoted) content[0].text += '（画面来自引用）'
       }
 
-      routeMediaNote(requestId, channel, content[0].text)
+      routeMediaNote(requestId, channel, again?.media ?? content[0].text)
       try { ledgerIn = ledgerRouteIn({ requestId, channel, chat, role, others, look, sessionId, mode, text: content[0].text, content, teachLines: teachNotes.length, carries: debounced }) } catch { /* 第 49 条：记不上只计数*/ }
       const visitor = group ?? telegram?.guest
       if (channel === 'telegram') ctx.emit?.('dsh-fish/source', visitor
         ? { rpcId: requestId, scene: group ? 'group' : 'private', guest: true, speakerId: visitor.speakerId, speakerName: visitor.speakerName }
-        : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }) })
+        : { rpcId: requestId, scene: 'private', ...(him ? { owner: true } : { guest: true }), ...(him && again?.note ? { machine: true } : {}) }) // machine：这一句是桥写的提醒，不记成他说的
 
+      if (handed) handedHook.add(requestId, again, batch)
       await sc.prompt(
         { requestId, sessionId, mode, content },
         AbortSignal.timeout(60_000),
       )
+      if (handed) await handedHook.landed(requestId, sessionId)
     } catch (err) {
+      if (handed) handedHook.back(requestId)
       teachHook.back(teachNotes, chatScope)
       try { ledgerRouteOut(ledgerIn, 'failed', err) } catch { /* 第 49 条：记不上只计数*/ }
       throw err
     }
     try { ledgerRouteOut(ledgerIn, 'routed') } catch { /* 第 49 条：记不上只计数*/ }
+    if (again) return true // 下面这些「刚有人来话」的账，第一次交给她的时候记过了
     try { factRealtimeInbound({ channel, chat, label, text, role, him, others, quotes, debounced, telegram }) } catch { /* ignore*/ }
     if (wakeWait) waitWakeQueued(sessionId) // 第 69 条：她要是正在 wait_agent 里等插话，叫醒她
     routerState.lastInbound[`${channel}:${chat}`] = Date.now()

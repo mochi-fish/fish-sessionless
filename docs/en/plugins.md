@@ -35,7 +35,7 @@ dsh plugin --profile <your profile> add <package>
 
 | Together | What you get | What you need to do |
 |---|---|---|
-| dsh-fish + any of the above | The tools that plugin brings are in her hands right away | Nothing. With dsh-fish 1.4.6 or older, add the tool names in its settings; each README lists them |
+| dsh-fish + any of the above | She can use the tools that plugin brings | In dsh-fish's settings (设置 → 大肥鱼 → 插件 → 「她能用的工具」), turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins), which is off by default. If your version does not have the switch (1.4.6 or older), or you prefer to leave it off, add the tool names in the same place; each README lists them. Without either, she receives QQ and Telegram messages but cannot answer. `subagent` always has to be added by name |
 | dsh-fish + fish-live | She can ask her usual self questions on stream and remembers the show afterwards | Set `session: fish-home` in the fish-live config |
 | dsh-fish + trillion-context | She folds her own long session | The first time, choose in settings which one keeps the verbatim archive |
 | fish-bridge + fish-ledger | Both judge the tool gate, so one failing does not open it; plus a ledger without message text | Use the same identity file for both; [create a ledger](../zh/plugin-migration.md#第一次建账) if you want records |

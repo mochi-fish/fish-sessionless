@@ -333,7 +333,7 @@ export function apply(ctx, config = {}) {
     const agent = main && agents.list().find(a => sameSession(sid(a), main))
     // 主会话还没起来就查不了，不说
     const lacks = n => agent && ctx.tools.getRegistration && !ctx.tools.getRegistration(n, agent)
-    if (lacks('skill')) got.push(`主会话里没有 skill 这个工具，点过头的技能它也用不了。dsh-fish 1.4.7 起会自己放出来，要「插件报上来的工具自动放行」开着；更早的，到 ${TOOLS_PAGE}里加上 skill。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把 skill 藏着。`)
+    if (lacks('skill')) got.push(`主会话里没有 skill 这个工具，点过头的技能它也用不了。到 ${TOOLS_PAGE}里打开「插件报上来的工具自动放行」（缺省是关的，1.4.6 和更早的 dsh-fish 没有这个开关），或者加上 skill。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把 skill 藏着。`)
     if (lacks('write')) got.push(`主会话里没有 write 这个工具，写不了草稿。它不会自己放出来，要你到 ${TOOLS_PAGE}里加上 write。加之前想好：加了以后它能新建、改写这台电脑上的文件，不只是草稿。接了 QQ 或直播的，先装 fish-bridge，或者装 fish-ledger 并写好身份配置，由它们在有别人说话的那几轮拦着。不想加也行，你自己把草稿写到 ${join(drafts(), '<名字>', 'SKILL.md')}，在这里点头。`)
     if (everywhere) got.push('配置里开了 everywhere，所有会话一个规矩：只看得见自带的和点过头的。')
     else if (!installed(root)) got.push(`没找到 dsh-fish，所以只管新冒出来的技能：装 fish-skills 以后才出现在个人技能文件夹里的，点过头才能用。装着 dsh-fish 的，是没找到它的数据（找过 ${root}），把那个目录写进 fish-skills 配置里的 fishHome。`)
