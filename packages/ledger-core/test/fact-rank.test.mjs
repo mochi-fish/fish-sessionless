@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ingestFacts, openFactStore, searchFacts } from '../fact-store.mjs'
 import { wordForms } from '../en-forms.mjs'
-import { planQuestion } from '../fact-rank.mjs'
+import { addContext, planQuestion } from '../fact-rank.mjs'
 
 const T0 = Date.UTC(2026, 10, 1)
 const MIN = 60_000
@@ -23,7 +23,7 @@ const find = (db, query, opts = {}) => searchFacts(db, { query, audience: owner,
 const bodies = (r) => r.items.map((x) => x.excerpt)
 
 test('英文词的变形：同一个词互相推得出来，拼写相近的别的词推不出来', () => {
-  const same = [['paint', 'painted'], ['paints', 'painting'], ['study', 'studies'], ['studied', 'studying'], ['hiking', 'hike'], ['planned', 'plan'], ['caring', 'care'], ['use', 'used'], ['added', 'add'], ['controlled', 'control'], ['speeding', 'speed'], ['aliases', 'alias'], ['bought', 'buy'], ['buy', 'bought'], ['went', 'going'], ['children', 'child'], ['dying', 'die'], ['boxes', 'box'], ['houses', 'house'], ['visiting', 'visited']]
+  const same = [['paint', 'painted'], ['paints', 'painting'], ['study', 'studies'], ['studied', 'studying'], ['hiking', 'hike'], ['planned', 'plan'], ['caring', 'care'], ['use', 'used'], ['added', 'add'], ['controlled', 'control'], ['speeding', 'speed'], ['aliases', 'alias'], ['bought', 'buy'], ['buy', 'bought'], ['went', 'going'], ['children', 'child'], ['dying', 'die'], ['boxes', 'box'], ['fed', 'feed'], ['feed', 'fed'], ['houses', 'house'], ['visiting', 'visited']]
   for (const [a, b] of same) assert.ok(wordForms(a).includes(b), `${a} → ${b}`)
   const other = [['car', 'care'], ['care', 'car'], ['caring', 'car'], ['comment', 'come'], ['notes', 'not'], ['news', 'new'], ['new', 'news'], ['cors', 'core'], ['stats', 'state'], ['plane', 'plan'], ['plan', 'planet'], ['win', 'wine'], ['hat', 'hate'], ['app', 'apply'], ['early', 'ear'], ['evening', 'even'], ['settings', 'set'], ['paint', 'painter'], ['http', 'https']]
   for (const [a, b] of other) assert.ok(!wordForms(a).includes(b), `${a} → ${b}`)
@@ -56,6 +56,22 @@ test('答句没重复问句里的词时，挨着问句的那条排在别处的�
   ])
   const got = bodies(find(db, '展览里最喜欢哪幅画？'))
   assert.deepEqual(got.slice(0, 2).sort(), ['周末那个展览你看了吗', '看了，最喜欢那幅海浪的画'].sort())
+})
+
+test('前后文加多少分：一大段里凑巧各出现一次的不如短短一段里说到的，邻居说同样的话不加', () => {
+  const weights = { idf: [2, 2, 0.1] }
+  const score = (rows) => {
+    const entries = rows.map(([at, tf, base], id) => ({ id, channel: 'c', ts: at * MIN, tf, base, relevant: true }))
+    addContext(entries, weights, (a, b) => b.id === a.id + 1)
+    return entries.map((e) => e.score - e.base)
+  }
+  // 两个少见的词隔着几条：只聊了四条的加得多，聊了三百条的加得少
+  const talk = (n) => score(Array.from({ length: n }, (_, i) => [i, i === 0 ? [1, 0, 0] : i === n - 1 ? [0, 1, 0] : [0, 0, 1], i % (n - 1) === 0 ? 2 : 0.1]))[0]
+  assert.ok(talk(300) < talk(4) / 2, `${talk(300)} < ${talk(4)} / 2`)
+  // 同样的词说两遍，比各说一半加得少
+  const [, same] = score([[0, [1, 0, 0], 2], [1, [1, 0, 0], 2]])
+  const [, other] = score([[0, [1, 0, 0], 2], [1, [0, 1, 0], 2]])
+  assert.ok(other > same + 1, `${other} > ${same} + 1`)
 })
 
 test('隔了很久的上一条不算上下文', () => {

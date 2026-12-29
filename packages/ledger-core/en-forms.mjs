@@ -144,7 +144,7 @@ function basesOf(word) {
 function inflect(base) {
   if (IRREGULAR_FORMS.has(base)) {
     const [, ...past] = IRREGULAR_FORMS.get(base)
-    return [...past, ...regular(base).filter((f) => !f.endsWith('ed'))]
+    return [...past, ...regular(base).filter((f) => f === base || !f.endsWith('ed'))]
   }
   return regular(base)
 }

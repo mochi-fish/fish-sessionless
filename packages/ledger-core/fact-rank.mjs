@@ -3,8 +3,8 @@
 // 只管整句提问。关键词查询要的是「这几个词都在的那几行」，照旧由 fact-store 按 bm25 和字面核对来排。
 // 问句不一样：答案经常是「问句在上一条、答句在下一条」，一句话里只剩一两个能对上的词。所以这里：
 //   1. 英文把词的各种写法都算上（painted / painting / paints 是一个词），不数 what / did / the 这类词；
-//   2. 上一条、下一条对得上时，这一条跟着加分；
-//   3. 同一段对话整体对得上时，段里的每一条都加分。
+//   2. 上一条、下一条对上了这一条没说到的词时，这一条跟着加分；
+//   3. 同一段对话整体对得上时，段里的每一条都加分，按段里这些词有多密来加。
 //
 // 调用方只传读者看得见的行，词频也只数看得见的行：看不见的那些行有没有某个词，不能改变翻出来的是哪几条。
 
@@ -228,8 +228,9 @@ export function addContext(entries, weights, adjacent) {
 
 /** 同一段对话里命中的几行，按时间排好。 */
 function scoreSession(group, weights, adjacent) {
-  // 整段并起来当一篇算，词频照样饱和
-  const whole = weights.idf.reduce((a, idf, u) => a + idf * saturate(group.reduce((n, e) => n + e.tf[u], 0), 1), 0)
+  // 整段并起来当一篇算，词频照样饱和，并且按命中的行数当长度：热闹的群里几百条连着说，凑巧凑齐这些词很容易，
+  // 不看长度的话，谁在那段里谁就占便宜
+  const whole = weights.idf.reduce((a, idf, u) => a + idf * saturate(group.reduce((n, e) => n + e.tf[u], 0), group.length), 0)
   const relevant = group.some((e) => e.relevant)
   for (const e of group) {
     e.score += W_SESSION * whole
@@ -239,9 +240,21 @@ function scoreSession(group, weights, adjacent) {
   for (let i = 1; i < group.length; i++) {
     const [a, b] = [group[i - 1], group[i]]
     if (!adjacent(a, b)) continue
-    a.score += W_NEXT * b.base
-    b.score += W_PREV * a.base
+    a.score += W_NEXT * b.base * adds(b, a, weights)
+    b.score += W_PREV * a.base * adds(a, b, weights)
   }
+}
+
+/** 邻居对上的词里，有几成（按分量）是这一条自己没说到的。都说到了就不用邻居来补，免得两条说同样话的互相抬。 */
+function adds(neighbour, row, weights) {
+  let all = 0
+  let fresh = 0
+  weights.idf.forEach((idf, u) => {
+    if (neighbour.tf[u] === 0) return
+    all += idf
+    if (row.tf[u] === 0) fresh += idf
+  })
+  return all > 0 ? fresh / all : 0
 }
 
 /**
