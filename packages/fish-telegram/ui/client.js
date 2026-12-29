@@ -52,8 +52,8 @@ window.__ModuleLoader__.load({
 
     const link = (label, href, className) => h('a', { href, className, target: '_blank', rel: 'noreferrer' }, label, className && icon('external', 15))
     function waitingText(phase, code) {
-      if (phase === 'bridge-missing') return '请启用 @mochi-fish/fish-bridge 0.2.9 或更高版本，并开启单会话路由，然后重连。'
-      if (phase === 'waiting-for-session') return '请先在 DSH 创建并打开大肥鱼的主会话。准备好后会自动接收。'
+      if (phase === 'bridge-missing') return '没接上桥。请确认 @mochi-fish/fish-bridge 是 0.2.12 或更新（0.3.0 起装上就自动加载），单会话路由开着，再点重连。'
+      if (phase === 'waiting-for-session') return '还没找到主会话。请确认装了 dsh-fish，并打开过它的主会话。dsh-fish 的数据目录搬过家的，把 fish-bridge 升到 0.3.0 或更新，还不行就在它的配置里写 fishHome。找到后会自动接收。'
       if (phase === 'wrong-bot') return '当前机器人和配对记录不一致。请解除后重新配对。'
       if (phase === 'reconnecting') return '暂时连不上 Telegram，正在自动重连。'
       if (code === 409) return '其他程序或 webhook 正在收信。请停止另一端，再点重连。'
@@ -266,6 +266,7 @@ window.__ModuleLoader__.load({
             inputMode: privateChat ? 'numeric' : 'text', autoComplete: 'off', spellCheck: false,
             onChange: event => (privateChat ? setGuestId : setTarget)(event.target.value),
           }), submit(add, label, !value.trim(), 'add')),
+          privateChat && data.status?.guests === false && h('p', { className: 'mt-help', role: 'alert' }, '现在的 fish-bridge 太旧，访客的私聊收不进来。请把 @mochi-fish/fish-bridge 升到 0.2.12 或更新。'),
           !items.length && h('p', { className: 'mt-help' }, privateChat ? '目前只接收已配对账号的私聊。' : '还没有添加群聊。'),
           items.map(g => h('div', { key: g.id, className: 'mt-row' + (confirm === g.id ? ' mt-confirm' : '') },
             h('div', { className: 'mt-group' }, icon('people', 18), h('div', null,
@@ -281,7 +282,8 @@ window.__ModuleLoader__.load({
       const state = data?.status || {}
       const online = state.phase === 'listening'
       const ready = data?.paired && data.paused !== undefined
-      const warning = error || notice || data?.error || waitingText(state.phase, state.code)
+      // 桥缺了什么另有一条，写得更细，这里就不再说一遍
+      const warning = error || notice || data?.error || (!(data?.bridge && state.phase === 'bridge-missing') && waitingText(state.phase, state.code))
       const avatar = data?.username || data?.pairing?.username
       return h('div', { className: 'mf-tg', 'aria-busy': !!busy },
         h('style', null, css),
@@ -299,6 +301,8 @@ window.__ModuleLoader__.load({
               h('div', { key: label }, h('strong', null, value || 0), h('small', null, label))))),
         warning && h('div', { role: 'alert', className: 'mt-notice' + (error || notice || data?.error ? ' mt-error' : '') },
           warning, notice && button('刷新', refresh, 'mt-quiet', 'refresh')),
+        data?.bridge && h('div', { role: 'alert', className: 'mt-notice' }, data.bridge.text,
+          data.bridge.command && h('div', null, h('code', null, data.bridge.command))),
         data && !data.paired && setup(),
         ready && h('section', { className: 'mt-panel' },
           h('h3', null, icon('image'), '照片与贴纸'),
