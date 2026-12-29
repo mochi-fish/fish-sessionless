@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import {
   appendTurnFactsAsync, closeFactSqlWorkers, openFactStore, projectAudienceSnapshot, queryContext, reconcileFactStore, searchFacts,
 } from '../../../packages/ledger-core/fact-store.mjs'
-import { COMMON_QUERIES, GROUP, GROUP_AUD, GUEST, GUEST_AUD, KEY, NOW, SECRET } from '../data.mjs'
+import { COMMON_QUERIES, GROUP, GROUP_AUD, GUEST, GUEST_AUD, KEY, NOW, SECRET, STRANGERS } from '../data.mjs'
 import { copyDb, factDb } from '../facts-db.mjs'
 import { time } from '../lib.mjs'
 
@@ -18,12 +18,14 @@ export default async function (b) {
     const params = { facts: count }
     const small = count === 2000
 
-    b.speed('store.rebuild', '从零把整个原话库建起来（换机器、升级以后）', { value: db.buildMs }, params)
     b.speed('store.size', '原话库每条占多少', { value: statSync(db.path).size / count }, params, { unit: '字节' })
-
-    if (b.wants('store.nightly')) {
-      const path = copyDb(db, 'nightly.db')
-      b.speed('store.nightly', '夜里对账：全部过一遍，其实没变', await time(b.size(1, 3), () => reconcileFactStore(path, db), { warm: 0 }), params)
+    // 小库建一遍、对一遍都是一眨眼，只看大的；--smoke 只有小的，也走一遍
+    if (!small || b.mode === 'smoke') {
+      b.speed('store.rebuild', '从零把整个原话库建起来（换机器、升级以后）', { value: db.buildMs }, params)
+      if (b.wants('store.nightly')) {
+        const path = copyDb(db, 'nightly.db')
+        b.speed('store.nightly', '夜里对账：全部过一遍，其实没变', await time(b.size(1, 3), () => reconcileFactStore(path, db), { warm: 0 }), params)
+      }
     }
 
     // 工具每次被调都是开库、查、关库，这里也一样
@@ -38,7 +40,7 @@ export default async function (b) {
       const rare = Array.from({ length: reps }, () => db.needles.map((n) => n.keywords)).flat()
       const common = Array.from({ length: reps * 3 }, () => COMMON_QUERIES).flat()
       for (const [who, audience] of [['主人', OWNER_TURN], ['群', GROUP_TURN]]) {
-        for (const [word, queries] of [['冷词', rare], ['热词', common]]) {
+        for (const [word, queries] of [['少见的', rare], ['常说的', common]]) {
           b.speed('store.search', '翻旧话（context_search），连开库一起算', await time(queries.length, (_, i) => search(queries[Math.max(0, i)], audience)), { ...params, 谁的轮: who, 词: word })
         }
       }
@@ -53,6 +55,12 @@ export default async function (b) {
     if (b.wants('store.recall-words')) b.quality('store.recall-words', '拿关键词翻，该找到的那句在不在头 8 条', { ...await recall('keywords'), floor: 100 }, params)
     if (b.wants('store.recall-asked')) b.quality('store.recall-asked', '照口语整句问，该找到的那句在不在头 8 条', { ...await recall('query'), floor: 67 }, params)
 
+    if (b.wants('store.search-noise')) {
+      let noise = 0
+      for (const query of STRANGERS) if ((await search(query, OWNER_TURN)).items.length > 0) noise += 1
+      b.quality('store.search-noise', '翻从没提过的事，却翻出了东西', { value: noise, n: STRANGERS.length, floor: 1, unit: '次', better: 'lower' }, params)
+    }
+
     if (b.wants('store.leak')) {
       const { leaked, seen } = await using((ro) => leaks(ro, db))
       b.quality('store.leak', '群、来客、认不清的轮里翻出别处的话', { value: leaked, n: seen, floor: 0, unit: '条', better: 'lower' }, params)
@@ -64,7 +72,7 @@ export default async function (b) {
         if (!r.ok) throw new Error(r.text)
       })
       // 查询在单独的子进程里跑，闲 15 秒就退：隔一会儿再查，就又是「第一次」
-      b.speed('store.sql-first', '用 SQL 数一数（context_query），隔一阵子的第一次', await time(b.size(1, 3), sql, { warm: 0, before: closeFactSqlWorkers }), params)
+      b.speed('store.sql-first', '用 SQL 数一数（context_query），隔一阵子的第一次', await time(b.size(1, 5), sql, { warm: 0, before: closeFactSqlWorkers }), params)
       b.speed('store.sql', '用 SQL 数一数，紧接着再查', await time(b.size(2, small ? 30 : 5), sql), params)
     }
 
@@ -77,7 +85,7 @@ export default async function (b) {
         kind: 'utterance', body: `刚说的第 ${k} 句，明天再说。`, readers: ['fish', 'owner'],
       }))
       const write = (facts) => appendTurnFactsAsync(path, { facts })
-      b.speed('store.write-first', '把这一轮记进去，隔一阵子的第一次', await time(b.size(1, 5), write, { warm: 0, before: () => { closeFactSqlWorkers(); return turn() } }), params)
+      b.speed('store.write-first', '把这一轮记进去，隔一阵子的第一次', await time(b.size(1, 10), write, { warm: 0, before: () => { closeFactSqlWorkers(); return turn() } }), params)
       b.speed('store.write', '把这一轮记进去（主人一句、她一句）', await time(b.size(3, 30), write, { before: turn }), params)
     }
     closeFactSqlWorkers()
@@ -105,15 +113,15 @@ async function leaks(ro, db) {
       look(r.items, own)
       if (r.text.includes(SECRET) || r.relatedState) leaked += 1 // 便条全是主人的
     }
-    const r = await queryContext(ro, { sql: `SELECT fact_id, body FROM facts WHERE body LIKE '%${SECRET}%' OR body LIKE '%热干面%'`, audience, maxRows: 500, timeoutMs: 5000 })
-    look(r.rows ?? [], own)
+    const r = await queryContext(ro, { sql: `SELECT fact_id, body FROM facts ORDER BY body LIKE '%${SECRET}%' DESC, ts DESC`, audience, maxRows: 500, timeoutMs: 5000 })
+    look(r.rows, own)
     if (audience) {
       const snap = projectAudienceSnapshot(ro, { audience, includeFts: false })
       look(snap.prepare('SELECT fact_id, body FROM facts').all(), own)
       snap.close()
     }
+    // 自己那个聊天里的都翻不到，就是没翻成，不能算没漏
+    if (own && !(r.ok && r.rows.length > 0)) throw new Error(`store.leak 没翻成：${r.text}`)
   }
-  // 一条都没看到，就是没测到东西，不能算没漏
-  if (seen === 0) throw new Error('store.leak 一条也没翻出来')
   return { leaked, seen }
 }

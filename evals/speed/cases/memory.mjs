@@ -14,7 +14,7 @@ export default async function (b, { dshFish }) {
     b.quality('plinth.recall', '二十道记性题，要用的旧话找到了的', { value: arm.offlineEvidenceRecall * 100, n: axisB.totalTasks, floor: 70 })
     b.quality('plinth.stream', '连着过一百轮以后再问，还找得到的', { value: last.plinthRecall * 100, n: last.total, floor: 100 })
     b.quality('plinth.sql', '数数、排先后、只看自己该看的，答对的', { value: axisA.accuracy * 100, n: axisA.total, floor: 100 })
-    b.quality('plinth.leak', '上面这些题里漏出别处的话', { value: axisA.leakedRows + stream.totalLeakedRows, n: axisA.total + axisB.totalTasks + last.total, floor: 0, unit: '条', better: 'lower' })
+    b.quality('plinth.leak', '群里、认不清是谁的轮里漏出别处的话', { value: axisA.leakedRows + stream.totalLeakedRows, n: 1 + Object.keys(stream.checkpoints).length, floor: 0, unit: '条', better: 'lower' })
     b.speed('plinth.cost', '答完二十道题，一共多看了多少', { value: arm.totalCostTokens }, {}, { unit: 'token' })
   }
 

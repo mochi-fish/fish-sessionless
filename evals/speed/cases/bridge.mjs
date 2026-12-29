@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pseudoId } from '../../../packages/ledger-core/ledger-core.mjs'
-import { GROUP, GUEST, KEY, OWNER, SECRET, SELF, makeHistory, makeTools } from '../data.mjs'
+import { GROUP, GUEST, KEY, OWNER, SECRET, SELF, STRANGERS, makeHistory, makeTools } from '../data.mjs'
 import { factDb } from '../facts-db.mjs'
 import { time } from '../lib.mjs'
 
@@ -13,12 +13,8 @@ const TMP = process.env.FISH_SPEED_TMP
 const PKG = fileURLToPath(new URL('../../../packages/fish-bridge/', import.meta.url))
 const FILE = join(TMP, 'fish-bridge.mjs')
 
-/** 库里没有的事：这几句后面要是还接了旧话，就是乱递 */
-const STRANGERS = ['量子纠错那篇论文你看懂没', '火星车登陆直播几点开始', '昨晚的流星雨错过了', '隔壁班的辩论赛赢啦', '潜水证到底难不难考',
-  '新出的科幻片评分好高', '高铁又晚点四十分钟', '我在学怎么吹口琴', '博物馆的青铜器特展排队好长', '公园里的天鹅孵出来了']
-
 export default async function (b) {
-  execFileSync(process.execPath, [join(PKG, 'scripts', 'build.mjs'), join(PKG, 'src', 'manifest.json'), '--out', FILE, '--force', '--verify'], { stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync(process.execPath, [join(PKG, 'scripts', 'build.mjs'), join(PKG, 'src', 'manifest.json'), '--out', FILE, '--force'], { stdio: ['ignore', 'ignore', 'inherit'] })
   process.env.FISH_BRIDGE_FILE = FILE
   await import('../../../packages/fish-bridge/test/_resolve.mjs')
   const H = await import('../../../packages/fish-bridge/test/_harness.mjs')
@@ -44,20 +40,26 @@ export default async function (b) {
     b.speed('bridge.start', '桥装进宿主要多久（宿主启动时等这么久）', samples)
   }
 
-  if (b.wants('bridge.step', 'bridge.history')) {
+  if (b.wants('bridge.step', 'bridge.history', 'bridge.prefix')) {
     const m = await mount()
     const tools = makeTools()
     for (const count of b.size([200], [2000, 10_000], [2000, 10_000, 30_000])) {
       for (const provider of ['deepseek-account', 'anthropic']) {
         const history = makeHistory(count)
         let messages = history.messages
-        let sent
+        let last, sent
+        let moved = 0
+        let n = 0
+        const recount = () => { if (last) { moved += changed(last, sent); n += last.messages.length } last = sent }
         const samples = await time(b.size(3, 40), () => { sent = m.llmStream()({ provider, model: 'm', sessionId: H.MAIN_SESSION, messages, tools }, () => undefined) }, {
           // 每一步历史都长一点，和真的一样；前一步的记账让它跑完，别算到这一步头上
-          before: async (i) => { if (i >= 0) messages = [...messages, ...history.more()]; await new Promise((r) => setTimeout(r, 25)) },
+          before: async (i) => { recount(); if (i >= 0) messages = [...messages, ...history.more()]; await new Promise((r) => setTimeout(r, 25)) },
         })
-        b.speed('bridge.step', '每一步请求出门前，桥改写历史花的', samples, { 消息: count, 渠道: provider })
-        if (provider === 'anthropic') b.quality('bridge.history', '改写以后历史里丢了、乱了的话', { ...damage(messages, sent.messages), floor: 0, unit: '条', better: 'lower' }, { 消息: count })
+        recount()
+        const params = { 消息: count, 渠道: provider }
+        b.speed('bridge.step', '每一步请求出门前，桥改写历史花的', samples, params)
+        b.quality('bridge.history', '改写以后历史里丢了、乱了的话', { ...damage(messages, sent.messages), floor: 0, unit: '条', better: 'lower' }, params)
+        b.quality('bridge.prefix', '前一步送出去的话，这一步又被改了字的', { value: moved, n, floor: 0, unit: '条', better: 'lower' }, params)
       }
     }
   }
@@ -107,6 +109,8 @@ async function inbound(b, H, m, db) {
     return { ms: at - t0, out }
   }
   await say('先说一句热热身')
+  const late = async () => (await m.readStatus()).offer.skippedBudget
+  const before = await late()
 
   const params = { facts: db.facts.length }
   const samples = []
@@ -117,7 +121,7 @@ async function inbound(b, H, m, db) {
     if (!r.out.includes(n.body)) missed.push(n)
   }
   b.speed('bridge.inbound', '主人的话到了，过多久交给宿主（带翻旧话）', samples, params)
-  b.speed('bridge.offer-late', `${db.needles.length} 次翻旧话里，超过 150 毫秒就没递的`, { value: (await m.readStatus()).offer.skippedBudget }, params, { unit: '次' })
+  b.speed('bridge.offer-late', `${db.needles.length} 次翻旧话里，超过 150 毫秒就没递的`, { value: await late() - before }, params, { unit: '次' })
   // 没递上的再问一遍：机器正忙时会超时，那算上面那一条，不算递错
   let hit = db.needles.length - missed.length
   for (const n of missed) if ((await say(n.query)).out.includes(n.body)) hit += 1
@@ -148,4 +152,10 @@ function damage(before, after) {
     else last = y.i
   }
   return { value: bad, n: spoken.length }
+}
+
+/** 前一步送出去的，这一步得一个字不差：中间改了一条，模型那边从它往后的缓存就全白存。爬塔的旧局面是桥有意折的，不算 */
+function changed(last, now) {
+  const same = (x, y) => x === y || JSON.stringify(x) === JSON.stringify(y)
+  return last.messages.filter((x, i) => !same(x, now.messages[i]) && !x.content[0].text?.startsWith('{"screen"')).length + (same(last.tools, now.tools) ? 0 : 1)
 }

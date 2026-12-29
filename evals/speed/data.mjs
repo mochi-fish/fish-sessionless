@@ -147,7 +147,11 @@ export function makeNotes(count = 60, seed = 7) {
   }))
 }
 
-/** 热词：库一大，一搜就是几千条 */
+/** 库里从没提过的事：翻出东西来就是乱接 */
+export const STRANGERS = ['量子纠错那篇论文你看懂没', '火星车登陆直播几点开始', '昨晚的流星雨错过了', '隔壁班的辩论赛赢啦', '潜水证到底难不难考',
+  '新出的科幻片评分好高', '高铁又晚点四十分钟', '我在学怎么吹口琴', '博物馆的青铜器特展排队好长', '公园里的天鹅孵出来了']
+
+/** 天天挂在嘴边的：库一大，一搜就是几千条 */
 export const COMMON_QUERIES = ['热干面', '桂花乌龙茶买回来了没有', '机械键盘 又坏了', '周报 预算', '显示器想换个颜色']
 
 // ---- 主会话的长历史（宿主存下来、还没过桥的样子；形状照 packages/fish-bridge/tools/golden-request） ----
@@ -189,7 +193,9 @@ export function makeHistory(count, seed) {
   const h = historyMaker(seed)
   const messages = [h.systemPrompt()]
   while (messages.length < count) messages.push(...h.exchange())
-  return { messages: freeze(messages.slice(0, count)), more: () => freeze(h.exchange()) }
+  // 一步一步往后加的时候不换系统提示：一换，前面的缓存本来就断，量不出桥动没动过旧话
+  const more = () => { const next = h.exchange(); return next[0].role === 'system' ? more() : freeze(next) }
+  return { messages: freeze(messages.slice(0, count)), more }
 }
 
 /** 她手上的工具说明：桥会改其中几件的字 */

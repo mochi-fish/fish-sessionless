@@ -20,9 +20,10 @@ test('--smoke：每一条都跑得起来，样子对，质量过底线', () => {
   const report = JSON.parse(readFileSync(out, 'utf8'))
   assert.deepEqual(validate(report), [])
   assert.deepEqual(report.results.filter(belowFloor), [])
-  // 少跑了一个区也算坏；recall 要一份 dsh-fish，这里没有
-  assert.deepEqual([...new Set(report.results.map((x) => x.id.split('.')[0]))].sort(),
-    ['bridge', 'ledger', 'plinth', 'recorder', 'reldate', 'skills', 'store', 'telegram'])
+  // 说明里写的每一条都得真的跑到，跑到的每一条说明里都得有；recall 要一份 dsh-fish，这里没有
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const told = [...readme.matchAll(/^\| (`.+?`) \|/gm)].flatMap(([, cell]) => cell.match(/[a-z]+\.[a-z-]+/g) ?? [])
+  assert.deepEqual([...new Set(report.results.map((x) => x.id))].sort(), told.filter((id) => !id.startsWith('recall.')).sort())
 })
 
 const env = { runtime: 'node v22', cpu: '甲', cores: 4, os: 'linux' }

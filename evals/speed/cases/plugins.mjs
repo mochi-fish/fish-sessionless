@@ -148,18 +148,25 @@ async function record(b) {
     sock.write(Buffer.concat(sent.map((x) => frame(1, Buffer.from(x)))))
   })
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  const rec = await start({
-    url: `ws://127.0.0.1:${server.address().port}`, accessToken: '', dataDir: join(TMP, 'recorder'), quiet: true, statusEveryMin: 0,
-    snapshot: { onConnect: false, everyHours: 0 }, expand: { replied: false, forward: false }, media: { enabled: false },
-  })
-  const end = Date.now() + 30_000
-  while (rec.stats.message < count && Date.now() < end) await new Promise((done) => setImmediate(done))
-  const ms = performance.now() - t0
-  await rec.stop()
-  server.close()
 
-  const dir = join(TMP, 'recorder', 'events')
-  const kept = new Set(readdirSync(dir).flatMap((f) => readFileSync(join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l).raw)))
-  b.speed('recorder.burst', '群里刷屏，录制器把这一片都录下要多久', { value: ms }, { 消息: count })
-  b.quality('recorder.kept', '刷屏的时候一条不少、一字不差录下来的', { value: (sent.filter((x) => kept.has(x)).length / count) * 100, n: count, floor: 100 }, { 消息: count })
+  const samples = []
+  let kept = 0
+  const rounds = b.size(1, 5)
+  for (let i = 0; i < rounds; i++) {
+    const dataDir = join(TMP, `recorder-${i}`)
+    const rec = await start({
+      url: `ws://127.0.0.1:${server.address().port}`, accessToken: '', dataDir, quiet: true, statusEveryMin: 0,
+      snapshot: { onConnect: false, everyHours: 0 }, expand: { replied: false, forward: false }, media: { enabled: false },
+    })
+    const end = Date.now() + 30_000
+    while (rec.stats.message < count && Date.now() < end) await new Promise((done) => setImmediate(done))
+    samples.push(performance.now() - t0)
+    await rec.stop()
+    const dir = join(dataDir, 'events')
+    const got = new Set(readdirSync(dir).flatMap((f) => readFileSync(join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l).raw)))
+    kept += sent.filter((x) => got.has(x)).length
+  }
+  server.close()
+  b.speed('recorder.burst', '群里刷屏，录制器把这一片都录下要多久', samples, { 消息: count })
+  b.quality('recorder.kept', '刷屏的时候一条不少、一字不差录下来的', { value: (kept / (count * rounds)) * 100, n: count * rounds, floor: 100 }, { 消息: count })
 }

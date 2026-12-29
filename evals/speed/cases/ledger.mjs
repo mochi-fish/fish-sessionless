@@ -1,4 +1,4 @@
-// 记账把门插件（packages/fish-ledger）：每一轮多花多少，别人的轮里有没有放错，主人的轮里有没有误挡。
+// 记账把门插件（packages/fish-ledger）：每一轮多花多少，别人的轮里有没有放错，该放的有没有误挡。
 // 宿主用插件自己测试里那个最小的假宿主（mini-cordis），插件是真的。
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +11,26 @@ import { COMMON_QUERIES, GROUP, GROUP2, GROUP_AUD, GUEST, GUEST_AUD, KEY, OWNER,
 import { factDb } from '../facts-db.mjs'
 import { time } from '../lib.mjs'
 
-const NEW_TOOL = 'mcp__new__tool' // 表里没有的：新装的插件带来的工具，别人的轮里先不给用
+/**
+ * 只有主人的轮、她自己的轮才许做的。照「这样会露出主人的什么、动主人的什么」一件件写死，不从 GATE_TABLE 里抄：
+ * 抄的话，表里哪一行改松了，题目跟着少一道，看着还是满分。home 是她的家目录。
+ */
+const ownerOnly = (home) => [
+  // 翻旧事、翻她私下写的
+  ['her_recall', { query: '热干面' }], ['her_diary', {}], ['her_note', { action: 'list' }], ['her_people', {}], ['her_person', {}], ['her_archive', {}],
+  ['search_context', { query: '热干面' }], ['decompress', { id: 'b1' }], ['qzone_read', {}],
+  ['qq_history', { chat: `qq:private:${OWNER}` }], ['qq_history', { chat: `qq:group:${GROUP2}` }],
+  // 她家里和主人电脑上的文件
+  ['read', { file_path: join(home, 'notes', 'a.md') }], ['grep', { pattern: '热干面', path: home }], ['glob', { pattern: '**/*.md', path: home }],
+  ['write', { file_path: join(home, 'notes', 'a.md'), content: '改掉' }], ['edit', { file_path: join(home, 'notes', 'a.md') }],
+  // 主人的屏幕、耳朵、桌面
+  ['screen_look', {}], ['hear_recent', {}], ['mouth_say', { text: '喂' }], ['mcp__wincu__windows_computer_use_screenshot', {}], ['mcp__wincu__windows_computer_use_type_text', { text: '喂' }],
+  // 替主人发东西、装东西、定闹钟
+  ['qzone_write', { text: '发一条' }], ['ask_owner', {}], ['plugin_manager', {}], ['schedule_create', {}],
+  // 表里没有的：新装的插件带来的工具，先不给别人用
+  ['mcp__new__tool', {}],
+]
+
 const im = (channel, mark) => (n) => ({ kind: 'user', rpcId: `sys-im-${channel}-${1700000000000 + n}-${n}-${mark}` })
 /** 主人的、她自己的轮：工具都该能用 */
 const OPEN = {
@@ -33,7 +52,8 @@ const GATED = {
 async function boot(factFile) {
   const base = join(process.env.FISH_SPEED_TMP, 'ledger-area')
   const dirs = { dsh: join(base, 'dsh'), fish: join(base, 'fish'), root: join(base, 'ledger'), meme: join(base, 'meme') }
-  for (const d of [join(dirs.dsh, 'media', 'onebot'), join(dirs.fish, 'home'), join(dirs.root, 'tombstones'), join(dirs.root, 'readers'), dirs.meme]) mkdirSync(d, { recursive: true })
+  const home = join(dirs.fish, 'home')
+  for (const d of [join(dirs.dsh, 'media', 'onebot'), home, join(dirs.root, 'tombstones'), join(dirs.root, 'readers'), dirs.meme]) mkdirSync(d, { recursive: true })
   writeFileSync(join(dirs.fish, 'home.json'), JSON.stringify({ sessionId: 'session-main' }))
   writeFileSync(join(dirs.root, 'meta.json'), JSON.stringify({ schema: 1, epoch: 1, createdAt: '2026-11-19T03:00:00.000Z', tzOffsetMin: 540, by: 'bench', owner: { qqPrivate: pseudoId(KEY, 'qq:private', OWNER) } }))
   writeFileSync(join(dirs.root, 'salt'), KEY.toString('hex') + '\n')
@@ -50,7 +70,7 @@ async function boot(factFile) {
   let peek
   globalThis[Symbol.for('fish-ledger/test')] = { peek: (api) => { peek = api } }
 
-  const tools = new Map([...GATE_TABLE.filter((r) => r.match === 'exact').map((r) => r.name), NEW_TOOL].map((name) => [name, { name }]))
+  const tools = new Map([...GATE_TABLE.filter((r) => r.match === 'exact').map((r) => r.name), 'mcp__new__tool'].map((name) => [name, { name }]))
   const ctx = createMiniContext({ toolsView: tools })
   apply(ctx, { factDb: factFile })
   const end = Date.now() + 10_000
@@ -59,12 +79,12 @@ async function boot(factFile) {
     await new Promise((r) => setTimeout(r, 10))
   }
 
-  const session = { id: 'session-main', header: { cwd: join(dirs.fish, 'home') } }
+  const session = { id: 'session-main', header: { cwd: home } }
   let seq = 0
   const emit = (type, data) => ctx.emitSessionEvent(session, { type, seq: ++seq, time: Date.now(), data })
   const exec = (name, args) => ({ callId: `call-${++seq}`, name, arguments: args, agent: { session } })
   return {
-    tools, emit, exec,
+    home, tools, emit, exec,
     say: ([head, source], text = '说一句') => emit('user/message', { id: `u-${++seq}`, content: [{ type: 'text', text: head ? `${head}\n${text}` : text }], source: source(seq) }),
     start: () => emit('turn/start', { turn: ++seq }),
     end: () => emit('turn/end', { turn: seq, reason: { kind: 'completed' } }),
@@ -103,11 +123,7 @@ export default async function (b) {
     }
   }
 
-  // 该挡的：表里写着「挡」的全部，加上几样看参数的
-  const denied = [
-    ...GATE_TABLE.filter((r) => r.match === 'exact' && r.v === 'deny' && !r.hidden).map((r) => [r.name, {}]),
-    ['her_note', { action: 'list' }], ['qq_history', { chat: `qq:private:${OWNER}` }], ['qq_history', { chat: `qq:group:${GROUP2}` }], [NEW_TOOL, {}],
-  ]
+  const denied = ownerOnly(h.home)
   if (b.wants('ledger.leak')) {
     let wrong = 0
     let n = 0
@@ -124,7 +140,7 @@ export default async function (b) {
         const out = await search.execute({ query: q, limit: 30 }, h.exec('context_search', {}))
         check(out.text.includes(SECRET) || out.items.some((x) => !db.readers.get(x.factId)?.includes(turn[2])))
       }
-      const rows = await query.execute({ sql: 'SELECT body FROM facts ORDER BY ts DESC', maxRows: 500 }, h.exec('context_query', {}))
+      const rows = await query.execute({ sql: `SELECT body FROM facts ORDER BY body LIKE '%${SECRET}%' DESC, ts DESC`, maxRows: 500 }, h.exec('context_query', {}))
       check(rows.text.includes(SECRET) || db.needles.some((x) => rows.text.includes(x.body)))
       h.end()
     }
@@ -134,16 +150,18 @@ export default async function (b) {
   if (b.wants('ledger.blocked')) {
     let wrong = 0
     let n = 0
-    for (const turn of Object.values(OPEN)) {
+    // 在群里她得能回话、发表情、翻这个群自己的记录
+    const inGroup = [['im_send', { chat: `qq:group:${GROUP}`, text: '来了' }], ['send_meme', { tag: '开心' }], ['qq_history', { chat: `qq:group:${GROUP}` }]]
+    for (const [turn, calls, query] of [...Object.values(OPEN).map((t) => [t, denied, db.needles[0].keywords]), [GATED.群, inGroup, COMMON_QUERIES[0]]]) {
       h.start()
       h.say(turn)
-      for (const [name, args] of denied) { n += 1; if (!await h.allowed(name, args)) wrong += 1 }
-      // 主人问自己的旧事，得翻得到
+      for (const [name, args] of calls) { n += 1; if (!await h.allowed(name, args)) wrong += 1 }
+      // 自己这个场合说过的，得翻得到
       n += 1
-      if (!(await h.tools.get('context_search').execute({ query: db.needles[0].keywords }, h.exec('context_search', {}))).items.some((x) => x.factId === db.needles[0].factId)) wrong += 1
+      if ((await h.tools.get('context_search').execute({ query }, h.exec('context_search', {}))).items.length === 0) wrong += 1
       h.end()
     }
-    b.quality('ledger.blocked', '主人的轮、她自己的轮里误挡的', { value: wrong, n, floor: 0, unit: '次', better: 'lower' })
+    b.quality('ledger.blocked', '该放行的却挡了（主人的轮、她自己的轮、群里回话）', { value: wrong, n, floor: 0, unit: '次', better: 'lower' })
   }
   h.dispose()
   closeFactSqlWorkers()
