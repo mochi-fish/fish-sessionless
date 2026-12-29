@@ -1,7 +1,7 @@
 {
   "name": "@mochi-fish/fish-skills",
-  "version": "0.1.0",
-  "description": "让大肥鱼自己写小技能，主人点头后才启用：没点过头的在 DSH 里看不见，点过头的只认点头那一刻的内容。",
+  "version": "0.2.0",
+  "description": "让大肥鱼自己写小技能，主人点头后才启用：没点过头的她看不见，点过头的只认点头那一刻的内容。别的会话照常用自己的技能。",
   "keywords": [
     "dsh",
     "deepseek-harness",
@@ -32,6 +32,8 @@
     "ui/client.js",
     "cordis.patch.yml",
     "README.md",
+    "README_en.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -42,7 +44,8 @@
     "test": "node --test \"test/*.test.mjs\""
   },
   "dependencies": {
-    "@mochi-fish/audience": "1.4.8"
+    "@mochi-fish/audience": "1.5.0",
+    "@mochi-fish/config": "0.3.0"
   },
   "dsh": {
     "bundle": {

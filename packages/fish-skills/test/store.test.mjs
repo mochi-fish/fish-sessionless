@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { compare, compareFiles } from '../compare.mjs'
 import { openStore, parse } from '../store.mjs'
@@ -122,4 +122,63 @@ test('比出哪几行变了，藏起来的字写明白', () => {
   const files = compareFiles([['a', '1'], ['b', '2']], [['a', '1'], ['c', '3']])
   assert.deepEqual(files, [{ path: 'a', lines: [[' ', '1']] }, { path: 'c', lines: [['+', '3']] }, { path: 'b', lines: [['-', '2']] }])
   assert.deepEqual(compareFiles(undefined, [['a', '1']]), [{ path: 'a', lines: [[' ', '1']] }])
+})
+
+test('原来就有哪些个人技能，头一回启动时记一份；变了的、后来的都不算', t => {
+  const { root, put } = lab(t)
+  const at = path => join(root, path)
+  /** DSH 报上来的样子：链接走到底的路径，和它自己的文件夹 */
+  const ours = path => ({ path: existsSync(at(path)) ? realpathSync(at(path)) : at(path), resourceBase: { kind: 'directory', path: dirname(at(path)) } })
+  const open = () => openStore({ drafts: at('drafts'), book: at('book'), copies: at('copies'), personal: [at('one'), at('two'), at('没有')] })
+  put('one/tea/SKILL.md', MD)
+  put('one/tea/a.png', Buffer.from([0x89, 0x50, 0, 0xff])) // 页面上看不了的也认得出
+  put('one/loose.md', MD)
+  put('one/no/readme.txt', '')
+  put('real/far/SKILL.md', MD)
+  mkdirSync(at('two'))
+  symlinkSync(at('real/far'), at('two/far'))
+  symlinkSync(at('two/far'), at('real/far/round')) // 绕回自己
+  symlinkSync(at('nowhere'), at('real/far/broken'))
+  put('real/v1/SKILL.md', MD)
+  symlinkSync(at('real/v1'), at('two/tidy')) // 链接的名字和指着的文件夹不一样
+  put('real/cup.md', MD)
+  put('one/cup/pour.sh', '1')
+  symlinkSync(at('real/cup.md'), at('one/cup/SKILL.md')) // 只有 SKILL.md 是链接
+  const paths = ['one/tea/SKILL.md', 'one/loose.md', 'real/far/SKILL.md', 'real/v1/SKILL.md', 'one/cup/SKILL.md'].map(ours)
+  for (const s of [open(), open()]) {
+    assert.equal(s.list, 'ok')
+    assert.deepEqual(paths.map(s.known), [true, true, true, true, true])
+    assert.equal(s.known(ours('one/no/SKILL.md')), false)
+    assert.equal(s.known({}), false)
+    assert.equal(s.known({ path: at('one/tea/SKILL.md') }), false) // 没说自己的文件夹在哪，就当不认得
+  }
+  const store = open()
+  put('one/tea/__pycache__/x.pyc', 'x') // 跑出来的不算变
+  assert.equal(store.known(paths[0]), true)
+  put('one/tea/run.sh', 'x')
+  put('one/cup/pour.sh', '2')
+  put('real/v1/new.txt', '')
+  put('one/loose.md', MD.replace('水', '酒'))
+  put('real/far/SKILL.md', MD + '。')
+  put('one/new/SKILL.md', MD)
+  for (const s of [store, open()]) assert.deepEqual([...paths, ours('one/new/SKILL.md')].map(s.known), [false, false, false, false, false, false])
+  rmSync(at('one/tea/run.sh'))
+  assert.equal(store.known(paths[0]), true)
+})
+
+test('名单手改了不算数；从 0.1.0 升上来的不记', t => {
+  const { root, put, read } = lab(t)
+  const at = path => join(root, path)
+  const open = book => openStore({ drafts: at('drafts'), book: at(book), copies: at(book + '-copies'), personal: [at('one')] })
+  put('one/tea/SKILL.md', MD)
+  const path = { path: at('one/tea/SKILL.md'), resourceBase: { path: at('one/tea') } }
+  assert.equal(open('book').known(path), true)
+  put('book/before.json', read('book/before.json').replace('tea', 'new'))
+  assert.deepEqual([open('book').list, open('book').known(path)], ['bad', false])
+  for (const file of ['old/key', 'old2-copies/x/SKILL.md']) {
+    put(file, 'x')
+    const s = open(file.slice(0, file.search(/-|\//)))
+    assert.deepEqual([s.list, s.known(path)], ['none', false])
+    assert.equal(existsSync(at('old/before.json')), false)
+  }
 })
