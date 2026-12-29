@@ -348,9 +348,8 @@ export function apply(ctx) {
   const unrecorded = names.filter(n => !recorded(n))
   check('版本记录和装的一致', running?.dsh === actual && !running.skipped.length && !unrecorded.length,
     !running ? '没写出来' : `DSH ${running.dsh}${unrecorded.length ? '，没记对：' + unrecorded.join('、') : ''}`)
-  // 要试就用 --plugin 点名（只支持 DSH 0.4 起，缺省不装）。公开的桥把 subagent 藏着；门设成 enforce 时，fish-ledger 认不出分出去的会话，会挡它看东西。
-  // 所以和这两个一起装时不试
-  if (report.plugins[SUB] && !report.plugins['@mochi-fish/fish-ledger'] && seen.tools.includes('subagent')) {
+  // 要试就用 --plugin 点名（只支持 DSH 0.4 起，缺省不装）。0.3.0 以前的桥把 subagent 藏着，她手上没有就不试
+  if (report.plugins[SUB] && seen.tools.includes('subagent')) {
     mkdirSync(join(fishRoot, 'home'), { recursive: true })
     for (const n of [1, 2]) writeFileSync(join(fishRoot, 'home', `${PAGE}-${n}.txt`), 'line of page ' + n)
     await get('/dsh-fish/say', { text: SEND })

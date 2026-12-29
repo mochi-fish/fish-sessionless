@@ -6,7 +6,7 @@
 
 ## 选插件与迁移检查
 
-`node tools/init-ledger.mjs "/absolute/path/to/identity.json"` 仅用于[首次建账](../docs/zh/plugin-migration.md#第一次建账)。要求提供单个主人 QQ 和明确的 `ledgerRoot`。只会新建目录，已有目录直接退出。旧账本迁移只运行下方的检查。
+`node tools/init-ledger.mjs "/absolute/path/to/identity.json"` 仅用于[首次建账](../docs/zh/plugin-migration.md#第一次建账)，和 fish-ledger 包里的 `fish-ledger-init` 是同一个。身份文件里要写明 `ledgerRoot`，主人没有 QQ 也行。只会新建目录，已有目录直接退出。旧账本迁移只运行下方的检查。
 
 运行 `node tools/profile-check.mjs --profile desktop --dsh-version 0.3.0-rc.1`，版本按实际 Harness 替换。只读检查安装副本、启用入口、身份、工具名单和账本。不会加载插件或修改配置。用法和返回值见[迁移指南](../docs/zh/plugin-migration.md)。
 

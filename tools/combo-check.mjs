@@ -76,7 +76,7 @@ const model = createServer(async (req, res) => {
   const results = messages.filter(m => m.role === 'tool').map(m => JSON.stringify(m.content))
   let picks = []
   // 起标题的那种请求也带着这句话，但一个工具也没有，不算
-  if (key && tools.length && !messages.some(m => m.role === 'assistant' && JSON.stringify(m).includes('看看这里有什么'))) {
+  if (key && tools.length) {
     const was = heard.get(key)
     if (!was) picks = tools.filter(n => wanted.has(n))
     if (!was || results.length) heard.set(key, { tools: was?.tools ?? tools, called: was?.called ?? picks, results })

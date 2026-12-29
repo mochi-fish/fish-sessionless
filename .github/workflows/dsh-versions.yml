@@ -49,6 +49,10 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+      # 跑腿的交回结果，账本和桥都要认得是她自己派出去的，不能当成外人挡掉
+      - name: 分活给 subagent，同时装着账本和桥
+        if: matrix.dsh == 'next' && !cancelled() && !startsWith(matrix.os, 'windows')
+        run: node tools/host-check.mjs --dsh next --plugin @ssamurias/dsh-fish@latest --plugin packages/fish-bridge --plugin packages/fish-ledger --plugin packages/fish-subagent
       - name: 只装直播，没有大肥鱼本体也能播
         if: matrix.dsh == 'next' && !cancelled()
         run: node tools/host-check.mjs --dsh next --plugin @mochi-fish/fish-live@latest
@@ -72,6 +76,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      # 宿主加了新的消息来源，认人的那张表还没登记，这里会红：先想清楚它算谁说的，再放行
+      - name: 认人的那张表和宿主对一遍
+        run: |
+          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@next
+          FISH_HOST_DIR="$RUNNER_TEMP/host/node_modules/@deepseek-ai" node --test packages/audience/test/host-kinds.test.mjs
       # 改插件时跑单装、两两、少一个、全装，共 45 种；每天把 255 种全跑一遍
       - name: 照用户的装法一种一种装起来，看有没有装了不生效又不说的
         run: node tools/combo-check.mjs --dsh next --jobs 4 ${{ github.event_name != 'pull_request' && '--every' || '' }}
