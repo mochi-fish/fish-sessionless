@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "ac7e8fb31bba638eff03452aba4f28a317adb9a2443f81177636cf4128bfd74c",
-    "bytes": 1049916
+    "sha256": "6e719a8924eb9ff4d43e32b988c5e925a785fa70a52e00be62ea0a073e3686cd",
+    "bytes": 1066857
   },
   "modules": [
     {
@@ -250,8 +250,8 @@
         },
         {
           "path": "parts/20-apply/01-03-delivery.frag.mjs",
-          "sha256": "d6ae29dc246f39af7898b58c823646d2230669110df720cebc78e493c7cd8613",
-          "bytes": 4883,
+          "sha256": "479032eb63e3d583732eba249f16c0c41e26302af7e90aa03a7db193adc984cd",
+          "bytes": 4920,
           "lines": [
             3436,
             3530
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "60384086269f5ddbbf9c44db81ad88b8301730de5be910e755096141d4128785",
-          "bytes": 33550,
+          "sha256": "9cf8a1dd644d6c97f38affe67e5882235df5a3ba466675ce5c5d75847fd6dd61",
+          "bytes": 34420,
           "lines": [
             6357,
             6765
@@ -831,11 +831,30 @@
       "files": [
         {
           "path": "parts/20-apply/24-00-debounce.frag.mjs",
-          "sha256": "abf90f383ab5a3818d7c23941ae5be899db594d41e30b87107b04f09657c0647",
-          "bytes": 36255,
+          "sha256": "b2e29b6b3c2a9e213fcc1eaa95161654939ed6d26b49204127518b08a4e3bfcc",
+          "bytes": 36740,
           "lines": [
             11361,
             11880
+          ],
+          "cut": "marker"
+        }
+      ]
+    },
+    {
+      "id": "apply-24-handed",
+      "region": "apply",
+      "section": 71,
+      "core": false,
+      "marker": "71. 重启后接着答",
+      "files": [
+        {
+          "path": "parts/20-apply/24-01-handed.frag.mjs",
+          "sha256": "547d4fb23ee14cec081f17bb170e94f6e90393a694389c65f5529d6f111af3c2",
+          "bytes": 15549,
+          "lines": [
+            0,
+            0
           ],
           "cut": "marker"
         }

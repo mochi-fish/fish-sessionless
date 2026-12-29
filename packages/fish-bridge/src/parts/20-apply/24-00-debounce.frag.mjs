@@ -71,7 +71,7 @@
       dbDone.delete(k)
     }
   }
-  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored', 'tg']
+  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored', 'batches', 'tg']
   const dbItemOut = (it) => Object.fromEntries(DB_ITEM_KEYS.map((k) => [k, it[k] ?? null]))
   /** 攒着的、正在送的整份写进待送文件（先写临时文件再改名）；都没有了就删掉。停了以后不再碰它（停的那一刻写过最后一次）*/
   const dbSave = (force = false) => {
@@ -429,7 +429,10 @@
     const d = status.debounce
     if (dbStopped) return 'failed' // 停了以后才排到的（前面那一批停的时候还在送）：不送了，待送文件里留着，下次起来送
     // 重启前留下的、同一个进程里旧的那一份桥停了以后已经送成的：不再送一遍
-    const done = b.items.filter((it) => it.restored && dbDone.has(dbFp(it)))
+    // 还有上一次断电前宿主已经收下、只差从待送文件里划掉的（第 71 条看宿主的会话记录认）；那几条没答完的话先接着答，排在这一批前面
+    if (b.items.some((it) => it.restored)) await handedHook.first()
+    if (dbStopped) return 'failed'
+    const done = b.items.filter((it) => it.restored && (dbDone.has(dbFp(it)) || handedHook.got(it.batches)))
     if (done.length > 0) {
       d.skippedDone += done.length
       b.items = b.items.filter((it) => !done.includes(it))
@@ -440,7 +443,7 @@
     let error = null
     try {
       built = await dbBuild(b)
-      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items, group: built.group, telegram: built.telegram, images: built.images })
+      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items, group: built.group, telegram: built.telegram, images: built.images, batch: b.id })
     } catch (err) {
       error = err
     }
@@ -560,6 +563,8 @@
       who: tg?.speakerName ?? null, mention: r.mention === true, ledger: str(r.ledger), restored: true, fallback: null, tg,
     }
   }
+  /** 起来以后等多久才补送：一个满窗口（max(ms, maxMs)，缺省 60 秒；关着时按缺省），刚起来时代理可能还没接好，最多等 2 分钟*/
+  const dbRestoreWait = ({ ms, maxMs }) => Math.min(DEBOUNCE_RESTORE_MAX_MS, ms > 0 ? Math.max(ms, maxMs) : DEBOUNCE_MAX_MS)
   /** 起来的时候：上次停的时候（或者断电前）还攒着、正在送的，读回来，等一个静默窗口再补送*/
   const dbRestore = () => {
     let raw
@@ -582,9 +587,7 @@
     }
     const now = Date.now()
     const cfg = debounceConfig()
-    // 等一个满窗口（max(ms, maxMs)，缺省 60 秒；关着时按缺省）再补送：刚起来时代理可能还没接好，最多等 2 分钟
-    const on = cfg.ms > 0
-    const wait = Math.min(DEBOUNCE_RESTORE_MAX_MS, Math.max(on ? cfg.ms : DEBOUNCE_MS, on ? cfg.maxMs : DEBOUNCE_MAX_MS))
+    const wait = dbRestoreWait(cfg)
     let dropped = 0
     for (const sb of list) {
       const chat = typeof sb?.chat === 'string' ? sb.chat : ''
@@ -594,7 +597,7 @@
       for (const r of sb.items) {
         const it = dbItemIn(r, chat, channel)
         if (it === null) dropped += 1
-        else items.push(it)
+        else items.push(Object.assign(it, { batches: [...(Array.isArray(r.batches) ? r.batches : []), sb.id] })) // 第 71 条
       }
       if (items.length === 0) continue
       const key = dbKeyOf(channel, chat)

@@ -30,6 +30,7 @@
 | `groups.json` | 群近况，每群最近 200 句 | **是** |
 | `group-inbox.json` | 群信箱攒着的消息 | **是** |
 | `debounce-pending.json` | 防抖攒着、还没送的消息 | **是** |
+| `handed.json` | 交给她了、还没答完的那几条的编号，重启后接着答用 | 否 |
 | `teach.json` | 教学模式的队列 | **是**（她的话、主人的建议） |
 | `qzone-log.jsonl` | QQ 空间写的全量记录 | **是** |
 | `claude-say.txt`、`claude-heard.jsonl` | 维护助手渠道的收发 | **是** |
