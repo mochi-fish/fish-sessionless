@@ -2,17 +2,19 @@
 // 用法：node --test tools/test/test-repo-invariants.mjs   （直接 node 跑也行；有失败退 1）
 // 只用 Node 自带的模块，只读仓库里的文件，不连网、不写文件。
 //
-// 查五样：
+// 查六样：
 //   a) 文字文件不带 UTF-8 BOM（privacy-scan 有意不查 BOM，这里补上）
 //   b) release.yml 认的标签前缀 = 不 private 的包 = docs/**/npm-release.md 的表
 //   c) 要发的包：name、repository、publishConfig、files 都写对
 //   d) @mochi-fish/* 的依赖钉精确版本，等于仓库里那个包的 version
 //   e) engines.node 的下限不低于 22，工作流里用的 Node 满足它
+//   f) 要发的包，CHANGELOG.md 里写了现在这一版
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dirOf, sectionOf } from '../release-notes.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REPO_URL = 'git+https://github.com/mochi-fish/fish-sessionless.git'
@@ -246,5 +248,21 @@ test('e) engines.node 的下限不低于 22，工作流里用的 Node 满足它'
   assert.deepEqual(problems, [], fail(
     `Node ${MIN_NODE_MAJOR} 起（CONTRIBUTING.md「测试」）：每个 package.json 的 engines.node 写成「>=版本」，下限不低于 ${MIN_NODE_MAJOR}；工作流 setup-node 的 node-version 要满足这些下限（只写大版本时按那个大版本最新的算）。`,
     '抬 engines.node，或者改工作流的 node-version；两边一起看。',
+    problems))
+})
+
+// ---- f) 更新日志 ----
+test('f) 要发的包，CHANGELOG.md 里写了现在这一版', () => {
+  const problems = []
+  for (const p of PUBLISHED) {
+    const short = String(p.json.name).replace(/^@mochi-fish\//, '')
+    if (dirOf(short) !== p.dir) problems.push(`tools/release-notes.mjs 以为 ${short} 在 ${dirOf(short)}，其实在 ${p.dir}`)
+    const file = `${p.dir}/CHANGELOG.md`
+    if (!existsSync(join(ROOT, file))) problems.push(`没有 ${file}`)
+    else if (!sectionOf(readText(file), p.json.version)) problems.push(`${file} 里没有 ${p.json.version}`)
+  }
+  assert.deepEqual(problems, [], fail(
+    '要发的包，package.json 里现在的 version 在同目录的 CHANGELOG.md 里要有一节、不是空的。发版时 GitHub Release 的正文就是这一节（docs/zh/npm-release.md「之后发新版」）。',
+    '在 CHANGELOG.md 最上面加「## <版本>」，写这一版改了什么。',
     problems))
 })

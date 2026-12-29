@@ -60,13 +60,14 @@ npm 的可信发布者只能配在**已经存在**的包上，所以每个包的
 
 ## 之后发新版
 
-1. 改版本号，合进 `main`。
+1. 改版本号，在包目录的 `CHANGELOG.md` 最上面加一节 `## <版本>` 写这一版改了什么，合进 `main`。写给装插件的人看：先说现在怎样，要动手的写清楚。漏了这一节，CI 会红，发布也会停在发 npm 之前。
 2. 在 `main` 上的那个提交打标签 `<标签前缀><版本>`，比如 `fish-ledger-v0.2.5`，推上去。
-3. `release.yml` 会核：标签认得出、包名是 `@mochi-fish/<短名>`、标签里的版本和 `package.json` 一样、标签指的提交在 `main` 上、npm 不低于 11.5.1；再把有 `build` 脚本的包先构建（`fish-pack-zh`、`fish-bridge`），对这个包的目录（连构建产物）跑公开规则的隐私扫描（根上 `.privacy-scan.json` 里写给这个目录的放行照用）、跑这个包的测试（`fish-bridge` 只跑 T0：这个 job 拿得到发包用的令牌，不装第三方的包）、列要发的文件，最后 `npm publish --provenance --access public`。
-4. 发出去的版本删不掉（npm 只许很短时间内撤回）。发错了就发一个新版本盖过去。
+3. `release.yml` 会核：标签认得出、包名是 `@mochi-fish/<短名>`、标签里的版本和 `package.json` 一样、标签指的提交在 `main` 上、`CHANGELOG.md` 写了这一版、npm 不低于 11.5.1；再把有 `build` 脚本的包先构建（`fish-pack-zh`、`fish-bridge`），对这个包的目录（连构建产物）跑公开规则的隐私扫描（根上 `.privacy-scan.json` 里写给这个目录的放行照用）、跑这个包的测试（`fish-bridge` 只跑 T0：这个 job 拿得到发包用的令牌，不装第三方的包）、列要发的文件，最后 `npm publish --provenance --access public`。
+4. npm 发成了，接着用 `CHANGELOG.md` 那一节建 GitHub Release，不用手写。想先看建出来什么样：`node tools/release-notes.mjs <标签>`。第一次在本机发的包没有标签，也就没有 Release。
+5. 发出去的版本删不掉（npm 只许很短时间内撤回）。发错了就发一个新版本盖过去。
 
 ## 要知道的
 
-- `release.yml` 不碰任何 secret，权限只有 `contents: read` 和 `id-token: write`；第三方 action 按完整提交 sha 钉住，和 `ci.yml` 一样。
+- `release.yml` 不碰任何 secret。发 npm 的 job 权限只有 `contents: read` 和 `id-token: write`；建 Release 的 job 另开，只有 `contents: write`，拿不到发包的令牌。第三方 action 按完整提交 sha 钉住，和 `ci.yml` 一样。
 - 可信发布只认 GitHub 托管的运行器；fork 来的 PR 拿不到这个仓库的 OIDC 令牌，发不了包。
 - 按 npm 公布的计划，能绕过两步验证的令牌以后只能 stage、不能直接发；所以长期只靠可信发布，第一次发用人带两步验证。
