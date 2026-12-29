@@ -320,6 +320,23 @@ function stripEnvelopeNoiseForDedup(body) {
 const FAST_NO_MARKER_RE = /[\[<@…]|\bmid=|这条编号|引用了|\.{2,}/
 
 /**
+ * 去掉末尾的省略号：「……」和两个以上连着的点，后面的空白一起去；没有省略号就原样还回去。
+ * 从后往前数，不用正则：以前那条正则遇到一长串点后面还有别的字（文档目录）会一直回溯，把整个进程卡住。
+ */
+export function dropTrailingDots(text) {
+  const end = text.trimEnd().length
+  let at = end
+  for (;;) {
+    if (text[at - 1] === '…') { at--; continue }
+    let run = at
+    while (text[run - 1] === '.') run--
+    if (at - run < 2) break
+    at = run
+  }
+  return at === end ? text : text.slice(0, at)
+}
+
+/**
  * 剥除媒体占位、CQ 码、引用标记、@提及 与内联 heard/信封标记，用于 R3/R4 跨源镜像与撤回匹配。
  */
 export function stripMediaAndRoutingMarkers(text) {
@@ -335,14 +352,14 @@ export function stripMediaAndRoutingMarkers(text) {
   s = s.replace(/\[(?:图片|表情|表情包|动画表情|语音|视频|文件|卡片|分享|联系人|位置|戳一戳|引用|引用里的图片|回复|转发|窗口抖动)(?:[:：\s][^\]\n]*)?\]/g, ' ')
   s = s.replace(/引用了(?: [^\n]{1,80}? 的话|一句)：/g, ' ')
   s = s.replace(/(?:^|(?<=[\s,，。！？；：、]))@(?:全体成员|[^\s,，。！？；：@]{1,40})/g, ' ')
-  s = s.replace(/(?:…|\.{2,})+\s*$/g, '')
+  s = dropTrailingDots(s)
   return s.replace(/\s+/g, ' ').trim()
 }
 
 function normalizeBodyCore(body) {
   let clean = stripEnvelopeNoiseForDedup(body).toLowerCase()
   if (!clean) return ''
-  clean = clean.replace(/(?:…|\.{2,})+\s*$/g, '')
+  clean = dropTrailingDots(clean)
   const stripped = clean.replace(/[\s\p{P}\p{S}]+/gu, '')
   return stripped || clean.replace(/\s+/g, '')
 }
