@@ -17,9 +17,9 @@
 | `privacy-scan-v` | `tools/privacy-scan` | `@mochi-fish/privacy-scan` | 命令行 `privacy-scan` |
 | `onebot-recorder-v` | `recorder` | `@mochi-fish/onebot-recorder` | 命令行 `onebot-recorder`、`onebot-recorder-dump` |
 | `fish-bridge-v` | `packages/fish-bridge` | `@mochi-fish/fish-bridge` | DSH 插件「桥」（依赖 `config`、`audience`、`reldate`、`ledger-core`；`prepack` 现构建 `dist/fish-bridge.mjs`，并核清单里的 sha256） |
-| `fish-telegram-v` | `packages/fish-telegram` | `@mochi-fish/fish-telegram` | Telegram 渠道插件（在 DSH 中配合 fish-bridge 0.2.9 起使用） |
-| `fish-subagent-v` | `packages/fish-subagent` | `@mochi-fish/fish-subagent` | 让她安全地用 DSH 的 subagent（依赖 `audience`） |
-| `fish-skills-v` | `packages/fish-skills` | `@mochi-fish/fish-skills` | 让她自己写小技能，主人点头后才启用（依赖 `audience`） |
+| `fish-telegram-v` | `packages/fish-telegram` | `@mochi-fish/fish-telegram` | Telegram 渠道插件（配合 `fish-bridge` 使用） |
+| `fish-subagent-v` | `packages/fish-subagent` | `@mochi-fish/fish-subagent` | 让她安全地用 DSH 的 subagent（依赖 `config`、`audience`） |
+| `fish-skills-v` | `packages/fish-skills` | `@mochi-fish/fish-skills` | 让她自己写小技能，主人点头后才启用（依赖 `config`、`audience`） |
 
 每个包的 `package.json` 都写了 `publishConfig.access: public`、`repository`（带 `directory`）、`files`。`repository.url` 必须一字不差是 `git+https://github.com/mochi-fish/fish-sessionless.git`：可信发布和出处证明都拿它和真正发包的仓库比，大小写不同也不认。
 
@@ -38,7 +38,7 @@ npm 的可信发布者只能配在**已经存在**的包上，所以每个包的
 1. `@mochi-fish` 要是 npm 上的组织（在 npm 网页上建，名字就是 scope），发包的账号是组织成员、有发包权限。
 2. 发之前在本机打包、解开看一遍、过隐私扫描（维护者另有一个本机发包入口做这几步并记账，不在本仓库里）。
 3. 发：在包目录里 `npm publish --access public`。账号开着两步验证：用验证器 App 的账号加 `--otp <六位码>`；用通行密钥的账号，npm 会给一个网址去浏览器里确认。也可以用一枚临时的、只给这几个包写权限的细粒度令牌（发完就撤）。
-4. 依赖顺序：`config`、`ledger-core`、`audience` 先于 `fish-ledger`；`config`、`ledger-core`、`audience`、`reldate` 先于 `fish-bridge`。
+4. 依赖顺序：先发 `config`、`ledger-core`、`audience`、`reldate`，再发插件。`fish-ledger` 和 `fish-bridge` 用着同一版 `audience`，要一起发，不然只升了其中一个的人会有两份，按更严的那份判。
 
 ## 配可信发布者（每个包一次，第一次发之后）
 
