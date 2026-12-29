@@ -182,7 +182,8 @@ test('读 LongMemEval：没答案的题跳过，整段存只放主人的话', ()
   // 从头到尾跑一遍：答案写的是段，存的是句，不能因为编号对不上就当成没有
   const out = join(dir, 'lme.json')
   const r = run('--data', dir, '--sets', 'longmemeval-turns', '--json', out)
-  assert.equal(r.status, 0, r.stdout + r.stderr)
+  // 三道假题过不了真题的底线，退出码是 1；2 才是没跑成
+  assert.notEqual(r.status, 2, r.stdout + r.stderr)
   assert.doesNotMatch(r.stdout, /库里没有的条目/)
   assert.equal(JSON.parse(readFileSync(out, 'utf8')).results.find((x) => x.id === 'longmemeval-turns.any' && x.params.half === 'both').n, 3)
 })
