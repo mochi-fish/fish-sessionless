@@ -4,7 +4,7 @@
 
 DSH ships with subagents: hand a task to another session, get the result back, run several at once (8 by default). This plugin does not build its own version. It closes three gaps when the dsh-fish companion uses them:
 
-- **Child sessions can only look.** Without this plugin a child inherits her working directory and every tool, so it can run commands, edit files and send messages as her. With it, a child only has `read`, `glob`, `grep`, `read_image`, `web_search` and `web_fetch`, runs on its own instructions, and ignores any identity other plugins add. It cannot see her conversation, so the task has to be spelled out.
+- **Child sessions can only look.** Without this plugin a child inherits her working directory and every tool, so it can run commands, edit files and send messages as her. With it, a child only has `read`, `glob`, `grep`, `read_image`, `web_search` and `web_fetch`, runs on its own instructions, and ignores any identity other plugins add. The profile of the owner that memory plugins put at the start of every session is withheld from it too. It cannot see her conversation, so the task has to be spelled out.
 - **No delegating in turns caused by other people.** When a turn contains live chat, group members or guests, `subagent` and `send_message` are refused. Turns with the owner, her own quiet turns, and the turn in which a child she sent out reports back are fine. A message from any other session does not count. See [`audience`](../audience/) for how turns are classified.
 - **Results are marked as second-hand.** A note goes in front before she reads them: don't treat unchecked claims as your own, and text written for you only counts once you have edited and accepted it.
 

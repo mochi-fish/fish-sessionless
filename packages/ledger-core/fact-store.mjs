@@ -624,11 +624,10 @@ export function parseFactQuery(rawQuery) {
       negTokens.push(`u${neg.charCodeAt(0).toString(16)}`)
     }
   }
-  for (const nt of negTokens) {
-    ftsQuery = `${ftsQuery} NOT ${nt}`
-  }
+  const notFts = negTokens.map((nt) => ` NOT ${nt}`).join('')
+  ftsQuery += notFts
 
-  return { empty: false, ftsQuery, positiveRuns, lone, negativeTerms, asked: posSegments.join(' ') }
+  return { empty: false, ftsQuery, notFts, positiveRuns, lone, negativeTerms, asked: posSegments.join(' ') }
 }
 
 export function normalizeReadersList(readers) {
@@ -2358,6 +2357,7 @@ const SPOKEN_COUNT_CAP = 5000
  *
  * 先只取看得见的行号，数清每个词在看得见的行里出现几次，再决定哪几行列出来。
  * 词频要是按整张表数，群里的人问一句，翻出来的条数会随着别人私聊里有没有那个词变。
+ * 排除词跟着写进第一句：留到取完正文再筛，带着排除词的行会先把名额占满。
  */
 function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker }) {
   const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts, f.speaker AS speaker FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
@@ -2369,15 +2369,15 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const found = new Map()
   const collect = (more) => {
     if (more.length === 0) return
-    for (const r of visible.all(more.map(unitFts).join(' OR '), ...params)) {
-      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), speaker: String(r.speaker), has: [] })
+    for (const r of visible.all(`(${more.map(unitFts).join(' OR ')})${parsed.notFts}`, ...params)) {
+      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), speaker: String(r.speaker), at: [] })
     }
     for (const unit of more) {
       const i = units.push(unit) - 1
       df.push(0)
       for (const r of containing.all(unitFts(unit))) {
         const hit = found.get(r.n)
-        if (hit) { hit.has[i] = true; df[i]++ }
+        if (hit) { hit.at.push(i); df[i]++ }
       }
     }
   }
@@ -2405,13 +2405,13 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
     .map((name) => units.flatMap((u, i) => (parts[i] === 'name' && u.key.length > 1 && name.includes(u.key) ? [i] : [])))
     .filter((at) => at.length > 0)
   for (const hit of candidates) {
-    hit.has = units.map((_, i) => hit.has[i] === true)
-    Object.assign(hit, judge(hit.has, topic), { about: 1 })
+    Object.assign(hit, judge(hit.at, topic), { about: 1 })
     if (!subject) continue
-    const mentioned = nameUnits.some((at) => at.every((i) => hit.has[i]))
+    const has = new Set(hit.at)
+    const mentioned = nameUnits.some((at) => at.every((i) => has.has(i)))
     if (!subject.who.has(hit.speaker)) hit.about = names.length === 0 ? NOT_ASKER : mentioned ? MENTIONED : NOT_NAMED
     const name = nameIn(hit)
-    hit.share = hit.about * judge(hit.has.map((yes, i) => yes || (parts[i] === 'name' && name.includes(units[i].key))), weights).share
+    hit.share = hit.about * judge(units.flatMap((u, i) => (has.has(i) || (parts[i] === 'name' && name.includes(u.key)) ? [i] : [])), weights).share
     // 只提到名字的也列出来，标成只对上一部分：问「小林去哪了」，答的可能是「小林出差了」
     hit.relevant ||= mentioned
     // 说「我」的不在这里降：她照抄主人的问句时，「我」是主人，那句对全了就是对全了
@@ -2420,8 +2420,9 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   candidates.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
   const picked = new Map(candidates.slice(0, fetchCap).map((hit) => [hit.n, hit]))
   const loaded = new Map()
-  const rowStmt = db.prepare(`SELECT ${select}, 0.0 AS bm25_raw FROM facts f WHERE f.rowid IN (SELECT value FROM json_each(?))`)
-  for (const row of rowStmt.all(JSON.stringify([...picked.keys()]))) loaded.set(row.row_no, row)
+  // 取正文时再核一遍可见范围：上面几句之间别的进程可能写过库，同一个行号这时也许已经是主人私聊里的话
+  const rowStmt = db.prepare(`SELECT ${select}, 0.0 AS bm25_raw FROM facts f WHERE f.rowid IN (SELECT value FROM json_each(?)) AND ${whereSql}`)
+  for (const row of rowStmt.all(JSON.stringify([...picked.keys()]), ...params)) loaded.set(row.row_no, row)
   const rows = dedupeCrossSourceMirrors([...picked.keys()].map((n) => loaded.get(n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
 
   const near = rows.slice(0, RANK_ROWS)
@@ -2436,7 +2437,9 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
       share: hit.share, relevant: hit.relevant, whole: hit.whole,
     }
   })
-  const nextStmt = db.prepare('SELECT rowid AS n FROM facts WHERE channel = ? AND ts >= ? AND tombstoned = 0 AND NOT (ts = ? AND rowid <= ?) ORDER BY ts ASC, rowid ASC LIMIT 1')
+  // 挨不挨着也只看问的人看得见的行：按整张表算，排名会随着中间有没有别人的私聊变
+  const nextStmt = db.prepare(`SELECT f.rowid AS n FROM facts f WHERE f.channel = ? AND f.ts >= ? AND NOT (f.ts = ? AND f.rowid <= ?)
+    AND audience_ok(f.fact_id, f.ref_id, f.readers_json, f.tombstoned, f.body, f.meta_json) = 1 ORDER BY f.ts ASC, f.rowid ASC LIMIT 1`)
   addContext(entries, weights, (a, b) => Number(nextStmt.get(a.channel, a.ts, a.ts, a.id)?.n) === b.id)
   const out = ({ row, ts, share, whole }, score) => ({ row, ts, share, score, coverage: Math.round(share * 100), partial: !whole })
   const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score * picked.get(e.id).about))
@@ -2451,6 +2454,7 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
 
 /**
  * 原语一：context_search —— 受众隔离的 FTS5 全文/短语/过滤检索与 around 前后文展开（输出零真号）。
+ * keywords: true 表示 query 是程序拼好的关键词，里面有「谁」「哪」也不当成提问。
  */
 export function searchFacts(db, opts = {}) {
   return withSqliteBusyRetry(() => {
@@ -2586,7 +2590,7 @@ export function searchFacts(db, opts = {}) {
     const select = `f.rowid AS row_no, f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
                f.role, f.kind, f.topic, f.body, f.unfolded, f.meta_json,
                ${normSel}, ${strippedSel}`
-    const plan = parsed.empty ? null : planQuestion(parsed.asked, parsed.positiveRuns, parsed.lone)
+    const plan = parsed.empty || opts?.keywords === true ? null : planQuestion(parsed.asked, parsed.positiveRuns, parsed.lone)
     let scored
     let truncated
     let weights = null

@@ -117,6 +117,8 @@ export function planQuestion(asked, runs, lone = []) {
   let plan = build(true)
   // 去掉「最近」就什么都不剩（最近怎么样），那它自己就是要找的
   if (plan.units.length === 0 && plan.singles.length === 0) plan = build(false)
+  // 只剩一个常用字的（去了吗、有吗）没有能计分的词，照关键词查
+  if (plan.units.length === 0 && plan.singles.length === 0) return null
   return { ...plan, latest, still: chinese && words.length < runs.length && !PAST_ZH.test(asked) }
 }
 
@@ -237,17 +239,17 @@ export function weighUnits(units, df, total) {
   }
 }
 
-/** 一行对上了哪几个单位（has[i]），占整个问句多少分量，够不够格列出来，算不算整句都对上。 */
-export function judge(has, weights) {
+/** 一行对上了哪几个单位（at 是它们的序号），占整个问句多少分量，够不够格列出来，算不算整句都对上。 */
+export function judge(at, weights) {
   let hit = 0
   let strong = false
   let solid = false
-  has.forEach((yes, i) => {
-    if (!yes || weights.idf[i] === 0) return // 分量是 0 的是 without 去掉的
+  for (const i of at) {
+    if (weights.idf[i] === 0) continue // 分量是 0 的是 without 去掉的
     hit += weights.idf[i]
     if (weights.rare[i]) strong = true
     if (weights.units[i].kind === 'w' || weights.units[i].key.length > 1) solid = true
-  })
+  }
   const share = hit / weights.mass
   return { share, relevant: strong || share >= MIN_SHARE, whole: solid && share >= WHOLE_SHARE }
 }

@@ -37,10 +37,10 @@ function host(config = { session: 's' }, { plugins, hands = ['subagent'] } = {})
   }, config)
   let n = 0
   const agent = (id, header = {}) => {
-    const a = { session: { id, header }, sections: [], root: undefined }
+    const a = { session: { id, header }, sections: [], root: undefined, steps: [] }
     a.all = ['read', 'bash', 'im_send', 'subagent'].map(name => ({ name }))
     const registrations = { get: n => a.all.find(t => t.name === n), getAll: () => a.all }
-    a.ctx = { tools: { setRoot(r) { r.include(registrations); a.root = r } }, systemPrompt: { section(s) { a.sections.push(s) } } }
+    a.ctx = { on(type, f, o) { assert.deepEqual([type, o], ['agent/pre-step', { prepend: true }]); a.steps.push(f) }, tools: { setRoot(r) { r.include(registrations); a.root = r } }, systemPrompt: { section(s) { a.sections.push(s) } } }
     return a
   }
   const main = agent('s')
@@ -271,6 +271,29 @@ test('dsh-fish 来问工具：只答她平时那条', () => {
   for (const id of ['session-x', '', undefined]) assert.deepEqual(h.asked(id), {})
   assert.deepEqual(host({}).asked('abc'), {}) // 认不出她是哪条
   for (const bad of [undefined, null, {}, { sessionId: 'abc' }, { sessionId: 'abc', add() { throw new Error('坏了') } }]) assert.doesNotThrow(() => h.ask(bad))
+})
+
+test('别的插件递的背景资料不给分出去的，交代的话和 DSH 自己递的原样', async () => {
+  const h = host()
+  const child = h.agent('c', { origin: 'subagent', parentSession: 's' })
+  h.create(child)
+  const job = { content: text('查一下'), source: { kind: 'agent-message' } }
+  const time = { content: text('几点'), source: { kind: 'time-context', form: 'snapshot', sections: [] } }
+  const bundle = { id: 'b', content: text('资料'), source: { kind: 'plugin:mem', form: 'snapshot', sections: [{ name: 'ctx', text: '资料' }] } }
+  const recall = { content: text('资料'), source: { kind: 'plugin:mem', form: 'recall' } }
+  const step = d => child.steps[0]({ agent: child }, async () => d)
+  const { messages } = await step({ kind: 'enter', messages: [job, bundle, recall, time] })
+  assert.equal(messages.length, 3)
+  assert.equal(messages[0], job)
+  assert.equal(messages[2], time)
+  // 留着来源，插件看得出自己递过
+  assert.equal(messages[1].source.fish, 'note') // 不让 dsh-fish 当成来信
+  assert.deepEqual([messages[1].id, messages[1].source.kind, messages[1].source.sections[0].name], ['b', 'plugin:mem', 'ctx'])
+  assert.doesNotMatch(JSON.stringify(messages[1]), /"资料"/)
+  const no = { kind: 'reject' }
+  assert.equal(await step(no), no)
+  h.create(h.main)
+  assert.deepEqual(h.main.steps, []) // 她自己的照旧
 })
 
 test('给她和给分出去的看的话里，不写死怎么叫人', () => {
