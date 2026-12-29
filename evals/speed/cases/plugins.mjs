@@ -107,7 +107,7 @@ async function skills(b) {
   let provider, page
   const agent = { status: 'idle', session: { id: 's', header: { cwd: root } } }
   const ctx = {
-    skills: { listLayerCandidates: async () => ({ entries: [] }), layers: { global: {}, chainLayers: () => [] }, registerProvider: (make) => { provider = make({ invalidate() {} }) } },
+    skills: { listLayerCandidates: async () => ({ entries: [] }), get: async () => undefined, layers: { global: {}, chainLayers: () => [] }, registerProvider: (make) => { provider = make({ invalidate() {} }) } },
     agents: { list: () => [agent] }, tools: { guard() {} }, webServer: { register: (x) => { page = x.handler } },
     on() {}, effect: (f) => f(), inject: (_, f) => f(ctx),
   }
