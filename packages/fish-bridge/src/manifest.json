@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "025ca3677e70aaf7e6a863808679c1d899204104252baf215762670e57689aff",
-    "bytes": 1090648
+    "sha256": "b6f0e733cf7a84867f0906f385fe8f70541f1cf4289721761312cc86d7d6ffa0",
+    "bytes": 1090729
   },
   "modules": [
     {
@@ -641,8 +641,8 @@
       "files": [
         {
           "path": "parts/20-apply/14-00-session-life.frag.mjs",
-          "sha256": "ec5445925bfc21e114ab2b5b70adb5ab6ea929b51dfdfee4ce73f350a428d3ce",
-          "bytes": 5562,
+          "sha256": "db0cf8d0d3a4b32f13c4b97c88d87caa172c6c6c130e2e4dc1d93907ac9de782",
+          "bytes": 5643,
           "lines": [
             6326,
             6356

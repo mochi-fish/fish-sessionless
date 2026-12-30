@@ -523,7 +523,7 @@ function fishConsole(React) {
       inject: ['slots'],
       apply(ctx) {
         join(ctx, {
-          id: 'skills', pkg: '@mochi-fish/fish-skills', title: '技能', order: 30, view: Skills, feed: news, sum,
+          id: 'skills', pkg: '@mochi-fish/fish-skills', title: '技能', order: 30, view: Skills, feed: news, sum, every: 60_000, // 读一次要把每个会话的技能文件都翻一遍
           icon: 'M12 3.500 14.200 9l5.800.500-4.400 3.800 1.300 5.700L12 16l-4.900 3 1.300-5.700L4 9.500 9.800 9 12 3.500Z',
           pages: [{ id: 'skills', title: '技能', lead: '这里的技能要你看过、点了启用，主会话才能用。启用的是你看到的这一份，之后草稿或文件再被改，不会跟着变。' }],
         })

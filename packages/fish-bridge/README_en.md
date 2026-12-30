@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) ｜ **English**
 
-For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair in DSH Settings. You can use Telegram alone or alongside QQ.
+For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair under 大肥鱼 → Telegram in the DSH sidebar. You can use Telegram alone or alongside QQ.
 
 A DSH plugin for the companion agent "Dafeiyu" (大肥鱼, "the big fat fish"). It routes everything she receives, from every channel, into **one session**; marks who said each message; acts as a second gate before she uses a tool; sends her words back out as she wrote them; and makes a few necessary rewrites to each request before it reaches the model.
 

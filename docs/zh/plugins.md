@@ -37,7 +37,7 @@ dsh plugin --profile <你的 profile> add <包名>
 |---|---|---|
 | dsh-fish + 上面任何一个 | 她能用上那个插件带来的工具 | 到侧栏「大肥鱼 → 插件」的「她能用的工具」打开「插件报上来的工具自动放行」，它缺省是关的。没有这个开关的版本（1.4.6 和更早），或者不想打开的，把工具名填进同一处（1.4.6 和更早的在「设置 → 大肥鱼 → 插件」），名字见各包 README。没做的话，接了 QQ、Telegram 的她收得到话、回不了。派活用的 `subagent` 不管开没开都要填 |
 | dsh-fish + fish-live | 直播里能「问自己」；下播后她记得播过什么 | 在 fish-live 的配置里写 `session: fish-home` |
-| dsh-fish + trillion-context | 她的长会话由她自己动手折叠 | 第一次会问原文档案由谁来存，去设置里选一个 |
+| dsh-fish + trillion-context | 她的长会话由她自己动手折叠 | 第一次会问原文档案由谁来存，到侧栏「大肥鱼 → 记忆」的「原文从哪儿来」选一个（1.4.6 和更早的在「设置 → 大肥鱼 → 记忆」） |
 | fish-bridge + fish-ledger | 门由两边各判一次，坏了一个还有另一个；多一本不含原文的账 | 两边用同一份身份配置；要记账先[建账本](plugin-migration.md#第一次建账) |
 | fish-bridge + fish-live | 群聊和弹幕都有人说话时，按更严的那边算 | 不用 |
 | trillion-context + fish-ledger | 账里多出每次请求的用量 | 建好账本，在账本目录里建 `proxy` 文件夹，放一个叫 `enabled` 的空文件。账本不在 `~/.dsh-fish-ledger` 的，还要给启动 DSH 的进程设 `FISH_LEDGER_DIR` |
@@ -50,7 +50,7 @@ dsh plugin --profile <你的 profile> add <包名>
 ## 装了没反应
 
 1. 看 DSH 的日志，搜插件的短名（比如 `fish-telegram`）。缺什么、配置哪里写错了，会写在那里。
-2. 看它的设置页：DSH 侧栏的「大肥鱼」是这几个插件共用的控制台，dsh-fish、fish-live、fish-telegram、fish-skills 装了哪个就有哪一块，都在一个入口里。trillion-context 的在 DSH 的「设置」里。
+2. 看它的设置页：DSH 侧栏的「大肥鱼」是这几个插件共用的控制台，dsh-fish、fish-live、fish-telegram、fish-skills 装了哪个就有哪一块，都在一个入口里。旧版的页面还在 DSH 的「设置」里（dsh-fish 1.4.6、fish-live 0.1.3、fish-telegram 0.1.5、fish-skills 0.2.0 和更早的），trillion-context 的一直在那里。
 3. 日志里有 `skipping profile bundle`：插件不认你的 DSH 版本，先更新插件。
 4. 她说工具「这一轮不开」，可明明是你在说话：日志里有 `dsh-fish … 太老` 就更新 dsh-fish。1.4.5 和更早的分不出它页面上的话是你说的还是来客说的，装着新的 `fish-bridge` 或 `fish-ledger` 时会一起挡。
 5. 还看不出来，用[只读检查器](plugin-migration.md#先只读检查再试一轮)扫一遍，或者[开个 issue](https://github.com/mochi-fish/fish-sessionless/issues)，附上 DSH 版本、装了哪几个、日志里那几行。

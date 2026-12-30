@@ -18,7 +18,7 @@ export const FROM = {
 }
 const ALL = Object.keys(FROM)
 // 别的插件带来的工具要主人点过头她才用得上。照 docs/zh/plugins.md 做的那一步：
-// 设置 → 大肥鱼 → 插件 → 她能用的工具。新版是一颗开关，1.4.6 和更早的要手填名字，两样都写就都认
+// 侧栏「大肥鱼 → 插件」的「她能用的工具」。新版是一颗开关，1.4.6 和更早的要手填名字，两样都写就都认
 const HANDED = { tools: { fromPlugins: true, allow: ['compress', 'acp_status', 'search_context', 'decompress', 'context_search', 'im_send', 'subagent', 'skill'] } }
 
 export const SETS = {

@@ -37,7 +37,7 @@ dsh plugin --profile <your profile> add <package>
 |---|---|---|
 | dsh-fish + any of the above | She can use the tools that plugin brings | In 大肥鱼 → 插件 in the DSH sidebar, under 「她能用的工具」 (allowed tools), turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins), which is off by default. If your version does not have the switch (1.4.6 or older), or you prefer to leave it off, add the tool names in the same place (设置 → 大肥鱼 → 插件 on 1.4.6 or older); each README lists them. Without either, she receives QQ and Telegram messages but cannot answer. `subagent` always has to be added by name |
 | dsh-fish + fish-live | She can ask her usual self questions on stream and remembers the show afterwards | Set `session: fish-home` in the fish-live config |
-| dsh-fish + trillion-context | She folds her own long session | The first time, choose in settings which one keeps the verbatim archive |
+| dsh-fish + trillion-context | She folds her own long session | The first time, choose which one keeps the verbatim archive: 大肥鱼 → 记忆 in the DSH sidebar, 「原文从哪儿来」 (设置 → 大肥鱼 → 记忆 on 1.4.6 or older) |
 | fish-bridge + fish-ledger | Both judge the tool gate, so one failing does not open it; plus a ledger without message text | Use the same identity file for both; [create a ledger](../zh/plugin-migration.md#第一次建账) if you want records |
 | fish-bridge + fish-live | When a group and the live chat talk in the same turn, the stricter rule applies | Nothing |
 | trillion-context + fish-ledger | Usage of every request in the ledger | Create the ledger, then a `proxy` folder inside it with an empty file named `enabled`. If the ledger is not in `~/.dsh-fish-ledger`, also set `FISH_LEDGER_DIR` for the process that starts DSH |
@@ -50,7 +50,7 @@ Any names work for the companion and the owner. You do not need a QQ number, and
 ## Installed, but nothing happens
 
 1. Search the DSH log for the short name of the plugin, for example `fish-telegram`. Missing pieces and config mistakes are reported there.
-2. Open its settings page. 大肥鱼 in the DSH sidebar is one console shared by dsh-fish, fish-live, fish-telegram and fish-skills: each one you install adds its own section there. trillion-context has its page in DSH settings.
+2. Open its settings page. 大肥鱼 in the DSH sidebar is one console shared by dsh-fish, fish-live, fish-telegram and fish-skills: each one you install adds its own section there. Older versions (dsh-fish 1.4.6, fish-live 0.1.3, fish-telegram 0.1.5, fish-skills 0.2.0 and earlier) still have their page in DSH settings, and so does trillion-context.
 3. `skipping profile bundle` in the log means the plugin does not support your DSH version. Update the plugin first.
 4. She says a tool is off for this turn although you are the one talking, and the log says `dsh-fish … 太老` (too old): update dsh-fish. Versions up to 1.4.5 cannot tell your words on its page from a guest's, so a current `fish-bridge` or `fish-ledger` blocks both.
 5. Still stuck? [Open an issue](https://github.com/mochi-fish/fish-sessionless/issues) with your DSH version, the plugins you installed and those log lines.

@@ -459,8 +459,8 @@ function fishConsole(React) {
     function lastFailed({ status, groups = [], guests = [] }) {
       const f = status?.lastFailure
       if (!f) return
-      const id = String(f.chat)
-      const to = id === 'owner' ? '你' : groups.find(g => String(g.id) === id)?.title || (guests.some(g => String(g) === id) ? '访客 ' + id : id)
+      const id = String(f.chat).replace(/^private:/, '').split(':')[0] // 访客写成 private:号，话题写成 群:话题
+      const to = id === 'owner' ? '你' : groups.find(g => String(g.id) === id)?.title || (guests.some(g => String(g) === id) ? '访客 ' + id : id || '没写明的聊天')
       const when = new Date(f.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       return `${when}，发给${to}的${f.unsure ? '可能没送到' : '没发出去'}。${f.text}。`
     }
@@ -488,7 +488,7 @@ function fishConsole(React) {
       const [guestId, setGuestId] = useState('')
       const token = useRef(null)
       async function change(action, args = {}) {
-        if (busyNow) return
+        if (busyNow) return setError('上一步还在执行，请稍后再试。') // 走开又回来，按钮是亮的，上一步可能还没完
         setBusy(busyNow = action)
         setError('')
         try {

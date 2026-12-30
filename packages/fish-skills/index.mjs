@@ -296,7 +296,7 @@ export function apply(ctx, config = {}) {
     }
   })
 
-  // 四、DSH「设置」里的一页，主人在那儿看、点头
+  // 四、侧栏「大肥鱼」里的「技能」页，主人在那儿看、点头
   /** DSH 认得出的全部技能，不管看不看得见。cwd：在哪个目录的会话里找到的 */
   async function all() {
     const got = []

@@ -110,12 +110,14 @@ test('旧桥收不了访客，状态里写明', async t => {
   }
 })
 
+/** 页面自己记东西时，顺带告诉这里面的人 */
+const spy = []
 /** 把控制台里那一节按这份状态画一遍，返回里面所有的字 */
 function page(data) {
   let plugin
   const react = {
     createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : { type, props, children },
-    useEffect() {}, useRef: current => ({ current }), useState: v => [v, () => {}],
+    useEffect() {}, useRef: current => ({ current }), useState: v => [v, x => spy.forEach(f => f(x))],
   }
   new Function('window', readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load({ factory }) { plugin = factory(() => react) } } })
   plugin.apply({ effect: f => f(), slots: { inject: (_, f) => f(), register() {} } })
@@ -157,8 +159,29 @@ test('没发成的看得到：几条、最近一次发给谁、是没发出去�
   assert.equal(sum({ data: data(), error: '' }).facts.length, 3)
   assert.match(page(data({ at, chat: '-10003', unsure: false, code: 403, text: '被拒绝了' })), /有 2 条没发成.*发给测试群的没发出去。被拒绝了。/)
   assert.match(page(data({ at, chat: 'owner', unsure: true, text: '断线了' })), /发给你的可能没送到。断线了。/)
-  assert.match(page(data({ at, chat: '10009', unsure: false, code: 429, text: '限流' })), /发给访客 10009的没发出去/)
+  assert.match(page(data({ at, chat: 'private:10009', unsure: false, code: 429, text: '限流' })), /发给访客 10009的没发出去/)
+  assert.match(page(data({ at, chat: '-10003:9', unsure: false, code: 403, text: '' })), /发给测试群的没发出去/)
+  assert.match(page(data({ at, chat: '', unsure: false, code: 400, text: '' })), /发给没写明的聊天的没发出去/)
   assert.deepEqual(sum({ data: data({ at, chat: 'owner', text: '' }), error: '' }).facts.at(-1), ['没发成', 2])
+})
+
+test('上一步还没完就走开又回来：再点会说等一等，不会没反应，也不多发一次', async t => {
+  page({ groups: [], guests: [], paired: true, paused: false, status: { phase: 'listening' } })
+  const said = []
+  let [answer, asked] = [undefined, 0]
+  t.mock.method(globalThis, 'fetch', () => { asked++; return new Promise(resolve => { answer = resolve }) })
+  // 每画一次都是新打开的页，自己记的「正忙」是空的
+  const click = () => {
+    const find = n => Array.isArray(n) ? n.reduce((hit, x) => hit ?? find(x), undefined) : n?.children && (n.props?.onClick && JSON.stringify(n.children).includes('暂停连接') ? n : find(n.children))
+    return find(globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram').view({})).props.onClick()
+  }
+  const first = click()
+  spy.push(v => said.push(v))
+  t.after(() => { spy.length = 0 })
+  await click()
+  assert.deepEqual([asked, said], [1, ['上一步还在执行，请稍后再试。']])
+  answer(Response.json({ groups: [], guests: [], paired: true, paused: true, status: { phase: 'paused' } }))
+  await first
 })
 
 /** 配好对，换上假的 Telegram：queue 里的消息按编号给，没有就挂着等，断开才放手。polls 是此刻有几处在收信 */
