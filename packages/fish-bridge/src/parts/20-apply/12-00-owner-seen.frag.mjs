@@ -178,12 +178,11 @@
     }
   }
   /** 主人的话送到她那里了：记一条 seen:（和 dsh-fish 的 say.js 一样由 system 写），离上一条不到 30 分钟就不记*/
-  const markSeen = (why) => {
+  const markSeen = (why, now = Date.now()) => {
     if (fishSeen === null) return
     const { store, absence, derive, settings } = fishSeen
     seenChain = seenChain.then(async () => {
       const { events } = await store.readEvents()
-      const now = Date.now()
       if (now - absence.lastSeenAt(events) < SEEN_GAP_MS) return
       const { config } = await settings.loadConfig()
       const model = derive.deriveSelf(events, { growthDays: config.growthDays })

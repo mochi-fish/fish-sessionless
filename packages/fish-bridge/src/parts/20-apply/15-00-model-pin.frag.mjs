@@ -354,6 +354,8 @@
   let teachHook = { take: () => [], back: () => {}, adjust: () => new Map() }
   // 第 71 条：交给她了、还没答完的记一笔，重启后接着答（24-01 换成真的）
   const handedHook = { add: () => {}, back: () => {}, landed: () => Promise.resolve(), part: () => {}, first: () => {}, got: () => false }
+  // 第 72 条：没开着的时候主人私聊里说的，起来以后从记录里补上（24-02 换成真的）
+  const missedHook = { begin: () => {}, linked: () => {}, heard: () => {}, inbound: (_inbound, go) => go(), collect: () => false, done: () => {} }
   /** 宿主的附件仓。没有，或者当前模型看不了图，返回 null*/
   const telegramStore = async () => {
     const store = ctx.get('attachments')
@@ -453,8 +455,10 @@
     if (again) return true // 下面这些「刚有人来话」的账，第一次交给她的时候记过了
     try { factRealtimeInbound({ channel, chat, label, text, role, him, others, quotes, debounced, telegram }) } catch { /* ignore*/ }
     if (wakeWait) waitWakeQueued(sessionId) // 第 69 条：她要是正在 wait_agent 里等插话，叫醒她
-    routerState.lastInbound[`${channel}:${chat}`] = Date.now()
-    if (him) markSeen(`${channel}:${chat}`)
+    // 第 72 条：整轮都是补上来的，主人是发的那会儿来过，不当成他现在就在
+    const old = debounced?.length > 0 && debounced.every((d) => typeof d.missed === 'string') ? debounced.at(-1).at : undefined
+    routerState.lastInbound[`${channel}:${chat}`] = old === undefined ? Date.now() : Math.max(old, routerState.lastInbound[`${channel}:${chat}`] ?? 0)
+    if (him) markSeen(`${channel}:${chat}`, old)
     if (debounced === undefined) markHeard({ requestId, channel, chat, label, text, quotes, sessionId, ledgerIn }) // 第 48 条：只认 -a，不等它（ledgerIn：第 49 条记的那一行，op/heard-write 连上它）
     // 第 55 条：攒成一轮的，主人的话一条一条数：每条按它单独送时的记号（own），ledgerIn 换成这一条攒下时记的那一行（还没记上就用整批这一行）
     else if (him) for (const d of debounced) markHeard({ requestId, channel, chat, label, text: d.text, quotes: d.quotes ?? undefined, sessionId, ledgerIn: typeof d.ledger === 'string' ? { id: d.ledger, rpcId: ledgerIn?.rpcId ?? null } : ledgerIn, own: d.own })

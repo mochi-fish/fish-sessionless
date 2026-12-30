@@ -31,6 +31,7 @@
 | `group-inbox.json` | 群信箱攒着的消息 | **是** |
 | `debounce-pending.json` | 防抖攒着、还没送的消息 | **是** |
 | `handed.json` | 交给她了、还没答完的那几条的编号，重启后接着答用 | 否 |
+| `owner-last.json` | 主人的 QQ 私聊管到哪一条了（时刻和消息编号），起来以后补漏掉的用 | 否 |
 | `teach.json` | 教学模式的队列 | **是**（她的话、主人的建议） |
 | `qzone-log.jsonl` | QQ 空间写的全量记录 | **是** |
 | `claude-say.txt`、`claude-heard.jsonl` | 维护助手渠道的收发 | **是** |
@@ -57,6 +58,7 @@
 |---|---|---|---|
 | `local-bridge.router-off`（空文件） | 停用「一个会话的一生」 | 重启 | 路由开 |
 | `local-bridge.debounce.json` | 防抖的 `ms` / `maxMs`；`{"ms":0}` 关 | 每条现读 | 开，10 秒 / 60 秒 |
+| `local-bridge.missed.json` | 起来以后补上主人私聊里漏掉的；`{"on":false}` 关 | 每次起来看一次 | 开 |
 | `local-bridge.group-switch.json` | 每个群 `all` / `at` / `off`（她自己拨） | 现读 | 每群 `all` |
 | `local-bridge.group-name.json` | `on`（有人提到她）、`peek`（热闹时瞄一眼） | 重启 | 都关 |
 | `local-bridge.group-inbox.on.json` | 群信箱 | 现读 | 关 |

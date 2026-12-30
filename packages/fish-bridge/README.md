@@ -14,7 +14,7 @@
 
 | 模块 | 一句话 | 缺省 |
 |---|---|---|
-| [会话与路由](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | 所有渠道的话进她一条会话；标作者；防抖；请求期改写 | 开 |
+| [会话与路由](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | 所有渠道的话进她一条会话；标作者；防抖；没答完的重启后接着答，DSH 没开着时主人私聊里说的补给她；请求期改写 | 开 |
 | [群](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | 群里的近况、戳一戳、引用里的图、每个群的开关、撤回、群信箱 | 开（群信箱关） |
 | [QQ 适配](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | 表情包发真图、收图、`im_send` 的几种发法、`qq` 操作工具、QQ 空间 | 开（QQ 空间关） |
 | [和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | 身份段和叫醒段改实话、便条；接了 QQ 时还有主动找主人、夜里那一轮、卡片转到 QQ | 大部分开 |
@@ -247,7 +247,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 | 功能开关 | 全关，工具名藏起来 |
 | 门 | `enforce` |
 | 证据账 | 缺省的根在就写；不在就不写，门照判 |
-| 主动找主人、heard、卡片转 QQ、主人来过 | 没有主人，永不触发 |
+| 主动找主人、heard、卡片转 QQ、主人来过、补主人私聊里漏掉的 | 没有主人，永不触发 |
 | 防抖 | 开，10 秒 / 60 秒 |
 | 群信箱、时间目录、答前递旧话、相对日期注记 | 关 |
 | 状态目录 | `<DSH_HOME>/fish-bridge`，在她的路径门里 |

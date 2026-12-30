@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "fad6b5d774a4b77b00d30dc251b9821fdf39841467a323f18ec880299066c21f",
-    "bytes": 1071162
+    "sha256": "d85ca6ddbf7a0f01b4e62dc09e0b3aa884f51d5a9cf83df0e65086aa10a3d9f7",
+    "bytes": 1089289
   },
   "modules": [
     {
@@ -603,8 +603,8 @@
       "files": [
         {
           "path": "parts/20-apply/12-00-owner-seen.frag.mjs",
-          "sha256": "3318fcf4471bbf589d7d64d97404094b9550cca95cfe18ccc4699100b7e428cb",
-          "bytes": 21193,
+          "sha256": "cebb3aabfc5166a353a3d2ee9c968eb4a0b96877f4762006005c7270f88cdcf2",
+          "bytes": 21182,
           "lines": [
             5712,
             6019
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "c8858ca683cd5a7b901cc6f5a114dfd9eb2601969db97207273fb22d7e1e7d8c",
-          "bytes": 34441,
+          "sha256": "5e9c46d34f6af686edf5ba5573fa11ba3968abf466e74055cba4200f854b218f",
+          "bytes": 35029,
           "lines": [
             6357,
             6765
@@ -831,8 +831,8 @@
       "files": [
         {
           "path": "parts/20-apply/24-00-debounce.frag.mjs",
-          "sha256": "b2e29b6b3c2a9e213fcc1eaa95161654939ed6d26b49204127518b08a4e3bfcc",
-          "bytes": 36740,
+          "sha256": "c33541bf4c238492c0aecfafadd881b6932c92d9e74af0effda8f687fc47a3ed",
+          "bytes": 38212,
           "lines": [
             11361,
             11880
@@ -852,6 +852,25 @@
           "path": "parts/20-apply/24-01-handed.frag.mjs",
           "sha256": "c146cef7df3494257fd50ac23c7b345c1fd40245260e0e540b34bc080d5ddd63",
           "bytes": 16999,
+          "lines": [
+            0,
+            0
+          ],
+          "cut": "marker"
+        }
+      ]
+    },
+    {
+      "id": "apply-24-missed",
+      "region": "apply",
+      "section": 72,
+      "core": false,
+      "marker": "72. 没开着的时候主人私聊里说的",
+      "files": [
+        {
+          "path": "parts/20-apply/24-02-missed.frag.mjs",
+          "sha256": "8233edb14ba7851f8244e50cb6942bf570bb11658136a1e12bcf62bb5bbbe794",
+          "bytes": 15160,
           "lines": [
             0,
             0
@@ -888,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "ae7cb7adb09960e0fb655c3c0ac99c84f2bcd6f83630a027eeb056304f8aea63",
-          "bytes": 28721,
+          "sha256": "089076f2cda6a33032c1423f8d1e31de9ddbf5ecf3a00a41f01fc185e5483b3d",
+          "bytes": 29639,
           "lines": [
             11992,
             12422

@@ -16,7 +16,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 
 | Module | In one line | Default |
 |---|---|---|
-| [Sessions and routing](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | All channels into one session; author marks; inbound debounce; request-time rewrites | on |
+| [Sessions and routing](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | All channels into one session; author marks; inbound debounce; picks up unanswered messages after a restart, and QQ private messages the owner sent while DSH was closed; request-time rewrites | on |
 | [Groups](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | Recent group lines, pokes, images inside quotes, per-group switch, recalls, group inbox | on (inbox off) |
 | [QQ adapters](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | Real images for stickers, receiving images, `im_send` variants, the `qq` operations tool, QQ Zone | on (QQ Zone off) |
 | [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | Truthful identity and wake sections, notes; with QQ connected also reaching out to the owner, the night turn and cards relayed to QQ | mostly on |
@@ -249,7 +249,7 @@ If the identity config is missing, unreadable or invalid, the bridge still start
 | Feature switches | All off, tool names hidden |
 | Gate | `enforce` |
 | Evidence ledger | Written if the default root exists; otherwise not written, the gate still judges |
-| Reaching out, heard, card relay, "owner was here" | Never, since there is no owner |
+| Reaching out, heard, card relay, "owner was here", catching up on missed private messages | Never, since there is no owner |
 | Debounce | On, 10 s / 60 s |
 | Group inbox, time directory, offering old lines, relative date notes | Off |
 | State directory | `<DSH_HOME>/fish-bridge`, behind her path gate |
