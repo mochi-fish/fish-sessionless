@@ -91,11 +91,28 @@ ok(!r.ok, 'i) 空话不发')
 
 const base = () => ({ sections: [{ name: 'harness:identity', text: 'x' }, { name: 'fish:identity', text: '## 你是谁' }], contexts: [], tools: [], variables: {} })
 const asm = await l['system-prompt/assemble'][0](null, { agent: mainAgent }, async () => base())
-const names = asm.sections.map((s) => s.name)
+const names = asm.sections.filter((s) => s.text !== '').map((s) => s.name) // 空的那几段只用来撤掉以前的，她看不到
 const life = asm.sections.find((s) => s.name === 'local-bridge:life')?.text ?? ''
 const im = asm.sections.find((s) => s.name === 'local-bridge:im')?.text ?? ''
 ok(names.includes('local-bridge:im') && !life.includes('23:51 QQ 私聊 · 我：晚安。') && life.includes('从前的日子.md') && !names.includes('local-bridge:group-digest') && !names.includes('harness:identity'), 'j) 主会话：有路由说明；以前的日子只指路，不再附最后一段原话（第 47 条）；没有群摘要和 DSH 身份段')
 ok(im.includes('兔的私聊 qq:private:111111111') && im.includes('QQ 群 987654321 qq:group:987654321'), 'k) 列出常在的地方')
+{
+  const passing = ['qq-reach', 'night', 'sts', 'group-digest', 'bili-scroll-seen'].map((n) => asm.sections.find((s) => s.name === 'local-bridge:' + n))
+  ok(passing.every((s) => s?.text === '' && s.replacement), 'k2) 只管一阵子的五段，不用时都推一份空的，各带一句撤掉的话')
+  const mine = asm.sections.filter((s) => s.name.startsWith('local-bridge:') && s.text !== '')
+  ok(mine.length > 0 && mine.every((s) => s.interpolate === false), 'k3) 桥自己的段都不让宿主换 {{…}}')
+  // 换了房：旧会话里那两段讲的 im_send 已经不对了，要撤；home.json 一时读不到时先不动
+  const home = join(FISHROOT, 'home.json')
+  const saved = readFileSync(home, 'utf8')
+  const old = async () => (await l['system-prompt/assemble'][0](null, { agent: mainAgent }, async () => base())).sections.filter((s) => ['local-bridge:im', 'local-bridge:life'].includes(s.name))
+  writeFileSync(home, JSON.stringify({ sessionId: 'session-next-room' }))
+  const moved = await old()
+  ok(moved.length === 2 && moved.every((s) => s.text === '' && s.replacement), 'k4) 换了房：旧会话里的路由说明和「以前的日子」都撤掉')
+  writeFileSync(home, '{ 写到一半')
+  ok((await old()).length === 0, 'k5) home.json 读不出来：不知道主会话是谁，先不撤')
+  writeFileSync(home, saved)
+  ok((await old()).every((s) => s.text !== ''), 'k6) 读回来了：照旧')
+}
 const other = mk('onebot-private-x', FISH)
 const asm2 = await l['system-prompt/assemble'][0](null, { agent: other }, async () => base())
 ok(!asm2.sections.some((s) => s.name === 'local-bridge:im'), 'l) 旧的 QQ 会话不挂路由说明')
@@ -109,6 +126,19 @@ const se = l['session/event'][0]
 se({ id: 'session-main' }, { type: 'turn/start' })
 const asm3 = await l['system-prompt/assemble'][0](null, { agent: mainAgent }, async () => base())
 ok((asm3.sections.find((s) => s.name === 'local-bridge:qq-reach')?.text ?? '').includes('im_send 发到兔的私聊'), 'n) 这一轮的处境讲的是用 im_send')
+// 第 73 条：中间多出一段（去找主人那一轮），im、life 的字和 order 都不动，DSH 就不会把它们原样重发一遍
+const orderIn = (a, name) => a.sections.find((s) => s.name === name)?.order
+const stay = ['local-bridge:im', 'local-bridge:life']
+ok(stay.every((n) => orderIn(asm, n) === orderIn(asm3, n) && asm.sections.find((s) => s.name === n).text === asm3.sections.find((s) => s.name === n).text), 'n2) 多了一段处境，路由说明和「以前的日子」的字和位置都不变')
+ok(asm3.sections.every((s) => Number.isFinite(s.order)) && new Set(asm3.sections.map((s) => s.name)).size === asm3.sections.length, 'n3) 每一段都有 order，没有重名的')
+{
+  // 别的插件没写 order 的段：来来去去也各用各的号
+  const with_ = async (...extra) => (await l['system-prompt/assemble'][0](null, { agent: mainAgent }, async () => { const a = base(); a.sections.push(...extra.map((n) => ({ name: n, text: n }))); return a }))
+  const both = await with_('other:a', 'other:b'); const alone = await with_('other:b')
+  ok(orderIn(both, 'other:b') === orderIn(alone, 'other:b') && orderIn(both, 'other:a') < orderIn(both, 'other:b') && orderIn(both, 'other:a') > orderIn(both, 'local-bridge:night'), 'n4) 别的插件没写 order 的段排在最后，前面那段不在了号也不变')
+  const strange = await l['system-prompt/assemble'][0](null, { agent: mk('someone-else', join(tmp, 'elsewhere')) }, async () => ({ sections: [{ name: 'x', order: 1, text: 'x' }], contexts: [], tools: [], variables: {} }))
+  ok(strange.sections.length === 1, 'n5) 不是她的会话一段都不加')
+}
 await b.dispatchFollowup('group:987654321', '[03:42 Usagi(1)][@我] 鱼', 'member', 'Usagi')
 ok(prompts.at(-1).mode === 'queue', 'x) 她自己那一轮（主动找他）不插，照旧排在后面')
 se({ id: 'session-main' }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '自言自语' }] } } })

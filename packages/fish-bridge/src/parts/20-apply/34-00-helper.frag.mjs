@@ -452,7 +452,7 @@
     }
     try {
       const seen = scrollSeenSection(visible)
-      if (seen !== '') assembled.sections.push({ name: 'local-bridge:bili-scroll-seen', text: seen })
+      if (seen !== '') pushOwn(assembled, 'local-bridge:bili-scroll-seen', seen)
     } catch (err) {
       warn(`读 bili-scroll 刷过的视频失败：${err?.message ?? err}`)
     }
@@ -484,6 +484,56 @@
     statusDirty = true
   }
 
+  /**
+   * 第 73 条：桥自己的段各有固定的位置，少变的在前。DSH 0.2.3 起按段比对，文字没变、order 变了也把那一段整段重发一遍；
+   * 以前照「现有最大的加一」现编，前面多插一段（去找主人那一轮、有刷过的视频），后面的 im、life 就跟着挪号，几千字原样再进一次历史。
+   * 20000 起：排在 dsh-fish 和别的插件（都在 11000 以下）后面
+*/
+  const OWN_SECTION_ORDER = new Map([
+    ['local-bridge:group-privacy', 20000],
+    ['local-bridge:helper', 20010],
+    ['local-bridge:qq-meme', 20020],
+    ['local-bridge:im', 20030],
+    ['local-bridge:life', 20040],
+    ['local-bridge:sts', 20050],
+    ['local-bridge:group-digest', 20060],
+    ['local-bridge:bili-scroll-seen', 20070],
+    ['local-bridge:qq-reach', 20080],
+    ['local-bridge:night', 20090],
+  ])
+  // 视频标题、群里的原话都可能带 {{…}}：不让宿主当变量去换（认不出的变量会让这一轮整个装不起来）
+  const pushOwn = (assembled, name, text) => assembled.sections.push({ name, order: OWN_SECTION_ORDER.get(name), text, interpolate: false })
+  /**
+   * 第 73 条：只管一阵子的段，这一轮不用时推一份空的。段是在这里现推的，不是登记在宿主那儿的：哪一轮不推了，DSH 什么也不说，
+   * 以前那份就一直算数（「这一轮没人找你，现在是 20:49」到第二天还在）。推空的，DSH 才会补一句下面的话把它撤掉；
+   * 从来没推过正文的，空的那份 DSH 不记，历史里一个字都不多
+*/
+  const PASSING_SECTIONS = new Map([
+    // 这两句会和新一次叫醒的处境挨着（夜里那轮之后紧接着去找主人；有的线路还把它排在来信后面），所以要说清是哪一次、别把眼前这份也说没了
+    ['local-bridge:qq-reach', '以前叫你去找人说话的那一轮，写的处境已经过去了；这一轮要是另写了处境，照这一轮的看。'],
+    ['local-bridge:night', '以前夜里叫醒你的那一轮，写的处境已经过去了；这一轮要是另写了处境，照这一轮的看。'],
+    ['local-bridge:sts', '杀戮尖塔这会儿没在打，前面讲怎么打的那段先不算。'],
+    ['local-bridge:group-digest', '前面摘的群里的话已经过时，不用再看。'],
+    ['local-bridge:bili-scroll-seen', '前面列的 bili-scroll 刷过的视频已经过时，不用再看。'],
+  ])
+  // 这两段只挂在主会话上：路由关了、换了房，旧会话里那份也要撤，不然它一直教她用一个已经没有的 im_send
+  const HOME_SECTIONS = new Map([
+    ['local-bridge:im', '消息不再都送到这条对话，前面讲怎么用 im_send 回话的那段不算了。'],
+    ['local-bridge:life', '前面讲「以前的日子」去哪儿翻的那段不算了。'],
+  ])
+  const withdrawPassed = (assembled, home) => {
+    const there = new Set(assembled.sections.map((sec) => sec?.name))
+    for (const [name, replacement] of home ? [...PASSING_SECTIONS, ...HOME_SECTIONS] : PASSING_SECTIONS) {
+      if (!there.has(name)) assembled.sections.push({ name, order: OWN_SECTION_ORDER.get(name), text: '', replacement })
+    }
+  }
+  // 第 58 条：别的插件没写 order 的段，第一次见到时给一个号，以后一直用它（桥重挂才重编），排在最后
+  const strangerOrder = new Map()
+  const orderOfStranger = (name) => {
+    if (!strangerOrder.has(name)) strangerOrder.set(name, 30000 + strangerOrder.size)
+    return strangerOrder.get(name)
+  }
+
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     if (LB_LABEL_DERIVE) await lbOwnerRefreshCapped(1500) // 第 54 条：照 dsh-fish 认出的称呼，组装前最多等 1.5 秒
     const assembled = await next()
@@ -493,38 +543,38 @@
       if (inFishWorkspace(agent)) dropHarnessPersona(assembled, agent)
       if (isFishAgent(agent)) patchFishIdentity(assembled, agent)
       if (inFishWorkspace(agent)) snapshotFishPrompt(assembled, agent)
-      if (isOnebotAgent(agent)) assembled.sections.push({ name: 'local-bridge:qq-meme', text: ONEBOT_MEME_HINT })
-      if (isHelperAgent(agent)) assembled.sections.push({ name: 'local-bridge:helper', text: HELPER_SECTION })
+      if (isOnebotAgent(agent)) pushOwn(assembled, 'local-bridge:qq-meme', ONEBOT_MEME_HINT)
+      if (isHelperAgent(agent)) pushOwn(assembled, 'local-bridge:helper', HELPER_SECTION)
       const reach = reaching.get(String(agent?.session?.id ?? ''))
-      if (reach?.section !== undefined) assembled.sections.push({ name: reach.kind === 'night' ? 'local-bridge:night' : 'local-bridge:qq-reach', text: reach.section })
+      if (reach?.section !== undefined) pushOwn(assembled, reach.kind === 'night' ? 'local-bridge:night' : 'local-bridge:qq-reach', reach.section)
       const main = routerOn && isMainAgent(agent)
       if (main) {
         // 回复器、拆句、戳一戳这些用法写在 im_send 自己的说明里，不进这一段
         replierConfig()
-        assembled.sections.push({ name: 'local-bridge:im', text: routerSection(places, channels.has('telegram')) })
-        if (LB_FEAT.life) assembled.sections.push({ name: 'local-bridge:life', text: lifeSection() }) // 第 54 条
-        if (sts.playing) assembled.sections.push({ name: 'local-bridge:sts', text: STS_SECTION })
+        pushOwn(assembled, 'local-bridge:im', routerSection(places, channels.has('telegram')))
+        if (LB_FEAT.life) pushOwn(assembled, 'local-bridge:life', lifeSection()) // 第 54 条
+        if (sts.playing) pushOwn(assembled, 'local-bridge:sts', STS_SECTION)
       }
       if (isOnebotGroupAgent(agent)) {
-        assembled.sections.push({ name: 'local-bridge:group-privacy', text: GROUP_PRIVACY_HINT })
+        pushOwn(assembled, 'local-bridge:group-privacy', GROUP_PRIVACY_HINT)
       } else if (!main && (isOnebotAgent(agent) || isFishAgent(agent))) {
         const digest = groupDigestSection()
-        if (digest !== '') assembled.sections.push({ name: 'local-bridge:group-digest', text: digest })
+        if (digest !== '') pushOwn(assembled, 'local-bridge:group-digest', digest)
         statusDirty = true
       }
+      // home.json 一时读不到（主会话是谁不知道）时先不撤 im、life：读回来又要整段重发一遍
+      if (main || isOnebotAgent(agent) || isFishAgent(agent)) withdrawPassed(assembled, !isOnebotAgent(agent) && (main || !routerOn || mainSessionId() !== null))
     } catch (err) {
       warn(`系统提示修正失败：${err?.message ?? err}`)
     }
     // 第 58 条：没有 order 的段补一个，排在最后、先后不变（DSH 把 order 记进 system/message，undefined 整条被拒）
     try {
-      let top = 0
-      for (const sec of assembled.sections) if (Number.isFinite(sec?.order) && sec.order > top) top = sec.order
       const names = []
       assembled.sections = assembled.sections.map((sec) => {
         if (sec === null || typeof sec !== 'object' || Number.isFinite(sec.order)) return sec
-        top += 1
-        names.push(String(sec.name ?? ''))
-        return { ...sec, order: top }
+        const name = String(sec.name ?? '')
+        names.push(name)
+        return { ...sec, order: orderOfStranger(name) }
       })
       if (names.length > 0) {
         status.sectionOrder.fixed += names.length

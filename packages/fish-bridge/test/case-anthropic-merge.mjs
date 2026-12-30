@@ -103,6 +103,13 @@ ok(named(m6) === '甲=A2<换掉 甲>|乙=B2<换掉 乙>' && m6.source.reset === 
 const m7 = only(mergeGap(S('旧宿主整份'), N('p2', {}, ['甲', 'A2'])))
 ok(texts(m7) === '旧宿主整份|换掉 甲|A2' && !Array.isArray(m7.source.sections), 'd6) 里面有旧宿主的整份（没有 sections）：合出来的也不写 sections，照样算整份')
 
+// d7) 她的工具增减已经并进基线，那几条 developer 消息宿主对不上账会整条扔掉：系统提示的改动不能并进去，不然跟着一起没了
+sent.length = 0
+runStream(Object.freeze({ ...req('anthropic', [P('p0', false, '身份'), U('u1'), A('a1'), P('p1', false, '改甲'), U('u2'), D('dh', { type: 'tool-addition', toolName: 'new_tool' }), A('a2'), U('u3')]),
+  sessionId: 'session-main', tools: [{ name: 'new_tool' }], toolHistory: { tools: [], updates: [{ messageId: 'dh', additions: [{ name: 'new_tool' }] }] } }))
+const known = new Set(sent[0].toolHistory.updates.map((u) => u.messageId))
+ok(sent[0].messages.filter((m) => m.role !== 'developer' || known.has(m.id)).some((m) => texts(m) === '改甲'), 'd7) 她的请求里系统提示改动和工具增减在同一空档：改动还在')
+
 // e) 没有要合的 Anthropic 请求原样放行
 sent.length = 0
 const r3 = req('anthropic', [S('p0'), U('u1'), S('p1'), U('u2'), A('a1'), U('u3'), D('d2', { type: 'tool-addition', toolName: 'y' }), A('a2')])

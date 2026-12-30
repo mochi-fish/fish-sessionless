@@ -12,8 +12,9 @@
       const hidden = hideSet()
       if (hidden.size > 0) {
         const kept = withoutHidden(messages, hidden)
-        if (kept.length !== messages.length) {
-          status.contextHidden = messages.length - kept.length
+        if (kept !== messages) {
+          const still = new Set(kept)
+          status.contextHidden = messages.filter((m) => !still.has(m)).length // 换成占位的那句也算藏了
           messages = kept
         }
       }
@@ -72,8 +73,10 @@
       messages = withMemRecall(messages, options.sessionId)
       if (existsSync(CONTEXT_DUMP_FLAG) && hers) dumpContext(messages)
       if (options.provider === 'anthropic') {
-        const merged = mergePendingSystem(messages)
-        if (merged !== messages) status.systemMerged = (status.systemMerged ?? 0) + 1
+        // 她的工具增减已经并进基线（第 29 条），那几条 developer 消息宿主对不上账，会整条扔掉；先拿走，别让系统提示的改动并进去一起丢
+        const before = hers && messages.some((m) => m?.role === 'developer') ? messages.filter((m) => m?.role !== 'developer') : messages
+        const merged = mergePendingSystem(before)
+        if (merged !== before) status.systemMerged = (status.systemMerged ?? 0) + 1
         messages = merged
       }
       if (messages === options.messages && tools === options.tools && toolHistory === options.toolHistory) { try { ledgerRequest(options, options, hers) } catch { /* 第 49 条：记不上只计数*/ } return next() }

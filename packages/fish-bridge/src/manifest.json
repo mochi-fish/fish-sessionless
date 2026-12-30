@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "dc933e993aa999a5f8017460a4e2d69c7163d53551b4b0e505d3655726bf9344",
-    "bytes": 1094617
+    "sha256": "674a04b897d16d42cb58138c2c7db007955618bb4fc3dda0be0b1b7837df1f41",
+    "bytes": 1099746
   },
   "modules": [
     {
@@ -448,8 +448,8 @@
       "files": [
         {
           "path": "parts/20-apply/05-00-mem.frag.mjs",
-          "sha256": "b79606fb1ffcc80da192a4d931be7b8c5162f5310daf6372bcb41a8d9db029d6",
-          "bytes": 13228,
+          "sha256": "c718854e5c499b72e5092dfbf7afd0509a5c49f3ae86b589aa969893f85f030f",
+          "bytes": 14408,
           "lines": [
             4642,
             4827
@@ -467,8 +467,8 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "303a215c2b617cb99588b2891acb0c2f8da486d43b9048bc6cd6964ea3f9932d",
-          "bytes": 9382,
+          "sha256": "39b532789dd5e0eae327ffa93cb932b3e4be97ce3b5475c27cc6e697d85d24ca",
+          "bytes": 9781,
           "lines": [
             4828,
             4962
@@ -1158,8 +1158,8 @@
       "files": [
         {
           "path": "parts/20-apply/34-00-helper.frag.mjs",
-          "sha256": "e513ef6992053f97188507351ef056c257c6bb9680e95f3c9af2541d3f33c1be",
-          "bytes": 36659,
+          "sha256": "e626077abb31cfc7ac4aa5d3e2c2ffd3324e8f48c6a5b298bd1a0a6df448c4c0",
+          "bytes": 40209,
           "lines": [
             15678,
             16215

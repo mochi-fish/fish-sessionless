@@ -113,7 +113,11 @@
     }
     return hideCache.ids
   }
-  /** 去掉要藏的消息；工具调用和它的结果成对去掉，免得剩下半截让模型那头报错*/
+  /**
+   * 去掉要藏的消息；工具调用和它的结果成对去掉，免得剩下半截让模型那头报错。没有要藏的就把 messages 原样还回去。
+   * 两次回话之间只剩系统提示改动、来信都藏掉了的，留一句占位：DeepSeek 的适配器要求改动前面有来信或工具结果，
+   * 没有就当场拒绝，之后每次请求都带着这一段，整条会话就再也发不出去
+*/
   const withoutHidden = (messages, hidden) => {
     const callsOf = (m) => (Array.isArray(m?.content) ? m.content : []).filter((b) => b?.type === 'tool-call').map((b) => String(b.id))
     const drop = new Set()
@@ -126,9 +130,30 @@
     })
     messages.forEach((m, i) => {
       if (m?.role === 'tool' && dropCalls.has(String(m.toolCallId))) drop.add(i)
-      if (callsOf(m).some((c) => dropCalls.has(c))) drop.add(i)
+      const calls = callsOf(m)
+      if (!calls.some((c) => dropCalls.has(c))) return
+      drop.add(i)
+      for (const c of calls) dropCalls.add(c)
     })
-    return messages.filter((_m, i) => !drop.has(i))
+    if (drop.size === 0) return messages
+    const kept = []
+    let gap = { update: false, said: false, hid: undefined }
+    const closeGap = () => {
+      if (gap.update && !gap.said && gap.hid !== undefined) kept.push({ ...gap.hid, content: [{ type: 'text', text: '（这句收起来了）' }] })
+      gap = { update: false, said: false, hid: undefined }
+    }
+    messages.forEach((m, i) => {
+      if (drop.has(i)) {
+        if (m?.role === 'user') gap.hid ??= m
+        return
+      }
+      if (m?.role === 'assistant') closeGap()
+      else if (m?.role === 'system') gap.update = true
+      else if (m?.role === 'tool' || (m?.role === 'user' && !isMemRecall(m) && Array.isArray(m.content) && m.content.some((b) => b?.type !== 'text' || b.text))) gap.said = true
+      kept.push(m)
+    })
+    closeGap()
+    return kept
   }
   // 第 21 条：收尾假调用。真工具名里没有空格、等号和尖括号，acp_status / acp_cache 不算
   const ACP_ECHO_NAME = /^\s*<?\/?\s*acp(?:[\s=>"]|$)/i

@@ -79,7 +79,10 @@ ok(!/日记|想一想|复盘|记一笔|写点/.test(sec) && sec.includes('是你
 ev('turn/start'); ev('assistant/message', { message: { content: [{ type: 'tool-call', name: 'her_recall' }, { type: 'tool-call', name: 'growth_commit' }, { type: 'text', text: '' }] } }); ev('turn/end', { reason: { kind: 'completed' } })
 const st = status()
 ok(st.lastOutcome === 'did' && st.lastTools.join(',') === 'her_recall,growth_commit' && !JSON.stringify(st).includes('text'), 'd) 回合结束：只记她动了哪些工具，不记写了什么')
-ok(!(await assemble()).sections.some((s) => s.name === 'local-bridge:night'), 'd2) 这一轮过去了，处境段跟着撤掉')
+const gone = (await assemble()).sections.find((s) => s.name === 'local-bridge:night')
+ok(gone?.text === '' && /已经过去了/.test(gone.replacement), 'd2) 这一轮过去了，处境段跟着撤掉：推一份空的，DSH 才会说前面那份不算了（不推，它就一直算数）')
+// 夜里那轮之后紧接着去找主人时，这一句会排在新处境后面：不能让人读成眼前这份也过去了
+ok(!gone.replacement.includes('这一轮没人找你') && gone.replacement.includes('照这一轮的看'), 'd3) 撤的那句说清是以前那一轮，不引「这一轮没人找你」')
 await tick('23:59')
 await tick('01:00', 1)
 ok(prompts.length === 1 && nightState().day === localDay(at('12:00')), 'e) 同一夜（过了零点也算）不再叫第二次')
