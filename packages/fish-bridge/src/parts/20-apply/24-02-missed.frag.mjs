@@ -12,6 +12,7 @@
   const MISSED_LINK_MS = 10_000 // 刚连上的那几秒，QQ 那头自己的记录可能还没同步完
   const MISSED_LIVE_WAIT_MS = 8_000 // 主人正说着一句的时候，最多让这一句等补的那几条这么久
   const MISSED_TRIES = 5 // 那头明确说不行，最多再问几回
+  const MISSED_CLOCK_MS = 5 * 60_000 // 本机的钟和 QQ 的最多当它差这么多
   const MISSED_COMMAND_RE = /^\/[A-Za-z][A-Za-z0-9_-]*(?=\s|$)/ // 和 onebot 认斜杠命令的一样
   const missedScope = new AsyncLocalStorage() // 正在补的那一条：{ id, at, items, closed }
   const missedBoot = Date.now()
@@ -31,7 +32,7 @@
   const missedOn = () => {
     try {
       const j = JSON.parse(readFileSync(MISSED_SWITCH, 'utf8').replace(/^\uFEFF/, ''))
-      return j?.on === true && Object.keys(j).length === 1
+      return j?.on === true
     } catch (err) { return err?.code === 'ENOENT' } // 写坏了的当成想关
   }
   const missedRows = (v) => (Array.isArray(v) ? v : []).filter((r) => typeof r?.[0] === 'string' && Number.isFinite(r[1]))
@@ -97,9 +98,10 @@
     const known = new Set([...done.map(([id]) => id), ...missedHeard.keys(), ...missedLive, ...missedTaken])
     const left = new Set(open.map(([id]) => id))
     const oldest = Date.now() / 1000 - MISSED_HOURS * 3600
-    // 桥停用过、换回过旧版的那几天，这个文件没人记，话却有别的会话答过：起来以前她在这里说过话，那之前的就不算落下的
+    // 桥停用过、换回过旧版的那几天，这个文件没人记，话却有别的会话答过：起来以前她在这里说过话，那之前的就不算落下的。
+    // 起来以后她也可能先开了口（接着答上次没答完的、主动搭话）。本机的钟快了，那句看着就像起来以前说的，拿它来算会把漏掉的整段当成答过，所以挨着起来那几分钟的不看
     const self = String(bridge.deps?.connection?.selfId ?? '') || FISH_QQ
-    const answered = Math.max(0, ...rows.filter((r) => r.who === self && r.t * 1000 < missedFrom).map((r) => r.t))
+    const answered = Math.max(0, ...rows.filter((r) => r.who === self && r.t * 1000 < missedFrom - MISSED_CLOCK_MS).map((r) => r.t))
     let mine = rows.filter((r) => r.who === OWNER_QQ && r.t >= oldest && !known.has(r.id) && (left.has(r.id) || (r.t >= at && r.t >= answered)))
     if (mine.length > 0) {
       const told = await missedTold()
@@ -116,8 +118,16 @@
     status.missed.found = mine.length
     if (mine.length === 0) return 'nothing'
 
-    const all = mine.map((r) => ({ ...r, inbound: onebotNormalize({ ...r.ev, message_type: 'private', user_id: Number(OWNER_QQ) }) }))
-    const said = all.filter((r) => r.inbound !== null && !MISSED_COMMAND_RE.test(String(r.inbound.text).trim()))
+    const all = mine.flatMap((r) => {
+      try {
+        const inbound = onebotNormalize({ ...r.ev, message_type: 'private', user_id: Number(OWNER_QQ) })
+        return inbound === null ? [] : [{ ...r, inbound }]
+      } catch (err) { // onebot 认不出这一条，当场来的它也收不下：跳过它，别让后面的陪着丢了
+        missedErr('有一条 onebot 认不出', err)
+        return []
+      }
+    })
+    const said = all.filter((r) => !MISSED_COMMAND_RE.test(String(r.inbound.text).trim()))
     const perMinute = Number(bridge.deps?.config?.rateLimitPerMinute ?? 30)
     const room = perMinute > 0 ? Math.min(MISSED_MAX, Math.max(1, Math.floor(perMinute * 2 / 3))) : MISSED_MAX
     const items = []
@@ -161,7 +171,13 @@
     missedSettled = true
     clearTimeout(missedTimer)
     status.missed.state = state
-    missedMark(() => {})
+    missedMark((j) => {
+      if (state !== 'off') return
+      // 关着也要往前挪：不挪的话，主人这一回一句都没说就又关了，下次打开会把关着那阵的翻出来。这一秒里来的也算关着时的
+      j.at = Math.max(j.at, Math.floor(Date.now() / 1000) + 1)
+      j.done.push(...j.open.filter(([id]) => !missedLive.has(id)))
+      j.open = j.open.filter(([id]) => missedLive.has(id))
+    })
   }
   const missedLook = () => (missedJob ??= missedOnce().then((state) => { if (!missedStopped) missedSettle(state) }, (err) => {
     if (missedStopped) return

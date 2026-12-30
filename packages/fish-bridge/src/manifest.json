@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "65ec973da08e38c6347e7bc9856437a512060dfe5dae60bf4f9c04d11e1e1579",
-    "bytes": 1089610
+    "sha256": "b9bab263846205d214601a61789f349e6d9e89bcc06053561323e2429a85a7df",
+    "bytes": 1090599
   },
   "modules": [
     {
@@ -869,8 +869,8 @@
       "files": [
         {
           "path": "parts/20-apply/24-02-missed.frag.mjs",
-          "sha256": "8233edb14ba7851f8244e50cb6942bf570bb11658136a1e12bcf62bb5bbbe794",
-          "bytes": 15160,
+          "sha256": "ee44b6ce5f178c59a49014dea79ab225e421f8788f0efccbbc89516564de4fb5",
+          "bytes": 16149,
           "lines": [
             0,
             0

@@ -216,6 +216,7 @@ for (const how of ['crash', 'quit']) {
   w.fail = new Error('OneBot action failed (retcode 1404): 不支持的 Api')
   await w.boot()
   ok(await quiet(w, 0) && w.asked === 1, 'i1 QQ 那头没有这个接口：问一次就算了')
+  await sleep(1100) // 管到哪儿按秒记：和翻不到的那条错开
   await w.live('现在说的')
   ok((await w.next(1)).includes('现在说的') && w.asked === 1, 'i2 当场来的照常给她')
   await w.reply()
@@ -314,6 +315,30 @@ for (const how of ['crash', 'quit']) {
   await w.boot()
   ok(await quiet(w, 1), 'k3 开关写坏了当成关')
 }
+{
+  const w = await chat('off-quiet')
+  const sw = join(w.m.stateDir, 'local-bridge.missed.json')
+  w.crash()
+  await sleep(1100)
+  w.away('关着开关时来的')
+  writeFileSync(sw, '{"on":false}')
+  await w.boot()
+  await until(() => JSON.parse(readFileSync(w.m.statusFile, 'utf8')).missed.state === 'off') // 这一回主人一句都没说
+  w.crash()
+  await sleep(2100)
+  w.away('那以后来的')
+  writeFileSync(sw, '{"on":true}')
+  await w.boot()
+  const t = await w.next(1)
+  ok(t.includes('那以后来的') && !t.includes('关着开关时来的'), 'k4 关着的那一回主人没开口：再打开也不会把那阵的翻出来')
+  await w.reply()
+  w.crash()
+  await sleep(1100)
+  w.away('又一回')
+  writeFileSync(sw, '{"on":true,"note":"多写了一样"}')
+  await w.boot()
+  ok((await w.next(2)).includes('又一回'), 'k5 开关里多写了别的也算开')
+}
 
 {
   const w = await chat('guest')
@@ -381,6 +406,40 @@ for (const how of ['crash', 'quit']) {
   await w.boot()
   const t = await w.next(2)
   ok(t.includes('[会出错的]') && !t.includes('好的那条'), 'p2 没处理成的那条下次再补')
+}
+
+{
+  // 记录里有一条 onebot 认不出的（段里缺了东西，真的 onebot 会抛）
+  const w = await chat('odd')
+  w.crash()
+  await sleep(1100)
+  w.away('缺了东西的')
+  w.away('好好的一句')
+  const run = rec.normalize
+  rec.normalize = (ev) => { if (ev.raw_message === '缺了东西的') throw new TypeError('编的：认不出'); return run(ev) }
+  await w.boot()
+  const t = await w.next(1)
+  ok(t.includes('好好的一句') && !t.includes('斜杠命令'), 'p3 有一条认不出：别的照样补，也不把它说成斜杠命令')
+  await w.reply()
+  w.crash()
+  await w.boot()
+  ok(await quiet(w, 1), 'p4 认不出的不再翻，别的也不重')
+  rec.normalize = run
+}
+
+{
+  // 本机的钟比 QQ 快一分半：她起来以后说的，时间看着还在起来以前
+  const w = await chat('fast-clock')
+  const slow = now() - 90
+  w.crash()
+  w.since(now() - hour)
+  w.away('关着时说的一句', slow - 30)
+  w.fail = new Error('8 秒没回')
+  await w.boot()
+  await until(() => w.asked === 1)
+  w.history.push(qqSays(SELF, '（接着答上次那句）', slow))
+  w.fail = undefined
+  ok((await w.next(1, 4000)).includes('关着时说的一句'), 'r1 她起来以后先开过口，本机的钟快一点：漏掉的不当成答过了')
 }
 
 {
