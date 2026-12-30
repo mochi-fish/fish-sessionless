@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) ｜ **English**
 
-For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair in DSH Settings. You can use Telegram alone or alongside QQ.
+For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair under 大肥鱼 → Telegram in the DSH sidebar. You can use Telegram alone or alongside QQ.
 
 A DSH plugin for the companion agent "Dafeiyu" (大肥鱼, "the big fat fish"). It routes everything she receives, from every channel, into **one session**; marks who said each message; acts as a second gate before she uses a tool; sends her words back out as she wrote them; and makes a few necessary rewrites to each request before it reaches the model.
 
@@ -16,7 +16,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 
 | Module | In one line | Default |
 |---|---|---|
-| [Sessions and routing](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | All channels into one session; author marks; inbound debounce; request-time rewrites | on |
+| [Sessions and routing](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | All channels into one session; author marks; inbound debounce; picks up unanswered messages after a restart, and QQ private messages the owner sent while DSH was closed; request-time rewrites | on |
 | [Groups](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | Recent group lines, pokes, images inside quotes, per-group switch, recalls, group inbox | on (inbox off) |
 | [QQ adapters](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | Real images for stickers, receiving images, `im_send` variants, the `qq` operations tool, QQ Zone | on (QQ Zone off) |
 | [Working with dsh-fish](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | Truthful identity and wake sections, notes; with QQ connected also reaching out to the owner, the night turn and cards relayed to QQ | mostly on |
@@ -33,7 +33,7 @@ The Chinese documentation is the canonical version; module pages are linked belo
 
 - DSH: `0.2.1-rc.4`, or `>=0.2.2-rc.5 <0.5.0`, which includes 0.3.x and 0.4.x. Outside this range the host skips the whole plugin.
 - Node: the desktop app brings its own. For an npm-installed DSH, DSH's own requirement decides (0.4 needs 24.22.3 or later in the 24 line, or 26.13.1 or later); the bridge asks for nothing more.
-- [dsh-fish](https://github.com/mochi-fish/dsh-fish): the companion itself. Without it the bridge cannot tell which session is hers. 1.0 is enough, the latest is recommended: from 1.4.7 on she can use the bridge's tools right away (older versions need them listed by hand, see "Combining it with other plugins" below).
+- [dsh-fish](https://github.com/mochi-fish/dsh-fish): the companion itself. Without it the bridge cannot tell which session is hers. 1.0 is enough, the latest is recommended. After installing, allow the bridge's tools in its settings, otherwise she receives messages but cannot answer (see "Combining it with other plugins" below).
 - For QQ: [dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 or later, plus a OneBot v11 implementation. Its plain prompt style (`promptStyle: 'plain'`) needs 0.11.1 or later; the bridge understands both formats. If you do not want QQ, leave it out; the bridge writes one log line and carries on.
   **On DSH 0.4**: the latest dsh-onebot-qq (0.12.1 at the time of writing) does not declare support for 0.4 yet. A fresh install is refused, and the CLI prints an `allow-version` command with the exact versions filled in; run it once, then `add` again. After upgrading from 0.3 to 0.4 the host skips the package silently and QQ goes quiet; the same command fixes it. We have not fully tested this combination. If you only want Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) instead.
 - The identity config (`@mochi-fish/config`, schema 2), which tells the bridge who the owner is. The bridge starts without it, but then there is no owner (see "Without configuration").
@@ -81,14 +81,14 @@ The approval panel ships in the same package (`exports["./client"]`); nothing el
 | plus dsh-onebot-qq | QQ groups and private chats join the same session | Put the owner's QQ number in the identity config |
 | plus fish-telegram | Telegram joins the same session; no QQ and no QQ number needed | Pair on its settings page |
 | plus fish-ledger | Both judge every gated call, so if one breaks the other still blocks; you also get a ledger without any chat text | Use the same `identityFile` for both. Without one, fish-ledger does not block by itself, the bridge still does |
-| plus fish-subagent | The bridge normally hides `subagent`, `send_message`, `interrupt_agent` and `list_agents`; with it installed they become available | Nothing. Only in the owner's turns and her own; the turn in which a result comes back counts as her own. If fish-ledger is installed too, it must be 0.3.0 or newer; older versions do not recognise the session she hands work to, and with their gate enforcing it cannot read anything |
-| plus fish-skills | Same, for `skill` | Nothing |
+| plus fish-subagent | The bridge normally hides `subagent`, `send_message`, `interrupt_agent` and `list_agents`; with it installed the bridge stops hiding them | Allow them in dsh-fish too, see its README. Only in the owner's turns and her own; the turn in which a result comes back counts as her own. If fish-ledger is installed too, it must be 0.3.0 or newer; older versions do not recognise the session she hands work to, and with their gate enforcing it cannot read anything |
+| plus fish-skills | Same, for `skill` | Same |
 | plus fish-live | When live comments and a group chat meet in one turn, the stricter rules apply | Nothing |
 | No dsh-fish | The bridge cannot tell which session is hers, says so in the log and connects no channel | Install dsh-fish |
 
 Nothing else the bridge hides (command line, background jobs and the like) is released, whatever another plugin reports. **In turns caused by other people, installing more plugins never gives her more tools.**
 
-dsh-fish 1.4.6 and earlier does not ask the bridge for its tools: she receives messages but cannot answer. Go to dsh-fish's settings (设置 → 大肥鱼 → 插件, 「她能用的工具」) and add `im_send`, `qq_history`, `qqbot_send_file` and `qq_group_switch`, plus `telegram` if Telegram is connected, plus the tool of any optional feature you turned on. The same goes for a newer version whose switch for tools reported by plugins (「插件报上来的工具自动放行」) is off. If `im_send` is missing, the bridge lists the names to add. The bridge never asks for `qq` (recalling messages, removing members); add it yourself if you want her to have it.
+**You have to allow the bridge's tools for her**, otherwise she receives messages but cannot answer. Go to 大肥鱼 → 插件 in the DSH sidebar and, under 「她能用的工具」 (allowed tools), turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins), which is off by default. If you prefer to leave it off, or your version does not have the switch (1.4.6 and earlier), add these there instead (on 1.4.6 and earlier the page is in Settings, 设置 → 大肥鱼 → 插件): `im_send`, `qq_history`, `qqbot_send_file` and `qq_group_switch`, plus `telegram` if Telegram is connected, plus the tool of any optional feature you turned on. If you did neither, the bridge says so once in the terminal and the log, 20 seconds after it starts, and lists the names to add. The bridge never asks for `qq` (recalling messages, removing members); add it yourself if you want her to have it.
 
 ### The body is installed separately (VRChat only)
 
@@ -249,7 +249,7 @@ If the identity config is missing, unreadable or invalid, the bridge still start
 | Feature switches | All off, tool names hidden |
 | Gate | `enforce` |
 | Evidence ledger | Written if the default root exists; otherwise not written, the gate still judges |
-| Reaching out, heard, card relay, "owner was here" | Never, since there is no owner |
+| Reaching out, heard, card relay, "owner was here", catching up on missed private messages | Never, since there is no owner |
 | Debounce | On, 10 s / 60 s |
 | Group inbox, time directory, offering old lines, relative date notes | Off |
 | State directory | `<DSH_HOME>/fish-bridge`, behind her path gate |
@@ -258,7 +258,7 @@ If the identity config is missing, unreadable or invalid, the bridge still start
 
 - `local-bridge.status.json` in the state directory: start time, per-feature state and counters. Counts and words only, never chat text. Written when something happens.
 - It also shows how the identity config was read: `status.identity.file` is `ok`, or the reason it could not be used (`no-file`, `not-json`, `invalid`, `no-owner`, and so on). Parts that were accepted but cannot be used are in `status.identity.notes` (`no-qq`, `many-qq`, `owner.displayName`, `companion.name`); `status.identity.features` lists the feature switches that are on.
-- Twenty seconds after starting, the bridge checks itself once: if her session record (`home.json`) is not found, `status.fishHome` is `missing`; if dsh-fish is too old (or that switch is off) and its list lacks `im_send`, `status.fishTools.missing` lists the names to add. Both also say what to do.
+- Twenty seconds after starting, the bridge checks itself once: if her session record (`home.json`) is not found, `status.fishHome` is `missing`; if that switch in dsh-fish is not turned on (or dsh-fish is too old to have it) and its list lacks `im_send`, `status.fishTools.missing` lists the names to add. Both also say what to do.
 - Anything that needs you (a broken identity config, no `home.json`, tools not allowed, the gate having stepped back, two bridge entries) goes to the log and to the terminal DSH was started from, prefixed with `[fish-bridge]`. DSH 0.4 does not print its log to the terminal; everything else the bridge says stays in the log.
 - **DSH's compatibility check skips plugins silently.** If the DSH version is outside the range this package declares, the whole plugin is not loaded and the desktop app reports nothing. You can tell because after a DSH restart the start time in `local-bridge.status.json` has not changed and she has no `im_send`. Compare the DSH version with `engines` in this package's `package.json`.
 

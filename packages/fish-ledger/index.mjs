@@ -2385,7 +2385,7 @@ function createLedgerPlugin(ctx, config) {
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: '要找的关键词或短句；用 `-词` 排除干扰项。传 aroundRef 时可省略。' },
+          query: { type: 'string', description: '要找的关键词，或者一整句问话。问谁的事就写上谁：主人写「主人」，群友写昵称，你自己写「我」。用 `-词` 排除干扰项。传 aroundRef 时可省略。' },
           aroundRef: { type: 'string', description: '从 context_search 的关键词结果中复制原话末尾括号里的编号（refId），其他工具的编号可能指向不同记录。' },
           aroundWindow: { type: 'number', description: 'aroundRef 前后各展开多少条（1–20，缺省 5）。' },
           since: { type: 'string', description: '起始日期（YYYY-MM-DD）。' },
@@ -2412,7 +2412,7 @@ function createLedgerPlugin(ctx, config) {
       },
       async execute(args, exec) {
         return execWithDb(exec, (db, audience, tombstones) => {
-          const opts = { ...(isObj(args) ? args : {}), audience, tombstones }
+          const opts = { ...(isObj(args) ? args : {}), asker: 'fish', audience, tombstones }
           const out = FS.searchFacts(db, opts)
           return alsoPrivate(exec, db, opts) ? { ...out, text: `${out.text}\n\n${ALSO_PRIVATE}` } : out
         })

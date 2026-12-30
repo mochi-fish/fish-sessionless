@@ -771,7 +771,7 @@ if (GEN_FC) {
 }
 
 // ---- 源码：只有 route() 里调一次，只认 -a ----
-ok((src.match(/markHeard\(\{/g) ?? []).length === 2 && /if \(him\) markSeen\(`\$\{channel\}:\$\{chat\}`\)\n    if \(debounced === undefined\) markHeard\(\{ requestId, (?:channel, )?chat, label, text, quotes, sessionId(?:, ledgerIn(?:: null)?)? \}\)[^\n]*\n[^\n]*\n    else if \(him\) for \(const d of debounced\) markHeard\(\{ requestId, (?:channel, )?chat, label, text: d\.text, /.test(src), 'j1) markHeard 只在 route() 送到以后调一次（紧跟第 20 条的 markSeen）') // 第 55 条（update-tests-db.cjs）：没攒的照旧这一处调一次；攒成一轮的在紧挨着的 else 里按条调，所以源码里两处
+ok((src.match(/markHeard\(\{/g) ?? []).length === 2 && /if \(him\) markSeen\(`\$\{channel\}:\$\{chat\}`(?:, old)?\)\n    if \(debounced === undefined\) markHeard\(\{ requestId, (?:channel, )?chat, label, text, quotes, sessionId(?:, ledgerIn(?:: null)?)? \}\)[^\n]*\n[^\n]*\n    else if \(him\) for \(const d of debounced\) markHeard\(\{ requestId, (?:channel, )?chat, label, text: d\.text, /.test(src), 'j1) markHeard 只在 route() 送到以后调一次（紧跟第 20 条的 markSeen）') // 第 55 条（update-tests-db.cjs）：没攒的照旧这一处调一次；攒成一轮的在紧挨着的 else 里按条调，所以源码里两处。第 72 条：补上来的，markSeen 多带一个发的时间
 ok(/if \(own === undefined \? !String\(requestId \?\? ''\)\.endsWith\('-a'\) : own !== 'a'\) return/.test(src), 'j2) 只认 requestId 末尾 -a') // 第 55 条（update-tests-db.cjs）：没给 own 的照旧只认 requestId 末尾 -a；攒成一轮的按每条自己的记号 own 认
 ok(!/sys-(?:reach|night|after|helper|helper-reply)-[^\n]*markHeard/.test(src) && ['sys-reach-', 'sys-night-', 'sys-after-', 'sys-helper-'].every((p) => src.includes('`' + p)), 'j3) 桥自己的叫醒、夜里、聊完那一下、帮手那几条直接 prompt，不经 route()、不记')
 ok(/route\(\{ channel: 'qq', chat: REACH_CHAT, label: '教学模式 · 兔'/.test(src), 'j4) 教学模式送建议的 label 以「教学模式」开头')

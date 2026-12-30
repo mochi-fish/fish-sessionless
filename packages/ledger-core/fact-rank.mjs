@@ -4,7 +4,8 @@
 // 问句不一样：答案经常是「问句在上一条、答句在下一条」，一句话里只剩一两个能对上的词。所以这里：
 //   1. 英文把词的各种写法都算上（painted / painting / paints 是一个词），不数 what / did / the 这类词；
 //   2. 上一条、下一条对上了这一条没说到的词时，这一条跟着加分；
-//   3. 同一段对话整体对得上时，段里的每一条都加分，按段里这些词有多密来加。
+//   3. 同一段对话整体对得上时，段里的每一条都加分，按段里这些词有多密来加；
+//   4. 问句里点了名、或者说了「我」时，这个人说的排在别人说的前面。
 //
 // 调用方只传读者看得见的行，词频也只数看得见的行：看不见的那些行有没有某个词，不能改变翻出来的是哪几条。
 
@@ -23,16 +24,20 @@ const ASKING_ZH = /[?？]|什么|怎么|哪(?!吒)|谁(?!是卧底)|吗(?!啡)|�
 /** 英文至少这么多个词，并且用疑问词或助动词开头、或者带问号，才算在提问；the last of us 是个名字。 */
 const EN_SENTENCE_WORDS = 4
 const ASKING_EN = /\?|^\W*(?:what|when|where|who|whom|whose|which|why|how|did|do|does|is|are|was|were|has|have|had|can|could|will|would|should|tell|remember)\b/i
-/** 问现状的词。 */
-const NOW_WORDS_ZH = /(?:现在|目前|如今|眼下|这阵子|最新(?![款版]))的?|最近(?:一次)?(?![的几])/
+/** 问现状的词。「出现在哪」「发现在先」里的不是。 */
+const NOW_WORDS_ZH = /(?:(?<![出发表体实呈])现在|目前|如今|眼下|这阵子|最新(?![款版]))的?|最近(?:一次)?(?![的几])/
+/** 问的是有没有变过、那时候怎样、是哪一次：不能只给最新的。 */
+const PAST_ZH = /过|先后|前后|哪些|哪几|以前|之前|从前|原来|曾|最早|第一|当时|当初|那[次天时年]|时候|几月|几号|多久|为什么|谁/
+/** 问法里的零碎，不是要找的事。 */
+const FILLER_ZH = /先后|前后|总共|一共|分别|到底|究竟/
 const NOW_WORDS_EN = new Set(['now', 'currently', 'current', 'latest', 'nowadays'])
 /** 单独一个字时没有意思的字。 */
 export const WEAK_CHARS = new Set(Array.from('的了是在也就都和吗呢吧啊呀嘛啦着过把被让给向从到与及我你他她它们有个这那哪么不很还又再会能要去来上下里'))
-const K1 = 1.2
+const K1 = 1
 const B = 0.75
 /** 上一条的分占得比下一条多：人先问、后答，答句常常不再重复问句里的词。 */
-const W_PREV = 0.7
-const W_NEXT = 0.4
+const W_PREV = 0.6
+const W_NEXT = 0.3
 const W_SESSION = 0.6
 /** 整句提问时，一行至少要对上一个「少见」的词：出现在库里不到这个比例（或不超过两行）的才算。 */
 const RARE_SHARE = 0.135
@@ -42,6 +47,12 @@ const MIN_SHARE = 0.1
 const WHOLE_SHARE = 0.5
 /** 对上的词到最全那条的这个比例，才算和它说的是同一件事。 */
 const LATEST_BAND = 0.75
+/** 点了名的：别人说的、提到了这个人的，总分打这个折。先给他自己说的「我生日是三月五号」，再给别人说的「小林生日快乐」。 */
+export const MENTIONED = 0.8
+/** 点了名的：别人说的、又没提到这个人的，总分打这个折。 */
+export const NOT_NAMED = 0.7
+/** 说「我」的：别人说的打这个折，并且不再给前后的句子加分。对方的长回答常把问句里的词全说一遍，不压住会把「我」说的挤下去。 */
+export const NOT_ASKER = 0.4
 /** 同频道里隔得比这久就算另一段对话。 */
 const SESSION_GAP_MS = 3_600_000
 /** 只给对上分量最多的这么多条细算；其余的按分量排，接在它们后面。 */
@@ -53,9 +64,11 @@ const isAlnum = (c) => (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a)
 /**
  * 把问句拆成计分单位：中文按相邻两字，英文和数字按词。不是在提问时返回 null。
  * asked 是去掉排除词之后的原文，runs 是 parseFactQuery 切好的片段（「什么时候」之类已经去掉了）。
+ * latest 是问现状（现在住哪）；still 是没说「现在」、也没问从前的中文问句（小林住哪），点了名时也当成问现状。
  * singles 是单独的字：住在哪 / 起住大连 里的「住」只落在跨词的两字组合上，那两个组合都对不上时才用它（见 uncovered）。
+ * lone 是切词时夹在「的」「和」中间的单个字：小林的猫 里的「猫」没有两字组合可用，直接算一个。
  */
-export function planQuestion(asked, runs) {
+export function planQuestion(asked, runs, lone = []) {
   const words = runs.filter((r) => !isCjk(r.charCodeAt(0)))
   const content = words.filter((w) => !EN_STOP_WORDS.has(w))
   const chinese = ASKING_ZH.test(asked)
@@ -92,10 +105,13 @@ export function planQuestion(asked, runs) {
         continue
       }
       // 「现在」问的是哪一次说的算数，不是要找写着「现在」的那句；「最近的地铁站」「最新款」里的不是
-      const parts = dropNow ? run.split(NOW_WORDS_ZH) : [run]
+      // 切词时句尾的「在」会被去掉，「小林现在怎么上班」切出来是「小林现」。「出现在哪里」切出来的「出现」不用补
+      const full = /(?<![出发表体实呈])现$/.test(run) && asked.includes(`${run}在`) ? `${run}在` : run
+      const parts = dropNow ? full.split(NOW_WORDS_ZH) : [run]
       if (parts.length > 1) latest = true
-      for (const part of parts) if (part) addCjk(part)
+      for (const part of parts.flatMap((x) => x.split(FILLER_ZH))) if (part) addCjk(part)
     }
+    for (const ch of lone) if (!WEAK_CHARS.has(ch)) singles.set(ch, { kind: 'c', key: ch, unless: [] })
     return { units: [...units.values()], singles: [...singles.values()], runs: kept }
   }
   let plan = build(true)
@@ -103,12 +119,105 @@ export function planQuestion(asked, runs) {
   if (plan.units.length === 0 && plan.singles.length === 0) plan = build(false)
   // 只剩一个常用字的（去了吗、有吗）没有能计分的词，照关键词查
   if (plan.units.length === 0 && plan.singles.length === 0) return null
-  return { ...plan, latest }
+  return { ...plan, latest, still: chinese && words.length < runs.length && !PAST_ZH.test(asked) }
 }
 
 /** 哪些字没有着落：带着它的两字组合在看得见的行里一个都没有。hits 是 unitKey → 看得见的行数。 */
 export function uncovered(plan, hits) {
   return plan.singles.filter((u) => !u.unless.some((pair) => hits.get(pair) > 0))
+}
+
+/** 常有人拿来当昵称、问句里又天天用的词。不挡的话，群里有人叫「今天」，每一句「今天吃什么」就都成了在问他。 */
+const COMMON_WORDS = new Set((
+  '今天 昨天 明天 前天 后天 今晚 昨晚 明晚 今年 去年 明年 早上 上午 中午 下午 晚上 半夜 周末 最近 现在 以前 以后 刚才 时间 ' +
+  '大家 朋友 自己 别人 有人 我们 你们 他们 她们 咱们 群主 群友 管理员 机器人 你好 在吗 早安 晚安 谢谢 ' +
+  '事情 东西 地方 名字 生日 工作 上班 吃饭 睡觉 喜欢 觉得 知道 可以 没有 不是 ai ok hi qq bot'
+).split(' '))
+const DECORATION = /[(（[【<《「『][^)）\]】>》」』]*[)）\]】>》」』]/g
+const trimSymbols = (s) => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+
+/**
+ * 说话人在问句里会叫什么：主人叫「主人」；群友叫昵称，昵称带着括号、表情的（小林(出差中)、小林🐟），去掉这些也算。
+ * 一个字的、纯数字的、和常用词一样的不认。群友把昵称改成「主人」的也不认，免得他说的被当成主人说的。
+ */
+function namesOf(speaker) {
+  if (speaker === 'owner') return ['主人']
+  const nick = /^(?:member|guest|user):(.+)$/.exec(speaker)?.[1].trim().toLowerCase() ?? ''
+  const bare = trimSymbols(nick.replace(DECORATION, ' ')) || trimSymbols(nick)
+  return [...new Set([nick, bare])].filter((n) => [...n].length >= 2 && n !== '主人' && !/^\d+$/.test(n)
+    && !EN_STOP_WORDS.has(n) && !COMMON_WORDS.has(n) && !ASKING_ZH.test(n))
+}
+
+/** 在一段小写的话里找名字。两头是字母、数字的要整词对上：jon 不在 jonathan 里。 */
+const namePattern = (name) => new RegExp(
+  `${/^[a-z0-9]/.test(name) ? '(?<![a-z0-9])' : ''}${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}${/[a-z0-9]$/.test(name) ? '(?![a-z0-9])' : ''}`, 'g')
+
+/** 说「我」。我们、我国、自我介绍、我的世界（游戏名）、i7、I/O 里的都不是在说自己。 */
+const FIRST_PERSON = /(?<![自忘唯])我(?![们俩国]|的世界)|(?<![a-z0-9])(?:i|me|my|mine|myself)(?![a-z0-9/+-])/i
+/** 引号里的「我」是别人的原话，指的不是问话的人。 */
+const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"/g
+/** 你推荐过什么、what did you suggest：问的是对方说的，这时「我」不算数。 */
+const YOU_SAID = /你(?:之前|上次|当时|刚才)?(?:说|讲|提|推荐|建议|告诉|给我|教|写|列|发)|(?<![a-z])(?:did you|you(?:'ve|'d| have| had)?(?: also| previously| just)? (?:said|say|told|mentioned|recommended|suggested|gave|provided|listed|shared|wrote|described|explained|advised))(?![a-z])/i
+
+/**
+ * 是在要建议：手机不耐用，有什么建议；any tips for my trip。「我」只是在说自己的情况，要找的是说过的那件事，谁说的都行。
+ * 英文只认原形，suggested、recommended 说的是以前的事。
+ */
+const ADVICE = /(?<![a-z])(?:recommend(?:ations?)?|suggest(?:ions?)?|advice|advise|tips?|ideas?)(?![a-z])|(?:有什么|有没有|有啥|求|给我?[点些个几])[^，。,.？?]{0,6}(?:建议|推荐|主意|办法)|推荐(?:一下|[几个些点])|怎么办/i
+
+/**
+ * 问的是谁的事。speakers 是翻到的那些行的说话人；asker 是问话的人自己（「我」指谁），不知道就不给，「我」就不算数。
+ * 返回 { who: 说话人 → 问句里怎么叫他（「我」的是空的）, names: 这些人的名字，长的在前 }；没点名就返回 null。
+ */
+export function subjectOf(asked, speakers, asker) {
+  const text = asked.toLowerCase()
+  const said = []
+  for (const speaker of new Set(speakers)) {
+    for (const name of namesOf(speaker)) if (text.includes(name) && namePattern(name).test(text)) said.push({ speaker, name })
+  }
+  said.sort((a, b) => b.name.length - a.name.length)
+  // 长的先认，认过的那几个字不再给短的：「小林子喝什么」问的不是小林
+  const called = new Set()
+  let rest = text
+  for (const { name } of said) {
+    const left = rest.replace(namePattern(name), '\n')
+    if (left !== rest) called.add(name)
+    rest = left
+  }
+  const who = new Map()
+  for (const { speaker, name } of said) if (called.has(name) && !who.has(speaker)) who.set(speaker, name)
+  const names = [...new Set(said.filter((x) => who.has(x.speaker)).map((x) => x.name))]
+  const plain = text.replace(QUOTED, ' ')
+  if (asker && !who.has(asker) && FIRST_PERSON.test(plain) && !YOU_SAID.test(plain) && !ADVICE.test(plain)) who.set(asker, '')
+  return who.size > 0 ? { who, names } : null
+}
+
+const NAME_PIECE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,}|[a-z0-9_-]+/g
+
+/** 把名字从问句的片段里拿掉，剩下的是要找的事：「小林早上喝」剩「早上喝」。英文按整词拿，免得 al 把 also 切开。 */
+export function cutNames(runs, names) {
+  const pieces = names.flatMap((n) => n.match(NAME_PIECE) ?? []).sort((a, b) => b.length - a.length)
+  return runs.flatMap((run) => (isCjk(run.charCodeAt(0))
+    ? pieces.reduce((parts, p) => parts.flatMap((x) => x.split(p)), [run]).filter(Boolean)
+    : pieces.includes(run) ? [] : [run]))
+}
+
+/**
+ * 每个单位跟名字是什么关系：'name' 是名字自己；'edge' 是骑在名字边上的两字组合（「小林先」里的「林先」），不成词，不算分；
+ * 其余是要找的事，记成 ''。topicRuns 是 cutNames 剩下的片段。
+ */
+export function nameParts(units, topicRuns, names) {
+  const words = new Set(names.flatMap((n) => n.match(NAME_PIECE) ?? []))
+  const own = (u) => (u.kind === 'c' ? names.some((n) => n.includes(u.key)) : words.has(u.key))
+  const inTopic = (u) => topicRuns.some((run) => run.includes(u.key))
+  return units.map((u) => (own(u) ? 'name' : u.kind === 'c' && u.key.length > 1 && !inTopic(u) ? 'edge' : ''))
+}
+
+/** 去掉几个单位的分量。全去掉就等于什么都没问，那就照原样。 */
+export function without(weights, drop) {
+  const idf = weights.idf.map((x, i) => (drop[i] ? 0 : x))
+  const mass = idf.reduce((a, x) => a + x, 0)
+  return mass > 0 ? { ...weights, idf, rare: weights.rare.map((r, i) => r && !drop[i]), mass } : weights
 }
 
 /** 一个计分单位的 FTS5 写法。 */
@@ -142,6 +251,7 @@ export function judge(at, weights) {
   let strong = false
   let solid = false
   for (const i of at) {
+    if (weights.idf[i] === 0) continue // 分量是 0 的是 without 去掉的
     hit += weights.idf[i]
     if (weights.rare[i]) strong = true
     if (weights.units[i].kind === 'w' || weights.units[i].key.length > 1) solid = true
@@ -263,8 +373,23 @@ function adds(neighbour, row, weights) {
  * 按对上了多少词来分，不按总分：总分里有长短和前后文，同一件事的几次说法会差出很多。
  */
 export function preferLatest(ranked) {
-  const best = ranked.reduce((m, r) => Math.max(m, r.share), 0)
-  const top = ranked.reduce((m, r) => Math.max(m, r.score), 0)
-  const close = ranked.filter((r) => r.share >= best * LATEST_BAND).sort((a, b) => b.ts - a.ts)
+  const top = topScore(ranked)
+  const close = newestClose(ranked)
   close.forEach((r, i) => { r.score = top * (1 + (close.length - i) * 0.001) })
+}
+
+/**
+ * 点了名、没说「现在」的（小林住哪）：只把他本人最近说的一条提到最前，其余照旧。
+ * 问的也可能是不会变的事（小林生日是哪天），后来顺口提到的要是全排到前面，说过答案的那条就被挤出去了。
+ */
+export function liftLatest(ranked, own) {
+  const newest = newestClose(ranked).find(own)
+  if (newest) newest.score = topScore(ranked) * 1.001
+}
+
+const topScore = (ranked) => ranked.reduce((m, r) => Math.max(m, r.score), 0)
+/** 对上的词差不多一样全的几条，新的在前。 */
+function newestClose(ranked) {
+  const best = ranked.reduce((m, r) => Math.max(m, r.share), 0)
+  return ranked.filter((r) => r.share >= best * LATEST_BAND).sort((a, b) => b.ts - a.ts)
 }

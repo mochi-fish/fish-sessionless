@@ -20,6 +20,10 @@ cd tools && npm ci --ignore-scripts && node test/run-all.mjs
 
 ---
 
+## console-sync.mjs：抄控制台外壳
+
+把 [console/console.js](../console/console.js) 抄进各插件的网页脚本，`--check` 只看一不一样。见 [console/README.md](../console/README.md)。
+
 ## keeper：桌面版的维护工具
 
 看现在跑的是哪个版本；取备份、核对、还原，再送一份到另一台机器。见 [keeper/README.md](keeper/README.md)。

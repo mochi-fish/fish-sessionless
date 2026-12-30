@@ -125,7 +125,7 @@
     }
     const original = {
       dispatchFollowup: proto.dispatchFollowup, steerMessage: proto.steerMessage, onSessionEvent: proto.onSessionEvent, processInbound: proto.processInbound, buildBody: proto.buildBody,
-      expandQuote: proto.expandQuote,
+      expandQuote: proto.expandQuote, handleInbound: proto.handleInbound,
     }
     // 第 11 条要用 onebot 自己的群白名单判断和消息归一化；拿不到就不记群里的话，别的照旧
     try {
@@ -166,6 +166,14 @@
     proto.onSessionEvent = function (...args) {
       seen(this)
       return original.onSessionEvent.apply(this, args)
+    }
+    // 第 72 条：DSH 刚开、还没有会话事件的时候也要拿得到它：往连接里递一个空事件，它不认，可是经过这里
+    if (typeof original.handleInbound === 'function') {
+      proto.handleInbound = function (...args) {
+        seen(this)
+        missedHook.heard(args[0])
+        return original.handleInbound.apply(this, args)
+      }
     }
     // 第 24 条：有表情包的消息一张一张解析，表情包标成「[表情包:路径]」（@ 她的那条、私聊、合并转发都走这里）。
     // 不能整条下完再按下标贴标：onebot 下载失败时占位留着，下一张的路径会前移，标签就错位了
@@ -241,8 +249,7 @@
     }
     // 群消息在 onebot 的 @ 判定之前先记下来；没叫到她的那些交给第 11 条决定要不要让她看
     if (onebotGroupAllowed !== null) {
-      proto.processInbound = async function (rawInbound) {
-        seen(this)
+      const inboundBridge = async function (rawInbound) {
         let inbound = rawInbound
         try { inbound = stickerInbound(rawInbound) } catch (err) { warn(`表情包没归一化：${err?.message ?? err}`) }
         // 第 42 条：叫她的那一句（onebot 自己拼的抬头和 <user_message nickname="…">）里，别人名字末尾的「（主人）」「（他）」去掉（主人自己的不动）
@@ -270,6 +277,11 @@
           try { inboxCollect(inbound.groupId, entry) } catch (err) { inboxErr(err) }
         }
         return result
+      }
+      // 第 72 条：外面再包一层，主人的私聊管到哪一条了记一笔；没开着的时候说的先补上，排在这一条前面
+      proto.processInbound = function (inbound) {
+        seen(this)
+        return missedHook.inbound(inbound, () => inboundBridge.call(this, inbound))
       }
       status.groups.state = 'on'
     }
@@ -314,6 +326,10 @@
     }
     if (originalOnFrame !== null) {
       connProto.onFrame = function (data) {
+        if (qqConn !== this) {
+          qqConn = this
+          missedHook.linked()
+        }
         try {
           const fixed = obTypedMediaFix(typeof data === 'string' ? data : data?.toString?.() ?? '')
           if (fixed !== null) return originalOnFrame.call(this, typeof data === 'string' ? fixed : Buffer.from(fixed))
@@ -397,11 +413,13 @@
       },
     })
     status.router.qq = 'patched'
+    if (onebotNormalize !== null) missedHook.begin()
     return () => {
       proto.dispatchFollowup = original.dispatchFollowup
       proto.steerMessage = original.steerMessage
       proto.onSessionEvent = original.onSessionEvent
       if (original.processInbound !== undefined) proto.processInbound = original.processInbound
+      if (original.handleInbound !== undefined) proto.handleInbound = original.handleInbound
       if (original.buildBody !== undefined) proto.buildBody = original.buildBody
       if (original.expandQuote !== undefined) { proto.expandQuote = original.expandQuote; status.quote.state = 'off' }
       if (originalOnFrame !== null) connProto.onFrame = originalOnFrame

@@ -318,8 +318,8 @@ export function apply(ctx) {
 `)
   writeFileSync(join(fishRoot, 'config.json'), JSON.stringify({ wakesPerDay: 0, browse: { enabled: false }, diary: { enabled: false }, backup: { enabled: false },
     cloud: { enabled: false }, comment: { enabled: false }, at: { enabled: false }, proactive: { enabled: false },
-    // 宿主自己的工具要点名才给她。自家插件的由插件自己报上来；1.4.7 以前的本体不问，还得点名
-    tools: { allow: ['subagent_fork', 'web_search', 'web_fetch', ...before(FISH, 1, 4, 7) ? ['compress', 'decompress', 'search_context', 'live_say', 'subagent', 'im_send'] : []] } }))
+    // 宿主自己的工具、派活的 subagent 要点名才给她。自家插件的由插件自己报上来，要打开自动放行；1.4.7 以前的本体不问，还得点名
+    tools: { fromPlugins: true, allow: ['subagent', 'subagent_fork', 'web_search', 'web_fetch', ...before(FISH, 1, 4, 7) ? ['compress', 'decompress', 'search_context', 'live_say', 'im_send'] : []] } }))
   const identity = readJson(join(REPO, 'packages', 'config', 'example.identity.json'))
   Object.assign(identity, { mainSession: { by: 'fish-home', file: join(fishRoot, 'home.json') }, ledgerRoot })
   if (before(BRIDGE, 0, 3, 0)) identity.bridge.profile = 'host-check' // 以前的桥不问宿主，要写明

@@ -117,7 +117,7 @@ export function apply(ctx, config = {}) {
   /** 她手上没有 subagent 时，她自己不会说，只会说做不到 */
   function reach(agent) {
     if (!ctx.tools.getRegistration || ctx.tools.getRegistration('subagent', agent)) return
-    log('warn', '主会话里没有 subagent 这个工具，派不了活。dsh-fish 1.4.7 起会自己放出来，要「插件报上来的工具自动放行」开着；更早的，到 DSH「设置 → 大肥鱼 → 插件」的「她能用的工具」里加上 subagent、send_message、interrupt_agent。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把它藏着。都不是的，看看主会话的 preset 里有没有 subagent（standard 里有）。')
+    log('warn', '主会话里没有 subagent 这个工具，派不了活。到 DSH 侧栏「大肥鱼 → 插件」（dsh-fish 1.4.6 和更早的在「设置」里）的「她能用的工具」里加上 subagent、send_message、interrupt_agent；那里的「插件报上来的工具自动放行」开着也要加 subagent，派活的工具谁报它都不自动放。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把它藏着。都不是的，看看主会话的 preset 里有没有 subagent（standard 里有）。')
   }
 
   // 宿主里定时器抛错会让整个 DSH 退出，所以包住；卸载时清掉

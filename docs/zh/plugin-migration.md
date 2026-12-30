@@ -109,7 +109,7 @@ node tools/profile-check.mjs --profile <你的 profile> --dsh-version <你的 DS
 | 补丁中启用但找不到安装副本 | 对照全局和当前 profile 的补丁。停用旧入口或给目标 profile 补装，别在另一个 profile 重复安装 |
 | 仅安装 | 核对 profile 的 `dsh.profile.bundles` 里有没有它。0.3.0 以前的桥核对手写的 insert |
 | 宿主版本不在范围内 | 先确认更新的是这个 profile 的实际副本。优先使用支持该宿主的包，保留上一套可用版本 |
-| 她说用不了某个工具 | 本体 1.4.7 起，自家插件带来的工具她直接能用，设置页列着谁报了哪些。更早的本体，或者关了这一项，要在工具设置里手填：压缩要 `compress`、`search_context`、`decompress`，发消息要 `im_send`。保留原名单 |
+| 她说用不了某个工具 | 到本体设置页「她能用的工具」里打开「插件报上来的工具自动放行」（缺省是关的），那里列着谁报了哪些。没有这个开关的本体（1.4.6 和更早），或者不想打开的，在同一处手填：压缩要 `compress`、`search_context`、`decompress`，发消息要 `im_send`。保留原名单 |
 | 进了新家或桥没有工具 | 暂停写入，对照上表的根和主会话编号。确认是约定的那一条会话，核对首次唤醒和第一条用户消息 |
 | 心跳正常却没记账 | 分别查账本 `plugin/heartbeat.json` 和桥 `local-bridge.status.json` 的 `ledger.state`、`ledger.reason`。遇到 `owner-mismatch` 先找原身份和原账本。卸掉桥后仍可用身份中唯一的主人 QQ 核对旧账本 |
 | 群聊时看不到私聊旧图 | 等只有主人在场的轮次再读。[图片边界](bridge/gate-and-ledger.md)仍然生效 |

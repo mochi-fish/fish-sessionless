@@ -126,7 +126,7 @@ const se = l['session/event'][0]
 se({ id: 'session-main' }, { type: 'turn/start' })
 const asm3 = await l['system-prompt/assemble'][0](null, { agent: mainAgent }, async () => base())
 ok((asm3.sections.find((s) => s.name === 'local-bridge:qq-reach')?.text ?? '').includes('im_send 发到兔的私聊'), 'n) 这一轮的处境讲的是用 im_send')
-// 第 71 条：中间多出一段（去找主人那一轮），im、life 的字和 order 都不动，DSH 就不会把它们原样重发一遍
+// 第 73 条：中间多出一段（去找主人那一轮），im、life 的字和 order 都不动，DSH 就不会把它们原样重发一遍
 const orderIn = (a, name) => a.sections.find((s) => s.name === name)?.order
 const stay = ['local-bridge:im', 'local-bridge:life']
 ok(stay.every((n) => orderIn(asm, n) === orderIn(asm3, n) && asm.sections.find((s) => s.name === n).text === asm3.sections.find((s) => s.name === n).text), 'n2) 多了一段处境，路由说明和「以前的日子」的字和位置都不变')

@@ -103,7 +103,7 @@ DSH 插件怎么挑、怎么搭，看[选插件](docs/zh/plugins.md)。库、命
 | [`packages/audience`](packages/audience/) | ✅ 已就绪 | npm [`@mochi-fish/audience`](packages/audience/package.json) · 受众与工具门纯函数核心：只升不降的轮次受众归约、参数级路径与同聊天媒体边界（图名表只收结构化附件）、先经 DNS 解析 A/AAAA 再判公网的 `url-public` 检查与 `qq` 操作行（规范键 `'owner'` 兼容旧别名） |
 | [`packages/fish-ledger`](packages/fish-ledger/) | ✅ 已就绪 | npm [`@mochi-fish/fish-ledger`](packages/fish-ledger/package.json)（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`） · DSH 记账与受众把门插件（没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根）：异步写入无原文证据账与每日用量，挂接 `P1` 工具门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 后置过滤 |
 | [`packages/fish-bridge`](packages/fish-bridge/) | ✅ 已就绪 | npm [`@mochi-fish/fish-bridge`](packages/fish-bridge/package.json) · DSH 插件「桥」：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包；功能开关全部缺省关（她专属的那些连工具名一起藏）。源是片段，发的是拼好的单文件（[ADR 0014](docs/adr/0014-bridge-source-as-slices.md)） |
-| [`packages/fish-telegram`](packages/fish-telegram/) | ✅ 已就绪 | npm [`@mochi-fish/fish-telegram`](packages/fish-telegram/package.json) · Telegram 私聊与白名单群，支持话题、引用、照片和动态贴纸。在 DSH 的 Telegram 设置页配对。 |
+| [`packages/fish-telegram`](packages/fish-telegram/) | ✅ 已就绪 | npm [`@mochi-fish/fish-telegram`](packages/fish-telegram/package.json) · Telegram 私聊与白名单群，支持话题、引用、照片和动态贴纸。在 DSH 侧栏的「大肥鱼 → Telegram」里配对。 |
 | [`fish-live`](https://github.com/mochi-fish/fish-live) | ✅ 已就绪（单独的仓库） | npm [`@mochi-fish/fish-live`](https://www.npmjs.com/package/@mochi-fish/fish-live) · 直播：收 B 站弹幕、排队念出来、给 OBS 用的舞台页（可配 Live2D）、本机控制台，能一边播一边玩 Minecraft 或 RimWorld |
 | [`packages/fish-subagent`](packages/fish-subagent/) | 🧪 新做的 | npm [`@mochi-fish/fish-subagent`](packages/fish-subagent/package.json) · 让她安全地用 DSH 自带的 subagent：分出去的只能看，带回来的写明是转述，别人的话引起的那几轮派不了活 |
 | [`packages/fish-skills`](packages/fish-skills/) | 🧪 新做的 | npm [`@mochi-fish/fish-skills`](packages/fish-skills/package.json) · 让她自己写小技能，主人点头后才启用：她的会话里没点过头的看不见，点过头的只认点头那一刻的内容。你自己的会话里，原来就有的技能照常用 |
@@ -114,6 +114,7 @@ DSH 插件怎么挑、怎么搭，看[选插件](docs/zh/plugins.md)。库、命
 | [`evals/recall-eval`](evals/recall-eval/) | ✅ 已就绪 | 基于合成事件流与合成日记的回忆命中评测尺子 |
 | [`evals/speed`](evals/speed/README.md) | ✅ 已就绪 | 跑分：每一轮多等多久、翻旧话准不准、有没有漏给别人。`node evals/speed/run.mjs`，一两分钟，能存下来和以前比 |
 | [`evals/memory-bench`](evals/memory-bench/README.md) | ✅ 已就绪 | 记性评测：问一句，该翻到的旧话在不在前几条里。自编中文题随仓库带着，也能跑 LoCoMo、BEAM、PerLTQA、LongMemEval，和 dsh-fish、trillion-context、MEMTLE 比。`node evals/memory-bench/run.mjs`，几秒 |
+| [`evals/whole-exam`](evals/whole-exam/README.md) | 🧪 新做的 | 整套记性考试：插件全装上，陪她过六天编出来的日子，第七天考四十八道题，和光 DSH、只装 dsh-fish 比。缺省用假模型走一遍，不花钱，顺便估真跑要多少钱；接真模型有花钱的顶 |
 | [`recorder/`](recorder/README.md) | ✅ 已就绪 | npm `@mochi-fish/onebot-recorder`（命令 `onebot-recorder`、`onebot-recorder-dump`）· `v0.1.0` OneBot 全量原始帧与媒体归档录制器（独立第二 WebSocket 客户端，媒体按 SHA-256 去重，不含任何第三方协议定义） |
 | [`deploy/linux-docker/`](deploy/linux-docker/README.md) | 🧪 参考部署 | Linux + Docker 从零起一只：DSH 宿主、固定转发、出网代理三个容器，加一个单独起的 OneBot；建镜像、备包、放配置、升级、退回、急停、巡检都有脚本。这套版本组合还没在真的 Docker 宿主上整套起过 |
 

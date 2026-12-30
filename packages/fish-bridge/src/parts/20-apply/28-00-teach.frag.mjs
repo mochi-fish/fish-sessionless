@@ -387,7 +387,7 @@
       schema: { type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } },
       render: (_args, value) => [{ type: 'text', text: String(value?.message ?? '') }],
     },
-    async execute(args) {
+    async execute(args, exec) {
       const id = typeof args?.id === 'string' ? args.id.trim() : ''
       const pick0 = typeof args?.pick === 'string' ? args.pick.trim() : ''
       const pick = pick0 === TEACH_PICK_LEGACY ? 'owner' : pick0 // 旧写法
@@ -437,12 +437,17 @@
         // 「[戳一戳]」跟 im_send 一样是戳回去，不是一句话
         const r = TEACH_POKE_RE.test(text)
           ? { ...(await pokeBack(it.address)), sentParts: 1, said: '[戳一戳]' }
-          : await imDeliver({ address: it.address, m: c.m, channel: c.channel, text, sessionId: it.session, replier: pick !== 'owner', reach: false, teachId: it.id })
+          : await imDeliver({ address: it.address, m: c.m, channel: c.channel, text, sessionId: it.session, replier: pick !== 'owner', reach: false, teachId: it.id, signal: exec?.signal })
+        // 中途被停下的要抛出去，她才看得到到了哪儿（和 im_send 一样）
+        const back = (ok, message) => {
+          if (exec?.signal?.aborted) throw new DOMException(message, 'AbortError')
+          return { ok, message }
+        }
         if (!r.ok && r.sentParts === 0) {
           it.state = 'asked'
           status.teach.failed += 1
           saveTeach()
-          return { ok: false, message: `${String(r.message).replace(/。$/, '')}。${it.id} 还等你选` }
+          return back(false, `${String(r.message).replace(/。$/, '')}。${it.id} 还等你选`)
         }
         if (TEACH_POKE_RE.test(text) && r.ok !== true) {
           it.state = 'asked'
@@ -450,7 +455,7 @@
           return { ok: false, message: `${r.message ?? '没戳成'}。${it.id} 还等你选` }
         }
         const more = settle({ sentText: r.said, sentAt: Date.now(), replierUsed: r.replierUsed === true, ...(r.ok ? {} : { error: r.message }) })
-        return { ok: r.ok, message: `${r.message}${more}` }
+        return back(r.ok, `${r.message}${more}`)
       } finally {
         teachBusy.delete(it.id)
       }
@@ -599,7 +604,9 @@
   // - refused：QQ 那头回了 retcode，明确说没发成（文案里带超时的不算，那头可能已经发出去了）。
   // - unknown：超时、发出去之后断线、传输出错、认不出的。
   // 别的渠道（我的世界、尖塔、claude:desk）照旧都算没发出去
+  const IM_STOPPED = '这一轮被停下了'
   const imSendOutcome = (channelName, err) => {
+    if (err?.message === IM_STOPPED) return 'notsent' // 这边自己停的：下一条根本没交出去
     if (channelName === 'telegram') return err?.code >= 400 && err.code < 500 ? 'refused' : 'unknown'
     if (channelName !== 'qq') return 'notsent'
     const msg = String(err?.message ?? err)
@@ -617,8 +624,15 @@
       : address === 'claude:desk' ? 'Claude 的 desk' : address.startsWith('mc:') ? '我的世界' : address.startsWith('vrc:') ? 'VRChat 头顶' : ''
     return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS || address === 'telegram:owner' ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
   }
+  /** 两条之间歇一下；这一轮被停下了就不歇了*/
+  const imGap = (ms, signal) => new Promise((resolve) => {
+    const end = () => { clearTimeout(timer); signal?.removeEventListener('abort', end); resolve() }
+    const timer = setTimeout(end, ms)
+    if (signal?.aborted) end()
+    else signal?.addEventListener('abort', end, { once: true })
+  })
   /** 真发出去。结果的 outcome：sent / notsent / refused / unknown（第 47 条）*/
-  const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined }) => {
+  const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined, signal = undefined }) => {
     // 第 13 条：她在开头写「润：」的那一条才交给回复器；其余照她写的发。主人的那句不交
     const optIn = m[1] !== 'telegram' && replier && REPLIER_OPT_IN_RE.test(text)
     const plain = optIn ? text.replace(REPLIER_OPT_IN_RE, '').trim() : text
@@ -627,12 +641,17 @@
     const replied = replier ? await replierSay(address, group?.[1], plain, optIn) : {}
     const said = replied.text ?? plain
     // 第 15 条：QQ 上她的换行、一段太长的句末，拆成几条依次发；回复器那一句本来就短，不拆
-    const parts = m[1] === 'qq' && replied.text === undefined ? splitForChat(said) : [said]
+    // Telegram 一条装不下的由它那边拆（长度怎么算是它的事），发到第几条照样在这里记
+    const parts = m[1] === 'qq' && replied.text === undefined ? splitForChat(said) : channel.split?.(said) ?? [said]
     let sentParts = 0
+    // Telegram：同一个聊天前一句（可能在等限流、可能分了几条）发完才轮到这一句
+    const turnDone = await channel.turn?.(m[2])
     try {
       for (const [i, part] of parts.entries()) {
-        if (i > 0) await new Promise((r) => setTimeout(r, splitGap(part)))
-        const sentIds = await (i === 0 && replyTo !== undefined ? channel.send(m[2], part, { replyTo }) : channel.send(m[2], part))
+        if (i > 0) await imGap(splitGap(part), signal)
+        // 主人按了停、宿主要关了：已经交出去的收不回来，没交的到这儿为止
+        if (signal?.aborted) throw new Error(IM_STOPPED)
+        const sentIds = await channel.send(m[2], part, { replyTo: i === 0 ? replyTo : undefined, signal })
         sentParts += 1
         try { ledgerDelivered({ address, text: part, i, of: parts.length, ids: sentIds, sessionId, callId, teachId, replierUsed: replied.text !== undefined }) } catch { /* 第 49 条：记不上只计数*/ }
         try { factRealtimeOutbound({ address, text: part, ids: sentIds, channel }) } catch { /* ignore*/ }
@@ -642,21 +661,31 @@
       const why = String(err?.message ?? err)
       const outcome = imSendOutcome(m[1], err)
       try { ledgerDeliveryEnd({ address, outcome, sentParts, of: parts.length, sessionId, callId, teachId }) } catch { /* 第 49 条：记不上只计数*/ }
-      if (m[1] === 'telegram' && outcome === 'unknown') return { ok: false, outcome, sentParts, message: '不能确认 Telegram 是否已收到，请勿重复发送。' }
+      if (sentParts > 0 && outcome !== 'unknown') handedHook.part({ callId, i: sentParts - 1, of: parts.length, replierUsed: replied.text !== undefined, exact: true }) // 第 71 条
+      // Telegram 的一条能装几千字，被停下的停在第几条她也料不到：说清没发的从哪一句开始
+      const next = m[1] === 'telegram' || why === IM_STOPPED ? parts[sentParts + (outcome === 'unknown' ? 1 : 0)] : undefined
+      const from = next !== undefined ? `没发的从「${[...next.replace(/\s+/g, ' ')].slice(0, 20).join('')}」开始。` : ''
       if (outcome !== 'unknown') {
         if (sentParts === 0) return { ok: false, outcome, sentParts, message: `没发出去：${why}` }
-        return { ok: false, outcome, sentParts, said, message: `只发出去前 ${sentParts} 条，后面没发出去：${why}` }
+        return { ok: false, outcome, sentParts, said, message: `只发出去前 ${sentParts} 条，后面没发出去：${why}${from !== '' ? `。${from}` : ''}` }
       }
       // 第 47 条：不知道到没到。不自动重发、不挡同样的话：照实说，叫她先翻一下那个聊天。拆句时说清前几条发出去了、第几条不知道、后面几条没发。
       // note 是给教学模式便条用的同一句（便条跟着下一条消息进她的会话，不写工具名，说法同第 40 条）
       const rest = parts.length - sentParts - 1
       const after = rest > 0 ? `，后面 ${rest} 条没发` : ''
       const head = parts.length === 1 ? '不知道这句到没到' : sentParts === 0 ? `第 1 条不知道到没到${after}` : `前 ${sentParts} 条发出去了；第 ${sentParts + 1} 条不知道到没到${after}`
+      // Telegram 没有聊天记录可翻，只能照实说可能丢了
+      if (m[1] === 'telegram') {
+        const message = `${head}（${why}）。对方可能没收到，也可能已经收到了，请勿照原样重复发送，可以问一声对方收到没有。${from}`
+        return { ok: false, outcome, sentParts, ...(sentParts > 0 ? { said } : {}), message }
+      }
       return {
         ok: false, outcome, sentParts, ...(sentParts > 0 ? { said } : {}),
         message: `${head}（${why}）。可能已经发出去了：先用 ${QQ_HISTORY_TOOL} 翻一下 ${address} 最近几条，再决定要不要重发。`,
         note: `${head}（${why}），可以翻一下那个聊天的记录看看。`,
       }
+    } finally {
+      turnDone?.()
     }
     if (reach) {
       const r = reaching.get(sessionId)

@@ -63,16 +63,17 @@
       if (routerOn && typeof ask?.add === 'function' && FISH_CONFIG.sameSession(ask.sessionId, mainSessionId())) ask.add(name, peerNames())
     } catch { /* 答不上就当没答，别连累问的那边 */ }
   })
-  // 1.4.6 和更早的 dsh-fish 不会来问，新的关了「自动放行」也不问，要人把名字写进它的名单。没写的话她收得到话、回不了，看不出为什么
+  // 1.4.6 和更早的 dsh-fish 不会来问；新的「自动放行」缺省是关的，要人打开，或者把名字写进它的名单。都没做的话她收得到话、回不了，看不出为什么
   const peerCheck = () => {
-    if (peer.asked || status.fishTools !== undefined || !existsSync(dirname(FISH_LIB))) return // 说过了；没装 dsh-fish 就没人收窄
+    if (status.fishTools !== undefined || !existsSync(dirname(FISH_LIB))) return // 说过了；没装 dsh-fish 就没人收窄
     let version = ''
     try { version = String(JSON.parse(readFileSync(join(dirname(FISH_LIB), 'package.json'), 'utf8')).version ?? '') } catch { /* 认不出版本，照没人问过算 */ }
     const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number)
     const asks = v !== undefined && (v[0] - 1 || v[1] - 4 || v[2] - 6) > 0
     let cfg = {} // 没有这个文件就是全按缺省：收窄开着，名单是空的
     try { cfg = JSON.parse(readFileSync(join(FISH_STATE_ROOT, 'config.json'), 'utf8')) } catch (err) { if (err?.code !== 'ENOENT') return }
-    if (asks && cfg?.tools?.fromPlugins !== false) return // 新的会问，只是还没轮到
+    // 明确打开了才算会放行。新的开着设置页时不管开关都来问一遍（列给人看），所以问过不能当成放行了
+    if (asks ? cfg?.tools?.fromPlugins === true : peer.asked) return
     if (cfg?.tools?.restrict === false) return
     const allow = Array.isArray(cfg?.tools?.allow) ? cfg.tools.allow : []
     const missing = peerNames().filter((n) => !allow.includes(n))
@@ -80,5 +81,5 @@
     status.fishTools = { missing }
     writeStatus()
     const why = asks ? 'dsh-fish 设置里「插件报上来的工具自动放行」关着' : `dsh-fish${version === '' ? '' : ` ${version}`} 太老，不会自己来问桥有哪些工具`
-    tell(`她回不了 QQ、Telegram 的话：${why}，它的名单里又没有 ${IM_SEND}。${asks ? '打开它' : '更新 dsh-fish'}；或者到「设置 → 大肥鱼 → 插件」的「她能用的工具」加上：${missing.join('、')}`)
+    tell(`她回不了 QQ、Telegram 的话：${why}，它的名单里又没有 ${IM_SEND}。${asks ? '打开它' : '更新 dsh-fish，再打开它的「插件报上来的工具自动放行」（缺省是关的）'}；或者到${asks ? '侧栏「大肥鱼 → 插件」' : '「设置 → 大肥鱼 → 插件」'}的「她能用的工具」加上：${missing.join('、')}`)
   }

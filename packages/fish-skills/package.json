@@ -1,6 +1,6 @@
 {
   "name": "@mochi-fish/fish-skills",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "让大肥鱼自己写小技能，主人点头后才启用：没点过头的她看不见，点过头的只认点头那一刻的内容。别的会话照常用自己的技能。",
   "keywords": [
     "dsh",

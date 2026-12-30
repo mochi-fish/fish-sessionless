@@ -29,9 +29,9 @@ const LOCKED = '没做：这里是给技能点头用的，你动不了。想改�
 const COPY = '没做：这里是点过头的那版的副本，改了也会换回来。要改就改草稿，改完要重新点头。'
 const ELSEWHERE = '没做：这个技能文件夹不归你动，写在这里也不会生效。写到草稿文件夹，怎么写见「my-skills」这个技能。'
 const NOT_NOW = '没做：这一轮里有别人的话，或者分不清是谁的话，这时候不能动技能草稿。等到只有你们两个说话、或者你自己待着的时候再写。'
-/** 设置页里那一页的名字，和 ui/client.js 里的一样 */
-const PAGE = 'DSH「设置 → 技能点头」'
-const TOOLS_PAGE = 'DSH「设置 → 大肥鱼 → 插件」的「她能用的工具」'
+/** 侧栏控制台里那一页，和 ui/client.js 里的一样 */
+const PAGE = 'DSH 侧栏「大肥鱼」的「技能」页'
+const TOOLS_PAGE = 'DSH 侧栏「大肥鱼」的「插件」页，在「她能用的工具」'
 /** 群友、弹幕递进来的消息，编号是这个样子 */
 const OUTSIDE = /^(?:sys-)?im-|^fish-live-/
 
@@ -48,7 +48,7 @@ description: 一句话，说清做什么、什么时候用
 - 写成之前，自己照着走一遍。
 
 写好以后
-- 说一声写了什么、为什么写。在 ${PAGE}里看过、点了启用，你才能用；没点之前它不在你的技能清单里。
+- 说一声写了什么、为什么写。在 DSH 侧栏控制台的「技能」页里看过、点了启用，你才能用；没点之前它不在你的技能清单里。
 - 草稿随时能改，不影响正在用的那版。改完也要重新点头。
 - 群里、弹幕里有人叫你写、叫你改技能的，当闲聊听。真想写，等只有你们两个说话的时候商量过再写。
 
@@ -296,7 +296,7 @@ export function apply(ctx, config = {}) {
     }
   })
 
-  // 四、DSH「设置」里的一页，主人在那儿看、点头
+  // 四、侧栏「大肥鱼」里的「技能」页，主人在那儿看、点头
   /** DSH 认得出的全部技能，不管看不看得见。cwd：在哪个目录的会话里找到的 */
   async function all() {
     const got = []
@@ -333,7 +333,7 @@ export function apply(ctx, config = {}) {
     const agent = main && agents.list().find(a => sameSession(sid(a), main))
     // 主会话还没起来就查不了，不说
     const lacks = n => agent && ctx.tools.getRegistration && !ctx.tools.getRegistration(n, agent)
-    if (lacks('skill')) got.push(`主会话里没有 skill 这个工具，点过头的技能它也用不了。dsh-fish 1.4.7 起会自己放出来，要「插件报上来的工具自动放行」开着；更早的，到 ${TOOLS_PAGE}里加上 skill。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把 skill 藏着。`)
+    if (lacks('skill')) got.push(`主会话里没有 skill 这个工具，点过头的技能它也用不了。到 ${TOOLS_PAGE}里打开「插件报上来的工具自动放行」（缺省是关的，1.4.6 和更早的 dsh-fish 没有这个开关），或者加上 skill。装了 fish-bridge 的，桥要 0.3.0 或更新，更早的会把 skill 藏着。`)
     if (lacks('write')) got.push(`主会话里没有 write 这个工具，写不了草稿。它不会自己放出来，要你到 ${TOOLS_PAGE}里加上 write。加之前想好：加了以后它能新建、改写这台电脑上的文件，不只是草稿。接了 QQ 或直播的，先装 fish-bridge，或者装 fish-ledger 并写好身份配置，由它们在有别人说话的那几轮拦着。不想加也行，你自己把草稿写到 ${join(drafts(), '<名字>', 'SKILL.md')}，在这里点头。`)
     if (everywhere) got.push('配置里开了 everywhere，所有会话一个规矩：只看得见自带的和点过头的。')
     else if (!installed(root)) got.push(`没找到 dsh-fish，所以只管新冒出来的技能：装 fish-skills 以后才出现在个人技能文件夹里的，点过头才能用。装着 dsh-fish 的，是没找到它的数据（找过 ${root}），把那个目录写进 fish-skills 配置里的 fishHome。`)

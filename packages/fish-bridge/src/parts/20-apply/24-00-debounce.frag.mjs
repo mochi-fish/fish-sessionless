@@ -71,12 +71,15 @@
       dbDone.delete(k)
     }
   }
-  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored', 'tg']
+  const DB_ITEM_KEYS = ['at', 'via', 'chatId', 'text', 'role', 'nickname', 'look', 'qOthers', 'quotes', 'gid', 'seq', 'mid', 'who', 'mention', 'ledger', 'restored', 'batches', 'tg']
   const dbItemOut = (it) => Object.fromEntries(DB_ITEM_KEYS.map((k) => [k, it[k] ?? null]))
   /** 攒着的、正在送的整份写进待送文件（先写临时文件再改名）；都没有了就删掉。停了以后不再碰它（停的那一刻写过最后一次）*/
   const dbSave = (force = false) => {
     if (dbStopped && !force) return
-    const list = [...[...dbSending.values()].map((s) => s.batch), ...dbOpen.values()].sort((a, b) => (a.items[0]?.at ?? 0) - (b.items[0]?.at ?? 0))
+    // 第 72 条补上来的不进这个文件：没送到的话下次再从 QQ 的记录里翻，还算主人说的；写进来就只能按别人的话补送了
+    const list = [...[...dbSending.values()].map((s) => s.batch), ...dbOpen.values()]
+      .map((b) => ({ ...b, items: b.items.filter((it) => typeof it.missed !== 'string') })).filter((b) => b.items.length > 0)
+      .sort((a, b) => a.items[0].at - b.items[0].at)
     try {
       if (list.length === 0) rmSync(DEBOUNCE_PENDING_FILE, { force: true })
       else {
@@ -168,8 +171,9 @@
   }
   /** 攒下一条：攒下了返回 true（调用方到此为止）；关着、停了、出错返回 false（调用方照原来往下走）*/
   const dbHold = (inst, a) => {
-    if (dbStopped || !routerOn) return false
     const chatId = String(a?.chatId ?? '')
+    if (missedHook.collect(() => dbItemOf(inst, a, chatId))) return true // 第 72 条
+    if (dbStopped || !routerOn) return false
     if (!dbChatOk('qq', chatId)) return false
     const cfg = debounceConfig()
     Object.assign(status.debounce, { ms: cfg.ms, maxMs: cfg.maxMs, config: cfg.from })
@@ -228,24 +232,27 @@
     Object.assign(status.debounce, { ms: cfg.ms, maxMs: cfg.maxMs, config: cfg.from })
     return dbPut('telegram', chatId, cfg, it)
   }
-  /** 放进这个聊天的那一批，存盘，排定时器*/
-  const dbPut = (channel, chatId, cfg, it) => {
+  /** 放进这个聊天的那一批，存盘，排定时器。一次给几条的是第 72 条补上来的，标的是发的时间：排在正攒着的前面，等多久从现在算*/
+  const dbPut = (channel, chatId, cfg, ...its) => {
     const key = dbKeyOf(channel, chatId)
+    const missed = typeof its[0].missed === 'string'
+    const came = missed ? Date.now() : its[0].at
     // 重启前留下的那一批还在等补送：先送它（排在前面），这一条另起一批，免得新来的话跟着它按别人的话算
     if (dbOpen.get(key)?.restoredOnly === true) void dbFlush(key, 'recovered')
     let b = dbOpen.get(key)
     if (b === undefined) {
-      b = { id: `${dbTag}-${++dbSeq}`, key, channel, chat: chatId, capFrom: it.at, lastAt: it.at, notBefore: 0, items: [], timer: null, retries: 0, restoredOnly: false }
+      b = { id: `${dbTag}-${++dbSeq}`, key, channel, chat: chatId, capFrom: came, lastAt: came, notBefore: 0, items: [], timer: null, retries: 0, restoredOnly: false }
       dbOpen.set(key, b)
     }
     // 上一次没送成、还在等重试（Telegram 没有原路可退，会走到这里）：有新话来就按新话的窗口再送
-    if (b.retries > 0 && b.notBefore > it.at) Object.assign(b, { notBefore: 0, capFrom: it.at })
-    b.items.push(it)
-    b.lastAt = it.at
-    status.debounce.held += 1
+    if (b.retries > 0 && b.notBefore > came) Object.assign(b, { notBefore: 0, capFrom: came })
+    const first = missed ? b.items.findIndex((it) => !it.restored) : -1 // 重启前留下的还是最前
+    b.items.splice(first < 0 ? b.items.length : first, 0, ...its)
+    b.lastAt = came
+    status.debounce.held += its.length
     // 下面出什么错这一条都已经在批里了（定时器没排上的话下一条、route 外面那层、停的时候都会带上它），照样答「攒下了」
     try {
-      dbLedgerIn(it, channel)
+      for (const it of its) dbLedgerIn(it, channel)
       dbSave()
       if (!(cfg.ms > 0)) void dbFlush(key, 'order')
       // 满了 100 条或 6 万字：当场从「攒着的」里拿走去送（不等定时器，免得紧跟着来的那一条又挤进这一批、超过上限）
@@ -272,11 +279,17 @@
     if (restored === 0) return []
     return [restored === n ? `（这 ${n} 条是重启之前收到的，那时没来得及给你，现在补上；每条标的是收到的时间。）` : `（前 ${restored} 条是重启之前收到的，那时没来得及给你，现在一起补上；每条标的是收到的时间。）`]
   }
-  /** 不止一条（或者有重启前留下的）时给她看的正文：信封后面第一行说几条、谁叫的她，再按先后排*/
+  /** 第 72 条补上来的是哪几条；missed 里另写着没带上的*/
+  const dbMissedHead = (items) => {
+    const at = items.flatMap((it, i) => (typeof it.missed === 'string' ? [i + 1] : []))
+    if (at.length === 0) return []
+    return [`（${at.length === items.length ? `这 ${at.length} 条` : `第 ${at.join('、')} 条`}是 DSH 没开着的时候发来的，刚从 QQ 的聊天记录里补上；标的是发的时间。${items.map((it) => it.missed ?? '').join('')}）`]
+  }
+  /** 不止一条（或者有重启前留下的、补上来的）时给她看的正文：信封后面第一行说几条、谁叫的她，再按先后排*/
   const dbMergedText = (b, items, segs) => {
     const n = items.length
     const group = b.chat.startsWith('group:')
-    const head = dbRestoredHead(items)
+    const head = [...dbRestoredHead(items), ...dbMissedHead(items)]
     if (group) {
       const callers = items.slice(0, DEBOUNCE_CALLERS_MAX).map((it) => `${dbClock(it.at)} ${it.who ?? '群里有人'}${it.mention ? '（@ 你）' : ''}`)
       const more = n > DEBOUNCE_CALLERS_MAX ? `……一共 ${n} 条` : ''
@@ -286,7 +299,7 @@
     }
     const body = []
     items.forEach((it, i) => {
-      body.push(`${group ? '叫你的' : ''}第 ${i + 1} 条（${dbClock(it.at)}）：`)
+      body.push(`${group ? '叫你的' : ''}第 ${i + 1} 条（${typeof it.missed === 'string' ? handedWhen(it.at) : dbClock(it.at)}）：`)
       body.push(it.text)
       if (segs[i].some((l) => !l.self)) body.push(`这一条之前大家在聊的：\n${groupBlock(segs[i])}`)
     })
@@ -377,7 +390,7 @@
     const nick = [...items].reverse().find((it) => it.via === 'dispatch' && typeof it.nickname === 'string')?.nickname
     const label = items.every((it) => it.via === 'steer') ? qqChatLabel(b.chat) : qqChatLabel(b.chat, nick)
     let text
-    if (n === 1 && !items[0].restored) text = segs[0].some((l) => !l.self) ? `${items[0].text}\n被叫到之前大家在聊的：\n${groupBlock(segs[0])}` : items[0].text
+    if (n === 1 && !items[0].restored && typeof items[0].missed !== 'string') text = segs[0].some((l) => !l.self) ? `${items[0].text}\n被叫到之前大家在聊的：\n${groupBlock(segs[0])}` : items[0].text
     else text = dbMergedText(b, items, segs)
     const done = () => {
       const got = seqs.filter((s) => s !== null)
@@ -403,13 +416,13 @@
    * 送不进去、又有重启前留下的：过一会儿再试（这个聊天这时又攒了新的，就并到前面）。等的工夫一次比一次长（3 个 ms 起翻倍，最长 10 分钟），
    * 等着重试的这一批不再让 dsh-fish、主动搭话、夜里、聊完那一下答忙（holding），免得一批送不进去的把她别的几轮一直压着
 */
+  const dbRetryWait = (cfg, retries) => Math.min(DEBOUNCE_RETRY_MAX_MS, Math.max(1_000, 3 * (cfg.ms > 0 ? cfg.ms : DEBOUNCE_MS)) * 2 ** Math.min(retries - 1, 20))
   const dbRetry = (b) => {
     status.debounce.retried += 1
     const cfg = debounceConfig()
     const now = Date.now()
     const retries = (b.retries ?? 0) + 1
-    const base = Math.max(1_000, 3 * (cfg.ms > 0 ? cfg.ms : DEBOUNCE_MS))
-    const wait = Math.min(DEBOUNCE_RETRY_MAX_MS, base * 2 ** Math.min(retries - 1, 20))
+    const wait = dbRetryWait(cfg, retries)
     const cur = dbOpen.get(b.key)
     if (cur === b) { Object.assign(b, { retries, notBefore: Math.max(b.notBefore, now + wait) }); dbArm(b, cfg); return }
     // 这个聊天这时又攒了新的：补的那几条排到它前面，跟着它按它自己的静默窗口送（新来的不陪着等重试；再送不进去时新来的各自退回原路）
@@ -429,7 +442,10 @@
     const d = status.debounce
     if (dbStopped) return 'failed' // 停了以后才排到的（前面那一批停的时候还在送）：不送了，待送文件里留着，下次起来送
     // 重启前留下的、同一个进程里旧的那一份桥停了以后已经送成的：不再送一遍
-    const done = b.items.filter((it) => it.restored && dbDone.has(dbFp(it)))
+    // 还有上一次断电前宿主已经收下、只差从待送文件里划掉的（第 71 条看宿主的会话记录认）；那几条没答完的话先接着答，排在这一批前面
+    if (b.items.some((it) => it.restored)) await handedHook.first()
+    if (dbStopped) return 'failed'
+    const done = b.items.filter((it) => it.restored && (dbDone.has(dbFp(it)) || handedHook.got(it.batches)))
     if (done.length > 0) {
       d.skippedDone += done.length
       b.items = b.items.filter((it) => !done.includes(it))
@@ -440,13 +456,14 @@
     let error = null
     try {
       built = await dbBuild(b)
-      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items, group: built.group, telegram: built.telegram, images: built.images })
+      routed = await routeNow({ channel: b.channel, chat: b.chat, label: built.label, text: built.text, role: built.role, him: built.him, others: built.others, look: built.look, quotes: built.quotes, debounced: built.items, group: built.group, telegram: built.telegram, images: built.images, batch: b.id })
     } catch (err) {
       error = err
     }
     if (routed) {
       b.routed = true
       dbMarkDone(b.items)
+      missedHook.done(b.items)
       try { built.done() } catch (err) { status.groups.lastError = `${new Date().toISOString()} ${String(err?.message ?? err).slice(0, 160)}` }
       d.batches += 1
       d.carried += b.items.length
@@ -560,6 +577,8 @@
       who: tg?.speakerName ?? null, mention: r.mention === true, ledger: str(r.ledger), restored: true, fallback: null, tg,
     }
   }
+  /** 起来以后等多久才补送：一个满窗口（max(ms, maxMs)，缺省 60 秒；关着时按缺省），刚起来时代理可能还没接好，最多等 2 分钟*/
+  const dbRestoreWait = ({ ms, maxMs }) => Math.min(DEBOUNCE_RESTORE_MAX_MS, ms > 0 ? Math.max(ms, maxMs) : DEBOUNCE_MAX_MS)
   /** 起来的时候：上次停的时候（或者断电前）还攒着、正在送的，读回来，等一个静默窗口再补送*/
   const dbRestore = () => {
     let raw
@@ -582,9 +601,7 @@
     }
     const now = Date.now()
     const cfg = debounceConfig()
-    // 等一个满窗口（max(ms, maxMs)，缺省 60 秒；关着时按缺省）再补送：刚起来时代理可能还没接好，最多等 2 分钟
-    const on = cfg.ms > 0
-    const wait = Math.min(DEBOUNCE_RESTORE_MAX_MS, Math.max(on ? cfg.ms : DEBOUNCE_MS, on ? cfg.maxMs : DEBOUNCE_MAX_MS))
+    const wait = dbRestoreWait(cfg)
     let dropped = 0
     for (const sb of list) {
       const chat = typeof sb?.chat === 'string' ? sb.chat : ''
@@ -594,7 +611,7 @@
       for (const r of sb.items) {
         const it = dbItemIn(r, chat, channel)
         if (it === null) dropped += 1
-        else items.push(it)
+        else items.push(Object.assign(it, { batches: [...(Array.isArray(r.batches) ? r.batches : []), sb.id] })) // 第 71 条
       }
       if (items.length === 0) continue
       const key = dbKeyOf(channel, chat)
