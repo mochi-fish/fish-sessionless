@@ -34,7 +34,8 @@ const chat = async (name, opts = {}) => {
       if (action !== 'get_friend_msg_history') return {}
       w.asked += 1
       w.lastAsk = params
-      if (w.fail) throw w.fail
+      const err = w.fails?.shift() ?? w.fail
+      if (err) throw err
       return { messages: w.history.slice(-params.count) }
     }
     const deliver = w.qq.sendToChat
@@ -275,6 +276,28 @@ for (const how of ['crash', 'quit']) {
   await sleep(2100)
   await w.boot()
   ok((await w.next(1)).includes('还没翻就关了的') && await quiet(w, 1), 'i10 再起来照样补上')
+}
+{
+  const slow = new Error('timed out after 8000ms')
+  const no = new Error('OneBot action failed (retcode 1200): 编的')
+  const real = globalThis.setTimeout
+  for (const [name, what, fails, asked, given] of [
+    ['no-reply', 'i11 四回都没回话，头一回说不行：还没到五回，接着翻', [slow, slow, slow, slow, no], 6, 1],
+    ['not-in-a-row', 'i12 说不行中间隔着一回没回话：重新数，接着翻', [no, no, no, no, slow, no], 7, 1],
+    ['says-no', 'i13 连着五回说不行：不再翻', [no, no, no, no, no], 5, 0],
+  ]) {
+    const w = await chat(name)
+    w.crash()
+    await sleep(1100)
+    w.away('关着时说的')
+    w.fails = [...fails]
+    globalThis.setTimeout = (fn, ms = 0, ...a) => real(fn, ms >= 1000 ? ms / 20 : ms, ...a) // 越等越久的那几回跑快一点
+    await w.boot()
+    await until(() => w.asked === asked && w.prompts.length === given, 8000)
+    await sleep(500)
+    globalThis.setTimeout = real
+    ok(w.asked === asked && count(w, '关着时说的') === given, `${what}（问了 ${w.asked} 回，给了 ${count(w, '关着时说的')} 次）`)
+  }
 }
 {
   const w = await chat('refused')

@@ -1,5 +1,5 @@
 // Telegram 一条装不下的回话：接上真的 fish-telegram 发送那一头（只有 Bot API 是假的），看拆成几条、断在半路怎么跟她说、会不会乱序。
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { listen } from '../../fish-telegram/index.mjs'
 import { BotError } from '../../fish-telegram/bot.mjs'
@@ -25,7 +25,9 @@ const call = async (method, body, signal) => {
 let link
 const dir = join(m.tmp, 'telegram')
 mkdirSync(dir)
-const running = listen({ bot: 10001, owner: OWNER, offset: 1 }, call, (a) => (link = attach(a)), stop.signal, dir)
+const STICKER = 'tg-sticker-0123456789abcdef'
+writeFileSync(join(dir, 'stickers.json'), JSON.stringify({ bot: 10001, owner: OWNER, refs: { [STICKER]: '编的贴纸' } }))
+const running = listen({ bot: 10001, owner: OWNER, offset: 1, operations: true }, call, (a) => (link = attach(a)), stop.signal, dir)
 while (link === undefined) await sleep(5)
 const send = m.registered.get('im_send')
 const say = (chat, text, more = {}, signal = undefined) => send.execute({ chat, text, ...more }, { agent: m.mainAgent, name: 'im_send', signal })
@@ -70,6 +72,38 @@ await Promise.all([say('telegram:owner', story), say('telegram:owner', '后来�
 all = take()
 ok(texts(all.filter((o) => o.chat_id === OWNER)).join('|') === [one, two, three, '后来的一句'].join('|'), 'i) 同一个聊天后来的不插到中间')
 ok(all.findIndex((o) => o.chat_id === -10003) < 2, 'j) 别的聊天不等这一串发完')
+
+// telegram 工具发图片：说明太长也分几条发，中途按停一样要说得清前几条到了、没发的从哪一句开始
+m.turn(1, '桌面上打的字', { kind: 'user', clientTimeZone: 'UTC' })
+const tool = (name, args, signal) => m.registered.get(name).execute(args, { agent: m.mainAgent, name, signal }).then(undefined, (e) => e)
+const photo = { method: 'sendPhoto', params: { chat_id: 'owner', photo: 'https://example.com/a.jpg', caption: story } }
+const stopAt = async (n, go) => {
+  const ac = new AbortController()
+  const p = go(ac.signal)
+  while (outs.length < n) await sleep(1)
+  ac.abort()
+  return { r: await p, all: take() }
+}
+{
+  const { r, all } = await stopAt(2, (signal) => tool('telegram', photo, signal))
+  const rest = story.slice(all[0].caption.length + (all[1].text?.length ?? 0))
+  ok(all.length === 2 && r.name === 'AbortError' && /前 2 条已经发出（第一条带着文件）/.test(r.message) && r.message.includes(`从「${rest.slice(0, 20)}」开始`), `l) 图片的长说明发到第二条时按停：后面的不发，到了哪儿也留得住（${r.message}）`)
+}
+{
+  const { r, all } = await stopAt(1, (signal) => tool('telegram', { method: 'sendMessage', params: { chat_id: 'owner', text: '一句' } }, signal))
+  ok(all.length === 1 && r.name === 'AbortError' && r.message.includes('message_id'), 'm) 只有一条、发着时按停：回来的结果照样给她')
+  const calm = await tool('telegram', { method: 'getMe' }, new AbortController().signal)
+  ok(calm.ok === true && calm.name === undefined, 'n) 没人按停：照常交回结果')
+}
+{
+  const sticker = (signal) => tool('qqbot_send_file', { file_path: STICKER, chat: 'telegram:owner' }, signal)
+  const { r, all } = await stopAt(1, sticker)
+  ok(all[0].sticker === '编的贴纸' && r.name === 'AbortError' && r.message === '已发出 Telegram 贴纸。', 'o) 贴纸发着时按停：发出去了就说发出去了')
+  const ac = new AbortController()
+  ac.abort()
+  const late = await sticker(ac.signal)
+  ok(take().length === 0 && late.name === 'AbortError' && late.message === '没发出去：这一轮被停下了', `p) 还没轮到发就停了：说没发出去，不说成贴纸不对（${late.message}）`)
+}
 
 // 更早的 fish-telegram 没有 split 和 turn
 stop.abort()

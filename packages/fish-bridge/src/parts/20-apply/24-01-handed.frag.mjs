@@ -15,6 +15,8 @@
   const handedSeen = new Set() // 这一轮里进了她眼前的
   const handedIn = new Set() // 这次起来以后交进去了的
   const handedBatches = new Set() // 宿主已经收下、待送文件里还没来得及划掉的那几批（第 55 条）
+  const handedWas = new Map() // 接着答的这一次还不知道宿主收没收下：编号 → 那几条原来的样子
+  const handedRefused = new Map() // 接着答时宿主没收下过的聊天 → 连着几次
   status.handed = { waiting: 0, recovered: 0, gaveUp: 0, lastError: '' }
   const handedErr = (what, err) => { status.handed.lastError = `${new Date().toISOString()} ${what}：${String(err?.message ?? err).slice(0, 160)}`; statusDirty = true }
   /** 每次现读现写：桥被重新载入时，旧的那一份可能还在把一句话的后几段发完*/
@@ -51,13 +53,26 @@
     add: (requestId, again, batch) => {
       const j = handedRead()
       if (again === undefined) j.list.push({ id: requestId, tries: 0, ...(batch === undefined ? {} : { batch }) })
-      else for (const e of j.list) if (again.ids.includes(e.id)) Object.assign(e, { tries: e.tries + 1, via: requestId })
+      else {
+        // 先记上这一次再送：送到一半就崩了的也算叫过
+        const mine = j.list.filter((e) => again.ids.includes(e.id))
+        handedWas.set(requestId, mine.map((e) => ({ ...e })))
+        for (const e of mine) Object.assign(e, { tries: e.tries + 1, via: requestId })
+      }
       handedSave(j)
     },
-    back: (requestId) => handedDrop((e) => e.id === requestId),
+    // 宿主没收下。新来的不用记了；接着答的她没看到，不算叫过，退回原来的样子，下次还叫
+    back: (requestId) => {
+      const was = handedWas.get(requestId)
+      if (was === undefined) { handedDrop((e) => e.id === requestId); return }
+      handedWas.delete(requestId)
+      const { list, sent } = handedRead()
+      handedSave({ list: list.map((e) => (e.via === requestId && was.find((x) => x.id === e.id)) || e), sent })
+    },
     // 宿主攒 200 毫秒才落盘，而待送文件跟着就划掉了，这中间断电这一条就哪儿都没有了：等它写下去
     landed: async (requestId, sessionId) => {
       handedIn.add(requestId)
+      handedWas.delete(requestId)
       try { await ctx.get?.('sessions')?.flush?.(ctx.get('agents').get(sessionId).session) } catch (err) { handedErr('没等到宿主落盘', err) }
     },
     // 她的一句话发出去了第几段（imDeliver 每发出一段叫一次）。exact：就停在这一段，后面的确定没发
@@ -87,10 +102,10 @@
     let a
     try { a = JSON.parse(d.arguments) } catch { return null } // 参数没写完整的那次没发出去过
     const chat = String(a?.chat ?? '').trim()
-    return {
-      callId: d.callId, cut: true, address: /^(private|group):/.test(chat) ? `qq:${chat}` : chat,
-      text: stripAcpTags(LB_FEAT.bilingual ? a?.text_zh_cn : a?.text).replace(REPLIER_OPT_IN_RE, '').trim(),
-    }
+    const address = /^(private|group):/.test(chat) ? `qq:${chat}` : chat
+    const text = stripAcpTags(LB_FEAT.bilingual ? a?.text_zh_cn : a?.text)
+    // 开头的「润：」发 Telegram 时不去掉，照 imDeliver
+    return { callId: d.callId, cut: true, address, text: (address.startsWith('telegram:') ? text : text.replace(REPLIER_OPT_IN_RE, '')).trim() }
   }
   /** 桥交的一条拆成抬头和正文：是谁、在哪儿都从抬头来*/
   const handedOpen = (message) => {
@@ -138,14 +153,19 @@
   }
   /** 断之前已经发出去的照实告诉她，免得她重说一遍；正发着的那一段两边都没有准信，也照实说*/
   const handedTold = (sends, sent, qq) => {
-    const quote = (s) => `「${[...s].length > 60 ? `${[...s].slice(0, 60).join('')}…` : s}」`
+    const quote = (part) => {
+      const s = [...part.replace(/\s+/g, ' ')]
+      return `「${s.length > 60 ? `${s.slice(0, 60).join('')}…` : s.join('')}」`
+    }
+    // 照发的时候一样拆（imDeliver），拆出来才对得上账里的第几条。更早的 fish-telegram 不拆，是整条发的
+    const split = qq ? splitForChat : (s) => channels.get('telegram')?.split?.(s) ?? [s]
     const out = []
     const left = []
     const unsure = []
     let rest = 0
     for (const s of sends) {
       const [n = 0, of, changed, exact] = Array.isArray(sent[s.callId]) ? sent[s.callId] : []
-      const parts = qq ? splitForChat(s.text) : [s.text]
+      const parts = split(s.text)
       const same = changed !== 1 && (of === undefined || of === parts.length) // 回复器换过说法的，不拿她写的那句冒充
       if (n > 0) out.push(same ? parts.slice(0, n).map(quote).join('') : `${n} 条（一共 ${of} 条，字和你写的不完全一样）`)
       if (!s.cut || n >= (of ?? parts.length)) continue
@@ -187,7 +207,8 @@
     })
     let canSee = false
     if (images.length > 0) {
-      try { canSee = images.length <= (await telegramStore())?.imageLimits.maxImagesPerMessage } catch { /* 查不到就只送字*/ }
+      // 连着没收下的，可能就是哪张画面已经没了：不带画面再试，免得一直送不进去
+      try { canSee = (handedRefused.get(items[0].address) ?? 0) < 2 && images.length <= (await telegramStore())?.imageLimits.maxImagesPerMessage } catch { /* 查不到就只送字*/ }
       if (!canSee) lines.push('（原来带的画面没附上）')
     }
     const letters = items.map((it) => HANDED_ID_RE.exec(it.id)[2])
@@ -244,11 +265,21 @@
     const still = [...chats].filter(([address]) => !fresh.includes(address))
     // 崩了的话，没到她眼前的还排在宿主那里，一叫醒她就先轮到它们：都拿下来，换成下面这样一个聊天一轮
     for (const it of still.flatMap(([, items]) => items)) for (const id of it.queued) agent.inbox.remove(id)
-    const ready = still.find(([, items]) => handedLinked(items[0].channel))
+    // 宿主没收下过的排到后面，免得一个送不进去的一直挡着别的聊天
+    const refused = ([address]) => handedRefused.get(address) ?? 0
+    const ready = still.filter(([, items]) => handedLinked(items[0].channel)).sort((a, b) => refused(a) - refused(b))[0]
     if (ready === undefined) return
     const [address, items] = ready
     const from = Math.min(...items.map((it) => it.since ?? turns.length)) // 从头一次交给她那一轮算起：接着答时又断过的，两回发的都要说
-    await handedAgain(items, turns.slice(from).flatMap((t) => t.sends).filter((s) => s.address === address), sent)
+    try {
+      await handedAgain(items, turns.slice(from).flatMap((t) => t.sends).filter((s) => s.address === address), sent)
+      handedRefused.delete(address)
+    } catch (err) {
+      const times = refused(ready) + 1
+      handedRefused.set(address, times)
+      handedArm(Math.max(dbRestoreWait(debounceConfig()), dbRetryWait(debounceConfig(), times))) // 一直不收的，越等越久
+      throw err
+    }
   }).catch((err) => { handedErr('没接上', err); warn(`重启前没答完的没接上：${err?.message ?? err}`) }))
   const handedArm = (ms) => {
     clearTimeout(handedTimer)

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { more, quiet, read, root, seen, textOf, world } from './_lib/fake-host.mjs'
+import { splitText } from '../../fish-telegram/bot.mjs'
 import { done, GROUP, ok, OWNER, sleep, until } from './_harness.mjs'
 
 for (const how of ['crash', 'quit']) {
@@ -203,6 +204,61 @@ const three = '第一句先说。\n第二句接着。\n第三句说完。'
   ok(t.includes('已经发出去的：「第一句先说。」「换个说法接着讲。」。'), 'p3 接着答时又断了：两回发出去的都说')
 }
 
+// Telegram 一条装不下的由 fish-telegram 拆，重启后也要照它那样拆，才说得清到了哪儿
+const story = Array.from({ length: 1500 }, (_, i) => `第${i + 1}句话。`).join('')
+const [, two, three3] = splitText(story)
+const head = (s) => `「${s.slice(0, 60)}…」`
+/** 她往 Telegram 发一句；两条之间那几秒停顿跑快一点*/
+const telling = async (name, text, go, telegram = { split: (s) => splitText(s) }) => {
+  const w = await world(name, { telegram })
+  await w.in(() => w.tg.receive('讲讲', null, null, { id: 11, original: '讲讲' }))
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = (fn, ms = 0, ...a) => real(fn, ms >= 2000 ? ms / 100 : ms, ...a)
+  try { await go(w, text) } finally { globalThis.setTimeout = real }
+  await w.boot()
+  return { w, t: textOf(await more(w, 2)) }
+}
+{
+  const { w, t } = await telling('tg-part-stopped', story, async (w, text) => {
+    const turn = new AbortController()
+    const sending = w.send('telegram:owner', text, Infinity, turn.signal).catch((err) => err)
+    await until(() => w.sent.length === 1, 5000)
+    turn.abort()
+    w.quit()
+    await sending
+  })
+  ok(w.sent.length === 1 && t.includes(`已经发出去的：${head(story)}。`) && t.includes(`后面的 2 条没发出去，从${head(two)}开始。`) && !t.includes('不完全一样'), `p4 Telegram 长回话发了一条就停：重启后说得清剩下的从哪一句接（${t.split('\n').slice(2).join(' / ')}）`)
+}
+{
+  const { t } = await telling('tg-part-crash', story, async (w, text) => {
+    void w.send('telegram:owner', text, 2)
+    await until(() => w.sent.length === 2, 5000)
+    w.crash()
+  })
+  ok(t.includes(`已经发出去的：${head(story)}。`) && t.includes(`${head(two)}不知道到没到`) && t.includes('它后面的 1 条没发出去') && !t.includes('不完全一样'), 'p5 Telegram 第二条正发着时崩：说得清是哪一条不知道到没到')
+}
+{
+  const { w, t } = await telling('tg-part-all', story, async (w, text) => {
+    await w.send('telegram:owner', text)
+    w.crash()
+  })
+  ok(w.sent.length === 3 && t.includes(`已经发出去的：${head(story)}${head(two)}${head(three3)}。`) && !t.includes('没发出去') && !t.includes('不完全一样'), 'p6 Telegram 几条都发完才崩：照原话说全都发了')
+}
+{
+  const { w, t } = await telling('tg-old', story, async (w, text) => {
+    await w.send('telegram:owner', text)
+    w.crash()
+  }, {})
+  ok(w.sent.length === 1 && t.includes(`已经发出去的：${head(story)}。`) && !t.includes('没发出去'), 'p7 更早的 fish-telegram 不拆，整条发的：照一条说')
+}
+{
+  const { w, t } = await telling('tg-run', '润：在的', async (w, text) => {
+    await w.send('telegram:owner', text)
+    w.crash()
+  })
+  ok(w.sent[0].text === '润：在的' && t.includes('已经发出去的：「润：在的」。'), 'p8 发 Telegram 时「润：」是照原样发的，也照原样说')
+}
+
 for (const [name, what, off, on] of [
   ['qq-offline', 'QQ', () => {}, (w) => w.link.onFrame('{}')],
   ['qq-dropped', 'QQ', (w) => { w.link.onFrame('{}'); w.link.connected = false }, (w) => { w.link.connected = true }],
@@ -272,6 +328,63 @@ for (const [name, what, off, on] of [
   await w.owner('这句害她崩')
   for (let i = 0; i < 4; i++) { w.crash(); await w.boot(); await until(() => w.prompts.length >= i + 2, 1200) }
   ok(w.prompts.length === 3 && !existsSync(w.file), `r1 接着答的那一轮又崩：最多再叫两次（一共 ${w.prompts.length} 次）`)
+}
+{
+  const w = await world('never-lost')
+  w.say({ kind: 'user', clientTimeZone: 'UTC' }, '桌面上的话')
+  await w.owner('排着还没轮到的')
+  w.crash()
+  let asked = 0
+  w.refuse = () => (asked += 1) <= 2
+  await w.boot()
+  await until(() => asked === 2, 4000)
+  await sleep(50)
+  ok(w.prompts.length === 1 && read(w.file).includes('"tries":0'), 'r3 宿主连着两次没收下：不算叫过她')
+  const p = await more(w, 2, 5000)
+  ok(textOf(p).includes('排着还没轮到的') && seen(p) === `owner a qq:private:${OWNER}`, 'r4 宿主肯收了：还没到她眼前的那条照样给她，没有丢')
+  w.finish()
+  ok(await quiet(w, 2) && !existsSync(w.file), 'r5 答完就划掉')
+}
+{
+  // 叫过一次、又断了，第二次宿主没收下：退回叫过一次的样子，那一次里发出去的照样说
+  const w = await world('refused-later')
+  w.say({ kind: 'user', clientTimeZone: 'UTC' }, '桌面上的话')
+  await w.owner('讲讲')
+  w.crash()
+  await w.boot()
+  await more(w, 2)
+  void w.send(`qq:private:${OWNER}`, three, 2)
+  await until(() => w.sent.length === 2, 5000)
+  w.crash()
+  let asked = 0
+  w.refuse = () => (asked += 1) <= 1
+  await w.boot()
+  const t = textOf(await more(w, 3, 4000))
+  ok(asked === 2 && t.includes('接着答') && t.includes('已经发出去的：「第一句先说。」') && !t.includes('重启之前收到的'), `r6 她看过一次的不当成没看过的再给，发过的照样说（${t.split('\n').slice(1).join(' / ')}）`)
+}
+{
+  const w = await world('one-refused')
+  await w.owner('这个聊天送不进去')
+  await w.group('这个聊天好好的')
+  w.crash()
+  w.refuse = (req) => textOf(req).includes(`qq:private:${OWNER}`)
+  await w.boot()
+  ok(textOf(await more(w, 3, 5000)).includes('这个聊天好好的'), 'r7 一个聊天宿主不收：不挡着别的聊天')
+  w.refuse = false
+  w.finish()
+  ok(/接着答/.test(textOf(await more(w, 4, 5000))), 'r8 肯收了，那一个也接着答')
+}
+{
+  const w = await world('picture-gone', { store: { imageLimits: { maxImagesPerMessage: 3, maxMessageImageBytes: 1000 }, saveImage: async ({ data }) => ({ attachmentId: `att-${data}` }) } })
+  w.say({ kind: 'user', clientTimeZone: 'UTC' }, '桌面上的话')
+  await w.in(() => w.tg.receive('看这张', { data: Buffer.from('甲'), mediaType: 'image/png', name: '甲.png' }, null, { id: 11, original: '看这张' }))
+  ok(w.prompts[0].content.length === 2, 'r9 来的时候带着画面')
+  w.crash()
+  let asked = 0
+  w.refuse = (req) => { asked += 1; return req.content.length > 1 } // 附件没了，带画面的宿主都不收
+  await w.boot()
+  const p = await more(w, 2, 6000)
+  ok(asked === 3 && textOf(p).includes('看这张') && textOf(p).includes('原来带的画面没附上'), 'r10 画面没了、宿主不收：再试两次以后只送字，不会一直送不进去')
 }
 {
   const w = await world('bad-tries')

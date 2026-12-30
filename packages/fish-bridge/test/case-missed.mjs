@@ -37,7 +37,8 @@ const onebot = {
     const conn = new OneBotConnection({ callTimeoutMs: 400 })
     conn.log = () => {}
     conn.connectedFlag = true
-    const data = { get_friend_msg_history: ({ count }) => { w.asked += 1; return { messages: w.history.slice(-count) } }, get_msg: ({ message_id: id }) => w.history.find((x) => x.message_id === id) ?? {}, send_private_msg: ({ message }) => { const ev = says(SELF, message); w.history.push(ev); w.sent.push(ev); return { message_id: ev.message_id } } }
+    const sent = ({ message }) => { const ev = says(SELF, message); w.history.push(ev); w.sent.push(ev); return { message_id: ev.message_id } }
+    const data = { get_friend_msg_history: ({ count }) => { w.asked += 1; return { messages: w.history.slice(-count) } }, get_msg: ({ message_id: id }) => w.history.find((x) => x.message_id === id) ?? {}, send_private_msg: sent, send_msg: sent }
     conn.socket = {
       readyState: 1,
       send: (raw) => {
@@ -47,11 +48,14 @@ const onebot = {
       },
     }
     const mediaDir = join(w.tmp, 'dsh', 'media', 'onebot')
+    const store = new MediaStore(mediaDir, 6, 2048, { maxBytes: 1 << 20, allowPrivateHosts: true })
+    const [fetchNow, slow] = [store.resolve.bind(store), w.slow]
+    store.resolve = async (...a) => { await slow; return fetchNow(...a) }
     w.qq = new Bridge({
       ctx: { on: () => () => {} }, connection: conn, log: () => {}, dshHome: join(w.tmp, 'dsh'),
       policy: { dmPolicy: 'allowlist', groupPolicy: 'allowlist', allowFrom: [OWNER, GUEST], groupAllowFrom: [], adminUsers: [OWNER], allowAllUsers: false },
-      media: new MediaStore(mediaDir, 6, 2048, { maxBytes: 1 << 20, allowPrivateHosts: true }),
-      config: { ignoreSelf: true, requireMention: true, botQQ: SELF, mediaDir, rateLimitPerMinute: 30, promptStyle: 'plain', dedupWindowSeconds: 300, inboxQueueEnabled: w.queued === true, inboxQueueDelayMs: 50 },
+      media: store,
+      config: { ignoreSelf: true, requireMention: true, botQQ: SELF, mediaDir, rateLimitPerMinute: 30, promptStyle: 'plain', dedupWindowSeconds: 300, inboxQueueEnabled: w.queued > 0, inboxQueueDelayMs: w.queued, sensitivePatterns: [] },
     })
     conn.selfId = SELF
     conn.onMessage = (ev) => { void w.qq.handleInbound(ev) }
@@ -105,7 +109,7 @@ const count = (w, s) => w.prompts.filter((p) => textOf(p).includes(s)).length
 }
 {
   const w = await world('real-queue', { onebot })
-  w.queued = true
+  w.queued = 50
   w.crash()
   await w.boot()
   w.live('合在一起的上半句')
@@ -116,5 +120,52 @@ const count = (w, s) => w.prompts.filter((p) => textOf(p).includes(s)).length
   w.crash()
   await w.boot()
   ok(await quiet(w, 1) && count(w, '上半句') === 1, 'r9 被并进去的那条不当成落下的')
+}
+
+// 图要下一阵子、onebot 还在攒的时候断电：当时没走完的那条，再起来得补得回来
+const comes = (w, segs, t) => { const ev = says(OWNER, segs, t); w.history.push(ev); w.link.onFrame(Buffer.from(JSON.stringify(ev))); return ev }
+const picture = [{ type: 'image', data: { file: `base64://${PNG.toString('base64')}` } }]
+const closed = (w, ev) => { const m = JSON.parse(read(w.mark)); return m.at > ev.time || m.done.some(([id]) => id === String(ev.message_id)) }
+const given = (w, ev) => count(w, `这条编号 ${ev.message_id}：`) + count(w, `mid="${ev.message_id}"`) // 抬头的样子各版本不一样
+/** 换一份 onebot 的设置再起来*/
+const again = async (w, set) => { w.qq.inboundQueue?.stop(); w.crash(); Object.assign(w, set); await w.boot() }
+{
+  const w = await world('real-slow', { onebot })
+  await again(w, { slow: new Promise(() => {}) })
+  const t = now()
+  const pic = comes(w, picture, t)
+  const word = comes(w, '到家了', t)
+  await until(() => closed(w, word))
+  ok(given(w, word) === 1 && !closed(w, pic), 's1 图还在下，后来的话先给她了：图那条还算没管完')
+  w.finish()
+  await again(w, { slow: undefined })
+  await until(() => given(w, pic) === 1, 4000)
+  ok(given(w, pic) === 1 && given(w, word) === 1, 's2 这时候断电：再起来图那条补上，给过的不重')
+}
+{
+  const w = await world('real-queue-command', { onebot })
+  await again(w, { queued: 1500 })
+  const said = comes(w, '药放哪儿了')
+  const command = comes(w, '/status')
+  await until(() => closed(w, command))
+  ok(!closed(w, said), 's3 onebot 开着连发合并，斜杠命令不等、先走完了：前面那句还在攒着，不算管过')
+  await again(w, { queued: 50 })
+  await until(() => given(w, said) === 1, 4000)
+  ok(given(w, said) === 1, 's4 这时候断电：再起来补上')
+}
+{
+  const w = await world('real-queue-late', { onebot })
+  let release
+  await again(w, { queued: 300, slow: new Promise((resolve) => { release = resolve }) })
+  const t = now()
+  const pic = comes(w, picture, t)
+  await sleep(500)
+  const late = comes(w, '同一秒的下一句', t)
+  release()
+  await until(() => closed(w, pic))
+  ok(!closed(w, late), 's5 前一条走完的时候，同一秒的后一条还在攒着：不算管过')
+  await again(w, { slow: undefined })
+  await until(() => given(w, late) === 1, 4000)
+  ok(given(w, late) === 1, 's6 这时候断电：再起来补上')
 }
 done(root)
