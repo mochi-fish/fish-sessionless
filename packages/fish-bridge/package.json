@@ -50,7 +50,7 @@
     "@mochi-fish/config": "0.3.0",
     "@mochi-fish/audience": "1.5.0",
     "@mochi-fish/reldate": "0.3.0",
-    "@mochi-fish/ledger-core": "0.2.6"
+    "@mochi-fish/ledger-core": "0.2.7"
   },
   "dsh": {
     "bundle": {

@@ -87,7 +87,7 @@ export const name = 'fish-ledger'
 // P1：拿 tools 服务问「她这一轮看不看得到这个名字」（rc.3 回调里的 this 拿不到；她看不到的名字门不管，见 docs/zh/audience-gate.md「判定次序」）。宿主里 tools 一直在。
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.3.0' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
+const PLUGIN_VERSION = '0.3.1' // 0.2.7：可选挂接只读 SQLite FTS5 原话检索、跨段聚合、独立无窗口子进程物理受众快照只读 SELECT SQL（context_search、context_aggregate、context_query）+ turn/end 准实时 WAL 增量入库 + 结构化内生过滤；0.2.6：配 audience 1.4.4（认 vrc）
 const HEARTBEAT_MS = 60_000
 const SLICE_MS = 10
 const QUEUE_MAX_ITEMS = 4096
@@ -1175,6 +1175,7 @@ function createLedgerPlugin(ctx, config) {
   let gState = null // A.newState() 那种（只在内存里）
   const handed = new Map() // 会话之间递的消息 id → 递的那一刻算不算她自己的（见 noteHanded）
   const runners = new Map() // 派出去的会话 → 派它的主会话；听过一句别的就是 false，再也不算（见 noteHeard）
+  const ownerTalk = new Map() // 会话 → { on, group, others }：这一轮是不是只有主人在说话（见 noteTalk）
   const bootBuf = [] // audience 载完以前到的她会话的事件
   const bootLost = new Set() // 存不下、被丢过事件的会话：载完以后整个按「表丢了」
   const turnEndGate = new Map() // sid → turn/end 那一刻这一轮的类别（给 op/turn）
@@ -1400,6 +1401,7 @@ function createLedgerPlugin(ctx, config) {
   // ---------------------------------------------------------------- 轮次表（session/event 同步归约）
   function dropSession(sid) {
     remember(runners, bareSid(sid), false) // 漏了一句，说不准它听过什么；头一句就漏了的也算
+    remember(ownerTalk, sid, { on: false, group: false, others: true }) // 漏掉的那句可能是别人的，等这一轮完了再重新算
     try {
       if (gState === null || !(gState.sessions instanceof Map) || !gState.sessions.has(sid)) return
       const sessions = new Map(gState.sessions)
@@ -1506,6 +1508,35 @@ function createLedgerPlugin(ctx, config) {
     const id = bareSid(sid)
     remember(runners, id, own && (runners.get(id) ?? (A.turnOf(gState, sid)?.n === 1 && bareSid(session.header?.parentSession))))
   }
+  // ---- 这一轮是不是从头到尾只有主人在说话（只管翻旧话末尾那句「私聊里也有」，不管放不放行）----
+  // 主人在群里叫她，门按群算；这里要分得更细，群友的话一个字都没掺进来才算，不然群友能拿提问试出私聊里有没有某件事。
+  // 记号 a 是主人自己的话。x 也是主人发的，但带着别人的（引用了群友，附着大家刚才聊的），不算。
+  // 转发进来的聊天记录，桥照样标 a，这里按字认：里面多半有别人的话。
+  // 认不出的、失败重来的、她自己起的，都当有别人。没看见这一轮开头，或者漏过事件，也不算。
+  const FORWARDED_RE = /\[合并转发|一段合并转发（编号/ // onebot 展开时写的，和桥的 heardBodyOf 认的一样
+  function noteTalk(sid, event) {
+    const t = { on: false, group: false, others: false, ...ownerTalk.get(sid) }
+    if (event.type === 'turn/start') t.on = true // 两轮之间先到的话算进这一轮，所以不清
+    else if (event.type === 'turn/end') Object.assign(t, { on: false, group: false, others: false })
+    else if (event.type === 'user/message') {
+      const r = A.audienceOfMessage(event.data, { ownerChat: strOr(bridgeGate()?.ownerChat) })
+      if (r.kind === 'ignore' || r.kind === 'instructions') return // 没有谁在说话
+      const said = Array.isArray(event.data?.content) ? event.data.content.map((b) => strOr(b?.text) ?? '').join('\n') : String(event.data?.content ?? '')
+      const owner = r.kind === 'owner' && !r.ownerUnverified && (r.gate === 'a' || r.why === 'desk' || r.why === 'say')
+      if (FORWARDED_RE.test(said)) t.others = true
+      else if (r.kind === 'group' && r.gate === 'a') t.group = true
+      else if (!owner) t.others = true
+    } else return
+    remember(ownerTalk, sid, t)
+  }
+  /** 主人在一个群里问的，这一轮又没有别人的话。桥那边的表也要这么看 */
+  function onlyOwnerAsked(exec) {
+    const { sid } = execSession(exec)
+    const t = ownerTalk.get(sid)
+    if (t === undefined || !t.on || !t.group || t.others) return false
+    const turn = turnFor(exec, sid, bridgeGate())
+    return turn !== null && turn.skew !== true && turn.kinds.every((k) => k === 'group' || k === 'owner' || k === 'instructions')
+  }
   /** 一次调用看的那一轮：两边的表合起来。跑腿的那条会话靠上面才算她自己的轮，只管那几样看的工具；别的（原话库、回忆、日记）照旧按认不清 */
   function turnFor(exec, sid, bg) {
     const turn = A.mergeTurns(A.turnOf(gState, sid), bridgeTurn(bg, sid))
@@ -1524,6 +1555,7 @@ function createLedgerPlugin(ctx, config) {
     if (after.m > before.m) G.ownerMismatch += after.m - before.m
     if (after.u > before.u) G.ownerUnverified += after.u - before.u
     if (event.type === 'user/message') noteHeard(sid, session, event.data, own)
+    noteTalk(sid, event)
   }
   function gateEvent(session, event) {
     if (testThrow('gateReduce')) throw new Error('fish-ledger test throw') // 入口、内层 try 之外
@@ -1549,7 +1581,11 @@ function createLedgerPlugin(ctx, config) {
       gateEvent(session, event)
     } catch {
       G.internalErrors++
-      try { dropSession(String(session?.id ?? '')) } catch { /* 怪形状的会话 */ }
+      try {
+        const sid = String(session?.id ?? '')
+        if (gatePhase === 'starting') bootLost.add(sid) // 攒着的事件还没补，现在丢了一会儿又会补回来，等补完再丢
+        dropSession(sid)
+      } catch { /* 怪形状的会话 */ }
     }
   }
 
@@ -1876,6 +1912,7 @@ function createLedgerPlugin(ctx, config) {
   // ---------------------------------------------------------------- 0.2.3：D-02 单调撤回墓碑 + 内生受众过滤（不看 gate.json 的档位；0.2.4 起要门配过才做）
   const ENDOGENOUS_TOOLS = new Set(['her_recall', 'her_diary', 'her_people', 'her_note'])
   const ENDOGENOUS_FALLBACK = '这一轮的权限拿不到或没有记录，没拿到不等于没有'
+  const ALSO_PRIVATE = '私聊里也有相关的，这里不列。'
   const BACKUPS_PATH_RE = /(?:^|[\\/])backups(?:[\\/]|$)/i
 
   function appendReadersRow(row) {
@@ -2329,6 +2366,16 @@ function createLedgerPlugin(ctx, config) {
       }
     }
 
+    // 0.3.1：主人在群里问，群里只翻得到这个群的话。私聊里也有的，说一声有，别的不说；她可以答「私聊跟你说」
+    const alsoPrivate = (exec, db, opts) => {
+      try {
+        return opts.audience.mode === 'single' && typeof FS.hasOwnerOnlyMatch === 'function' && onlyOwnerAsked(exec) && FS.hasOwnerOnlyMatch(db, opts)
+      } catch {
+        G.internalErrors++
+        return false // 翻到的照给，只是少这一句
+      }
+    }
+
     const searchDef = {
       name: 'context_search',
       description:
@@ -2364,9 +2411,11 @@ function createLedgerPlugin(ctx, config) {
         render: (_args, out) => [{ type: 'text', text: String(out?.text ?? '') }],
       },
       async execute(args, exec) {
-        return execWithDb(exec, (db, audience, tombstones) =>
-          FS.searchFacts(db, { ...(isObj(args) ? args : {}), audience, tombstones }),
-        )
+        return execWithDb(exec, (db, audience, tombstones) => {
+          const opts = { ...(isObj(args) ? args : {}), audience, tombstones }
+          const out = FS.searchFacts(db, opts)
+          return alsoPrivate(exec, db, opts) ? { ...out, text: `${out.text}\n\n${ALSO_PRIVATE}` } : out
+        })
       },
     }
 

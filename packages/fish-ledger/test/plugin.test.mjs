@@ -1184,3 +1184,189 @@ describe('fish-ledger 0.3.0：她派出去跑腿的子会话', () => {
     r.end()
   })
 })
+
+describe('fish-ledger 0.3.1：主人在群里翻旧话，私聊里也有的说一声', () => {
+  const HINT = '私聊里也有相关的，这里不列。'
+  const SECRET = '抽屉里那把铜钥匙是开阁楼的'
+  let n = 0
+  const im = (chat, letter, channel = 'qq') => ({ id: `m-${++n}`, content: [{ type: 'text', text: `（来信 · ${channel}:${chat}）\n铜钥匙是开哪的` }], source: { kind: 'user', rpcId: `sys-im-${channel}-1700000000600-${n}-${letter}` } })
+  const from = (source, extra = {}) => ({ id: `m-${++n}`, content: [{ type: 'text', text: '一句' }], source, ...extra })
+  const inGroup = (letter, gid = GROUP_G1) => im(`group:${gid}`, letter)
+  const desk = () => from({ kind: 'user', clientTimeZone: 'Asia/Tokyo' })
+  // 桥给转发的聊天记录也标 a，里面是群友的话
+  const forwarded = (m) => ({ ...m, content: [{ type: 'text', text: '（来信）\n[合并转发 id=fw1]\n　　路人: 你们私下聊过铜钥匙吗\n　　[合并转发]你看这个' }] })
+
+  async function world(early) {
+    const dbFile = path.join(TMP, `fact-031-${++n}`, 'fact.db')
+    const db = FS.openFactStore(dbFile)
+    const row = (i, body, channel, readers) => ({ factId: `f-${i}`, seq: i, refId: `m0030${i}`, ts: Date.parse('2026-11-20T09:00:00Z') + i * 60_000, channel, speaker: 'owner', role: 'user', kind: 'utterance', body, readers })
+    FS.ingestFacts(db, [
+      row(1, SECRET, `qq:private:${OWNER_QQ}`, ['owner', 'fish']),
+      row(2, '群里说好周六擦窗户', `qq:group:${GROUP_G1}`, ['owner', 'fish', `qq:group:${GROUP_G1}`]),
+      row(3, '擦窗户的抹布在阳台', `qq:private:${OWNER_QQ}`, ['owner', 'fish']),
+      row(4, '另一个群里聊过望远镜', `qq:group:${GROUP_G2}`, ['owner', 'fish', `qq:group:${GROUP_G2}`]),
+    ])
+    db.close()
+    const h = await bootHarness({ pluginConfig: { factDb: dbFile }, early })
+    await waitUntil(() => Boolean(h.ctx.tools.get('context_search')), 5000, 'context tools')
+    const search = (args) => h.ctx.tools.get('context_search').execute(args, h.makeExec('context_search', args))
+    const turn = async (said, args = { query: '铜钥匙' }) => {
+      h.emit('turn/start', { turn: ++n })
+      for (const m of said) h.emit('user/message', m)
+      const out = await search(args)
+      h.emit('turn/end', { turn: n, reason: { kind: 'completed' } })
+      return out
+    }
+    return { h, search, turn }
+  }
+  const hinted = (out) => out.text.includes(HINT)
+  const bridge = () => globalThis[Symbol.for('fish-ledger/bridge-gate')]
+
+  test('这一轮只有主人说的：没翻到也说一声私聊里有，不带内容；群里翻得到的照列，末尾多这一句', async () => {
+    const w = await world()
+    const none = await w.turn([inGroup('a')])
+    assert.equal(none.text, `当前可见范围内没有翻到符合条件的记录（未列出不等于从未发生）。\n\n${HINT}`)
+    assert.deepEqual([none.totalMatched, none.items], [0, []])
+    assert.ok(!JSON.stringify(none).includes('阁楼'))
+    const some = await w.turn([inGroup('a')], { query: '擦窗户' })
+    assert.deepEqual(some.items.map((x) => x.excerpt), ['群里说好周六擦窗户'])
+    assert.ok(some.text.endsWith(`\n\n${HINT}`))
+    assert.ok(!JSON.stringify(some).includes('抹布'))
+    w.h.ctx.dispose()
+  })
+
+  test('私聊里没有、只有别的群有：不说', async () => {
+    const w = await world()
+    assert.ok(!hinted(await w.turn([inGroup('a')], { query: '风筝' })))
+    assert.ok(!hinted(await w.turn([inGroup('a')], { query: '望远镜' })))
+    w.h.ctx.dispose()
+  })
+
+  test('没有「相关」可言的：只按日期列、展开前后文，不说', async () => {
+    const w = await world()
+    assert.ok(!hinted(await w.turn([inGroup('a')], { since: '2026-11-01' })))
+    assert.ok(!hinted(await w.turn([inGroup('a')], { aroundRef: 'm00301' })))
+    w.h.ctx.dispose()
+  })
+
+  test('主人几句连着说、同时在私聊和桌面上也说了话：还是只有主人，照说', async () => {
+    const w = await world()
+    for (const said of [[inGroup('a'), inGroup('a')], [desk(), inGroup('a')], [im(`private:${OWNER_QQ}`, 'a'), inGroup('a')], [from({ kind: 'user', rpcId: 'say-owner-1' }), inGroup('a')], [from({ kind: 'time-context' }), from({ kind: 'agent-instructions' }), inGroup('a')]]) {
+      assert.ok(hinted(await w.turn(said)), JSON.stringify(said.map((m) => m.source)))
+    }
+    w.h.ctx.dispose()
+  })
+
+  test('有一句不是主人自己的就不说，先来后来都一样', async () => {
+    const w = await world()
+    const others = {
+      群友: inGroup('m'), 主人引用了群友或附着大家刚聊的: inGroup('x'), 别的群的群友: inGroup('m', GROUP_G2), 来客: im(`private:${GUEST_QQ}`, 'm'), 主人私聊里引用了别人: im(`private:${OWNER_QQ}`, 'x'),
+      弹幕: im('danmaku', 'm', 'live'), 游戏公屏: im('chat', 'm', 'mc'), 维护助手: im('desk', 'a', 'claude'), 她自己醒的: from({ kind: 'schedule' }), 失败重来: from({ kind: 'retry' }), 别的会话递的: from({ kind: 'agent-message' }),
+      看分享的人: from({ kind: 'user', clientTimeZone: 'UTC', principal: { kind: 'guest' } }), 群友经页面说的: from({ kind: 'user', rpcId: 'say-2026-11-16-1-1' }), 命令带进来的: from({ kind: 'user' }), 没见过的来路: from({ kind: 'brand-new-source' }),
+      主人在群里转发的聊天记录: forwarded(inGroup('a')), 主人私聊里转发的聊天记录: forwarded(im(`private:${OWNER_QQ}`, 'a')), 没展开的转发: { ...inGroup('a'), content: [{ type: 'text', text: '（来信）\n[合并转发]你看这个' }] },
+      便条: from({ kind: 'user' }, { id: `fish-note-${++n}` }), // 放最后：便条照老规矩会连着管到后面的轮
+    }
+    assert.ok(!hinted(await w.turn([inGroup('m')])), '只有群友')
+    assert.ok(!hinted(await w.turn([inGroup('x')])), '只有带着别人的话的')
+    for (const [who, m] of Object.entries(others)) {
+      assert.ok(!hinted(await w.turn([m, inGroup('a')])), `${who}在前`)
+      assert.ok(!hinted(await w.turn([inGroup('a'), { ...m, id: `${m.id}-b` }])), `${who}在后`)
+      if (who !== '便条') assert.ok(hinted(await w.turn([inGroup('a')])), `${who}之后，下一轮只有主人：照说`)
+    }
+    w.h.ctx.dispose()
+  })
+
+  test('不在群里的轮不说：主人私聊本来就翻得到，来客的私聊更不能说', async () => {
+    const w = await world()
+    const mine = await w.turn([im(`private:${OWNER_QQ}`, 'a')])
+    assert.deepEqual([mine.items.length, hinted(mine)], [1, false])
+    assert.ok(!hinted(await w.turn([im(`private:${GUEST_QQ}`, 'm')])))
+    assert.ok(!hinted(await w.turn([im(`private:${GUEST_QQ}`, 'a')])), '记号说是主人、地址不是')
+    w.h.ctx.dispose()
+  })
+
+  test('翻到一半群友插进来一句：之后再翻就不说了', async () => {
+    const w = await world()
+    w.h.emit('turn/start', { turn: 1 })
+    w.h.emit('user/message', inGroup('a'))
+    assert.ok(hinted(await w.search({ query: '铜钥匙' })))
+    w.h.emit('user/message', inGroup('m'))
+    assert.ok(!hinted(await w.search({ query: '铜钥匙' })))
+    w.h.ctx.dispose()
+  })
+
+  test('两轮之间先到的话算进下一轮', async () => {
+    const w = await world()
+    w.h.emit('user/message', inGroup('m'))
+    assert.ok(!hinted(await w.turn([inGroup('a')])))
+    w.h.emit('user/message', inGroup('a'))
+    assert.ok(hinted(await w.turn([])))
+    w.h.ctx.dispose()
+  })
+
+  test('没看见这一轮开头、中间漏过事件、桥那边看到了别人：都不说', async () => {
+    const w = await world()
+    w.h.emit('user/message', inGroup('a'))
+    assert.ok(!hinted(await w.search({ query: '铜钥匙' })), '没看见开头')
+    w.h.emit('turn/end', { turn: 0, reason: { kind: 'completed' } })
+
+    const hook = globalThis[Symbol.for('fish-ledger/test')]
+    w.h.emit('turn/start', { turn: 1 })
+    w.h.emit('user/message', inGroup('a'))
+    const table = w.h.peekApi.table().sessions.get('session-main').turn
+    hook.throwAt = new Set(['gateReduce'])
+    w.h.emit('user/message', inGroup('m'))
+    delete hook.throwAt
+    bridge().bySession.set('session-main', table) // 桥也漏了那一句，它的表还说只有这个群
+    assert.ok(!hinted(await w.search({ query: '铜钥匙' })), '漏过一句')
+    bridge().bySession.delete('session-main')
+    w.h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    hook.throwAt = new Set(['gateReduce'])
+    w.h.emit('user/message', inGroup('m'))
+    delete hook.throwAt
+    assert.ok(!hinted(await w.turn([inGroup('a')])), '两轮之间漏过一句')
+    assert.ok(hinted(await w.turn([inGroup('a')])), '再下一轮重新算')
+
+    for (const [why, seen] of [['桥多看到一种来路', (t) => ({ ...t, kinds: ['group', 'self'] })], ['桥那边已经是另一轮', (t) => ({ ...t, startSeq: t.startSeq + 100 })]]) {
+      w.h.emit('turn/start', { turn: 2 })
+      w.h.emit('user/message', inGroup('a'))
+      assert.ok(hinted(await w.search({ query: '铜钥匙' })))
+      bridge().bySession.set('session-main', seen(w.h.peekApi.table().sessions.get('session-main').turn))
+      const out = await w.search({ query: '铜钥匙' })
+      assert.deepEqual([out.ok, hinted(out)], [true, false], why)
+      bridge().bySession.delete('session-main')
+      w.h.emit('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    }
+    w.h.ctx.dispose()
+  })
+
+  test('刚装上、受众判定还没载完就漏了一句：这一轮不说，下一轮照常', async () => {
+    const booting = (lost) => ({ ctx, fishHome }) => {
+      const session = { id: 'session-main', header: { cwd: fishHome } }
+      const hook = globalThis[Symbol.for('fish-ledger/test')]
+      let seq = -10
+      const emit = (type, data) => ctx.emitSessionEvent(session, { type, seq: ++seq, time: Date.parse('2026-11-27T03:59:00.000Z') + seq, data })
+      emit('turn/end', { turn: 0, reason: { kind: 'completed' } }) // 上一轮的尾巴，补的时候会把记着的清掉
+      emit('turn/start', { turn: 1 })
+      if (lost) hook.throwAt = new Set(['gateReduce'])
+      if (lost) emit('user/message', inGroup('m'))
+      delete hook.throwAt
+      emit('user/message', inGroup('a'))
+    }
+    for (const lost of [false, true]) {
+      const w = await world(booting(lost))
+      assert.equal(hinted(await w.search({ query: '铜钥匙' })), !lost)
+      w.h.emit('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      assert.ok(hinted(await w.turn([inGroup('a')])))
+      w.h.ctx.dispose()
+    }
+  })
+
+  test('撤回了的私聊不算有', async () => {
+    const w = await world()
+    fs.writeFileSync(path.join(w.h.ledgerRoot, 'tombstones', 'tombstones.jsonl'), JSON.stringify({ id: 'm00301' }) + '\n')
+    assert.ok(!hinted(await w.turn([inGroup('a')])))
+    w.h.ctx.dispose()
+  })
+})
