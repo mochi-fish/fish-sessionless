@@ -512,8 +512,8 @@ function fishConsole(React) {
       const wait = mine.filter(s => s.hash && s.state !== 'on')
       const live = mine.filter(s => s.live).length
       return {
-        tone: data.broken ? 'bad' : wait.length ? 'warn' : live ? 'good' : undefined,
-        text: data.broken ? '点头的记录对不上，全停了' : wait.length ? `${wait.length} 个等你点头` : live ? `${live} 个在用` : '还没有写过技能',
+        tone: data.broken ? 'bad' : error || wait.length ? 'warn' : live ? 'good' : undefined,
+        text: error ? '刚才没读到新的状态：' + error : data.broken ? '点头的记录对不上，全停了' : wait.length ? `${wait.length} 个等你点头` : live ? `${live} 个在用` : '还没有写过技能',
         todo: [...data.broken ? [{ text: '点头的记录对不上，启用的全停了' }] : [], ...wait.map(s => ({ text: s.live ? `技能 ${s.name} 改过，新的那版等你点头` : `她写了技能 ${s.name}，等你点头` }))],
         facts: [['在用', live], ['等你点头', wait.length], ['别处找到的', data.skills.length - mine.length]],
       }

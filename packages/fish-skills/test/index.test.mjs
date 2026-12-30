@@ -553,3 +553,12 @@ test('设置页：页顶写还差什么，别处找到的写明谁能用', async
   assert.match(text, /^技能.*没有 write 这个工具.*看不见.*别的会话照常能用，主会话看不见/)
   assert.doesNotMatch(draw(await host(t).call('state')), /没有 write|"alert"/)
 })
+
+test('总览：后来读不到了就说，不拿旧的当现在', async t => {
+  const data = await host(t).call('state')
+  draw(data)
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('skills')
+  assert.doesNotMatch(sum({ data, error: '' }).text, /没读到/)
+  const { tone, text } = sum({ data, error: '断了' })
+  assert.deepEqual([tone, text], ['warn', '刚才没读到新的状态：断了'])
+})

@@ -139,6 +139,15 @@ test('设置页：没配对就看得到还要装桥；等主会话时说清怎�
   assert.doesNotMatch(page({ ...paired, status: { phase: 'listening' } }), /太旧/)
 })
 
+test('总览：后来读不到了就说，不拿旧的当现在', () => {
+  const data = { groups: [], guests: [], paired: true, paused: false, status: { phase: 'listening' } }
+  page(data)
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  assert.equal(sum({ data, error: '' }).tone, 'good')
+  const { tone, text } = sum({ data, error: '断了' })
+  assert.deepEqual([tone, text], ['warn', '刚才没读到新的状态：断了'])
+})
+
 /** 配好对，换上假的 Telegram：queue 里的消息按编号给，没有就挂着等，断开才放手。polls 是此刻有几处在收信 */
 function telegram(t, options = {}) {
   mkdirSync(directory, { recursive: true })

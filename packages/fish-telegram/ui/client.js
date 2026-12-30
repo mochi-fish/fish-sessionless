@@ -601,7 +601,8 @@ function fishConsole(React) {
       const stuck = data.paired && !data.paused && (data.error || data.bridge?.text || ['bridge-missing', 'wrong-bot', 'poll-stopped', 'error'].includes(phase) && (waitingText(phase, data.status.code) ?? 'Telegram 收信停了。'))
       const change = body => async () => news.set(await request('options', body))
       return {
-        tone: toneOf(phase), text: [labels[phase], data.username && '@' + data.username].filter(Boolean).join('　'),
+        tone: error ? 'warn' : toneOf(phase), // 读不到新的，就别拿旧的当现在
+        text: error ? '刚才没读到新的状态：' + error : [labels[phase], data.username && '@' + data.username].filter(Boolean).join('　'),
         todo: stuck ? [{ text: 'Telegram：' + (labels[phase] ?? '连接异常') }] : [],
         facts: data.paired && !data.paused ? [['收到消息', received || 0], ['随信看图', withPicture || 0], ['发出消息', sent || 0]] : [],
         acts: data.paired && data.paused !== undefined ? [data.paused
