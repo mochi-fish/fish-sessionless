@@ -188,6 +188,9 @@ test('说「我」：给了问话的是谁才算数；问对方说过什么时�
   assert.deepEqual([...subjectOf('What is my plan for the trip?', [], 'owner').who.keys()], ['owner'])
   // 这些里面的「我」、i 不是问话的人
   for (const q of ['我的世界服务器什么时候开的？', '我们什么时候去的？', '自我介绍写了什么？', '我国有多少个省？', 'i7 处理器多少钱？', '你告诉我什么了？', '小满说「我想要什么」来着？']) assert.equal(subjectOf(q, [], 'fish'), null, q)
+  // 在要建议的，「我」是在说自己的情况，答案多半是对方说过的
+  for (const q of ['我手机不耐用，有什么建议吗？', '我周末想出门，求推荐', '我想换个键盘，推荐几个？', '我又把水洒键盘上了怎么办？', 'My phone dies by noon, any tips?', 'Can you suggest a gift for my sister?']) assert.equal(subjectOf(q, [], 'owner'), null, q)
+  for (const q of ['我给小林推荐过哪本书？', '我听了谁的建议？', 'Which book was I recommended last week?']) assert.deepEqual([...subjectOf(q, [], 'owner').who.keys()], ['owner'], q)
   // 「我」也可能是照抄别人的话，别人那句对全了就不说它只对上一部分
   const copied = find(store(lines), '我喜欢吃什么火锅？', { asker: 'fish' }).items.find((x) => x.speaker === 'owner')
   assert.equal(copied.partial, undefined)

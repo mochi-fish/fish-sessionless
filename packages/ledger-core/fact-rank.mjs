@@ -160,6 +160,12 @@ const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"/g
 const YOU_SAID = /你(?:之前|上次|当时|刚才)?(?:说|讲|提|推荐|建议|告诉|给我|教|写|列|发)|(?<![a-z])(?:did you|you(?:'ve|'d| have| had)?(?: also| previously| just)? (?:said|say|told|mentioned|recommended|suggested|gave|provided|listed|shared|wrote|described|explained|advised))(?![a-z])/i
 
 /**
+ * 是在要建议：手机不耐用，有什么建议；any tips for my trip。「我」只是在说自己的情况，要找的是说过的那件事，谁说的都行。
+ * 英文只认原形，suggested、recommended 说的是以前的事。
+ */
+const ADVICE = /(?<![a-z])(?:recommend(?:ations?)?|suggest(?:ions?)?|advice|advise|tips?|ideas?)(?![a-z])|(?:有什么|有没有|有啥|求|给我?[点些个几])[^，。,.？?]{0,6}(?:建议|推荐|主意|办法)|推荐(?:一下|[几个些点])|怎么办/i
+
+/**
  * 问的是谁的事。speakers 是翻到的那些行的说话人；asker 是问话的人自己（「我」指谁），不知道就不给，「我」就不算数。
  * 返回 { who: 说话人 → 问句里怎么叫他（「我」的是空的）, names: 这些人的名字，长的在前 }；没点名就返回 null。
  */
@@ -182,7 +188,7 @@ export function subjectOf(asked, speakers, asker) {
   for (const { speaker, name } of said) if (called.has(name) && !who.has(speaker)) who.set(speaker, name)
   const names = [...new Set(said.filter((x) => who.has(x.speaker)).map((x) => x.name))]
   const plain = text.replace(QUOTED, ' ')
-  if (asker && !who.has(asker) && FIRST_PERSON.test(plain) && !YOU_SAID.test(plain)) who.set(asker, '')
+  if (asker && !who.has(asker) && FIRST_PERSON.test(plain) && !YOU_SAID.test(plain) && !ADVICE.test(plain)) who.set(asker, '')
   return who.size > 0 ? { who, names } : null
 }
 
