@@ -121,7 +121,14 @@ const fishOffLimits = (p, cwd, tool) => {
   if (LB_STATE_DIR !== LB_BRIDGE_DIR && (samePath(abs, fishRealish(LB_STATE_DIR)) || isInside(abs, LB_STATE_DIR))) return FISH_FILE_REASON // 状态目录（开关、状态文件）一律不开
   // 第 54 条：grep / glob 从桥目录的上层起搜会一路搜进桥目录，起点是它的上层也不开
   if (((LB_BLOCK_BRIDGE_DIR && isInside(fishRealish(LB_BRIDGE_DIR), abs)) || (LB_STATE_DIR !== LB_BRIDGE_DIR && isInside(fishRealish(LB_STATE_DIR), abs))) && (tool === 'grep' || tool === 'glob')) return '从这里搜会搜进不对你开放的目录，换个小一点的目录。'
-  return inState && !inHome && !fishMediaImage(tool, abs) ? FISH_FILE_REASON : undefined
+  if (!inState || inHome || fishMediaImage(tool, abs)) return undefined
+  if (FISH_READ_TOOLS.has(tool)) {
+    const dir = relative(fishRealish(FISH_STATE_ROOT), abs).split(sep, 1)[0]
+    const name = process.platform === 'win32' ? dir.toLowerCase() : dir
+    if (name === 'diary') return '回看自己的日记，用 her_diary。'
+    if (name === 'works') return '回看自己的作品，用 her_work。'
+  }
+  return FISH_FILE_REASON
 }
 // 第 41 条：DSH 的 apply_patch（dsh-tool-fs；rc.1、rc.2 的 dsh-base 里 applyPatch 默认关，防着以后开）参数只有 input（补丁正文），
 // 路径写在正文的「*** Add File: / *** Update File: / *** Delete File: / *** Move to:」行里（dsh-fs-patch 的 parsePatch，相对路径从会话目录算，

@@ -117,6 +117,13 @@ ok(!names.includes('tool:goal') && !names.includes('tool:workflow') && !names.in
 // 文件：身份副本和 dsh-fish 的账本不对她开放，她自己的文件照常
 const FISHROOT_ = join(FISH, '..')
 const blocked = (name, args, agent = fish) => ['这个文件不对你开放。', '这个文件你能读，不能写：它是 dsh-fish 写的。'].includes(guardFn({ name, arguments: args, agent }))
+for (const [dir, tool] of [['diary', 'her_diary'], ['works', 'her_work']]) {
+  const path = join(FISHROOT_, dir)
+  for (const [name, args] of [['read', { file_path: join(path, 'a.md') }], ['grep', { path, pattern: 'x' }], ['glob', { pattern: '../' + dir + '/*.md' }]]) {
+    ok(guardFn({ name, arguments: args, agent: fish })?.includes(tool), name + ' 仍拦下，回看 ' + dir + ' 指向 ' + tool)
+  }
+  ok(blocked('write', { file_path: join(path, 'a.md'), content: 'x' }) && blocked('read', { file_path: path + '.json' }), dir + ' 的写入和同名台账仍按原规则拦截')
+}
 ok(!blocked('read', { file_path: join(FISH, '她的身份.md') }) && !blocked('read', { file_path: '她的身份.md' }) && !blocked('grep', { pattern: '骂', path: join(FISH, '她的身份.md') }) && !blocked('glob', { pattern: '她的身份.md' }) && blocked('edit', { file_path: join(FISH, '她的身份.md'), old_string: 'a', new_string: 'b' }) && blocked('write', { file_path: join(FISH, '她的身份.md'), content: 'x' }) && blocked('edit', { file_path: '她的身份.md', old_string: 'a', new_string: 'b' }) && blocked('notebook_edit', { notebook_path: join(FISH, '她的身份.md') }) && blocked('some_new_tool', { path: join(FISH, '她的身份.md') }), 't) 身份副本：读、grep、glob 放开，改、写和没见过的工具都拦')
 ok(blocked('read', { file_path: join(FISHROOT_, 'events.jsonl') }) && blocked('edit', { file_path: '../config.json', old_string: 'a', new_string: 'b' }) && blocked('grep', { pattern: 'x', path: '..' }) && blocked('glob', { pattern: '../*.json' }) && blocked('glob', { pattern: FISHROOT_.replace(/\\/g, '/') + '/**' }) && blocked('read_image', { file_path: join(FISHROOT_, 'avatar.png') }), 'u) 账本：事件流、配置、../、glob、grep、看图都拦')
 ok(!blocked('read', { file_path: join(FISH, '从前的日子.md') }) && !blocked('write', { file_path: join(FISH, '我自己做的事.md'), content: 'x' }) && !blocked('edit', { file_path: '我自己做的事.md', old_string: 'a', new_string: 'b' }) && !blocked('glob', { pattern: '*.md' }) && !blocked('grep', { pattern: 'x' }) && !blocked('read', { file_path: 'C:/Users/someone/Documents/a.txt' }) && !blocked('read', { file_path: join(FISH, 'her', 'note.md') }) && !blocked('read_image', { file_path: 'C:/Users/someone/.dsh/media/onebot/media_1.gif' }), 'v) 她自己的文件、子目录、QQ 图片、电脑上别的文件照常')
