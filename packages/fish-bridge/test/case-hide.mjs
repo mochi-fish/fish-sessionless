@@ -1,6 +1,6 @@
 // 她的上下文：在 llm/stream 里藏起指定消息（工具调用成对去掉）+ 一次性上下文清单
 // 用法：node case-hide.mjs <local-bridge 副本> <临时目录>
-import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, utimesSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [pluginPath, tmp] = process.argv.slice(2)
@@ -71,11 +71,17 @@ ok(kept([part('p1', false, 'fish:identity'), ...msgs.slice(0, 4), part('p2', fal
   const at = out.findIndex((m) => m.id === 'p2')
   ok(out[at + 1]?.id === 'u二' && out[at + 1].role === 'user' && out[at + 1].content[0].text === '（这句收起来了）' && out[at + 2].id === 'a二', 'k) 只剩系统提示改动的空档留一句占位')
   ok(!out.some((m) => m.id === 'u三') && !JSON.stringify(out).includes('第 二 句'), 'l) 别处照旧整条去掉，藏掉的原话也不在了')
-  const hideOnly = (ids, messages) => { writeFileSync(join(PDIR, 'local-bridge.context-hide.json'), JSON.stringify({ ids })); send(messages); return sent.at(-1).messages }
+  // 修改时间定成桥的钟的现在：测试的钟从中午起走，上午跑时文件看着都是几小时前写的、早稳了，同一拍里换进等长的名单桥就不重读（Windows 上一拍有十几毫秒）
+  const hideOnly = (ids, messages) => {
+    const file = join(PDIR, 'local-bridge.context-hide.json')
+    writeFileSync(file, JSON.stringify({ ids })); const now = new Date(); utimesSync(file, now, now)
+    send(messages)
+    return sent.at(-1).messages
+  }
   const text = (m) => m?.content.map((b) => b.text).join('')
   const one = hideOnly(['u二'], list)
   ok(one.length === list.length && text(one.find((m) => m.id === 'u二')) === '（这句收起来了）' && !JSON.stringify(one).includes('第 二 句'), 'm) 只藏一句、正好换成占位：条数没变也要换上')
-  for (const tick of ticks) { try { tick() } catch { /* 别的定时活儿在这里跑不起来，不管*/ } }
+  for (const tick of ticks) { try { tick() } catch { /* 别的定时活儿在这里跑不起来，不管 */ } }
   ok(JSON.parse(readFileSync(join(PDIR, 'local-bridge.status.json'), 'utf8')).contextHidden === 1, 'm2) 换成占位的那句也算进状态里的「藏了几条」')
   const tail = [...filler, ...turn('一'), part('p8', false, 'fish:notes'), turn('四')[0]]
   ok(text(hideOnly(['u四'], [part('p1', false, 'fish:identity'), ...tail]).at(-1)) === '（这句收起来了）', 'n) 藏的是最末尾那句：也留占位')
