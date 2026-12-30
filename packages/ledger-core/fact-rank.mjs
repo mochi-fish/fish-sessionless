@@ -10,7 +10,7 @@
 
 import { wordForms } from './en-forms.mjs'
 
-const EN_STOP_WORDS = new Set((
+export const EN_STOP_WORDS = new Set((
   'a an the and or but if then of to in on at by for with from about as into is are was were be been being am ' +
   'do does did doing have has had having i you he she it we they me him her us them my your his its our their mine yours ' +
   'this that these those there here what which who whom whose when where why how can could will would shall should may might must ' +
@@ -27,7 +27,7 @@ const ASKING_EN = /\?|^\W*(?:what|when|where|who|whom|whose|which|why|how|did|do
 const NOW_WORDS_ZH = /(?:现在|目前|如今|眼下|这阵子|最新(?![款版]))的?|最近(?:一次)?(?![的几])/
 const NOW_WORDS_EN = new Set(['now', 'currently', 'current', 'latest', 'nowadays'])
 /** 单独一个字时没有意思的字。 */
-const WEAK_CHARS = new Set(Array.from('的了是在也就都和吗呢吧啊呀嘛啦着过把被让给向从到与及我你他她它们有个这那哪么不很还又再会能要去来上下里'))
+export const WEAK_CHARS = new Set(Array.from('的了是在也就都和吗呢吧啊呀嘛啦着过把被让给向从到与及我你他她它们有个这那哪么不很还又再会能要去来上下里'))
 const K1 = 1.2
 const B = 0.75
 /** 上一条的分占得比下一条多：人先问、后答，答句常常不再重复问句里的词。 */

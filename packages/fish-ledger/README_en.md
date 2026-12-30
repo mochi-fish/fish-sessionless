@@ -133,7 +133,7 @@ All optional. Set them before starting DSH.
 | `FISH_IDENTITY_FILE` | Where the identity file is. Ignored if the plugin config has `identityFile` |
 | `FISH_LEDGER_DIR` | The ledger directory, as an absolute path. If the identity file also has `ledgerRoot`, both must be the same directory, otherwise nothing is recorded |
 | `DSH_FISH_HOME`, `DSH_FISH_LOCATION` | See [Where her data lives](#where-her-data-lives) |
-| `FISH_FACT_DB` | Optional. Path of the `fact.db` text index, also available as `factDb` in the plugin config. Adds two read-only tools, `context_search` and `context_query`. In a group they only find that group's own messages |
+| `FISH_FACT_DB` | Optional. Path of the `fact.db` text index, also available as `factDb` in the plugin config. Adds two read-only tools, `context_search` and `context_query`. In a group they only find that group's own messages. When the whole turn is the owner's own words, `context_search` also says whether your private chat has something related, without showing it |
 | `FISH_TOMBSTONES_DIR`, `FISH_READERS_DIR` | Separate directories for recall records and the reader index. Default to `tombstones/` and `readers/` in the ledger |
 | `FISH_LEDGER_CORE`, `FISH_LEDGER_AUDIENCE`, `FISH_LEDGER_CONFIG` | Absolute paths of the three dependencies, for tests |
 
