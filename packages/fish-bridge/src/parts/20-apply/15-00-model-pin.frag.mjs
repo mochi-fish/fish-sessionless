@@ -461,7 +461,7 @@
     if (him) markSeen(`${channel}:${chat}`, old)
     if (debounced === undefined) markHeard({ requestId, channel, chat, label, text, quotes, sessionId, ledgerIn }) // 第 48 条：只认 -a，不等它（ledgerIn：第 49 条记的那一行，op/heard-write 连上它）
     // 第 55 条：攒成一轮的，主人的话一条一条数：每条按它单独送时的记号（own），ledgerIn 换成这一条攒下时记的那一行（还没记上就用整批这一行）
-    else if (him) for (const d of debounced) markHeard({ requestId, channel, chat, label, text: d.text, quotes: d.quotes ?? undefined, sessionId, ledgerIn: typeof d.ledger === 'string' ? { id: d.ledger, rpcId: ledgerIn?.rpcId ?? null } : ledgerIn, own: d.own })
+    else if (him) for (const d of debounced) markHeard({ requestId, channel, chat, label, text: d.text, quotes: d.quotes ?? undefined, sessionId, ledgerIn: typeof d.ledger === 'string' ? { id: d.ledger, rpcId: ledgerIn?.rpcId ?? null } : ledgerIn, own: d.own, at: typeof d.missed === 'string' ? d.at : undefined })
     talkHeard(`${channel}:${chat}`, label)
     saveRouter()
     status.router.routed += 1

@@ -764,6 +764,28 @@ if (GEN_FC) {
   await zcase('z4', '盐和 meta.json 对不上（号码换不成假名）', () => { setLedgerEnv(OTHER); writeFileSync(join(OTHER, 'heard-switch.json'), '{"write": true}') }, 'no-key', 'off')
   ok(heardRows(OTHER).length === 0 && !existsSync(join(tmp, 'ledger-missing')), 'z5) 那几种情况账里也没有 op/heard-write，桥不建账本目录')
   setLedgerEnv(LEDGER)
+
+  // ---- w 组（第 72 条）：DSH 没开着时说的，补上来以后记成发的那会儿说的，不是补的这会儿 ----
+  const HOURS = 3_600
+  const sentAt = Math.floor(Date.now() / 1000) - 5 * HOURS
+  const missed = ['没开着的时候兔说的第一句很长很长的话', '没开着的时候兔说的第二句很长很长的话', '明天下午三点陪兔去看牙可别忘了哦'].map((t, i) => ({ ...pmOf(CAT, [text(t)]), time: sentAt + i * 60 }))
+  const answerQq = globalThis.__qq
+  globalThis.__qq = async (action, params) => (action === 'get_friend_msg_history' ? { messages: missed } : answerQq(action, params))
+  writeFileSync(join(PDIR, 'local-bridge.owner-last.json'), JSON.stringify({ v: 1, at: sentAt - HOURS, done: [], open: [] }))
+  writeFileSync(HEARD_JSON, JSON.stringify({ n: 0, mark: 0 }))
+  writeFileSync(SWITCH, '{"write": true}')
+  main = await boot('5')
+  b.onSessionEvent()
+  conn.connectedFlag = true
+  await until(() => hb().mode === 'write', 3000)
+  const he = (await heards()).length
+  got = await send(pmOf(CAT, [text('起来以后兔当场说的一句话')]), 2)
+  await until(async () => (await heards()).length === he + 1)
+  const late = (await heards()).at(-1)
+  ok((got[0]?.content?.[0]?.text ?? '').includes('看牙') && late?.text === '明天下午三点陪兔去看牙可别忘了哦', `w1) 补上来的三条照样进数、第三条挑上（${JSON.stringify(late?.text)}）`)
+  ok(late?.ts === new Date((sentAt + 120) * 1000).toISOString(), `w2) 记的是发的时间，不是补的这会儿（差 ${Math.round((Date.parse(late?.ts) / 1000 - sentAt - 120) / 60)} 分钟）`)
+  for (const c of cleanups) c()
+  globalThis.__qq = answerQq
 } else {
   // ---- p 组（失败即关之前的旧桥）：第一次上线用 HEARD_MODE=dry 的样子——DSH 停着时桥旁边只写了 {"dry": true}（还没有计数），起来以后只数不写 ----
   for (const c of cleanups) c()

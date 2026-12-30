@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "d85ca6ddbf7a0f01b4e62dc09e0b3aa884f51d5a9cf83df0e65086aa10a3d9f7",
-    "bytes": 1089289
+    "sha256": "65ec973da08e38c6347e7bc9856437a512060dfe5dae60bf4f9c04d11e1e1579",
+    "bytes": 1089610
   },
   "modules": [
     {
@@ -603,8 +603,8 @@
       "files": [
         {
           "path": "parts/20-apply/12-00-owner-seen.frag.mjs",
-          "sha256": "cebb3aabfc5166a353a3d2ee9c968eb4a0b96877f4762006005c7270f88cdcf2",
-          "bytes": 21182,
+          "sha256": "457856c11b0e0561ca10837f9187fe1e69fc4d3c619a2016d6241154d68ea0eb",
+          "bytes": 21450,
           "lines": [
             5712,
             6019
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "5e9c46d34f6af686edf5ba5573fa11ba3968abf466e74055cba4200f854b218f",
-          "bytes": 35029,
+          "sha256": "8b4be594b407492d8f708a518db130fab9245bb91c8a76a99b91149f26f16e1e",
+          "bytes": 35082,
           "lines": [
             6357,
             6765

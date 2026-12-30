@@ -220,7 +220,7 @@
    * 不抛、不等（route 不 await 它）：出什么事都只记在 status.heardBridge 里，消息照常送到。按到的先后一条一条记（heardChain）。
    * ledgerIn 是第 49 条在 route 里记的那一行（{ id, rpcId }，没有是 null）
 */
-  const markHeard = ({ requestId, channel = 'qq', chat, label, text, quotes, sessionId, ledgerIn = null, own = undefined }) => {
+  const markHeard = ({ requestId, channel = 'qq', chat, label, text, quotes, sessionId, ledgerIn = null, own = undefined, at = undefined }) => {
     // 第 55 条：攒成一轮送的，每条给 own（它单独送时会有的记号），只认 own 是 a 的；没给 own 的照原来看 requestId
     if (own === undefined ? !String(requestId ?? '').endsWith('-a') : own !== 'a') return
     const hb = status.heardBridge
@@ -271,7 +271,7 @@
         const g = Number(sg.gateStage)
         gate = Number.isFinite(g) && g >= 1 ? g : null
       }
-      const stamp = derive.envelopeOf(events, { growthDays: config?.growthDays, gateStage: gate })
+      const stamp = derive.envelopeOf(events, { growthDays: config?.growthDays, gateStage: gate, ...(at === undefined ? {} : { now: at }) })
       if (!Number.isInteger(stamp?.day) || !Number.isInteger(stamp?.stage)) throw new Error('dsh-fish 的 envelopeOf 没回 { day, stage }（升级改了形状？）')
       const scene = String(chat ?? '').startsWith('group:') ? 'group' : 'private'
       // 渠道和聊天编号（证据账那一行用）：号码换成加盐的假名；换不成就不记（dry 也一样不算挑中，dry 的数才和真写时对得上）
@@ -288,7 +288,8 @@
         // 写之前再现读一次开关和 P1 的门：不再是 write 就这一条不写、不往前数
         const again = heardGate()
         if (again.mode !== 'write') { heardSetMode(again); if (again.noGate === true) hb.skippedNoGate += 1; else hb.skippedSwitchChanged += 1; return }
-        ev = await store.appendEvent({ type: 'heard', text: sentence, scene, sessionId: String(sessionId ?? ''), who: { id: 'owner', name: '' } }, { day: stamp.day, stage: stamp.stage, source: 'system' }, root) // 第 66 条：dsh-fish 1.1.4 起私聊的 heard 要带 who
+        // 第 72 条：没开着的时候说的，记发的那会儿。记成现在，「明天」就错了一天，也会当成主人刚来过
+        ev = await store.appendEvent({ type: 'heard', ...(at === undefined ? {} : { ts: new Date(at).toISOString() }), text: sentence, scene, sessionId: String(sessionId ?? ''), who: { id: 'owner', name: '' } }, { day: stamp.day, stage: stamp.stage, source: 'system' }, root) // 第 66 条：dsh-fish 1.1.4 起私聊的 heard 要带 who
         hb.written += 1
         heardCount.written += 1
       }
