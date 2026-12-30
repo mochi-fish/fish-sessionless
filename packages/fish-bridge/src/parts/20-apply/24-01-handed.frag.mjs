@@ -60,11 +60,11 @@
       handedIn.add(requestId)
       try { await ctx.get?.('sessions')?.flush?.(ctx.get('agents').get(sessionId).session) } catch (err) { handedErr('没等到宿主落盘', err) }
     },
-    // 她的一句话发出去了第几段（imDeliver 每发出一段叫一次）
-    part: ({ callId, i, of, replierUsed }) => {
+    // 她的一句话发出去了第几段（imDeliver 每发出一段叫一次）。exact：就停在这一段，后面的确定没发
+    part: ({ callId, i, of, replierUsed, exact }) => {
       if (typeof callId !== 'string') return
       const j = handedRead()
-      if (j.list.length > 0) handedSave({ list: j.list, sent: { ...j.sent, [callId]: [i + 1, of, ...(replierUsed ? [1] : [])] } })
+      if (j.list.length > 0) handedSave({ list: j.list, sent: { ...j.sent, [callId]: [i + 1, of, ...(replierUsed || exact ? [replierUsed ? 1 : 0] : []), ...(exact ? [1] : [])] } })
     },
     first: () => (handedLooked || handedOld.size === 0 ? undefined : handedCheck()),
     got: (batches) => batches.some((id) => handedBatches.has(id)),
@@ -140,19 +140,24 @@
   const handedTold = (sends, sent, qq) => {
     const quote = (s) => `「${[...s].length > 60 ? `${[...s].slice(0, 60).join('')}…` : s}」`
     const out = []
+    const left = []
     const unsure = []
     let rest = 0
     for (const s of sends) {
-      const [n = 0, of, changed] = Array.isArray(sent[s.callId]) ? sent[s.callId] : []
+      const [n = 0, of, changed, exact] = Array.isArray(sent[s.callId]) ? sent[s.callId] : []
       const parts = qq ? splitForChat(s.text) : [s.text]
       const same = changed !== 1 && (of === undefined || of === parts.length) // 回复器换过说法的，不拿她写的那句冒充
       if (n > 0) out.push(same ? parts.slice(0, n).map(quote).join('') : `${n} 条（一共 ${of} 条，字和你写的不完全一样）`)
       if (!s.cut || n >= (of ?? parts.length)) continue
+      if (exact === 1) {
+        left.push(`后面的 ${of - n} 条没发出去${same ? `，从${quote(parts[n])}开始` : ''}。`)
+        continue
+      }
       unsure.push(same ? quote(parts[n]) : '再后面那一条')
       rest += (of ?? parts.length) - n - 1
     }
     return [
-      ...(out.length > 0 ? [`断之前你已经发出去的：${out.join('')}。这些那边已经收到了，别再说一遍。`] : []),
+      ...(out.length > 0 ? [`断之前你已经发出去的：${out.join('')}。这些那边已经收到了，别再说一遍。${left.join('')}`] : []),
       ...(unsure.length > 0 ? [`${unsure.join('')}不知道到没到，${qq ? `先用 ${QQ_HISTORY_TOOL} 翻一下那里最近几条，再决定要不要补` : '别整条重发，拿不准就先问一句'}。${rest > 0 ? `它后面的 ${rest} 条没发出去。` : ''}`] : []),
       ...(out.length + unsure.length > 0 ? ['要是断之前就已经答完了，什么都不用发。'] : []),
     ]

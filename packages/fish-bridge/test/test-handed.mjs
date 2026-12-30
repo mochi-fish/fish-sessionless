@@ -26,14 +26,14 @@ const world = async (name, { ms = 10 } = {}) => {
   w.answer = (text = '好。') => fire('assistant/message', { turn: w.n, step: 1, message: { role: 'assistant', content: [{ type: 'text', text }] } })
   w.end = (reason = { kind: 'completed' }) => { w.running = false; fire('turn/end', { turn: w.n, reason }); if (w.queue.length > 0 && w.up) start() }
   w.finish = () => { w.answer(); w.end() }
-  /** 她调 im_send：真的走桥的工具；hangAt 是第几段到了 QQ 却没有回音*/
-  w.send = (chat, text, hangAt = Infinity) => {
+  /** 她调 im_send：真的走桥的工具；hangAt 是第几段到了 QQ 却没有回音；signal 是宿主给的，停下这一轮时会响*/
+  w.send = (chat, text, hangAt = Infinity, signal = undefined) => {
     const callId = `call-${w.events.length}`
     w.hangAt = w.sent.length + hangAt
     fire('assistant/message', { turn: w.n, step: 1, message: { role: 'assistant', content: [{ type: 'tool-call', id: callId, name: 'im_send', arguments: JSON.stringify({ chat, text }) }] } })
     fire('tool/call', { turn: w.n, step: 1, callId, name: 'im_send', arguments: JSON.stringify({ chat, text }) })
     w.call = callId
-    return w.m.registered.get('im_send').execute({ chat, text }, { agent: w.m.mainAgent, callId }).then((r) => {
+    return w.m.registered.get('im_send').execute({ chat, text }, { agent: w.m.mainAgent, callId, signal }).then((r) => {
       if (w.call === callId) { w.call = undefined; fire('tool/result', { turn: w.n, step: 1, message: { toolCallId: callId, isError: false, content: [{ type: 'text', text: r.message }] } }) }
       return r
     })
@@ -271,6 +271,19 @@ const three = '第一句先说。\n第二句接着。\n第三句说完。'
   await w.boot()
   const t = textOf(await more(w, 2))
   ok(w.sent.length === 3 && t.includes('「第一句先说。」「第二句接着。」「第三句说完。」') && !t.includes('不知道到没到') && t.includes('什么都不用发'), 'p2 退出的那几秒里剩下几段也发完了：说全都发了，宿主写着 aborted 也不当没发')
+}
+{
+  const w = await world('part-quit-stopped')
+  const turn = new AbortController()
+  await w.owner('讲讲')
+  const sending = w.send(`qq:private:${OWNER}`, three, Infinity, turn.signal).catch((err) => err)
+  await until(() => w.sent.length === 1, 5000)
+  turn.abort()
+  w.quit()
+  await sending
+  await w.boot()
+  const t = textOf(await more(w, 2))
+  ok(w.sent.length === 1 && t.includes('已经发出去的：「第一句先说。」。') && t.includes('后面的 2 条没发出去，从「第二句接着。」开始。') && !t.includes('不知道到没到'), `p2a 退出时宿主把这一轮停下了：剩下的不赶着发，重启后说得清从哪一句接（${t.split('\n').slice(2).join(' / ')}）`)
 }
 
 {

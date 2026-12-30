@@ -438,11 +438,16 @@
         const r = TEACH_POKE_RE.test(text)
           ? { ...(await pokeBack(it.address)), sentParts: 1, said: '[戳一戳]' }
           : await imDeliver({ address: it.address, m: c.m, channel: c.channel, text, sessionId: it.session, replier: pick !== 'owner', reach: false, teachId: it.id, signal: exec?.signal })
+        // 中途被停下的要抛出去，她才看得到到了哪儿（和 im_send 一样）
+        const back = (ok, message) => {
+          if (exec?.signal?.aborted) throw new DOMException(message, 'AbortError')
+          return { ok, message }
+        }
         if (!r.ok && r.sentParts === 0) {
           it.state = 'asked'
           status.teach.failed += 1
           saveTeach()
-          return { ok: false, message: `${String(r.message).replace(/。$/, '')}。${it.id} 还等你选` }
+          return back(false, `${String(r.message).replace(/。$/, '')}。${it.id} 还等你选`)
         }
         if (TEACH_POKE_RE.test(text) && r.ok !== true) {
           it.state = 'asked'
@@ -450,7 +455,7 @@
           return { ok: false, message: `${r.message ?? '没戳成'}。${it.id} 还等你选` }
         }
         const more = settle({ sentText: r.said, sentAt: Date.now(), replierUsed: r.replierUsed === true, ...(r.ok ? {} : { error: r.message }) })
-        return { ok: r.ok, message: `${r.message}${more}` }
+        return back(r.ok, `${r.message}${more}`)
       } finally {
         teachBusy.delete(it.id)
       }
@@ -599,7 +604,9 @@
   // - refused：QQ 那头回了 retcode，明确说没发成（文案里带超时的不算，那头可能已经发出去了）。
   // - unknown：超时、发出去之后断线、传输出错、认不出的。
   // 别的渠道（我的世界、尖塔、claude:desk）照旧都算没发出去
+  const IM_STOPPED = '这一轮被停下了'
   const imSendOutcome = (channelName, err) => {
+    if (err?.message === IM_STOPPED) return 'notsent' // 这边自己停的：下一条根本没交出去
     if (channelName === 'telegram') return err?.code >= 400 && err.code < 500 ? 'refused' : 'unknown'
     if (channelName !== 'qq') return 'notsent'
     const msg = String(err?.message ?? err)
@@ -617,6 +624,13 @@
       : address === 'claude:desk' ? 'Claude 的 desk' : address.startsWith('mc:') ? '我的世界' : address.startsWith('vrc:') ? 'VRChat 头顶' : ''
     return { said, ...(to !== '' ? { to } : {}), ...(address === OWNER_ADDRESS || address === 'telegram:owner' ? { who: { id: 'owner', name: '' } } : group ? { scene: 'group' } : {}) }
   }
+  /** 两条之间歇一下；这一轮被停下了就不歇了*/
+  const imGap = (ms, signal) => new Promise((resolve) => {
+    const end = () => { clearTimeout(timer); signal?.removeEventListener('abort', end); resolve() }
+    const timer = setTimeout(end, ms)
+    if (signal?.aborted) end()
+    else signal?.addEventListener('abort', end, { once: true })
+  })
   /** 真发出去。结果的 outcome：sent / notsent / refused / unknown（第 47 条）*/
   const imDeliver = async ({ address, m, channel, text, sessionId, replier = true, reach = true, callId = undefined, teachId = undefined, replyTo = undefined, signal = undefined }) => {
     // 第 13 条：她在开头写「润：」的那一条才交给回复器；其余照她写的发。主人的那句不交
@@ -634,7 +648,9 @@
     const turnDone = await channel.turn?.(m[2])
     try {
       for (const [i, part] of parts.entries()) {
-        if (i > 0) await new Promise((r) => setTimeout(r, splitGap(part)))
+        if (i > 0) await imGap(splitGap(part), signal)
+        // 主人按了停、宿主要关了：已经交出去的收不回来，没交的到这儿为止
+        if (signal?.aborted) throw new Error(IM_STOPPED)
         const sentIds = await channel.send(m[2], part, { replyTo: i === 0 ? replyTo : undefined, signal })
         sentParts += 1
         try { ledgerDelivered({ address, text: part, i, of: parts.length, ids: sentIds, sessionId, callId, teachId, replierUsed: replied.text !== undefined }) } catch { /* 第 49 条：记不上只计数*/ }
@@ -645,8 +661,9 @@
       const why = String(err?.message ?? err)
       const outcome = imSendOutcome(m[1], err)
       try { ledgerDeliveryEnd({ address, outcome, sentParts, of: parts.length, sessionId, callId, teachId }) } catch { /* 第 49 条：记不上只计数*/ }
-      // Telegram 的一条能装几千字，断在哪儿她看不见：说清没发的从哪一句开始
-      const next = m[1] === 'telegram' ? parts[sentParts + (outcome === 'unknown' ? 1 : 0)] : undefined
+      if (sentParts > 0 && outcome !== 'unknown') handedHook.part({ callId, i: sentParts - 1, of: parts.length, replierUsed: replied.text !== undefined, exact: true }) // 第 71 条
+      // Telegram 的一条能装几千字，被停下的停在第几条她也料不到：说清没发的从哪一句开始
+      const next = m[1] === 'telegram' || why === IM_STOPPED ? parts[sentParts + (outcome === 'unknown' ? 1 : 0)] : undefined
       const from = next !== undefined ? `没发的从「${[...next.replace(/\s+/g, ' ')].slice(0, 20).join('')}」开始。` : ''
       if (outcome !== 'unknown') {
         if (sentParts === 0) return { ok: false, outcome, sentParts, message: `没发出去：${why}` }

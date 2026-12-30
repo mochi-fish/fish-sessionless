@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "956694c0cf21007b9b57afebb6e389320e1d70b594e510839b7f28d3f7a86b28",
-    "bytes": 1069734
+    "sha256": "fad6b5d774a4b77b00d30dc251b9821fdf39841467a323f18ec880299066c21f",
+    "bytes": 1071162
   },
   "modules": [
     {
@@ -850,8 +850,8 @@
       "files": [
         {
           "path": "parts/20-apply/24-01-handed.frag.mjs",
-          "sha256": "4af869f84884457469bab28c5f19f3181a511e1952dd2dbef5398e141177f42c",
-          "bytes": 16689,
+          "sha256": "c146cef7df3494257fd50ac23c7b345c1fd40245260e0e540b34bc080d5ddd63",
+          "bytes": 16999,
           "lines": [
             0,
             0
@@ -926,8 +926,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "d181319f836fb79fc531b2355eba65749125afab5c841ee06c813e0ad9a4bd05",
-          "bytes": 47255,
+          "sha256": "48278192ef7c37b4a4f19b40a2a516af3002b703cf08b1065dacdf67dc089ab4",
+          "bytes": 48373,
           "lines": [
             12458,
             13135
