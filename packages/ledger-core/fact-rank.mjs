@@ -66,7 +66,7 @@ const isAlnum = (c) => (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a)
  * asked 是去掉排除词之后的原文，runs 是 parseFactQuery 切好的片段（「什么时候」之类已经去掉了）。
  * latest 是问现状（现在住哪）；still 是没说「现在」、也没问从前的中文问句（小林住哪），点了名时也当成问现状。
  * singles 是单独的字：住在哪 / 起住大连 里的「住」只落在跨词的两字组合上，那两个组合都对不上时才用它（见 uncovered）。
- * lone 是切词时夹在「的」「和」中间的单个字：小林的猫 里的「猫」没有两字组合可用，直接算一个。
+ * lone 是切词时夹在「的」「和」中间的单个字：小林的狗 里的「狗」没有两字组合可用，直接算一个。
  */
 export function planQuestion(asked, runs, lone = []) {
   const words = runs.filter((r) => !isCjk(r.charCodeAt(0)))
