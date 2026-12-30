@@ -12,7 +12,8 @@ mkdirSync(FISH, { recursive: true }); mkdirSync(join(DSH, 'media', 'onebot'), { 
 writeFileSync(join(FISHROOT, 'home.json'), JSON.stringify({ sessionId: 'session-main' }))
 writeFileSync(join(DSH, 'media', 'onebot', 'chat-sessions.json'), '{}')
 process.env.DSH_HOME = DSH; process.env.DSH_FISH_HOME = FISHROOT
-globalThis.setInterval = () => 0
+const ticks = []
+globalThis.setInterval = (fn) => { ticks.push(fn); return 0 }
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) process.exitCode = 1 }
 const l = {}; const effects = []
 // 假 llm 服务：local-bridge 在 llm/stream 上挂钩子；sent 记下最后真正送出去的请求
@@ -74,6 +75,8 @@ ok(kept([part('p1', false, 'fish:identity'), ...msgs.slice(0, 4), part('p2', fal
   const text = (m) => m?.content.map((b) => b.text).join('')
   const one = hideOnly(['u二'], list)
   ok(one.length === list.length && text(one.find((m) => m.id === 'u二')) === '（这句收起来了）' && !JSON.stringify(one).includes('第 二 句'), 'm) 只藏一句、正好换成占位：条数没变也要换上')
+  for (const tick of ticks) { try { tick() } catch { /* 别的定时活儿在这里跑不起来，不管*/ } }
+  ok(JSON.parse(readFileSync(join(PDIR, 'local-bridge.status.json'), 'utf8')).contextHidden === 1, 'm2) 换成占位的那句也算进状态里的「藏了几条」')
   const tail = [...filler, ...turn('一'), part('p8', false, 'fish:notes'), turn('四')[0]]
   ok(text(hideOnly(['u四'], [part('p1', false, 'fish:identity'), ...tail]).at(-1)) === '（这句收起来了）', 'n) 藏的是最末尾那句：也留占位')
   const time = { id: 'time', role: 'user', source: { kind: 'time-context' }, content: [{ type: 'text', text: '几点了' }] }

@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "f6dabf50f55c190f9a9bfb769b88f8e65c137cbde45d30609d6cc0f20f3a8097",
-    "bytes": 1054955
+    "sha256": "56c3c37ff54e74556d93f401dadfcd62915a2f7e6160689d0f1fb295c4194f42",
+    "bytes": 1055045
   },
   "modules": [
     {
@@ -467,8 +467,8 @@
       "files": [
         {
           "path": "parts/20-apply/06-00-anthropic-system-merge.frag.mjs",
-          "sha256": "a11c84457a2f430f1acf668e44ce109a8a00b4bd25d3fbf1cd21d91245aacc87",
-          "bytes": 9691,
+          "sha256": "39b532789dd5e0eae327ffa93cb932b3e4be97ce3b5475c27cc6e697d85d24ca",
+          "bytes": 9781,
           "lines": [
             4828,
             4962

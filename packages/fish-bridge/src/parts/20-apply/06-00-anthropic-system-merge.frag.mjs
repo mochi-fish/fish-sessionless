@@ -13,7 +13,8 @@
       if (hidden.size > 0) {
         const kept = withoutHidden(messages, hidden)
         if (kept !== messages) {
-          status.contextHidden = messages.length - kept.length
+          const still = new Set(kept)
+          status.contextHidden = messages.filter((m) => !still.has(m)).length // 换成占位的那句也算藏了
           messages = kept
         }
       }
