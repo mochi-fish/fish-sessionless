@@ -19,7 +19,8 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
-import { addContext, bestSpot, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, weighUnits } from './fact-rank.mjs'
+import { addContext, bestSpot, EN_STOP_WORDS, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, WEAK_CHARS, weighUnits } from './fact-rank.mjs'
+import { wordForms } from './en-forms.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
 export const DEFAULT_TZ_OFFSET_MIN = 540 // 0.2.6 以前建的库都按 UTC+9；新库按建库那台机器，存在库里（见 factTzOffsetMin）
@@ -710,6 +711,7 @@ function resolveSingleChatTargets(audience) {
  * 受众可见性硬判定（Fail-Closed）：
  * - audience = { mode: 'owner' }：主人私密轮 / 自醒轮 / desk，仅可见 readers 含 owner / public / * 的未墓碑化记录（物理排除 ['fish'] 非主人私聊）
  * - audience = { mode: 'single', chat: 'qq:group:20000001', chatAliases?: [...] }：仅可见 readers 含该群（或对应 HMAC 假名）的记录
+ * - audience = { mode: 'owner-only' }：只有主人和她看得到的（主人的私聊、桌面）；哪个群也看得到的、公开的都不算
  * - 其余任何形状（'closed'、null、mixed、uncertain）：一律不可见（返回 false）
  */
 export function isFactAllowedForAudience(readers, tombstoned, audience, liveTomb = null, factId = '', refId = '', body = '', metaJson = '') {
@@ -744,6 +746,9 @@ export function isFactAllowedForAudience(readers, tombstoned, audience, liveTomb
   const norm = normalizeReadersList(list)
   if (audience.mode === 'owner') {
     return norm.includes(OWNER_ROLE) || norm.includes('public') || norm.includes('*')
+  }
+  if (audience.mode === 'owner-only') {
+    return norm.includes(OWNER_ROLE) && norm.every((r) => r === OWNER_ROLE || r === 'fish')
   }
   if (audience.mode === 'single') {
     const targets = resolveSingleChatTargets(audience)
@@ -2155,9 +2160,17 @@ function dedupeCrossSourceMirrors(rows, anchor) {
   return kept.filter(r => r === anchor || !covered.has(r))
 }
 
+/**
+ * 主人和她私下说的（受众 owner-only 用）。光看读者不够：两份记录合并时读者取交集，群里的话也可能只剩主人和她。
+ * 桌面那个频道里还有她和维护助手的来往，所以只认主人说的。没列出来的频道不算。
+ * QQ 私聊有的库记成 qq:private，有的后面带着主人的号；qq:private:h 开头的是来客。
+ */
+const BETWEEN_US = "(((f.channel IN ('qq:private', 'telegram:owner') OR (f.channel LIKE 'qq:private:%' AND f.channel NOT LIKE 'qq:private:h%')) AND f.speaker IN ('owner', 'fish')) OR (f.channel = 'claude:desk' AND f.speaker = 'owner'))"
+
 function buildFilterClauses(opts, tzOffsetMin, rolloverHour) {
   const clauses = ['audience_ok(f.fact_id, f.ref_id, f.readers_json, f.tombstoned, f.body, f.meta_json) = 1']
   const params = []
+  if (opts?.audience?.mode === 'owner-only') clauses.push(BETWEEN_US)
 
   const sinceMs = dayBoundMs(opts?.since, false, tzOffsetMin, rolloverHour)
   if (sinceMs !== null) {
@@ -2674,6 +2687,85 @@ export function searchFacts(db, opts = {}) {
     }
     if (evolution) out.relatedState = evolution.relatedState
     return out
+  })
+}
+
+/** 问法、泛泛的说法和说今天昨天的词：答的那句里多半没有，不要求它有。 */
+const ASKING_WORDS = [
+  ...QUESTION_WORDS, '时候', '事情', '那件事', '这件事', '的事', '那件', '这件', '那个', '这个', '一下', '过来', '没有', '今天', '昨天', '前天', '最近', '现在', '目前',
+].sort((a, b) => b.length - a.length)
+/** 单个的字：语气词、代词去掉就行；别的也不要求它有，可它常和旁边的字是一个词（上海、没收、小说），去掉以后要看一眼。 */
+const ASKED_BARE = new Set(Array.from('的吗呢吧啊呀嘛啦我你他她它们谁'))
+const ASKED_SOFT = new Set([...WEAK_CHARS, ...'没几说聊讲提问写看'].filter((ch) => !ASKED_BARE.has(ch)))
+/** 开头是这些字，多半和后面是一个词；去、在、和、给开头的多半不是。 */
+const ASKED_LEAD = new Set(Array.from('上下里来没几会能过了着说讲提问写看'))
+const ASKED_PART_RE = /[a-z0-9][a-z0-9_-]*|[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+|(?:(?![a-z0-9\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])[\p{L}\p{N}\p{M}])+/gu
+
+/**
+ * 问的是什么：去掉问法和虚词，剩下的中文片段、英文词、别的文字（假名这些，库里没有索引）。
+ * pairs 是每个片段要连着出现的两个字，有一组就行：「上海」去掉「上」只剩「海」，得找「上海」，不然「海边」也算了。
+ */
+function askedParts(asked) {
+  let s = String(asked ?? '').toLowerCase()
+  for (const w of ASKING_WORDS) s = s.split(w).join(' ')
+  const runs = []
+  const pairs = []
+  const words = []
+  const others = []
+  for (const [part] of s.matchAll(ASKED_PART_RE)) {
+    if (isAsciiAlnum(part.charCodeAt(0))) { words.push(part.replace(/[-_]+$/, '')); continue }
+    if (!isCjkCode(part.charCodeAt(0))) { others.push(part); continue }
+    for (let i = 0, j = 0; i < part.length; i = j + 1) {
+      for (j = i; j < part.length && !ASKED_BARE.has(part[j]) && !ASKED_SOFT.has(part[j]);) j++
+      if (j === i) continue
+      const run = part.slice(i, j)
+      runs.push(run)
+      if (i === 1 && ASKED_LEAD.has(part[0])) pairs.push([part.slice(0, 2)])
+      if (run.length > 1) pairs.push([...run].slice(1).map((ch, k) => run[k] + ch))
+      else {
+        const glued = [i > 0 && ASKED_SOFT.has(part[i - 1]) && part.slice(i - 1, j), ASKED_SOFT.has(part[j]) && part.slice(i, j + 1)].filter(Boolean)
+        if (glued.length > 0) pairs.push(glued)
+      }
+    }
+  }
+  const content = words.filter((w) => !EN_STOP_WORDS.has(w))
+  // 全是虚词的照原样要：the who 也可能是乐队名
+  return { runs, pairs, words: content.length + runs.length + others.length > 0 ? content : words, others }
+}
+
+/**
+ * 照同样的条件，主人和她私下（私聊、桌面）有没有说过问的这件事。opts 和 searchFacts 一样，不用给 audience。
+ * 只回有没有，不回是哪句、有几条。没给关键词的（按日期列、展开前后文）没有「相关」可言，不算。
+ * 比 searchFacts 严：去掉问法和虚词，问的每个字都要在同一句里。少的那个常常就是人名，问「小林的生日」，「我的生日」不算。
+ */
+export function hasOwnerOnlyMatch(db, opts = {}) {
+  const parsed = parseFactQuery(opts?.query)
+  if (parsed.empty || (isStr(opts?.aroundRef) && opts.aroundRef.trim() !== '')) return false
+  const asked = askedParts(parsed.asked)
+  const need = [
+    ...[...new Set(asked.runs.join(''))].map((ch) => unitFts({ kind: 'c', key: ch })),
+    ...asked.words.map((w) => unitFts({ kind: 'w', forms: wordForms(w) })),
+  ]
+  if (need.length === 0) return false
+  return withSqliteBusyRetry(() => {
+    const liveTomb = opts?.tombstones ?? null
+    const audience = { mode: 'owner-only' }
+    bindAudienceFunction(db, audience, liveTomb, buildLiveTombMirrorExcludedSet(db, liveTomb))
+    const rolloverHour = typeof opts?.rolloverHour === 'number' ? opts.rolloverHour : DEFAULT_DAY_ROLLOVER_HOUR
+    const { whereSql, params } = buildFilterClauses({ ...opts, audience }, tzOf(db, opts), rolloverHour)
+    const rows = db.prepare(`
+      SELECT f.body, f.topic
+      FROM facts_fts
+      JOIN facts f ON ${ftsUsesRowid(db) ? 'f.rowid = facts_fts.rowid' : 'f.fact_id = facts_fts.fact_id'}
+      WHERE facts_fts MATCH ? AND ${whereSql}
+    `).iterate(need.join(' AND '), ...params)
+    for (const row of rows) {
+      if (hasNegative(row, parsed.negativeTerms)) continue
+      const text = textOf(row).toLowerCase()
+      // 字都在，还要有挨着的：「小区的树林」不是小林
+      if (asked.pairs.every((any) => any.some((p) => text.includes(p))) && asked.others.every((w) => text.includes(w))) return true
+    }
+    return false
   })
 }
 
