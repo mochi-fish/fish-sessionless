@@ -49,6 +49,7 @@ export class Meter {
     const usd = cost(worst, this.price, peakAt(at))
     this.usd += usd
     this.requests++
-    return (u) => { const real = cost(u, this.price, peakAt(at)); this.usd += real - usd; return real }
+    const settle = (u) => { const real = cost(u, this.price, peakAt(at)); this.usd += real - usd; return real }
+    return Object.assign(settle, { usd })
   }
 }
