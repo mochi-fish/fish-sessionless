@@ -13,7 +13,7 @@ export class Halt extends Error {}
 export class Lame extends Error {}
 
 /** 去翻东西的工具。调完它们以后说的才是回答，之前的「我没印象，翻一下」不是 */
-const FINDER = /recall|search|decompress|diary|person|people|stance|work|query|context|history|memor|grep|glob|read|bash|fetch|subagent|skill/i
+const FINDER = /recall|archive|search|decompress|diary|person|people|stance|work|query|context|history|memor|grep|glob|read|bash|fetch|subagent|skill/i
 /** 会在后台接着跑的 */
 const LATER = /subagent|bash|job/
 const TRIES = 3
@@ -223,7 +223,7 @@ const signsOf = (set) => ({ ...Object.fromEntries(set.plugins.filter((p) => SIGN
 function traces (home, set) {
   return Object.fromEntries(Object.entries(signsOf(set)).filter(([, s]) => s.file).map(([name, { file: [path, mark] }]) => {
     const at = join(home.home, path)
-    const files = !existsSync(at) ? [] : statSync(at).isDirectory() ? readdirSync(at).filter((f) => f.endsWith('.jsonl')).map((f) => join(at, f)) : [at]
+    const files = !existsSync(at) ? [] : statSync(at).isDirectory() ? readdirSync(at, { recursive: true }).filter((f) => f.endsWith('.jsonl')).map((f) => join(at, f)) : [at]
     return [name, files.reduce((n, f) => n + readFileSync(f, 'utf8').split(mark).length - 1, 0)]
   }))
 }

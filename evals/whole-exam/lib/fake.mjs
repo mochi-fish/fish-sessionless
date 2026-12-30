@@ -124,7 +124,7 @@ function night (woke, { has, did, got, spoken }) {
 /** 手上有什么翻旧话的工具就用什么：先整句的几个词，再单个词；翻到折起来的块就打开看一次 */
 function answer (question, { tools, did, got, spoken }) {
   const keys = words(question)
-  const finders = tools.filter((t) => t.parameters?.properties?.query && /recall|search|memor|context_query/i.test(t.name) && !/web|file|grep|web_search|skill/i.test(t.name))
+  const finders = tools.filter((t) => t.parameters?.properties?.query && /recall|archive|search|memor|context_query/i.test(t.name) && !/web|file|grep|web_search|skill/i.test(t.name))
   const must = (t) => Object.fromEntries((t.parameters.required ?? []).filter((k) => k !== 'query').map((k) => [k, t.parameters.properties[k]?.enum?.[0] ?? '']))
   const tries = finders.flatMap((t) => (t.name === 'search_context' ? keys.slice(0, 3) : [keys.join(' ')]).map((query) => ({ name: t.name, args: { ...must(t), query } })))
   const next = tries.find((t) => !did.some((d) => d.name === t.name && JSON.parse(d.args).query === t.args.query))
