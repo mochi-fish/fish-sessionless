@@ -160,12 +160,17 @@ jobs:
           set -euo pipefail
           node tools/release-notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
           title="${TAG%-v*} ${TAG##*-v}"
-          # 仓库首页只显示一个「最新」：留给桥，别的包不抢
+          # 仓库首页只显示一个「最新」：留给桥，别的包不抢；给桥的旧版本补发时也不抢
           latest=false
-          case "$TAG" in fish-bridge-v*) latest=true ;; esac
-          if body="$(gh release view "$TAG" --json body --jq .body 2>/dev/null)"; then
+          newest="$(git tag -l 'fish-bridge-v*' --sort=v:refname | grep -E '^fish-bridge-v[0-9]+\.[0-9]+\.[0-9]+$' | tail -n 1)"
+          if [ "$TAG" = "$newest" ]; then latest=true; fi
+          if body="$(gh release view "$TAG" --json body --jq .body 2>"$RUNNER_TEMP/view.err")"; then
             if [ -n "$body" ]; then echo "$TAG 已经有 Release 和正文，不动"; exit 0; fi
             gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+          elif ! grep -qi 'release not found' "$RUNNER_TEMP/view.err"; then
+            # 网络或权限出错，不当成「没有」
+            cat "$RUNNER_TEMP/view.err" >&2
+            exit 1
           else
             gh release create "$TAG" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"
           fi
