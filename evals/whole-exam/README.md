@@ -51,13 +51,13 @@ DEEPSEEK_API_KEY="$(cat 放密钥的文件)" node evals/whole-exam/run.mjs --key
     node evals/whole-exam/run.mjs --out ~/exam/flash …
   ```
 
-  放密钥的文件不要在留下的目录里，跑完就删。小间不隔网，本机开着的服务它还连得上。这台机器的环境变量不会带给她，只留语言、时区和路径。
+  放密钥的文件不要在留下的目录里，跑完就删。小间的网也隔开，连不上本机开着的服务和局域网，出门只到得了 `registry.npmjs.org` 和 `api.deepseek.com`；接别家的模型，前面加 `JAIL_HOSTS=registry.npmjs.org,那一家的主机名`。不放行的会打一行出来。这台机器的环境变量不会带给她，只留语言、时区和路径。
 - `--max-usd`、`--max-requests`、`--out` 必须给。钱和次数是几种装法加起来算。每次问之前按最贵的先占住，占不下就不问了，所以不会冲过去。流断在半路的、没报用量的，按一个字都没命中缓存记。
 - 一天、一夜、一批题里问满 300 次还没完，就当它在打转，这一段停下重来。问了 `--model` 以外的模型也停。
 - 到顶了、断网了、按了 Ctrl-C、被硬杀了，都用同一条命令加 `--resume` 接着跑。过完的那几天、考完的那几批都不重来，没过完的那一天从头走，多半要重新花那一天的钱。插件还用上次那一版，换了就不让接。
 - 一天或一批里出了岔子，会自己从头再来，最多三次。
 - 走的是 DSH 自带的 DeepSeek 那条线，和用户在设置里填密钥一样，只把地址换成本机的口子，由口子转给 `https://api.deepseek.com/anthropic`。想多深用 DSH 的缺省，是 `high`。别家的模型用 `--api openai-completions --base-url 地址 --model 名字`。
-- 机器要走代理才能出网的话，前面加 `NODE_USE_ENV_PROXY=1`。
+- 机器要走代理才能出网的话，前面加 `NODE_USE_ENV_PROXY=1`。用小间跑就不用加，它自己照 `HTTPS_PROXY` 走。
 
 结果目录里有模型说过的全部的话（`journal.jsonl`），都是编的，没有真人的东西。
 

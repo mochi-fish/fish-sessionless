@@ -1,6 +1,6 @@
 // 只测不用装 DSH 的部分：出题、判分、数钱、盲卷、两种接口的读写、口子的顶和接着跑。
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -401,4 +401,49 @@ test('盲卷不带装法的名字，判完合得回去，漏判和认不出的�
   const t = tables(m.rows, TYPES)
   assert.equal(t.main.length, 3)
   assert.match(t.main[1][1], /^0\/3/)
+})
+
+// 小间靠用户命名空间，有的机器不让开
+const jailed = spawnSync('unshare', ['--user', '--map-root-user', '--mount', '--net', 'true']).status === 0
+const jail = join(import.meta.dirname, '..', 'jail.sh')
+const run = (code, env = {}) => new Promise((ok) => {
+  const c = spawn('sh', [jail, tmp, '/door/node', '-e', code], { cwd: tmp, env: { ...process.env, ...env } })
+  let out = ''
+  for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { out += d; if (/说完了/.test(out)) c.kill('SIGTERM') })
+  c.on('close', (code) => ok({ code, out }))
+})
+
+test('小间：没留下的文件看不见，退出码带得出来，自己的本机口子能用', { skip: !jailed && '这台机器不让开用户命名空间' }, async () => {
+  writeFileSync(join(tmp, 'seen'), '看得见')
+  const { code, out } = await run(`
+    const fs = require('fs'), net = require('net')
+    console.log(fs.readFileSync(${JSON.stringify(join(tmp, 'seen'))}, 'utf8'), fs.existsSync(${JSON.stringify(import.meta.filename)}))
+    const s = net.createServer((c) => c.end()).listen(0, '127.0.0.1', () => net.connect(s.address().port, '127.0.0.1').on('connect', () => { console.log('通'); process.exit(7) }))`)
+  assert.deepEqual([code, out], [7, '看得见 false\n通\n'])
+})
+
+test('小间：连不上本机开着的服务，写明的才从门里过', { skip: !jailed && '这台机器不让开用户命名空间' }, async (t) => {
+  const s = createServer((_, res) => res.end('本机的服务')).listen(0, '127.0.0.1')
+  t.after(() => { s.close(); s.closeAllConnections() })
+  await new Promise((ok) => s.on('listening', ok))
+  const at = `127.0.0.1:${s.address().port}`
+  const code = `
+    const http = require('http')
+    const said = (p) => new Promise((ok) => p.on('error', (e) => ok(e.code)))
+    ;(async () => {
+      console.log(await said(http.get('http://${at}', { agent: new http.Agent({ proxyEnv: {} }) })))
+      const door = new URL(process.env.HTTPS_PROXY)
+      const req = http.request({ host: door.hostname, port: door.port, method: 'CONNECT', path: '${at}', agent: new http.Agent({ proxyEnv: {} }) }).end()
+      req.on('connect', (res, sock) => { console.log(res.statusCode); if (res.statusCode !== 200) process.exit(); sock.on('data', (d) => { console.log(/本机的服务/.test(d)); process.exit() }); sock.write('GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n') })
+    })()`
+  const no = await run(code)
+  assert.match(no.out, /^ECONNREFUSED\n/)
+  assert.match(no.out, /^403$/m)
+  const yes = await run(code, { JAIL_HOSTS: at, NO_PROXY: '127.0.0.1' })
+  assert.equal(yes.out, 'ECONNREFUSED\n200\ntrue\n')
+})
+
+test('小间：叫它停，里头的也停', { skip: !jailed && '这台机器不让开用户命名空间' }, async () => {
+  const { code, out } = await run(`process.on('SIGTERM', () => { console.log('收到了'); process.exit(3) }); setInterval(() => {}, 1000); console.log('说完了')`)
+  assert.deepEqual([code, out], [3, '说完了\n收到了\n'])
 })
