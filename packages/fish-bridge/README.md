@@ -14,7 +14,7 @@
 
 | 模块 | 一句话 | 缺省 |
 |---|---|---|
-| [会话与路由](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | 所有渠道的话进她一条会话；标作者；防抖；请求期改写 | 开 |
+| [会话与路由](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/routing.md) | 所有渠道的话进她一条会话；标作者；防抖；没答完的重启后接着答，DSH 没开着时主人私聊里说的补给她；请求期改写 | 开 |
 | [群](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/groups.md) | 群里的近况、戳一戳、引用里的图、每个群的开关、撤回、群信箱 | 开（群信箱关） |
 | [QQ 适配](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/qq.md) | 表情包发真图、收图、`im_send` 的几种发法、`qq` 操作工具、QQ 空间 | 开（QQ 空间关） |
 | [和 dsh-fish 配合](https://github.com/mochi-fish/fish-sessionless/blob/main/docs/zh/bridge/with-dsh-fish.md) | 身份段和叫醒段改实话、便条；接了 QQ 时还有主动找主人、夜里那一轮、卡片转到 QQ | 大部分开 |
@@ -31,7 +31,7 @@
 
 - DSH：`0.2.1-rc.4`，或 `>=0.2.2-rc.5 <0.5.0`，包括 0.3.x 和 0.4.x。不在范围里的，宿主会跳过整个插件。
 - Node：桌面版自带，不用管。npm 装的 DSH 看它自己的要求（0.4 要 24.22.3 起的 24，或者 26.13.1 起），桥没有别的要求。
-- [dsh-fish](https://github.com/mochi-fish/dsh-fish)：她本体，没有它桥不知道哪条会话是她。1.0 起能用，建议用最新的：1.4.7 起，桥带来的工具她直接能用（更早的要手填，见下面「和别的插件怎么搭」）。
+- [dsh-fish](https://github.com/mochi-fish/dsh-fish)：她本体，没有它桥不知道哪条会话是她。1.0 起能用，建议用最新的。装好以后要在它的设置里把桥带来的工具放给她，不然她收得到话、回不了（见下面「和别的插件怎么搭」）。
 - 要接 QQ：[dsh-onebot-qq](https://github.com/mario841859784/dsh-onebot) 0.10.0 或更新，还有一个 OneBot v11 的实现。它的平常话格式（`promptStyle: 'plain'`）要 0.11.1 起，桥两种格式都认。不接 QQ 就不用装，桥在日志里记一句就过去了。
   **DSH 0.4 上**：dsh-onebot-qq 最新版（写这一段时是 0.12.1）还没声明支持 0.4。新装时命令行会拒绝，并印出一条写好版本号的 `allow-version` 命令，照着运行一次再 `add`。从 0.3 升到 0.4 的，宿主会不声不响地跳过它，QQ 就没反应，也是同样办。这个组合我们没有完整验过。只用 Telegram 的，装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme) 就行。
 - 身份配置（`@mochi-fish/config` 的 schema 2）：告诉桥主人是谁。没有也能起，只是没有主人（见下面「没配置时」）。
@@ -79,14 +79,14 @@
 | 加 dsh-onebot-qq | QQ 群聊、私聊进同一条会话 | 身份配置里写主人的 QQ 号 |
 | 加 fish-telegram | Telegram 进同一条会话，不用 QQ，也不用 QQ 号 | 在它的设置页配对 |
 | 加 fish-ledger | 门由两边各判一次，有一边坏了另一边照挡；多一本不含原文的账 | 两边写同一份 `identityFile`。它没写身份配置时自己不挡，桥照挡 |
-| 加 fish-subagent | 桥平时藏着 `subagent`、`send_message`、`interrupt_agent`、`list_agents`，它装着就放出来 | 不用。只在主人和她自己的那几轮能用，派出去的交回结果的那一轮也算她自己的。也装了 fish-ledger 的，要 0.3.0 或更新；更早的不认得派出去的那条，门真挡时它看不了东西 |
-| 加 fish-skills | 同上，放出来的是 `skill` | 不用 |
+| 加 fish-subagent | 桥平时藏着 `subagent`、`send_message`、`interrupt_agent`、`list_agents`，它装着就放出来 | 在 dsh-fish 那边也要放给她，见它的 README。只在主人和她自己的那几轮能用，派出去的交回结果的那一轮也算她自己的。也装了 fish-ledger 的，要 0.3.0 或更新；更早的不认得派出去的那条，门真挡时它看不了东西 |
+| 加 fish-skills | 同上，放出来的是 `skill` | 同上 |
 | 加 fish-live | 弹幕和群聊碰在一起时，按更严的那边算 | 不用 |
 | 不用 dsh-fish | 桥不知道哪条会话是她，日志里说一句，不接渠道 | 装 dsh-fish |
 
 桥藏着的别的工具（命令行、后台任务、工作流这些），别的插件报了也不放。**别人说话引起的那几轮，装得再多，她能用的也不会变多。**
 
-dsh-fish 1.4.6 和更早的版本不会来问桥有哪些工具，她会收得到话、回不了。到「设置 → 大肥鱼 → 插件」的「她能用的工具」加上 `im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了哪个可选功能再加哪个的工具名。新版的把「插件报上来的工具自动放行」关了，也是一样。缺了 `im_send`，桥会把要加的名字列出来。`qq`（撤回、踢人这些）桥不替她要，想给就自己写上。
+**桥带来的工具要你放给她**，不然她收得到话、回不了。到「设置 → 大肥鱼 → 插件」的「她能用的工具」打开「插件报上来的工具自动放行」，它缺省是关的。不想打开，或者用的是没有这个开关的版本（1.4.6 和更早），就在那里加上 `im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了哪个可选功能再加哪个的工具名。两样都没做，桥起来 20 秒后会在终端和日志里说一次，把要加的名字列出来。`qq`（撤回、踢人这些）桥不替她要，想给就自己写上。
 
 ### 身体要另外装（只有 VRChat 用得上）
 
@@ -247,7 +247,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 | 功能开关 | 全关，工具名藏起来 |
 | 门 | `enforce` |
 | 证据账 | 缺省的根在就写；不在就不写，门照判 |
-| 主动找主人、heard、卡片转 QQ、主人来过 | 没有主人，永不触发 |
+| 主动找主人、heard、卡片转 QQ、主人来过、补主人私聊里漏掉的 | 没有主人，永不触发 |
 | 防抖 | 开，10 秒 / 60 秒 |
 | 群信箱、时间目录、答前递旧话、相对日期注记 | 关 |
 | 状态目录 | `<DSH_HOME>/fish-bridge`，在她的路径门里 |
@@ -256,7 +256,7 @@ fish-bridge 不带「身体」，也不带动作服务器。要让大肥鱼在 V
 
 - 状态目录的 `local-bridge.status.json`：启动时间、各功能的状态和计数，只有计数和词，没有聊天原文。有事件时才落盘。
 - 身份配置读得怎么样也在里面：`status.identity.file` 是 `ok`，或者读不了的原因（`no-file`、`not-json`、`invalid`、`no-owner` 等）；认了、但有几处用不上的，写在 `status.identity.notes`（`no-qq`、`many-qq`、`owner.displayName`、`companion.name`）；`status.identity.features` 列出开着的功能开关。
-- 起来 20 秒后桥自己查一遍：找不到她的会话记录（`home.json`），`status.fishHome` 是 `missing`；dsh-fish 太老（或者关了自动放行）、名单里又没有 `im_send`，`status.fishTools.missing` 列着要加的名字。两样都会说怎么补。
+- 起来 20 秒后桥自己查一遍：找不到她的会话记录（`home.json`），`status.fishHome` 是 `missing`；dsh-fish 没打开自动放行（或者太老，没有这个开关）、名单里又没有 `im_send`，`status.fishTools.missing` 列着要加的名字。两样都会说怎么补。
 - 要人动手的事（身份配置写坏、找不到 `home.json`、工具没放行、门退了一步、桥挂了两份），日志里记一份，起 DSH 的那个终端上也印一份，开头是 `[fish-bridge]`。DSH 0.4 的日志不往终端印，桥别的话只在日志里。
 - **DSH 的兼容检查会悄悄跳过插件。** DSH 的版本不在这个包声明的范围里，整个插件不加载，桌面版不报错。看出来的办法：重启 DSH 以后 `local-bridge.status.json` 的启动时间没变，她手上没有 `im_send`。这时先对一下 DSH 的版本和这个包 `package.json` 里的 `engines`。
 

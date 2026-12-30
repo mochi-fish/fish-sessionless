@@ -74,16 +74,16 @@ async function telegram(b) {
   if (got !== count) throw new Error(`Telegram 交来 ${count} 条，只收下 ${got} 条`)
   b.speed('telegram.receive', 'Telegram 一口气来很多条，每条要多久收下', at.slice(1).map((t, i) => t - at[i]))
 
-  // 她说得长的时候，对方收到了几句
+  // 她说得长的时候，对方收到了几句。拆条和桥一样：先请插件拆好，再一条条发
   let whole = 0
   const lengths = [200, 1500, 4096, 4500, 9000]
   for (const n of lengths) {
     const text = '长'.repeat(n)
     delivered.length = 0
-    try { await adapter.send('owner', text) } catch { /* 拒了就是没送到 */ }
+    try { for (const part of adapter.split(text)) await adapter.send('owner', part) } catch { /* 拒了就是没送到 */ }
     if (delivered.join('') === text) whole += 1
   }
-  b.quality('telegram.long', '她回得很长（到 9000 字），对方收全了的', { value: (whole / lengths.length) * 100, n: lengths.length, floor: 60 })
+  b.quality('telegram.long', '她回得很长（到 9000 字），对方收全了的', { value: (whole / lengths.length) * 100, n: lengths.length, floor: 100 })
 }
 
 /** 五十个点过头的技能，外加二十份改过、等着再看的草稿 */

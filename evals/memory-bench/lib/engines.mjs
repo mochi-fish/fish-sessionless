@@ -17,10 +17,10 @@ async function ledgerCore() {
   return async ({ docs }) => {
     const db = openFactStore(':memory:')
     ingestFacts(db, docs.map((d, i) => ({
-      factId: `f${i}`, seq: i + 1, refId: `m${i}`, ts: d.ts, channel: 'bench', speaker: d.role, role: d.role, kind: 'utterance', topic: '', body: d.text, readers: ['fish', 'owner'],
+      factId: `f${i}`, seq: i + 1, refId: `m${i}`, ts: d.ts, channel: 'bench', speaker: d.who ? `member:${d.who}` : d.role, role: d.role, kind: 'utterance', topic: '', body: d.said ?? d.text, readers: ['fish', 'owner'],
     })))
     const at = new Map(docs.map((d, i) => [`f${i}`, d.id]))
-    const ask = (q, limit) => searchFacts(db, { query: q, limit, audience: { mode: 'owner' } }).items
+    const ask = (q, limit) => searchFacts(db, { query: q, limit, asker: 'user', audience: { mode: 'owner' } }).items
     return {
       search: (q, limit) => ask(q, limit).map((x) => at.get(x.factId)),
       sure: (q) => ask(q, 8).some((x) => !x.partial),
@@ -109,11 +109,15 @@ async function memtle(options) {
     const dir = mkdtempSync(join(tmpdir(), 'memory-bench-'))
     const store = new MemoryStore({ memoryDir: dir, embed, logger: quiet })
     await store.open()
+    // LongMemEval 有十来题把同一段放了两遍，它不收重号，第二份换个号存
+    const real = new Map()
     for (const d of docs) {
       if (d.text.trim() === '') continue
-      await store.insertArchive({ archive_id: d.id, subject_id: 'bench', source: 'bench', content: d.text, digest: d.id, meta: { timestamp: new Date(d.ts).toISOString(), session_id: d.sess } })
+      const id = real.has(d.id) ? `${d.id}#${real.size}` : d.id
+      real.set(id, d.id)
+      await store.insertArchive({ archive_id: id, subject_id: 'bench', source: 'bench', content: d.text, digest: id, meta: { timestamp: new Date(d.ts).toISOString(), session_id: d.sess } })
     }
-    const at = new Map(store.db.prepare('SELECT id, archive_id FROM memories').all().map((r) => [r.id, r.archive_id]))
+    const at = new Map(store.db.prepare('SELECT id, archive_id FROM memories').all().map((r) => [r.id, real.get(r.archive_id)]))
     return {
       search: async (q, limit) => (await store.search(q, { n_results: limit, excludeSensitive: true, evidenceRanking: true })).results.map((r) => at.get(r.id)),
       close() { store.close(); rmSync(dir, { recursive: true, force: true }) },

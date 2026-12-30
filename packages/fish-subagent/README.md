@@ -35,7 +35,7 @@ dsh plugin --profile <你的 profile> add "<仓库的绝对路径>/packages/fish
 
 | 一起装的 | 会怎样 | 要做什么 |
 |---|---|---|
-| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | 靠它认出哪条是主会话。数据目录搬过家也认得 | 1.4.7 起会自己把 `subagent`、`send_message`、`interrupt_agent` 放给她。更早的要在 DSH「设置 → 大肥鱼 → 插件」的「她能用的工具」里加上这三个 |
+| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | 靠它认出哪条是主会话。数据目录搬过家也认得 | 在 DSH「设置 → 大肥鱼 → 插件」的「她能用的工具」里加上 `subagent`、`send_message`、`interrupt_agent`。打开了那里的「插件报上来的工具自动放行」的，后两个不用填，`subagent` 还是要填：派活的工具谁报它都不自动放 |
 | 没有 dsh-fish | 认不出主会话，什么都不管，日志里会说 | 装上它，或者把会话编号写进下面的 `session` |
 | [`fish-bridge`](../fish-bridge/) | QQ、Telegram 的话引起的那几轮派不了活。派出去的照常看东西，结果交回来的那一轮她照常翻日记、接着派 | 桥要 0.3.0 或更新。更早的把 `subagent` 藏着，没有开关 |
 | [`fish-ledger`](../fish-ledger/) | 它的门在那几轮也挡派活。主人的轮、她自己的轮派出去的，照常看东西，结果交回来的那一轮她照常翻日记、接着派 | 账本要 0.3.0 或更新。更早的门真挡时，跑腿的看不了东西 |

@@ -263,7 +263,7 @@ test('profile 的名字：新桥听宿主的，旧桥照身份配置找', t => {
 
 test('工具白名单：两边都会报名字就不用填，有一边是旧的才提', t => {
   const f = fixture(t, [fish, bridge, tc])
-  f.write(join(f.dir, '.dsh-fish', 'config.json'), { tools: { restrict: true, allow: [] } })
+  f.write(join(f.dir, '.dsh-fish', 'config.json'), { tools: { restrict: true, fromPlugins: true, allow: [] } })
   release(f, bridge, '0.3.0')
   release(f, fish, '1.4.6')
   assert.match(f.run(), /白名单核对 compress、search_context、decompress、im_send/)
@@ -274,6 +274,8 @@ test('工具白名单：两边都会报名字就不用填，有一边是旧的�
   release(f, bridge, '0.2.12', false)
   assert.match(f.run(insert(bridge)), /im_send/)
   release(f, bridge, '0.3.0')
-  f.write(join(f.dir, '.dsh-fish', 'config.json'), { tools: { restrict: true, fromPlugins: false, allow: [] } })
-  assert.match(f.run(), /im_send/)
+  for (const fromPlugins of [false, undefined]) { // 没写过的缺省也是关的
+    f.write(join(f.dir, '.dsh-fish', 'config.json'), { tools: { restrict: true, fromPlugins, allow: [] } })
+    assert.match(f.run(), /im_send/)
+  }
 })

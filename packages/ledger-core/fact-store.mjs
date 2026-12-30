@@ -19,7 +19,7 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
-import { addContext, bestSpot, EN_STOP_WORDS, judge, planQuestion, preferLatest, RANK_ROWS, scoreOwn, uncovered, unitFts, WEAK_CHARS, weighUnits } from './fact-rank.mjs'
+import { addContext, bestSpot, cutNames, EN_STOP_WORDS, judge, liftLatest, MENTIONED, nameParts, namesIn, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, WEAK_CHARS, weighUnits, without } from './fact-rank.mjs'
 import { wordForms } from './en-forms.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
@@ -40,9 +40,8 @@ const WORKER_MAX_RETRIES = 6
 const MAX_ACTIVE_SQL_WORKERS = 4
 const MAX_IDLE_SQL_WORKERS = 2
 const WORKER_IDLE_EXIT_MS = 15_000
-const SNAPSHOT_CACHE_MAX = 1
-const SNAPSHOT_CACHE_MAX_ROWS = 20_000
-const DISK_SNAPSHOT_ROW_THRESHOLD = 25_000
+const MEMORY_SNAPSHOT_MAX_ROWS = 20_000 // 再大的快照放匿名临时文件，内存里只有页缓存那一截（投影时定的上限 48 MB），留着给下一句用也占不了多少
+const STAMP_SETTLED_MS = 2000 // 库刚写完两秒之内认的「没变」不作数（见 fileStampOf）
 
 const ck = (p) => (WIN ? path.resolve(p).toLowerCase() : path.resolve(p))
 const isUnder = (p, dir) => {
@@ -539,6 +538,7 @@ export function parseFactQuery(rawQuery) {
 
   const cleaned = stripQuestionNoise(posSegments.join(' '))
   const positiveRuns = []
+  const lone = [] // 「小林的猫」里的猫：关键词查询不看，整句提问要找的常常就是它
   const termGroups = []
 
   const segs = cleaned ? cleaned.split(/\s+/).filter(Boolean) : []
@@ -574,6 +574,8 @@ export function parseFactQuery(rawQuery) {
             const ch = contentChars[0]
             positiveRuns.push(ch)
             termGroups.push(`u${ch.charCodeAt(0).toString(16)}`)
+          } else if (contentChars.length === 1) {
+            lone.push(contentChars[0])
           }
         }
         i = j
@@ -625,7 +627,7 @@ export function parseFactQuery(rawQuery) {
   const notFts = negTokens.map((nt) => ` NOT ${nt}`).join('')
   ftsQuery += notFts
 
-  return { empty: false, ftsQuery, notFts, positiveRuns, negativeTerms, asked: posSegments.join(' ') }
+  return { empty: false, ftsQuery, notFts, positiveRuns, lone, negativeTerms, asked: posSegments.join(' ') }
 }
 
 export function normalizeReadersList(readers) {
@@ -2360,14 +2362,33 @@ function rankKeywords(rows, parsed) {
 }
 
 /**
+ * 名字更长的别人：问句里写着他的名字，names 里有一个只是这个名字的一截，而他不在 known 里。
+ * 只要问的人看得见他说过话的，看不见的人不能影响翻出来的。有哪些说话人是顺着索引一个一个跳着取的，不用把每一行都看一遍。
+ */
+function longerNamed(db, asked, names, known) {
+  const text = asked.toLowerCase()
+  const all = db.prepare(`WITH RECURSIVE s(who) AS (
+    SELECT min(speaker) FROM facts
+    UNION ALL SELECT (SELECT min(f.speaker) FROM facts f WHERE f.speaker > s.who) FROM s WHERE s.who IS NOT NULL
+  ) SELECT who FROM s WHERE who IS NOT NULL`).all().map((r) => String(r.who))
+  const longer = (who) => namesIn(text, who).some((long) => names.some((name) => long !== name && long.includes(name)))
+  const seen = db.prepare(`SELECT 1 AS hit FROM facts f WHERE f.speaker = ?
+    AND audience_ok(f.fact_id, f.ref_id, f.readers_json, f.tombstoned, f.body, f.meta_json) = 1 ORDER BY f.ts DESC LIMIT 1`)
+  return all.filter((who) => !known.has(who) && longer(who) && seen.get(who))
+}
+
+/** 数一个人说过多少行，最多数到这么多：每一行都要判一次受众，主人说过几万句时全数一遍要一百多毫秒。 */
+const SPOKEN_COUNT_CAP = 5000
+
+/**
  * 整句提问（算法见 fact-rank.mjs）。一条原话几乎不可能含有大半个问句，所以只看对上的词有多少分量，不按比例拦掉。
  *
  * 先只取看得见的行号，数清每个词在看得见的行里出现几次，再决定哪几行列出来。
  * 词频要是按整张表数，群里的人问一句，翻出来的条数会随着别人私聊里有没有那个词变。
  * 排除词跟着写进第一句：留到取完正文再筛，带着排除词的行会先把名额占满。
  */
-function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap }) {
-  const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
+function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker }) {
+  const visible = db.prepare(`SELECT f.rowid AS n, f.ts AS ts, f.speaker AS speaker FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ? AND ${whereSql}`)
   const containing = db.prepare(ftsUsesRowid(db)
     ? 'SELECT rowid AS n FROM facts_fts WHERE facts_fts MATCH ?'
     : `SELECT f.rowid AS n FROM facts_fts JOIN facts f ON ${joinCond} WHERE facts_fts MATCH ?`)
@@ -2377,7 +2398,7 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const collect = (more) => {
     if (more.length === 0) return
     for (const r of visible.all(`(${more.map(unitFts).join(' OR ')})${parsed.notFts}`, ...params)) {
-      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), at: [] })
+      if (!found.has(r.n)) found.set(r.n, { n: r.n, ts: Number(r.ts), speaker: String(r.speaker), at: [] })
     }
     for (const unit of more) {
       const i = units.push(unit) - 1
@@ -2392,11 +2413,40 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   collect(uncovered(plan, new Map(units.map((u, i) => [u.key, df[i]]))))
 
   const total = Number(db.prepare('SELECT max(rowid) AS n FROM facts').get()?.n ?? 0)
-  const weights = weighUnits(units, df, total)
-  const candidates = []
-  for (const hit of found.values()) {
-    Object.assign(hit, judge(hit.at, weights))
-    candidates.push(hit)
+  const candidates = [...found.values()]
+  // 问的是谁的事，要在挑出 fetchCap 条之前认：库一大，光是别人说的就能把名额占满，他自己说的一条都进不来
+  const speakers = [...new Set(candidates.map((hit) => hit.speaker))]
+  let subject = subjectOf(parsed.asked, speakers, asker)
+  // 点到名了，再看有没有名字更长、只是没翻到他的话的人：漏了小林子，「小林子喝什么」就会当成在问小林
+  if (subject?.names.length > 0) subject = subjectOf(parsed.asked, speakers, asker, longerNamed(db, parsed.asked, subject.names, new Set(speakers)))
+  const names = subject?.names ?? []
+  const nameIn = (row) => subject?.who.get(row.speaker) ?? ''
+  const topicRuns = cutNames(plan.runs, names, subject?.words)
+  const parts = nameParts(units, topicRuns, names)
+  // 存的原话里没有说话人的名字，名字在 speaker 那一栏：这个人说的每一行都算写着自己的名字。
+  // 他一共说过多少行：不多就真数；数到上限还没完，就拿翻到的里面他占几成来估（库大时翻到的也多，估得准）
+  const countSpoken = db.prepare(`SELECT count(*) AS n FROM (SELECT 1 FROM facts f WHERE f.speaker = ? AND ${whereSql} LIMIT ${SPOKEN_COUNT_CAP})`)
+  const counts = [...(subject?.who ?? [])].map(([speaker, name]) => (name ? Number(countSpoken.get(speaker, ...params).n) : 0))
+  const spoken = Math.max(counts.reduce((a, n) => a + n, 0), counts.includes(SPOKEN_COUNT_CAP) ? total * candidates.filter(nameIn).length / candidates.length : 0)
+  const weights = without(weighUnits(units, df.map((d, i) => (parts[i] === 'name' ? d + spoken : d)), total), parts.map((p) => p === 'edge'))
+  // 对没对上要看问的那件事：光对上名字不算
+  const topic = without(weights, parts.map(Boolean))
+  // 每个名字由哪几个单位拼成，一行里全有就算提到了他。这时还没取正文，不能直接在正文里找
+  const nameUnits = names
+    .map((name) => units.flatMap((u, i) => (parts[i] === 'name' && u.key.length > 1 && name.includes(u.key) ? [i] : [])))
+    .filter((at) => at.length > 0)
+  for (const hit of candidates) {
+    Object.assign(hit, judge(hit.at, topic), { about: 1 })
+    if (!subject) continue
+    const has = new Set(hit.at)
+    const mentioned = nameUnits.some((at) => at.every((i) => has.has(i)))
+    if (!subject.who.has(hit.speaker)) hit.about = names.length === 0 ? NOT_ASKER : mentioned ? MENTIONED : NOT_NAMED
+    const name = nameIn(hit)
+    hit.share = hit.about * judge(units.flatMap((u, i) => (has.has(i) || (parts[i] === 'name' && name.includes(u.key)) ? [i] : [])), weights).share
+    // 只提到名字的也列出来，标成只对上一部分：问「小林去哪了」，答的可能是「小林出差了」
+    hit.relevant ||= mentioned
+    // 说「我」的不在这里降：她照抄主人的问句时，「我」是主人，那句对全了就是对全了
+    hit.whole &&= hit.about !== NOT_NAMED
   }
   candidates.sort((a, b) => b.share - a.share || b.ts - a.ts || b.n - a.n)
   const picked = new Map(candidates.slice(0, fetchCap).map((hit) => [hit.n, hit]))
@@ -2407,21 +2457,25 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const rows = dedupeCrossSourceMirrors([...picked.keys()].map((n) => loaded.get(n)).filter((row) => row && !hasNegative(row, parsed.negativeTerms)))
 
   const near = rows.slice(0, RANK_ROWS)
-  const own = scoreOwn(near, weights)
+  const own = scoreOwn(near.map((row) => (nameIn(row) ? { ...row, body: `${nameIn(row)} ${row.body}` } : row)), weights)
   const entries = near.map((row, i) => {
     const hit = picked.get(row.row_no)
-    const check = scoreRunIntegrity(textOf(row), plan.runs, [], { strict: false })
+    const check = scoreRunIntegrity(textOf(row), topicRuns, [], { strict: false })
     return {
       row, id: Number(row.row_no), channel: String(row.channel), ts: hit.ts, tf: own[i].tf,
-      base: own[i].own * (1 + 0.5 * check.exactRatio),
+      // 问「我」的：别人的长回答不光自己打折，给前后句子加的分也要跟着少
+      base: own[i].own * (1 + 0.5 * check.exactRatio) * (hit.about === NOT_ASKER ? NOT_ASKER : 1),
       share: hit.share, relevant: hit.relevant, whole: hit.whole,
     }
   })
-  const nextStmt = db.prepare('SELECT rowid AS n FROM facts WHERE channel = ? AND ts >= ? AND tombstoned = 0 AND NOT (ts = ? AND rowid <= ?) ORDER BY ts ASC, rowid ASC LIMIT 1')
+  // 挨不挨着也只看问的人看得见的行：按整张表算，排名会随着中间有没有别人的私聊变
+  const nextStmt = db.prepare(`SELECT f.rowid AS n FROM facts f WHERE f.channel = ? AND f.ts >= ? AND NOT (f.ts = ? AND f.rowid <= ?)
+    AND audience_ok(f.fact_id, f.ref_id, f.readers_json, f.tombstoned, f.body, f.meta_json) = 1 ORDER BY f.ts ASC, f.rowid ASC LIMIT 1`)
   addContext(entries, weights, (a, b) => Number(nextStmt.get(a.channel, a.ts, a.ts, a.id)?.n) === b.id)
   const out = ({ row, ts, share, whole }, score) => ({ row, ts, share, score, coverage: Math.round(share * 100), partial: !whole })
-  const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score))
+  const ranked = entries.filter((e) => e.relevant).map((e) => out(e, e.score * picked.get(e.id).about))
   if (plan.latest) preferLatest(ranked)
+  else if (plan.still && subject) liftLatest(ranked, (r) => subject.who.has(String(r.row.speaker)))
   // 没细算的尾巴接在后面，彼此按对上的分量排，一样的新的在前
   const floor = ranked.reduce((m, r) => Math.min(m, r.score), 1)
   const tail = rows.slice(RANK_ROWS).map((row) => ({ ...picked.get(row.row_no), row })).filter((hit) => hit.relevant)
@@ -2567,12 +2621,12 @@ export function searchFacts(db, opts = {}) {
     const select = `f.rowid AS row_no, f.fact_id, f.seq, f.ref_id, f.ts, f.day_key, f.channel, f.speaker,
                f.role, f.kind, f.topic, f.body, f.unfolded, f.meta_json,
                ${normSel}, ${strippedSel}`
-    const plan = parsed.empty || opts?.keywords === true ? null : planQuestion(parsed.asked, parsed.positiveRuns)
+    const plan = parsed.empty || opts?.keywords === true ? null : planQuestion(parsed.asked, parsed.positiveRuns, parsed.lone)
     let scored
     let truncated
     let weights = null
     if (plan) {
-      const result = searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap })
+      const result = searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, fetchCap, asker: isStr(opts?.asker) ? normalizeSpeaker(opts.asker) : '' })
       scored = result.ranked
       truncated = result.truncated
       weights = result.weights
@@ -3499,7 +3553,7 @@ function buildMemorySnapshotDb(projected, { includeFts = true } = {}) {
 }
 
 /**
- * 物理级受众裁剪只读快照（全链路 stmt.iterate() 逐行流式投影；>25k 行自动切换匿名临时文件盘库 + 批量后建索引，支持 250k+ 行低于 512MB RSS、零真号暴露）。
+ * 物理级受众裁剪只读快照（全链路 stmt.iterate() 逐行流式投影；>20k 行自动切换匿名临时文件盘库 + 批量后建索引，支持 250k+ 行低于 512MB RSS、零真号暴露）。
  */
 export function projectAudienceSnapshot(db, opts = {}) {
   const includeFts = opts?.includeFts !== false
@@ -3507,8 +3561,8 @@ export function projectAudienceSnapshot(db, opts = {}) {
   const liveTomb = opts?.tombstones ?? null
 
   const hasFactsTable = hasTable(db, 'facts')
-  const srcFactCount = hasFactsTable ? Number(db.prepare('SELECT COUNT(*) AS n FROM facts').get()?.n ?? 0) : 0
-  const useDiskBacked = opts?.preferDiskBacked === true || srcFactCount > DISK_SNAPSHOT_ROW_THRESHOLD
+  const rowsOf = (table) => (hasTable(db, table) ? Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0) : 0)
+  const useDiskBacked = opts?.preferDiskBacked === true || rowsOf('facts') + rowsOf('notes') + rowsOf('beliefs') > MEMORY_SNAPSHOT_MAX_ROWS
 
   const snap = new DatabaseSync(useDiskBacked ? '' : ':memory:')
   if (useDiskBacked) {
@@ -4633,17 +4687,30 @@ export async function queryContext(db, opts = {}) {
 }
 
 // ---------------------------------------------------------------- 独立无窗口 SQL 子进程与异步写子进程主循环
+/**
+ * 库变没变：主文件和 WAL 的时间、大小。每次写都要动其中一样，撤回也是写。
+ * settled：看的那一刻，库已经静了两秒以上。文件时间有的盘只准到两秒，刚写完就认的话，
+ * 紧跟着的那次等长的写（比如标上撤回）看不出来，撤掉的话会留在旧快照里。时间在将来的（钟往回拨过）也不算静。
+ */
 function fileStampOf(dbPath) {
+  const readAt = Date.now()
   try {
-    const s1 = nodeFs.statSync(dbPath)
-    let walPart = '0:0'
+    const main = nodeFs.statSync(dbPath)
+    let newest = main.mtimeMs
+    let wal = 'none'
     try {
-      const s2 = nodeFs.statSync(`${dbPath}-wal`)
-      walPart = `${s2.mtimeMs}:${s2.size}`
-    } catch { /* no wal */ }
-    return `${s1.mtimeMs}:${s1.size}:${walPart}`
+      const w = nodeFs.statSync(`${dbPath}-wal`)
+      // 只读打开也会顺手建一个空的 WAL，那不算写
+      if (w.size > 0) {
+        wal = `${w.mtimeMs}:${w.size}`
+        newest = Math.max(newest, w.mtimeMs)
+      }
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err // 看不了，不等于没有
+    }
+    return { text: `${main.mtimeMs}:${main.size}:${wal}`, settled: readAt - newest > STAMP_SETTLED_MS }
   } catch {
-    return `err:${Date.now()}`
+    return { text: `err:${readAt}`, settled: false }
   }
 }
 
@@ -4656,69 +4723,53 @@ function startSqlWorkerLoop() {
     ).unref()
   } catch { /* ignore if worker_threads unavailable */ }
 
-  const snapCache = new Map() // key -> DatabaseSync(':memory:')
+  // 上一句用的那份快照，留给下一句。只留一份：换了库、库变了、换了读者、撤回名单变了，都先关掉旧的再投影新的，
+  // 所以跑 SQL 时这个进程里开着的，只有这一句自己的读者该看的那份。
+  let held = null // { key, hasFts, snap }
   let idleExitTimer = null
 
-  const clearSnapCache = () => {
-    for (const s of snapCache.values()) {
-      try { s.close() } catch { /* */ }
-    }
-    snapCache.clear()
+  const dropHeld = () => {
+    try { held?.snap.close() } catch { /* */ }
+    held = null
   }
 
   const armSelfIdleExit = () => {
     if (idleExitTimer) clearTimeout(idleExitTimer)
     idleExitTimer = setTimeout(() => {
-      clearSnapCache()
+      dropHeld()
       process.exit(0)
     }, WORKER_IDLE_EXIT_MS)
     idleExitTimer.unref?.()
   }
   armSelfIdleExit()
 
-  const getCachedSnapshot = (msg) => {
+  const snapshotFor = (msg) => {
+    const needsFts = Boolean(msg.needsFts)
     if (!msg.dbPath) {
-      return {
-        snap: buildMemorySnapshotDb(msg.inlineProjected || { facts: [], notes: [], beliefs: [] }, { includeFts: Boolean(msg.needsFts) }),
-        cached: false,
-      }
+      dropHeld()
+      return buildMemorySnapshotDb(msg.inlineProjected || { facts: [], notes: [], beliefs: [] }, { includeFts: needsFts })
     }
-    const stamp = fileStampOf(msg.dbPath)
-    const keyHash = createHash('sha256')
-      .update(JSON.stringify([msg.dbPath, stamp, msg.audience, msg.tombstones, Boolean(msg.needsFts)]))
+    const stamp = fileStampOf(msg.dbPath) // 投影之前看：投影到一半有人写，下一句就认得出变了
+    const key = createHash('sha256')
+      .update(JSON.stringify([msg.dbPath, stamp.text, msg.audience, msg.tombstones]))
       .digest('hex')
-    const hit = snapCache.get(keyHash)
-    if (hit) {
-      snapCache.delete(keyHash)
-      snapCache.set(keyHash, hit)
-      return { snap: hit, cached: true }
-    }
+    // 带全文索引的那份，不用索引的查询也能用；反过来要重做
+    if (held !== null && held.key === key && (held.hasFts || !needsFts)) return held.snap
+    dropHeld()
     const srcDb = openFactStore(msg.dbPath, { readOnly: true, busyTimeoutMs: 1500, maxRetries: 2 })
     let snap
     try {
       snap = projectAudienceSnapshot(srcDb, {
         audience: msg.audience,
         tombstones: { ids: new Set(msg.tombstones?.ids || []), markers: msg.tombstones?.markers || [] },
-        includeFts: Boolean(msg.needsFts),
+        includeFts: needsFts,
       })
     } finally {
       try { srcDb.close() } catch { /* 执行用户 SQL 前物理关闭源库句柄 */ }
     }
-
-    const rowCount = Number(snap.__rowCount ?? 0)
-    if (rowCount > SNAPSHOT_CACHE_MAX_ROWS) {
-      // 超出 20,000 行的大快照用完即关，绝不在空闲子进程中常驻大内存
-      return { snap, cached: false }
-    }
-
-    while (snapCache.size >= SNAPSHOT_CACHE_MAX) {
-      const oldestKey = snapCache.keys().next().value
-      const oldSnap = snapCache.get(oldestKey)
-      snapCache.delete(oldestKey)
-      try { oldSnap?.close() } catch { /* */ }
-    }
-    snapCache.set(keyHash, snap)
-    return { snap, cached: true }
+    // 大的那种在匿名临时文件里：建的时候名字就没了（Windows 上是句柄一关就删），进程怎么死都不留在盘上
+    if (stamp.settled) held = { key, hasFts: needsFts, snap }
+    return snap
   }
 
   let buf = ''
@@ -4734,12 +4785,12 @@ function startSqlWorkerLoop() {
       let msg
       try { msg = JSON.parse(line) } catch { continue }
       let result
-      let snapHolder = null
+      let snap = null
       try {
-        snapHolder = getCachedSnapshot(msg)
+        snap = snapshotFor(msg)
         process.stdout.write(JSON.stringify({ reqId: msg.reqId, phase: 'exec' }) + '\n')
         result = executeSnapshotSqlIterated(
-          snapHolder.snap,
+          snap,
           msg.sql,
           Array.isArray(msg.params) ? msg.params : [],
           { maxRows: msg.maxRows || 100, maxChars: msg.maxChars || 16000 },
@@ -4757,8 +4808,8 @@ function startSqlWorkerLoop() {
           text: `SQL 执行失败：${em}（可用表：facts, facts_fts, notes, beliefs；辅助函数：cjk_query(词), days_between(d1, d2)）`,
         }
       } finally {
-        if (snapHolder && !snapHolder.cached) {
-          try { snapHolder.snap.close() } catch { /* */ }
+        if (snap !== null && snap !== held?.snap) {
+          try { snap.close() } catch { /* */ }
         }
         armSelfIdleExit()
       }
@@ -4766,7 +4817,7 @@ function startSqlWorkerLoop() {
     }
   })
   process.stdin.on('end', () => {
-    clearSnapCache()
+    dropHeld()
     process.exit(0)
   })
 }
