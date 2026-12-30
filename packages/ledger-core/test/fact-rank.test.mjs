@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ingestFacts, openFactStore, searchFacts } from '../fact-store.mjs'
 import { wordForms } from '../en-forms.mjs'
-import { addContext, planQuestion, subjectOf } from '../fact-rank.mjs'
+import { addContext, cutNames, planQuestion, subjectOf } from '../fact-rank.mjs'
 import { scanStateDrift } from '../drift-scanner.mjs'
 
 const T0 = Date.UTC(2026, 10, 1)
@@ -250,6 +250,113 @@ test('点了名：群里看不见的那句是谁说的、说了什么，不影�
   }
 })
 
+test('认名字：两个字只是别的词的一截时不算点名，后面接着别的话的照样认', () => {
+  const who = (q, ...speakers) => [...(subjectOf(q, speakers, '')?.who.keys() ?? [])]
+  for (const q of ['主人公叫什么？', '主人公的剑叫什么？', '游戏里主人公的剑叫什么？', '游戏主人公是谁', '主人翁精神是什么', '女主人公呢']) assert.deepEqual(who(q, 'owner'), [], q)
+  for (const q of ['小雨伞放哪了？', '小雨衣在哪', '那把小雨伞呢']) assert.deepEqual(who(q, 'member:小雨'), [], q)
+  for (const q of ['主人早上喝什么？', '主人的剑叫什么？', '主人公司在哪？', '主人生日是哪天？', '在哪见过主人', '昨天主人说了什么', '主人，剑叫什么？', '你问问主人吧']) assert.deepEqual(who(q, 'owner'), ['owner'], q)
+  for (const q of ['小林的猫叫什么？', '小林早上喝什么？', '小林喜欢喝什么？', '介绍一下小林', '小林 生日', 'Where did 小林 go?']) assert.deepEqual(who(q, 'member:小林'), ['member:小林'], q)
+  assert.deepEqual(who('小雨放学了吗？', 'member:小雨'), ['member:小雨'])
+  // 切词会把名字的尾巴和后面的字连成一个词：小、七生、日；小、天上、次；小、新家
+  for (const [name, ...rest] of [['小七', '生日是哪天？'], ['小天', '上次说了什么？'], ['小新', '家在哪？'], ['老六', '家在哪？'], ['小北', '上次说了什么？'], ['阿花', '生日是哪天？'], ['小安', '在哪上班？']]) {
+    for (const q of rest) assert.deepEqual(who(name + q, `member:${name}`), [`member:${name}`], name + q)
+  }
+  for (const q of ['主人公园去了吗？', '主人群里说了什么？']) assert.deepEqual(who(q, 'owner'), ['owner'], q)
+  assert.deepEqual(who('从小林那里借的书呢？', 'member:小林'), ['member:小林'])
+  for (const [name, q] of [['小白', '小白菜多少钱？'], ['小龙', '小龙虾好吃吗？'], ['小书', '小书包什么颜色？'], ['小花', '小花瓶碎了吗？']]) assert.deepEqual(who(q, `member:${name}`), [], q)
+  // 长名字、短名字都有人叫：是长的就是长的；长的说不准时，也不当成在问短的
+  for (const [short, long, q] of [['小林', '小林子', '女朋友是谁？'], ['小雪', '小雪花', '生日是哪天？'], ['小新', '小新新', '生日是哪天？']]) {
+    assert.deepEqual(who(long + q, `member:${short}`, `member:${long}`), [`member:${long}`], long + q)
+    assert.deepEqual(who(short + q, `member:${short}`, `member:${long}`), [`member:${short}`], short + q)
+  }
+  assert.deepEqual(who('小雪花瓶放哪了？', 'member:小雪', 'member:小雪花'), [])
+  // 同一句里又叫了他，主人公 还是要找的词，不切开
+  const both = subjectOf('主人说的主人公叫什么？', ['owner'], '')
+  assert.deepEqual([[...both.who.keys()], cutNames(['主人说的主人公叫什么'], both.names, both.words)], [['owner'], ['说的主人公叫什么']])
+})
+
+test('认名字：运行环境切不出中文词时，字对上就算', async () => {
+  const real = Intl.Segmenter
+  const cases = {
+    没有这个功能: undefined,
+    没有中文词表: class { segment(s) { return [{ segment: s, index: 0 }] } },
+    一个字一个字地切: class { segment(s) { return [...s].map((segment, index) => ({ segment, index })) } },
+    一建就报错: class { constructor() { throw new RangeError('no data') } },
+  }
+  try {
+    for (const [name, fake] of Object.entries(cases)) {
+      Intl.Segmenter = fake
+      const rank = await import(`../fact-rank.mjs?segmenter=${encodeURIComponent(name)}`)
+      const who = (q, ...speakers) => [...(rank.subjectOf(q, speakers, '')?.who.keys() ?? [])]
+      assert.deepEqual(who('主人早上喝什么？', 'owner'), ['owner'], name)
+      assert.deepEqual(who('小林子的猫叫什么？', 'member:小林', 'member:小林子'), ['member:小林子'], name)
+      assert.deepEqual(who('What may Jon want?', 'member:Jon', 'member:Jonathan'), ['member:Jon'], name)
+    }
+  } finally {
+    Intl.Segmenter = real
+  }
+})
+
+test('切中文词的只建一次，不是每问一句、每看一行都建', async () => {
+  const real = Intl.Segmenter
+  let made = 0
+  try {
+    Intl.Segmenter = class extends real { constructor(...a) { super(...a); made++ } }
+    const rank = await import('../fact-rank.mjs?segmenter=count')
+    for (let i = 0; i < 20; i++) rank.subjectOf('主人早上喝什么？小林呢', ['owner', 'member:小林'], '')
+  } finally {
+    Intl.Segmenter = real
+  }
+  assert.equal(made, 1)
+})
+
+test('问主人公、小雨伞：不当成在问主人、小雨，说到答案的那句排第一', () => {
+  const by = (who) => ({ speaker: `member:${who}` })
+  const chat = ['捡到剑', '剑生锈了', '练剑好累', '买了把剑', '剑断了', '剑掉水里了'].flatMap((x, i) => [[10 + i * 200, `游戏里${x}`], [100 + i * 200, `打游戏${x}，睡了`]])
+  const filler = Array.from({ length: 40 }, (_, i) => [5000 + i * 100, `今天第${i}件小事`, by('南枝')])
+  const game = store([[0, '游戏里主人公的剑叫霜刃', { speaker: 'fish', role: 'assistant' }], ...chat, ...filler])
+  for (const q of ['游戏里主人公的剑叫什么？', '主人公的剑叫什么？', '游戏主人公叫什么？']) assert.equal(bodies(find(game, q, { asker: 'fish' }))[0], '游戏里主人公的剑叫霜刃', q)
+  const rain = store([[0, '小雨伞放在门口了'], [3000, '放学啦，东西放哪都行', by('小雨')], ...filler])
+  const got = find(rain, '小雨伞放哪了？').items
+  assert.equal(got[0].excerpt, '小雨伞放在门口了')
+  assert.ok(got.every((x) => x.speaker !== 'member:小雨' || x.partial === true)) // 他那句只对上「放哪」
+})
+
+test('名字套着名字：长名字的人自己的话没翻到，也不当成在问短的那个', () => {
+  const by = (who, extra = {}) => ({ speaker: `member:${who}`, ...extra })
+  const lines = (child) => [
+    ...(child ? [[0, '大家好', by('小林子', child)]] : []),
+    [3000, '小林子喜欢喝豆浆', by('南枝')], [6000, '小林子生日是五月二号', by('南枝')], [9000, '下雨了', by('南枝')],
+    [12000, '我喜欢喝拿铁', by('小林')], [15000, '我生日是三月五号', by('小林')],
+  ]
+  const db = store(lines({}))
+  const asked = { '小林子喜欢喝什么？': ['小林子喜欢喝豆浆', '我喜欢喝拿铁'], '小林子生日是哪天？': ['小林子生日是五月二号', '我生日是三月五号'] }
+  for (const [q, [right, wrong]] of Object.entries(asked)) {
+    // 限了时间，翻的范围里没有小林子的话，也一样
+    for (const opts of [{}, { since: '2026-11-02' }]) {
+      const got = find(db, q, opts).items
+      assert.equal(got[0].excerpt, right, q)
+      assert.notEqual(got[0].partial, true, q)
+      assert.equal(got.find((x) => x.excerpt === wrong)?.partial, true, q)
+    }
+  }
+  // 问的就是小林时照旧
+  assert.equal(bodies(find(db, '小林喜欢喝什么？'))[0], '我喜欢喝拿铁')
+  assert.equal(bodies(find(db, '小林生日是哪天？'))[0], '我生日是三月五号')
+})
+
+test('名字套着名字：长名字的人说的话群里一句都看不见时，翻出来的跟没有这个人一样', () => {
+  const by = (who, readers = ['fish', 'owner', GROUP]) => ({ speaker: `member:${who}`, channel: GROUP, readers })
+  const ask = (audience, ...secret) => searchFacts(store([
+    [3000, '小林子喜欢喝豆浆', by('南枝')], [9000, '下雨了', by('南枝')], [12000, '我喜欢喝拿铁', by('小林')], ...secret,
+  ]), { query: '小林子喜欢喝什么？', audience }).items.map((x) => [x.excerpt, x.score, x.partial === true])
+  const group = { mode: 'single', chat: GROUP }
+  const hidden = [0, '大家好', by('小林子', ['fish', 'owner'])]
+  assert.deepEqual(ask(group, hidden), ask(group, [0, '大家好', by('阿澈', ['fish', 'owner'])]))
+  assert.notDeepEqual(ask(owner, hidden), ask(owner, [0, '大家好', by('阿澈', ['fish', 'owner'])])) // 主人看得见，就认得出小林子
+  assert.equal(ask(group, [0, '大家好', by('小林子')])[0][0], '小林子喜欢喝豆浆')
+})
+
 test('挨着的两句中间有没有看不见的话，翻出来的都一样', () => {
   const open = { readers: ['fish', 'owner', GROUP] }
   const ask = (...secret) => searchFacts(store([
@@ -268,12 +375,14 @@ test('点了名、没问从前：几次说法里新的在前；问从前的不�
 
 test('点了名、没说「现在」：后来顺口提到的再多，说过答案的那条仍在前几条', () => {
   const by = (who) => ({ speaker: `member:${who}` })
-  const db = store([
-    [0, '我生日是三月五号', by('小林')],
-    ...['小林生日快乐', '小林生日蛋糕好看', '下次小林生日提醒我', '小林生日我忘了', '小林的生日礼物还没买', '小林生日去哪吃', '小林生日那天请假', '小林生日唱歌吧'].map((x, i) => [(i + 1) * 3000, x, by('南枝')]),
-    [30_000, '生日过得很开心', by('小林')],
-  ])
-  assert.deepEqual(bodies(find(db, '小林生日是哪天？')).slice(0, 2).sort(), ['我生日是三月五号', '生日过得很开心'].sort())
+  for (const name of ['小林', '小七']) {
+    const db = store([
+      [0, '我生日是三月五号', by(name)],
+      ...['生日快乐', '生日蛋糕好看', '生日我忘了', '的生日礼物还没买', '生日去哪吃', '生日那天请假', '生日唱歌吧'].map((x, i) => [(i + 1) * 3000, name + x, by('南枝')]),
+      [27_000, `下次${name}生日提醒我`, by('南枝')], [30_000, '生日过得很开心', by(name)],
+    ])
+    assert.deepEqual(bodies(find(db, `${name}生日是哪天？`)).slice(0, 2).sort(), ['我生日是三月五号', '生日过得很开心'].sort(), name)
+  }
   // 别人说得更全时，他自己沾一点边的不提到前面
   const cat = store([[0, '小林养的猫叫年糕', by('南枝')], [3000, '养花好难', by('小林')], [6000, '下雨了', by('小林')]])
   assert.equal(bodies(find(cat, '小林养的猫叫什么？'))[0], '小林养的猫叫年糕')

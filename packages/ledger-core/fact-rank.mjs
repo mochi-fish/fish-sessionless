@@ -148,9 +148,55 @@ function namesOf(speaker) {
     && !EN_STOP_WORDS.has(n) && !COMMON_WORDS.has(n) && !ASKING_ZH.test(n))
 }
 
+const literal = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 /** 在一段小写的话里找名字。两头是字母、数字的要整词对上：jon 不在 jonathan 里。 */
 const namePattern = (name) => new RegExp(
-  `${/^[a-z0-9]/.test(name) ? '(?<![a-z0-9])' : ''}${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}${/[a-z0-9]$/.test(name) ? '(?![a-z0-9])' : ''}`, 'g')
+  `${/^[a-z0-9]/.test(name) ? '(?<![a-z0-9])' : ''}${literal(name)}${/[a-z0-9]$/.test(name) ? '(?![a-z0-9])' : ''}`, 'g')
+
+/** 切中文词的，只建这一个。有的 Node 没带中文词表，切不出词来，那就不看词，字对上就算。 */
+const WORDS = (() => {
+  try {
+    const it = new Intl.Segmenter('zh', { granularity: 'word' })
+    return [...it.segment('主人早上')].map((w) => w.segment).join() === '主人,早上' ? it : null
+  } catch { return null }
+})()
+/** 词尾带着「的了在是」的拆开：它会切出 公的、小安在 这样的词来。 */
+const cutWords = (text) => [...WORDS.segment(text)].flatMap((w) => (/.[的了在是]$/u.test(w.segment) ? [w.segment.slice(0, -1), w.segment.at(-1)] : [w.segment]))
+/** 看名字前后各几个字。再远的不影响这里怎么切。 */
+const AROUND = 10
+/** 常直接写在人名后面、前面的字。「小新家在哪」是小新的家，「小黑屋」不是小黑。 */
+const AFTER_NAME = new Set('家人群住有没不去来回到上下想会要能该爱喜和跟给把被让叫请从对向比也还就都又才再最真常说讲问答好吗呢吧啊买卖吃喝玩用做写看听学考穿戴养带送拿放走跑换教')
+const BEFORE_NAME = new Set('和跟给对问叫找让把被向比是像从到在替陪请说讲与及同约见等帮教')
+/**
+ * text 里从 from 到 to 的这个名字，是不是只是别的词的一截：主人公 里的「主人」，小雨伞 里的「小雨」。
+ * 是就返回那个词，不是返回空的。只看中文，字母、数字归 namePattern 管。
+ * 切词的不知道谁叫什么，「小七生日」会切成 小、七生、日。所以比两种切法：照它切的，和先把名字留出来再切两边的，词少的才是对的。
+ * 一样多，就看留出名字以后挨着它的是不是一个完整的词，或者是常跟人名挨着的字。
+ */
+function partOf(text, from, to) {
+  const joined = (i) => isCjk(text.charCodeAt(i - 1)) && isCjk(text.charCodeAt(i)) // 开头、结尾是 NaN，不算
+  if (WORDS === null || (!joined(from) && !joined(to))) return ''
+  let left = from
+  let right = to
+  while (from - left < AROUND && joined(left)) left--
+  while (right - to < AROUND && joined(right)) right++
+  const words = cutWords(text.slice(left, right))
+  // 盖住名字的那几个词，连起来从 start 到 end
+  let start = left
+  let end = left
+  for (const w of words) {
+    if (end <= from) start = end
+    end += w.length
+    if (end >= to) break
+  }
+  if (start === from && end === to) return ''
+  const before = cutWords(text.slice(left, from))
+  const after = cutWords(text.slice(to, right))
+  const more = before.length + 1 + after.length - words.length
+  const beside = (start === from || before.at(-1).length > 1 || BEFORE_NAME.has(before.at(-1)))
+    && (end === to || after[0].length > 1 || AFTER_NAME.has(after[0]))
+  return more < 0 || (more === 0 && beside) ? '' : text.slice(start, end)
+}
 
 /** 说「我」。我们、我国、自我介绍、我的世界（游戏名）、i7、I/O 里的都不是在说自己。 */
 const FIRST_PERSON = /(?<![自忘唯])我(?![们俩国]|的世界)|(?<![a-z0-9])(?:i|me|my|mine|myself)(?![a-z0-9/+-])/i
@@ -165,41 +211,52 @@ const YOU_SAID = /你(?:之前|上次|当时|刚才)?(?:说|讲|提|推荐|建�
  */
 const ADVICE = /(?<![a-z])(?:recommend(?:ations?)?|suggest(?:ions?)?|advice|advise|tips?|ideas?)(?![a-z])|(?:有什么|有没有|有啥|求|给我?[点些个几])[^，。,.？?]{0,6}(?:建议|推荐|主意|办法)|推荐(?:一下|[几个些点])|怎么办/i
 
+/** 小写的问句里有没有这个人的名字，有哪几个。只看字，是不是真在叫他由 subjectOf 看。 */
+export const namesIn = (text, speaker) => namesOf(speaker).filter((name) => text.includes(name) && namePattern(name).test(text))
+
 /**
  * 问的是谁的事。speakers 是翻到的那些行的说话人；asker 是问话的人自己（「我」指谁），不知道就不给，「我」就不算数。
- * 返回 { who: 说话人 → 问句里怎么叫他（「我」的是空的）, names: 这些人的名字，长的在前 }；没点名就返回 null。
+ * others 是看得见、可是一句都没翻到的人：有他们，长的名字才认得出来。点到的全是他们时，没有本人的话可以往前排，当成没点名。
+ * 返回 { who: 说话人 → 问句里怎么叫他（「我」的是空的）, names: 这些人的名字，长的在前, words: 问句里只是带着这几个字的词 }；没点名就返回 null。
  */
-export function subjectOf(asked, speakers, asker) {
+export function subjectOf(asked, speakers, asker, others = []) {
   const text = asked.toLowerCase()
-  const said = []
-  for (const speaker of new Set(speakers)) {
-    for (const name of namesOf(speaker)) if (text.includes(name) && namePattern(name).test(text)) said.push({ speaker, name })
-  }
+  const said = [...new Set([...speakers, ...others])].flatMap((speaker) => namesIn(text, speaker).map((name) => ({ speaker, name })))
   said.sort((a, b) => b.name.length - a.name.length)
-  // 长的先认，认过的那几个字不再给短的：「小林子喝什么」问的不是小林
+  // 长的先认，那几个字不再给短的：「小林子喝什么」问的不是小林。长的看着只是别的词的一截时也不给，那是说不准，不是在问短的
   const called = new Set()
+  const words = new Set()
   let rest = text
   for (const { name } of said) {
-    const left = rest.replace(namePattern(name), '\n')
-    if (left !== rest) called.add(name)
-    rest = left
+    rest = rest.replace(namePattern(name), (hit, at) => {
+      const word = partOf(text, at, at + hit.length)
+      if (word) words.add(word)
+      else called.add(name)
+      return '\n'.repeat(hit.length) // 占住原来的位置，后面的字还对得上 text
+    })
   }
   const who = new Map()
   for (const { speaker, name } of said) if (called.has(name) && !who.has(speaker)) who.set(speaker, name)
+  if (!speakers.some((speaker) => who.has(speaker))) who.clear()
   const names = [...new Set(said.filter((x) => who.has(x.speaker)).map((x) => x.name))]
   const plain = text.replace(QUOTED, ' ')
   if (asker && !who.has(asker) && FIRST_PERSON.test(plain) && !YOU_SAID.test(plain) && !ADVICE.test(plain)) who.set(asker, '')
-  return who.size > 0 ? { who, names } : null
+  return who.size > 0 ? { who, names, words: [...words] } : null
 }
 
 const NAME_PIECE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,}|[a-z0-9_-]+/g
 
-/** 把名字从问句的片段里拿掉，剩下的是要找的事：「小林早上喝」剩「早上喝」。英文按整词拿，免得 al 把 also 切开。 */
-export function cutNames(runs, names) {
-  const pieces = names.flatMap((n) => n.match(NAME_PIECE) ?? []).sort((a, b) => b.length - a.length)
+/**
+ * 把名字从问句的片段里拿掉，剩下的是要找的事：「小林早上喝」剩「早上喝」。英文按整词拿，免得 al 把 also 切开。
+ * words 是只带着这几个字的词，不切：「主人说主人公叫什么」里的 主人公。
+ */
+export function cutNames(runs, names, words = []) {
+  const parts = names.flatMap((n) => n.match(NAME_PIECE) ?? [])
+  if (parts.length === 0) return runs
+  const cut = new RegExp([...words, ...parts].sort((a, b) => b.length - a.length).map(literal).join('|'), 'g')
   return runs.flatMap((run) => (isCjk(run.charCodeAt(0))
-    ? pieces.reduce((parts, p) => parts.flatMap((x) => x.split(p)), [run]).filter(Boolean)
-    : pieces.includes(run) ? [] : [run]))
+    ? run.replace(cut, (x) => (words.includes(x) ? x : '\n')).split('\n').filter(Boolean)
+    : parts.includes(run) ? [] : [run]))
 }
 
 /**

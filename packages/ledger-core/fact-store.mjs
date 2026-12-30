@@ -19,7 +19,7 @@ import path from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { OWNER_ROLE, LEGACY_OWNER_ROLES, readersOfChat, loadKey } from './ledger-core.mjs'
-import { addContext, bestSpot, cutNames, EN_STOP_WORDS, judge, liftLatest, MENTIONED, nameParts, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, WEAK_CHARS, weighUnits, without } from './fact-rank.mjs'
+import { addContext, bestSpot, cutNames, EN_STOP_WORDS, judge, liftLatest, MENTIONED, nameParts, namesIn, NOT_ASKER, NOT_NAMED, planQuestion, preferLatest, RANK_ROWS, scoreOwn, subjectOf, uncovered, unitFts, WEAK_CHARS, weighUnits, without } from './fact-rank.mjs'
 import { wordForms } from './en-forms.mjs'
 
 export const FACT_SCHEMA_VERSION = 5
@@ -2361,6 +2361,22 @@ function rankKeywords(rows, parsed) {
   return ranked
 }
 
+/**
+ * 名字更长的别人：问句里写着他的名字，names 里有一个只是这个名字的一截，而他不在 known 里。
+ * 只要问的人看得见他说过话的，看不见的人不能影响翻出来的。有哪些说话人是顺着索引一个一个跳着取的，不用把每一行都看一遍。
+ */
+function longerNamed(db, asked, names, known) {
+  const text = asked.toLowerCase()
+  const all = db.prepare(`WITH RECURSIVE s(who) AS (
+    SELECT min(speaker) FROM facts
+    UNION ALL SELECT (SELECT min(f.speaker) FROM facts f WHERE f.speaker > s.who) FROM s WHERE s.who IS NOT NULL
+  ) SELECT who FROM s WHERE who IS NOT NULL`).all().map((r) => String(r.who))
+  const longer = (who) => namesIn(text, who).some((long) => names.some((name) => long !== name && long.includes(name)))
+  const seen = db.prepare(`SELECT 1 AS hit FROM facts f WHERE f.speaker = ?
+    AND audience_ok(f.fact_id, f.ref_id, f.readers_json, f.tombstoned, f.body, f.meta_json) = 1 ORDER BY f.ts DESC LIMIT 1`)
+  return all.filter((who) => !known.has(who) && longer(who) && seen.get(who))
+}
+
 /** 数一个人说过多少行，最多数到这么多：每一行都要判一次受众，主人说过几万句时全数一遍要一百多毫秒。 */
 const SPOKEN_COUNT_CAP = 5000
 
@@ -2399,10 +2415,13 @@ function searchQuestion(db, plan, parsed, { select, joinCond, whereSql, params, 
   const total = Number(db.prepare('SELECT max(rowid) AS n FROM facts').get()?.n ?? 0)
   const candidates = [...found.values()]
   // 问的是谁的事，要在挑出 fetchCap 条之前认：库一大，光是别人说的就能把名额占满，他自己说的一条都进不来
-  const subject = subjectOf(parsed.asked, candidates.map((hit) => hit.speaker), asker)
+  const speakers = [...new Set(candidates.map((hit) => hit.speaker))]
+  let subject = subjectOf(parsed.asked, speakers, asker)
+  // 点到名了，再看有没有名字更长、只是没翻到他的话的人：漏了小林子，「小林子喝什么」就会当成在问小林
+  if (subject?.names.length > 0) subject = subjectOf(parsed.asked, speakers, asker, longerNamed(db, parsed.asked, subject.names, new Set(speakers)))
   const names = subject?.names ?? []
   const nameIn = (row) => subject?.who.get(row.speaker) ?? ''
-  const topicRuns = cutNames(plan.runs, names)
+  const topicRuns = cutNames(plan.runs, names, subject?.words)
   const parts = nameParts(units, topicRuns, names)
   // 存的原话里没有说话人的名字，名字在 speaker 那一栏：这个人说的每一行都算写着自己的名字。
   // 他一共说过多少行：不多就真数；数到上限还没完，就拿翻到的里面他占几成来估（库大时翻到的也多，估得准）
