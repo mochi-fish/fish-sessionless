@@ -455,6 +455,15 @@ function fishConsole(React) {
       if (code === 409) return '其他程序或 webhook 正在收信。请停止另一端，再点重连。'
       if (code === 401 || code === 404) return 'Token 已失效。请解除配对后，用 BotFather 的新 Token 再次连接。'
     }
+    /** 最近一次没发成的：什么时候、发给谁、为什么。断线那种说不准到没到，照实说 */
+    function lastFailed({ status, groups = [], guests = [] }) {
+      const f = status?.lastFailure
+      if (!f) return
+      const id = String(f.chat)
+      const to = id === 'owner' ? '你' : groups.find(g => String(g.id) === id)?.title || (guests.some(g => String(g) === id) ? '访客 ' + id : id)
+      const when = new Date(f.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      return `${when}，发给${to}的${f.unsure ? '可能没送到' : '没发出去'}。${f.text}。`
+    }
 
     const CSS = `
 .mft-step{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:16px 0}
@@ -571,7 +580,8 @@ function fishConsole(React) {
           ready && !data.paused && button('重连', () => change('reconnect'), 'quiet', 'refresh'),
           ready && button(data.paused ? '恢复连接' : '暂停连接', () => change('options', { key: 'paused', value: !data.paused }), data.paused ? 'primary' : 'line')),
           ready && !data.paused && h('dl', { className: 'mft-counts', 'aria-label': '本次连接' },
-            [['收到消息', state.received], ['随信看图', state.withPicture], ['发出消息', state.sent]].map(([label, value]) => h('div', { key: label }, h('dt', null, label), h('dd', null, value || 0))))),
+            [['收到消息', state.received], ['随信看图', state.withPicture], ['发出消息', state.sent]].map(([label, value]) => h('div', { key: label }, h('dt', null, label), h('dd', null, value || 0)))),
+          ready && !data.paused && !!state.failed && h(Row, { title: `有 ${state.failed} 条没发成`, note: '最近一次：' + lastFailed(data) })),
         warning && h(Notice, { tone: error || notice || data?.error ? 'bad' : 'warn', role: 'alert', action: notice && button('刷新', news.pull, 'line', 'refresh') }, warning),
         data?.bridge && h(Notice, { tone: 'warn', role: 'alert' }, data.bridge.text, data.bridge.command && h('div', null, h('code', null, data.bridge.command))),
         data && !data.paired && setup(),
@@ -597,14 +607,14 @@ function fishConsole(React) {
     /** 总览上怎么说。出了要人动手的事才算「等你看一眼」，正在连、正在重连的不算 */
     function sum({ data, error }) {
       if (!data) return { tone: error ? 'bad' : undefined, text: error || undefined }
-      const { phase, received, withPicture, sent } = data.status ?? {}
+      const { phase, received, withPicture, sent, failed } = data.status ?? {}
       const stuck = data.paired && !data.paused && (data.error || data.bridge?.text || ['bridge-missing', 'wrong-bot', 'poll-stopped', 'error'].includes(phase) && (waitingText(phase, data.status.code) ?? 'Telegram 收信停了。'))
       const change = body => async () => news.set(await request('options', body))
       return {
-        tone: error ? 'warn' : toneOf(phase), // 读不到新的，就别拿旧的当现在
+        tone: toneOf(phase) === 'bad' ? 'bad' : error ? 'warn' : toneOf(phase), // 读不到新的，就别拿旧的当现在
         text: error ? '刚才没读到新的状态：' + error : [labels[phase], data.username && '@' + data.username].filter(Boolean).join('　'),
         todo: stuck ? [{ text: 'Telegram：' + (labels[phase] ?? '连接异常') }] : [],
-        facts: data.paired && !data.paused ? [['收到消息', received || 0], ['随信看图', withPicture || 0], ['发出消息', sent || 0]] : [],
+        facts: data.paired && !data.paused ? [['收到消息', received || 0], ['随信看图', withPicture || 0], ['发出消息', sent || 0], ...failed ? [['没发成', failed]] : []] : [],
         acts: data.paired && data.paused !== undefined ? [data.paused
           ? { text: '恢复连接', run: change({ key: 'paused', value: false }) } : { text: '暂停连接', run: change({ key: 'paused', value: true }) }] : [],
       }

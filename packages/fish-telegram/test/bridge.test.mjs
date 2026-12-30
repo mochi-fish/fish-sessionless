@@ -146,6 +146,19 @@ test('总览：后来读不到了就说，不拿旧的当现在', () => {
   assert.equal(sum({ data, error: '' }).tone, 'good')
   const { tone, text } = sum({ data, error: '断了' })
   assert.deepEqual([tone, text], ['warn', '刚才没读到新的状态：断了'])
+  assert.equal(sum({ data: { ...data, status: { phase: 'poll-stopped' } }, error: '断了' }).tone, 'bad') // 本来就坏着的，不能因为读不到就变轻
+})
+
+test('没发成的看得到：几条、最近一次发给谁、是没发出去还是说不准', () => {
+  const at = Date.now()
+  const data = lastFailure => ({ groups: [{ id: -10003, title: '测试群' }], guests: [10009], paired: true, paused: false, status: { phase: 'listening', sent: 5, failed: lastFailure ? 2 : 0, lastFailure } })
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  assert.doesNotMatch(page(data()), /没发成/)
+  assert.equal(sum({ data: data(), error: '' }).facts.length, 3)
+  assert.match(page(data({ at, chat: '-10003', unsure: false, code: 403, text: '被拒绝了' })), /有 2 条没发成.*发给测试群的没发出去。被拒绝了。/)
+  assert.match(page(data({ at, chat: 'owner', unsure: true, text: '断线了' })), /发给你的可能没送到。断线了。/)
+  assert.match(page(data({ at, chat: '10009', unsure: false, code: 429, text: '限流' })), /发给访客 10009的没发出去/)
+  assert.deepEqual(sum({ data: data({ at, chat: 'owner', text: '' }), error: '' }).facts.at(-1), ['没发成', 2])
 })
 
 /** 配好对，换上假的 Telegram：queue 里的消息按编号给，没有就挂着等，断开才放手。polls 是此刻有几处在收信 */
