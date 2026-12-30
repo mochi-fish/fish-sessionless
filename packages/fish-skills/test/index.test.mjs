@@ -260,8 +260,8 @@ test('别的会话里，项目的和原来就有的照常能用；后来冒出�
   }
   // 藏了几个、去哪儿点头，日志里各说一次
   assert.equal(h.logs.length, 2)
-  assert.match(h.logs[0], /别的会话里，有 2 个.*extra、fresh.*技能点头/)
-  assert.match(h.logs[1], /按主会话的规矩，有 6 个.*技能点头/)
+  assert.match(h.logs[0], /别的会话里，有 2 个.*extra、fresh.*侧栏「大肥鱼」的「技能」页/)
+  assert.match(h.logs[1], /按主会话的规矩，有 6 个.*侧栏「大肥鱼」的「技能」页/)
   assert.deepEqual(shown.mock.calls.slice(-2).map(c => c.arguments[0]), h.logs)
 
   h.put('agents/skills/pal/run.sh', '2')
@@ -532,22 +532,33 @@ test('给她看的话里不写死怎么叫人', async t => {
   for (const text of texts) assert.doesNotMatch(text, /主人|大肥鱼|她|他/)
 })
 
-/** 把设置页按这份状态画一遍，返回里面所有的字 */
+/** 把控制台里那一节按这份状态画一遍，返回里面所有的字 */
 function draw(state) {
-  let plugin, panel, label, n = 0
+  let plugin
   const react = {
-    createElement: (type, props, ...children) => typeof type === 'function' ? type(props ?? {}) : { type, props, children },
-    useEffect() {}, useState: v => [n++ ? v : state, () => {}],
+    createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : { type, props, children },
+    useEffect() {}, useState: v => [v, () => {}],
   }
   new Function('window', readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load({ factory }) { plugin = factory(() => react) } } })
-  plugin.apply({ effect: f => f(), slots: { inject: (_, f) => f(), register(slot, p) { panel = p; label = slot.label() } } })
-  return label + JSON.stringify(panel())
+  plugin.apply({ effect: f => f(), slots: { inject: (_, f) => f(), register() {} } })
+  const section = globalThis[Symbol.for('mochi-fish.console')].sections.get('skills')
+  section.feed.set(state)
+  return section.title + JSON.stringify(section.view({}))
 }
 
 test('设置页：页顶写还差什么，别处找到的写明谁能用', async t => {
   const h = host(t, WILD, { files: OLD, hands: ['skill'] })
   h.open('w')
   const text = draw(await h.call('state'))
-  assert.match(text, /^技能点头.*没有 write 这个工具.*看不见.*别的会话照常能用，主会话看不见/)
+  assert.match(text, /^技能.*没有 write 这个工具.*看不见.*别的会话照常能用，主会话看不见/)
   assert.doesNotMatch(draw(await host(t).call('state')), /没有 write|"alert"/)
+})
+
+test('总览：后来读不到了就说，不拿旧的当现在', async t => {
+  const data = await host(t).call('state')
+  draw(data)
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('skills')
+  assert.doesNotMatch(sum({ data, error: '' }).text, /没读到/)
+  const { tone, text } = sum({ data, error: '断了' })
+  assert.deepEqual([tone, text], ['warn', '刚才没读到新的状态：断了'])
 })

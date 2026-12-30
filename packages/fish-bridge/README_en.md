@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) ｜ **English**
 
-For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair in DSH Settings. You can use Telegram alone or alongside QQ.
+For Telegram, install [fish-telegram](https://github.com/mochi-fish/fish-sessionless/blob/main/packages/fish-telegram/README_en.md) and pair under 大肥鱼 → Telegram in the DSH sidebar. You can use Telegram alone or alongside QQ.
 
 A DSH plugin for the companion agent "Dafeiyu" (大肥鱼, "the big fat fish"). It routes everything she receives, from every channel, into **one session**; marks who said each message; acts as a second gate before she uses a tool; sends her words back out as she wrote them; and makes a few necessary rewrites to each request before it reaches the model.
 
@@ -88,7 +88,7 @@ The approval panel ships in the same package (`exports["./client"]`); nothing el
 
 Nothing else the bridge hides (command line, background jobs and the like) is released, whatever another plugin reports. **In turns caused by other people, installing more plugins never gives her more tools.**
 
-**You have to allow the bridge's tools for her**, otherwise she receives messages but cannot answer. Go to dsh-fish's settings (设置 → 大肥鱼 → 插件, 「她能用的工具」) and turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins), which is off by default. If you prefer to leave it off, or your version does not have the switch (1.4.6 and earlier), add these there instead: `im_send`, `qq_history`, `qqbot_send_file` and `qq_group_switch`, plus `telegram` if Telegram is connected, plus the tool of any optional feature you turned on. If you did neither, the bridge says so once in the terminal and the log, 20 seconds after it starts, and lists the names to add. The bridge never asks for `qq` (recalling messages, removing members); add it yourself if you want her to have it.
+**You have to allow the bridge's tools for her**, otherwise she receives messages but cannot answer. Go to 大肥鱼 → 插件 in the DSH sidebar and, under 「她能用的工具」 (allowed tools), turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins), which is off by default. If you prefer to leave it off, or your version does not have the switch (1.4.6 and earlier), add these there instead (on 1.4.6 and earlier the page is in Settings, 设置 → 大肥鱼 → 插件): `im_send`, `qq_history`, `qqbot_send_file` and `qq_group_switch`, plus `telegram` if Telegram is connected, plus the tool of any optional feature you turned on. If you did neither, the bridge says so once in the terminal and the log, 20 seconds after it starts, and lists the names to add. The bridge never asks for `qq` (recalling messages, removing members); add it yourself if you want her to have it.
 
 ### The body is installed separately (VRChat only)
 

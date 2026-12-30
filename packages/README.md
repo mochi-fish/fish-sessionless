@@ -14,7 +14,7 @@
 | [`@mochi-fish/fish-telegram`](fish-telegram/) | 0.1.6 | 在 | Telegram 私聊与白名单群，共用她的主会话。要和 fish-bridge 一起装，0.2.12 或更新。 |
 | [`@mochi-fish/fish-minecraft-bot`](fish-minecraft-bot/) | 0.1.0 | 在（不发 npm） | 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它。mineflayer 钉在 GitHub 的一个提交上，等 mineflayer 发了带这个提交的正式版再发 npm |
 | [`@mochi-fish/fish-subagent`](fish-subagent/) | 0.2.2 | 在 | DSH 插件：让她安全地用 DSH 自带的 subagent。分出去的只能看、不带她的身份，带回来的写明是转述，弹幕和群友引起的那几轮派不了活。要 DSH 0.4 起 |
-| [`@mochi-fish/fish-skills`](fish-skills/) | 0.2.1 | 在 | DSH 插件：让她自己写小技能，主人在 DSH「设置」里看过、点了启用才能用。她的会话里，没点过头的看不见，点过头的只认点头那一刻的内容；你自己的会话里，装它之前就有的技能照常用。要 DSH 0.4 起 |
+| [`@mochi-fish/fish-skills`](fish-skills/) | 0.2.1 | 在 | DSH 插件：让她自己写小技能，主人在 DSH 侧栏的「大肥鱼」里看过、点了启用才能用。她的会话里，没点过头的看不见，点过头的只认点头那一刻的内容；你自己的会话里，装它之前就有的技能照常用。要 DSH 0.4 起 |
 
 直播插件 `@mochi-fish/fish-live` 有自己的仓库：[mochi-fish/fish-live](https://github.com/mochi-fish/fish-live)。
 

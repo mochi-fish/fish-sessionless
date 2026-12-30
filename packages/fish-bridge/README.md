@@ -2,7 +2,7 @@
 
 **简体中文** ｜ [English](./README_en.md)
 
-要用 Telegram，请安装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme)，然后在 DSH 设置里配对。可以只接 Telegram，也可以同时接 QQ。
+要用 Telegram，请安装 [fish-telegram](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram#readme)，然后在 DSH 侧栏的「大肥鱼 → Telegram」里配对。可以只接 Telegram，也可以同时接 QQ。
 
 陪伴体「大肥鱼」用的 DSH 插件：把她在各处收到的话送进**同一条会话**，给每条话标上是谁说的，在她用工具之前替门把一道关，把她说的话按原样发回去，并且在请求发给模型之前做几处必要的改写。
 
@@ -86,7 +86,7 @@
 
 桥藏着的别的工具（命令行、后台任务、工作流这些），别的插件报了也不放。**别人说话引起的那几轮，装得再多，她能用的也不会变多。**
 
-**桥带来的工具要你放给她**，不然她收得到话、回不了。到「设置 → 大肥鱼 → 插件」的「她能用的工具」打开「插件报上来的工具自动放行」，它缺省是关的。不想打开，或者用的是没有这个开关的版本（1.4.6 和更早），就在那里加上 `im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了哪个可选功能再加哪个的工具名。两样都没做，桥起来 20 秒后会在终端和日志里说一次，把要加的名字列出来。`qq`（撤回、踢人这些）桥不替她要，想给就自己写上。
+**桥带来的工具要你放给她**，不然她收得到话、回不了。到侧栏「大肥鱼 → 插件」的「她能用的工具」打开「插件报上来的工具自动放行」，它缺省是关的。不想打开，或者用的是没有这个开关的版本（1.4.6 和更早），就在那里（1.4.6 和更早的在「设置 → 大肥鱼 → 插件」）加上 `im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了哪个可选功能再加哪个的工具名。两样都没做，桥起来 20 秒后会在终端和日志里说一次，把要加的名字列出来。`qq`（撤回、踢人这些）桥不替她要，想给就自己写上。
 
 ### 身体要另外装（只有 VRChat 用得上）
 

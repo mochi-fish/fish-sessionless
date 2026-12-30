@@ -110,16 +110,20 @@ test('旧桥收不了访客，状态里写明', async t => {
   }
 })
 
-/** 把设置页按这份状态画一遍，返回里面所有的字 */
+/** 页面自己记东西时，顺带告诉这里面的人 */
+const spy = []
+/** 把控制台里那一节按这份状态画一遍，返回里面所有的字 */
 function page(data) {
-  let plugin, panel, n = 0
+  let plugin
   const react = {
-    createElement: (type, props, ...children) => typeof type === 'function' ? type(props ?? {}) : { type, props, children },
-    useEffect() {}, useRef: current => ({ current }), useState: v => [n++ ? v : data, () => {}],
+    createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : { type, props, children },
+    useEffect() {}, useRef: current => ({ current }), useState: v => [v, x => spy.forEach(f => f(x))],
   }
   new Function('window', readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load({ factory }) { plugin = factory(() => react) } } })
-  plugin.apply({ get: () => ({ inject: (_, f) => f(), register: (_, p) => { panel = p } }) })
-  return JSON.stringify(panel({}).children.slice(1)) // 头一个是样式表
+  plugin.apply({ effect: f => f(), slots: { inject: (_, f) => f(), register() {} } })
+  const section = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  section.feed.set(data)
+  return JSON.stringify(section.view({}).children.slice(1)) // 头一个是样式表
 }
 
 test('设置页：没配对就看得到还要装桥；等主会话时说清怎么补', () => {
@@ -135,6 +139,49 @@ test('设置页：没配对就看得到还要装桥；等主会话时说清怎�
   assert.doesNotMatch(waiting, /大肥鱼/)
   assert.match(page({ ...paired, status: { phase: 'listening', guests: false } }), /太旧.*0\.2\.12/)
   assert.doesNotMatch(page({ ...paired, status: { phase: 'listening' } }), /太旧/)
+})
+
+test('总览：后来读不到了就说，不拿旧的当现在', () => {
+  const data = { groups: [], guests: [], paired: true, paused: false, status: { phase: 'listening' } }
+  page(data)
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  assert.equal(sum({ data, error: '' }).tone, 'good')
+  const { tone, text } = sum({ data, error: '断了' })
+  assert.deepEqual([tone, text], ['warn', '刚才没读到新的状态：断了'])
+  assert.equal(sum({ data: { ...data, status: { phase: 'poll-stopped' } }, error: '断了' }).tone, 'bad') // 本来就坏着的，不能因为读不到就变轻
+})
+
+test('没发成的看得到：几条、最近一次发给谁、是没发出去还是说不准', () => {
+  const at = Date.now()
+  const data = lastFailure => ({ groups: [{ id: -10003, title: '测试群' }], guests: [10009], paired: true, paused: false, status: { phase: 'listening', sent: 5, failed: lastFailure ? 2 : 0, lastFailure } })
+  const { sum } = globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram')
+  assert.doesNotMatch(page(data()), /没发成/)
+  assert.equal(sum({ data: data(), error: '' }).facts.length, 3)
+  assert.match(page(data({ at, chat: '-10003', unsure: false, code: 403, text: '被拒绝了' })), /有 2 条没发成.*发给测试群的没发出去。被拒绝了。/)
+  assert.match(page(data({ at, chat: 'owner', unsure: true, text: '断线了' })), /发给你的可能没送到。断线了。/)
+  assert.match(page(data({ at, chat: 'private:10009', unsure: false, code: 429, text: '限流' })), /发给访客 10009的没发出去/)
+  assert.match(page(data({ at, chat: '-10003:9', unsure: false, code: 403, text: '' })), /发给测试群的没发出去/)
+  assert.match(page(data({ at, chat: '', unsure: false, code: 400, text: '' })), /发给没写明的聊天的没发出去。"/)
+  assert.deepEqual(sum({ data: data({ at, chat: 'owner', text: '' }), error: '' }).facts.at(-1), ['没发成', 2])
+})
+
+test('上一步还没完就走开又回来：再点会说等一等，不会没反应，也不多发一次', async t => {
+  page({ groups: [], guests: [], paired: true, paused: false, status: { phase: 'listening' } })
+  const said = []
+  let [answer, asked] = [undefined, 0]
+  t.mock.method(globalThis, 'fetch', () => { asked++; return new Promise(resolve => { answer = resolve }) })
+  // 每画一次都是新打开的页，自己记的「正忙」是空的
+  const click = () => {
+    const find = n => Array.isArray(n) ? n.reduce((hit, x) => hit ?? find(x), undefined) : n?.children && (n.props?.onClick && JSON.stringify(n.children).includes('暂停连接') ? n : find(n.children))
+    return find(globalThis[Symbol.for('mochi-fish.console')].sections.get('telegram').view({})).props.onClick()
+  }
+  const first = click()
+  spy.push(v => said.push(v))
+  t.after(() => { spy.length = 0 })
+  await click()
+  assert.deepEqual([asked, said], [1, ['上一步还在执行，请稍后再试。']])
+  answer(Response.json({ groups: [], guests: [], paired: true, paused: true, status: { phase: 'paused' } }))
+  await first
 })
 
 /** 配好对，换上假的 Telegram：queue 里的消息按编号给，没有就挂着等，断开才放手。polls 是此刻有几处在收信 */
