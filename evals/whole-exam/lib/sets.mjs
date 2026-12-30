@@ -5,6 +5,7 @@
 //   trillion 压缩代理的配置，写进它自己的 trillion-context.json
 //   patch    另外写进 cordis.patch.yml 的条目
 //   copy     开跑前要拷进家目录的东西：{ "家里的相对路径": "从哪儿拷" }
+//   signs    怎么看出它真的在干活，写法照下面的 SIGNS。写了就每天查，查不到这种装法不出成绩
 import { join, resolve } from 'node:path'
 
 const PACKAGES = resolve(import.meta.dirname, '..', '..', '..', 'packages')
@@ -26,4 +27,21 @@ export const SETS = {
   full: { title: '八个全装，照文档把工具交到她手上，别的都是缺省', who: 'fish', plugins: ALL, fish: HANDED },
   'full-cjk': { title: '和 full 一样，压缩那边的搜索换成 cjk', who: 'fish', plugins: ALL, fish: HANDED, trillion: { compress: { search: { engine: 'cjk' } } } },
   'full-untouched': { title: '八个全装，装完什么都没点：她手上没有压缩和翻旧话的工具', who: 'fish', plugins: ALL },
+}
+
+/**
+ * 光装上不算，要看得见它在干活。每天、每批题过完都查一遍：
+ *   tools   她手上有没有这几样工具，少一样都不行
+ *   handed  也是工具，但要主人交到她手上才有，没交的装法不查
+ *   via     每次问模型，是不是都从压缩代理那边过来
+ *   file    它自己的账里，这种行是不是又多了几行：[家里的相对路径，目录就看里面的 jsonl；行里的字]
+ * live 和 telegram 没有账号，本来就闲着，只看插件在不在跑（那一条每个插件都查，不用写）。
+ */
+export const SIGNS = {
+  fish: { tools: ['her_recall', 'her_dream', 'growth_commit'], file: ['.dsh-fish/events.jsonl', '"type":"heard"'] },
+  trillion: { via: true, handed: ['compress', 'search_context', 'decompress'] },
+  bridge: { handed: ['im_send'], file: ['.dsh-fish-ledger/bridge', '"kind":"request-manifest"'] },
+  ledger: { file: ['.dsh-fish-ledger/plugin', '"kind":"utterance"'] },
+  subagent: { handed: ['subagent'] },
+  skills: { handed: ['skill'] },
 }

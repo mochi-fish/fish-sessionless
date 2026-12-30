@@ -1,6 +1,7 @@
 // 把一种装法装进一个全新的家，起、停、拍快照、说话。装法照 tools/combo-check.mjs：dsh plugin add，和用户一样。
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -47,6 +48,13 @@ export class Kit {
       if (!existsSync(join(dir, 'node_modules', '.bin', 'pnpm'))) { writeJson(join(dir, 'package.json'), { private: true }); await npm(dir, 'install', '--ignore-scripts', 'pnpm@latest') }
       this.path = join(dir, 'node_modules', '.bin') + delimiter + this.path
     }
+    // 她看得见的路径里不该有考卷的名字，所以拷一份出来用
+    this.shim = join(this.work, 'shim')
+    mkdirSync(this.shim, { recursive: true })
+    for (const f of ['clock.mjs', 'probe.mjs']) cpSync(join(HERE, f), join(this.shim, f))
+    // 有终端的那种装法问 date，也得是考试里的那一天
+    const date = (await run('sh', ['-c', 'command -v date'], {})).trim()
+    if (dirname(date) !== this.shim) { writeFileSync(join(this.shim, 'date'), `#!/bin/sh\nexec ${date} -d "@$(( $(${date} +%s) + $(cat "$HOST_CLOCK") / 1000 ))" "$@"\n`); chmodSync(join(this.shim, 'date'), 0o755) }
   }
 
   async pack (dir) {
@@ -98,38 +106,33 @@ export class Kit {
 }
 
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
-/** 压缩代理是单独的进程，只认这个家里它自己登记的 */
-function proxies (dir, found = []) {
-  for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
-    const p = join(dir, e.name)
-    if (e.isDirectory()) proxies(p, found)
-    else { const pid = readJson(p)?.pid; if (Number.isInteger(pid) && pid > 1) found.push(pid) }
-  }
-  return found
-}
-const PLAIN = 'exam-plain-session'
+const PLAIN = 'plain-session'
 export const TZ = 'Asia/Shanghai'
 
 export class Home {
   /** 正开着的：半路被打断时，照着这个收摊 */
   static live = new Set()
 
-  constructor ({ kit, id, set, dir, model, window: size }) {
-    Object.assign(this, { kit, id, set, dir, model, size, home: join(dir, 'home'), events: join(dir, 'events.jsonl'), clock: join(dir, 'clock'), log: join(dir, 'host.log') })
+  /** dir 放记录和快照，run 放她住的家。两处分开：她要是有读文件的工具，从家里往上翻，翻不到考卷和别的装法 */
+  constructor ({ kit, id, set, dir, run, model, window: size }) {
+    Object.assign(this, { kit, id, set, dir, run, model, size, home: join(run, 'home'), events: join(run, 'events.jsonl'), clock: join(run, 'clock'), log: join(dir, 'host.log') })
     this.dsh = join(this.home, '.dsh')
     this.profile = join(this.dsh, 'profiles', 'web')
     this.seat = join(this.home, 'workspace')
     this.fish = join(this.home, '.dsh-fish')
-    // 本机的凭据和 DSH 设置一样都不带进去；NODE_EXTRA_CA_CERTS 留着，npm 走代理的机器要它
-    this.env = {
-      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/KEY|TOKEN|SECRET|CREDENTIAL|PASSWORD|^(DSH|FISH|BILI|ACP|TRILLION|XDG|NODE|DEEPSEEK|EXAM)_/i.test(k) || k === 'NODE_EXTRA_CA_CERTS')),
-      HOME: this.home, PATH: kit.path, TZ, DSH_TELEMETRY_DISABLED: '1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', npm_config_store_dir: join(kit.work, 'store'),
-    }
+    // 只带这几样进去：她有终端的话，这台机器上的环境变量她都看得见，看见了就会发给模型
+    const keep = (re) => Object.fromEntries(Object.entries(process.env).filter(([k]) => re.test(k)))
+    this.env = { ...keep(/^(LANG|LC_\w+|TERM)$/), SHELL: '/bin/bash', HOME: this.home, TMPDIR: join(run, 'tmp'), PATH: kit.shim + delimiter + kit.path, TZ, DSH_TELEMETRY_DISABLED: '1' }
+    // 装插件要连 npm，走代理的机器少不了这几样
+    this.netEnv = { ...this.env, ...keep(/^(https?_proxy|no_proxy|all_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|npm_config_\w+)$/i), npm_config_store_dir: join(kit.work, 'store') }
   }
 
+  installed () { return existsSync(join(this.profile, 'node_modules')) || (!this.set.plugins.length && existsSync(this.profile)) }
+
   async install () {
-    for (const d of [this.home, this.seat]) mkdirSync(d, { recursive: true })
-    const dsh = (...args) => run(process.execPath, [this.kit.bin, 'plugin', '--profile', 'web', ...args], { cwd: this.home, env: this.env })
+    rmSync(this.run, { recursive: true, force: true })
+    for (const d of [this.seat, this.env.TMPDIR]) mkdirSync(d, { recursive: true })
+    const dsh = (...args) => run(process.execPath, [this.kit.bin, 'plugin', '--profile', 'web', ...args], { cwd: this.home, env: this.netEnv })
     await dsh('list').catch(() => {}) // 先空装一次，好写自家依赖从哪来
     const specs = []
     for (const p of this.set.plugins) specs.push(await this.kit.spec(p))
@@ -153,19 +156,38 @@ export class Home {
     if (this.set.trillion) writeJson(join(this.home, '.config', 'trillion-context', 'trillion-context.json'), this.set.trillion)
   }
 
+  /**
+   * DSH 自己从哪儿开始压：窗口用到九成，而且至少空出 32768。这个数是照一百万的窗口定的，放到 64000 里，用到一半就压了；
+   * 压缩代理那边按比例算，到四成多不满七成才开始催。不改的话，几种装法窗口一样大，能留的原话却差三分之一，比的就不是记性。
+   * 所以把空出来的改成让两边从同一个地方开始：压缩代理是（窗口 − 回答最多写多少）的 75%。
+   * 预设里的插件改不到单独一行，只能照抄整份、改掉这一处。压缩代理装着时这一行它自己会关掉。
+   */
+  preset (max) {
+    const { parse } = createRequire(this.kit.bin)('yaml')
+    const file = join(this.kit.host, 'node_modules', '@deepseek-ai', 'dsh-web-app', 'presets', 'standard.patch.yml')
+    const { id, config } = parse(readFileSync(file, 'utf8'), { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (source) => ({ __jsExpr: source }) }] })[0].insert[0]
+    const find = (rows) => rows.find((x) => x.id === 'compaction-basic') ?? rows.filter((x) => x.group).map((x) => find(x.config)).find(Boolean)
+    const headroomTokens = this.size - Math.floor((this.size - max) * 0.75)
+    const row = find(config.plugins)
+    if (!row) throw new Error('这一版 DSH 的预设里找不到 compaction-basic，压缩从哪儿开始改不了')
+    Object.assign(row, { config: { headroomTokens, minSummaryTokens: Math.floor(headroomTokens / 2) } })
+    return { id, config }
+  }
+
   /** 每次起之前重写：模型口子的端口会变。llm-deepseek 就是 DSH 自带的官方那条线，只把地址换成本机 */
   configure (gateway) {
     const identity = join(this.home, '.config', 'fish', 'identity.json')
     const both = existsSync(identity) ? ['fish-bridge', 'fish-ledger'].filter((id) => this.set.plugins.includes(id.slice(5))).map((id) => ({ id, config: { identityFile: identity } })) : []
     const { api, name } = this.model
     const entry = { id: name, name, contextWindow: this.size, maxTokens: Math.min(8192, Math.floor(this.size / 8)) }
-    const provider = api === 'deepseek' ? 'deepseek-official' : 'exam'
+    const provider = api === 'deepseek' ? 'deepseek-official' : 'relay'
     writeFileSync(join(this.profile, 'cordis.patch.yml'), JSON.stringify([
-      { insert: [{ id: 'exam-probe', name: pathToFileURL(join(HERE, 'probe.mjs')).href }] },
+      { insert: [{ id: 'host-probe', name: pathToFileURL(join(this.kit.shim, 'probe.mjs')).href }] },
       ...both,
+      this.preset(entry.maxTokens),
       api === 'deepseek'
-        ? { id: 'llm-deepseek', config: { baseURL: `${gateway}/anthropic`, apiKeyEnv: 'EXAM_TAG', models: [{ ...entry, ...(name === 'deepseek-flash' ? { systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' } : {}) }] } }
-        : { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { exam: { api, baseURL: `${gateway}/v1`, apiKeyEnv: 'EXAM_TAG', models: [{ ...entry, reasoningEfforts: false }] } } } },
+        ? { id: 'llm-deepseek', config: { baseURL: `${gateway}/anthropic`, apiKeyEnv: 'HOST_TAG', models: [{ ...entry, ...(name === 'deepseek-flash' ? { systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' } : {}) }] } }
+        : { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: { relay: { api, baseURL: `${gateway}/v1`, apiKeyEnv: 'HOST_TAG', models: [{ ...entry, reasoningEfforts: false }] } } } },
       { id: 'agent-default-model', config: { provider, model: name } },
       ...this.set.patch ?? [],
     ], null, 1))
@@ -174,6 +196,8 @@ export class Home {
   /** 写好再换上去：直接改的话，那边会读到写了一半的 */
   setClock (ms) { writeFileSync(this.clock + '.new', String(ms - Date.now())); renameSync(this.clock + '.new', this.clock) }
   now () { return Date.now() + Number(readFileSync(this.clock, 'utf8')) }
+  /** 同一天里只往前拨：上一轮说得太久、过了下一句的时刻，就接着现在说 */
+  setClockOn (ms) { this.setClock(Math.max(ms, this.now())) }
   read () { return jsonl(this.events) }
 
   async until (what, fn, ms = 60_000) {
@@ -196,7 +220,7 @@ export class Home {
     const fd = openSync(this.log, 'a')
     this.host = spawn(process.execPath, [this.kit.bin, '--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '0'], {
       cwd: this.home, stdio: ['ignore', fd, fd],
-      env: { ...this.env, EXAM_TAG: tag, EXAM_EVENTS: this.events, EXAM_CLOCK: this.clock, NODE_OPTIONS: `--import=${pathToFileURL(join(HERE, 'clock.mjs')).href}` },
+      env: { ...this.env, HOST_TAG: tag, HOST_EVENTS: this.events, HOST_CLOCK: this.clock, NODE_OPTIONS: `--import=${pathToFileURL(join(this.kit.shim, 'clock.mjs')).href}` },
     })
     const url = await this.until('网页起来', () => /http:\/\/\S+\?token=\S+/.exec(readFileSync(this.log).subarray(from).toString())?.[0])
     const r = await fetch(url, { redirect: 'manual' })
@@ -212,10 +236,11 @@ export class Home {
       last = now
       return same >= 10 && JSON.parse(now)
     })
-    this.stuck = rows.filter((x) => /fish|trillion|memtle|exam/.test(x.name) && x.state !== 2)
+    // DSH 自己的不管，别人家的都得在跑：2 是在跑
+    this.stuck = rows.filter((x) => !/^(@deepseek-ai\/|cordis:)/.test(x.name ?? '') && x.state !== 2)
     if (this.set.who === 'fish') await this.until('她的接口能用', async () => (await this.get('/dsh-fish/whoami')).status === 200)
     else {
-      if (!existsSync(join(this.dir, 'opened'))) { await this.ask('/open', { dir: this.seat, sid: PLAIN }); writeFileSync(join(this.dir, 'opened'), '') }
+      if (!existsSync(join(this.run, 'opened'))) { await this.ask('/open', { dir: this.seat, sid: PLAIN }); writeFileSync(join(this.run, 'opened'), '') }
     }
   }
 
@@ -228,7 +253,7 @@ export class Home {
     if (!r.ok) throw new Error(r.error)
   }
 
-  /** 说一句，等她整轮说完。回 { text, tools, events, ms }。压缩代理赶上要折时，一轮里会连着问十几次，所以等得久 */
+  /** 说一句，等她整轮说完。回 { said, tools, ms, end }，said 是她这一轮说的几条。压缩代理赶上要折时，一轮里会连着问十几次，所以等得久 */
   async say (text, wait = 1_200_000) {
     const seen = this.read().length
     const t0 = Date.now()
@@ -238,6 +263,7 @@ export class Home {
     await this.ask('/say', { sid, text })
     const probe = text.slice(0, 40)
     let mine = []
+    let upto = seen
     await this.until('这一轮说完', () => {
       const all = this.read().slice(seen)
       const i = all.findIndex((e) => e.type === 'user/message' && e.text.includes(probe))
@@ -247,14 +273,18 @@ export class Home {
       const end = all.findIndex((e, k) => k > i && e.sid === sid && e.type === 'turn/end')
       if (end < 0) return false
       mine = all.slice(Math.max(start, 0), end + 1).filter((e) => e.sid === sid)
+      upto = seen + end + 1
       return true
     }, wait)
     // 聊满了她会换一间。真人隔几分钟才说下一句，那时早换好了；抢在当口说，话落进旧的那间，她就跟着搬回去了
     const full = this.set.who === 'fish' && (room()?.roomTurns ?? 0) + 1 >= (this.set.fish?.chat?.rotateAfter ?? 120)
     for (let i = 0; full && i < 50 && room()?.sessionId === sid; i++) await sleep(100)
     const said = mine.filter((e) => e.type === 'assistant/message')
-    return { text: said.map((e) => e.text).filter(Boolean).join('\n'), last: said.at(-1)?.text ?? '', tools: said.flatMap((e) => (e.calls ?? []).map((c) => c.name)), events: mine, ms: Date.now() - t0, end: mine.at(-1) }
+    return { said, sid: mine[0]?.sid, upto, tools: said.flatMap((e) => (e.calls ?? []).map((c) => c.name)), ms: Date.now() - t0, end: mine.at(-1) }
   }
+
+  /** 那一轮之后，同一间会话里她又自己接着说的：派出去的帮手回来了，就会再有一轮 */
+  later ({ sid, upto }) { return this.read().slice(upto).filter((e) => e.sid === sid && e.type === 'assistant/message') }
 
   /**
    * 晚上：她每天在 20:00–23:00 里抽一个时刻自己醒一次，写日记、做梦都在那一轮。
@@ -263,7 +293,6 @@ export class Home {
   async night (gateway, tag, ms) {
     await this.stop()
     this.setClock(ms)
-    gateway.begin(tag)
     await this.boot(gateway.url, tag)
     const day = new Date(ms + 8 * 3600_000).toISOString().slice(0, 10)
     const life = () => jsonl(join(this.fish, 'events.jsonl'))
@@ -274,21 +303,27 @@ export class Home {
     this.setClock(Date.parse(drawn.text.split(' ')[1]) + 15_000)
     const seen = this.read().length
     const woke = await this.until('她自己醒来说完', () => {
-      if (gateway.stopped) return 'stopped'
+      if (gateway.stopped ?? gateway.wrong.get(tag)) return 'stopped'
       const now = this.read().slice(seen)
       const i = now.findIndex((e) => e.type === 'turn/start')
       return i >= 0 && now.find((e, k) => k > i && e.type === 'turn/end')
-    }, 600_000).catch((err) => ({ reason: String(err.message).split('\n')[0] }))
+    }, 900_000)
     await sleep(2000)
     await this.stop()
-    return { reason: woke.reason ?? woke, diary: pages() > wrote, dream: life().slice(before).some((e) => e.type === 'dream') }
+    return { reason: woke.reason ?? woke, detail: woke.detail, diary: pages() > wrote, dream: life().slice(before).some((e) => e.type === 'dream') }
+  }
+
+  /** 这个家里还活着的进程：环境里都带着这个家的钟。压缩代理、她开的后台命令、上次被硬杀留下的，都认得出来，别人的不会认错 */
+  strays () {
+    const mark = 'HOST_CLOCK=' + this.clock
+    return readdirSync('/proc').filter((p) => /^\d+$/.test(p)).filter((p) => { try { return readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(mark) } catch { return false } }).map(Number)
   }
 
   async stop () {
-    const pids = [...this.host && this.host.exitCode === null ? [this.host.pid] : [], ...proxies(join(this.home, '.local', 'state', 'trillion-context', 'instances'))].filter(alive)
+    const pids = this.strays()
     for (const pid of pids) try { process.kill(pid) } catch { /* 已经退了 */ }
     for (let i = 0; i < 100 && pids.some(alive); i++) await sleep(100)
-    for (const pid of pids.filter(alive)) try { process.kill(pid, 'SIGKILL') } catch { /* 同上 */ }
+    for (const pid of this.strays()) try { process.kill(pid, 'SIGKILL') } catch { /* 同上 */ }
     this.host = undefined
     Home.live.delete(this)
   }
@@ -297,8 +332,8 @@ export class Home {
   save (name) {
     const to = join(this.dir, 'snap', name)
     rmSync(to, { recursive: true, force: true })
-    cpSync(this.home, to, { recursive: true, verbatimSymlinks: true, filter: (p) => basename(p) !== 'node_modules' })
-    for (const f of ['events.jsonl', 'opened']) if (existsSync(join(this.dir, f))) cpSync(join(this.dir, f), join(to, '.exam-' + f))
+    cpSync(this.home, join(to, 'home'), { recursive: true, verbatimSymlinks: true, filter: (p) => basename(p) !== 'node_modules' })
+    for (const f of ['events.jsonl', 'opened']) if (existsSync(join(this.run, f))) cpSync(join(this.run, f), join(to, f))
   }
 
   drop (name) { rmSync(join(this.dir, 'snap', name), { recursive: true, force: true }) }
@@ -312,7 +347,7 @@ export class Home {
       else rmSync(p, { recursive: true, force: true })
     } }
     clear(this.home)
-    cpSync(from, this.home, { recursive: true, verbatimSymlinks: true, force: true })
-    for (const f of ['events.jsonl', 'opened']) if (existsSync(join(from, '.exam-' + f))) cpSync(join(from, '.exam-' + f), join(this.dir, f))
+    cpSync(join(from, 'home'), this.home, { recursive: true, verbatimSymlinks: true, force: true })
+    for (const f of ['events.jsonl', 'opened']) { rmSync(join(this.run, f), { force: true }); if (existsSync(join(from, f))) cpSync(join(from, f), join(this.run, f)) }
   }
 }

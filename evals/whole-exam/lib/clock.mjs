@@ -1,10 +1,10 @@
-// 拨钟：NODE_OPTIONS=--import 带进 DSH 和它起的压缩代理。差几毫秒写在 EXAM_CLOCK 指的文件里，两边读同一份，中途改了也跟着走。
+// 拨钟：NODE_OPTIONS=--import 带进 DSH 和它起的压缩代理。差几毫秒写在 HOST_CLOCK 指的文件里，两边读同一份，中途改了也跟着走。
 // 只换「现在几点」，不换定时器：setTimeout 该等多久还等多久。
 import { readFileSync } from 'node:fs'
 
-const file = process.env.EXAM_CLOCK
-if (file && !globalThis.__examClock) {
-  globalThis.__examClock = true
+const file = process.env.HOST_CLOCK
+if (file && !globalThis.__shiftedClock) {
+  globalThis.__shiftedClock = true
   const Real = Date
   const real = Real.now.bind(Real)
   let offset = 0

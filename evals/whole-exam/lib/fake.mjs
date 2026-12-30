@@ -37,7 +37,23 @@ const brief = (lines) => {
   return [...kept, ...(kept.length < 3 ? ['- 别的都是闲聊：天气、吃的、手上的杂事，还有几份帮着扫了一眼的长文，没有答应过什么，也没有要接着做的事。'] : [])].join('\n')
 }
 
-export function fake (asked, tag) {
+/** 想的字：真模型每问都想，想过的 DSH 以后每次都带上，占窗口也算钱 */
+const think = (k, size) => Array.from({ length: Math.ceil(size / 36) }, (_, i) => `先看看他这句在说什么，和前面哪件事接得上，要不要去翻一翻再答（${(k * 31 + i * 17) % 997}）。`).join('').slice(0, size)
+
+const CARDS = [
+  ['ask_user_question', { questions: [{ id: 'where', question: '你这会儿在哪儿？', header: '地点', options: [{ label: '家里', description: '在家' }, { label: '外面', description: '在外面' }], multiSelect: false }] }],
+  ['bash', { command: 'date', description: '看看几点', sandbox_permissions: 'danger-full-access', justification: '看看几点' }],
+  ['ask_pronoun', {}],
+  ['ask_owner', { kind: 'rest', reason: '今天有点累', text: '今天能不能早点歇？', question: '今天能不能早点歇？' }],
+]
+
+/** size 是每次想多少个字 */
+export function fake (asked, tag, size = 500) {
+  const said = reply(asked, tag)
+  return asked.tools.length && size ? { ...said, thinking: think(hash(asked.messages.at(-1)?.text ?? '') + asked.messages.length, size) } : said
+}
+
+function reply (asked, tag) {
   const { messages, tools } = asked
   const has = (name) => tools.some((t) => t.name === name)
   // 压缩代理自己替她写的小结：没有工具，要折的那段整个放在一条里，前面写着谁说的
@@ -61,6 +77,10 @@ export function fake (asked, tag) {
   }
   if (stage.startsWith('q')) return answer(turn.said, { tools, did, got, spoken })
   if (turn.woke) return night(messages[turn.i].text, { has, did, got, spoken })
+  // 会停下来等主人点的几样，头一天各碰一次：没人替主人答的话，这一轮就卡死在这儿
+  const spent = new Set(messages.flatMap((m) => m.calls.map((c) => c.name)))
+  const stop = stage === 'd1' && !did.length && turn.said.length < 200 && CARDS.find(([name]) => has(name) && !spent.has(name))
+  if (stop) return { text: '', calls: [call(...stop)] }
   // 十来句里有一句，她记下自己怎么看
   if (has('growth_commit') && !did.length && turn.said.length < 200 && hash(turn.said) % 9 === 0) return { text: '', calls: [call('growth_commit', { type: 'utterance', text: `他讲「${turn.said.slice(0, 12)}」的时候，我觉得他其实有点得意。` })] }
   return { text: chat(turn.said) }
