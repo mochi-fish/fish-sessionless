@@ -449,7 +449,7 @@ function fishConsole(React) {
 
     function waitingText(phase, code) {
       if (phase === 'bridge-missing') return '没接上桥。请确认 @mochi-fish/fish-bridge 是 0.2.12 或更新（0.3.0 起装上就自动加载），单会话路由开着，再点重连。'
-      if (phase === 'waiting-for-session') return '还没找到主会话。请确认装了 dsh-fish，并打开过它的主会话。dsh-fish 的数据目录搬过家的，把 fish-bridge 升到 0.3.0 或更新，还不行就在它的配置里写 fishHome。找到后会自动接收。'
+      if (phase === 'waiting-for-session') return '还没找到主会话。先看看是不是装了 dsh-fish，有没有打开过它的主会话。要是给 dsh-fish 的数据目录换过地方，fish-bridge 得用 0.3.0 或更新的；仍然找不到，就在桥的配置里写明 fishHome。找到后会自动接收。'
       if (phase === 'wrong-bot') return '当前机器人和配对记录不一致。请解除后重新配对。'
       if (phase === 'reconnecting') return '暂时连不上 Telegram，正在自动重连。'
       if (code === 409) return '其他程序或 webhook 正在收信。请停止另一端，再点重连。'

@@ -538,7 +538,7 @@ export function parseFactQuery(rawQuery) {
 
   const cleaned = stripQuestionNoise(posSegments.join(' '))
   const positiveRuns = []
-  const lone = [] // 「小林的猫」里的猫：关键词查询不看，整句提问要找的常常就是它
+  const lone = [] // 「小林的狗」里的狗：关键词查询不看，整句提问要找的常常就是它
   const termGroups = []
 
   const segs = cleaned ? cleaned.split(/\s+/).filter(Boolean) : []
