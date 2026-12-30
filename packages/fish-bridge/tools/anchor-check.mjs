@@ -691,8 +691,8 @@ const FILES = [
 const METHODS = [
   // attachQQ 要这几个都在，否则抛错、QQ 整条不接管；前三个被换掉，prefixTurn 被调用，sendToChat 是第 8 条发消息
   { pkg: 'onebot', file: 'lib/bridge.js', cls: 'ChatBridge', methods: ['dispatchFollowup', 'steerMessage', 'onSessionEvent', 'sendToChat', 'prefixTurn'], use: 'attachQQ' },
-  // processInbound（第 11、24、28、42 条）、buildBody（第 24 条）、expandQuote（第 38 条）：没有就那一条静悄悄不生效
-  { pkg: 'onebot', file: 'lib/bridge.js', cls: 'ChatBridge', methods: ['processInbound', 'buildBody', 'expandQuote'], use: '第 11、24、28、38、42 条' },
+  // processInbound（第 11、24、28、42、72 条）、buildBody（第 24 条）、expandQuote（第 38 条）、handleInbound（第 72 条）：没有就那一条静悄悄不生效
+  { pkg: 'onebot', file: 'lib/bridge.js', cls: 'ChatBridge', methods: ['processInbound', 'buildBody', 'expandQuote', 'handleInbound'], use: '第 11、24、28、38、42、72 条' },
   // 在实例上调：guardedConnectionCall（get_msg、get_image、群历史等十几处）、sendSegments（主会话发图）
   { pkg: 'onebot', file: 'lib/bridge.js', cls: 'ChatBridge', methods: ['guardedConnectionCall', 'sendSegments'], use: '群历史、取消息、取图、主会话发图' },
   // 读实例的 deps.policy（群白名单）、deps.connection.selfId

@@ -14,7 +14,7 @@
 
 - 状态目录的 `local-bridge.status.json`：启动时间、各功能的状态和计数。**只有计数和词**，不含聊天原文、号码、主机名、绝对路径（路径写成 `~/…`）。有事件时才落盘，安静时段可能几分钟不更新。
 - 身份配置读得怎么样，看 `status.identity.file`：`ok`，或者用不了的原因：文件那一层的 `no-file`、`bad-path`、`unreadable`、`too-large`、`not-utf8`、`not-json`、`invalid`（有一处不对，比如 `bridge` 段多了一个认不得的键），给桥的那一层的 `no-owner`。不是 `ok` = 没有主人，日志里告警一次，写明是哪个文件、哪一格（没写身份配置的只记一句怎么写）。认了、但有几处桥用不上的，在 `status.identity.notes`：`no-qq`（主人没写 QQ 号）、`many-qq`（写了几个，只认第一个）、`owner.displayName` 和 `companion.name`（名字桥用不上，换成缺省的叫法）。`status.identity.features` 列出开着的功能开关，`status.identity.memSyncedUntil` 是桥用的那一天。
-- 起来 20 秒后自查一次：`status.fishHome` 是 `missing` = 找不到她的会话记录 `home.json`（没装 dsh-fish、没打开过它、或者数据目录搬过家）；`status.fishTools.missing` 列着 dsh-fish 名单里缺的工具名（1.4.6 和更早的 dsh-fish，或者新版关了「插件报上来的工具自动放行」，才要手填）。`status.router.qq` 是 `not-installed` = 没装 dsh-onebot-qq，只用 Telegram 的不用管。
+- 起来 20 秒后自查一次：`status.fishHome` 是 `missing` = 找不到她的会话记录 `home.json`（没装 dsh-fish、没打开过它、或者数据目录搬过家）；`status.fishTools.missing` 列着 dsh-fish 名单里缺的工具名（1.4.6 和更早的 dsh-fish 要手填；新版缺省也不放行，打开「插件报上来的工具自动放行」，或者手填）。`status.router.qq` 是 `not-installed` = 没装 dsh-onebot-qq，只用 Telegram 的不用管。
 - 说「cordis.patch.yml 里有两条都指着 @mochi-fish/fish-bridge」：补丁里有两条桥，编号不一样，只挂了写着配置的那条（都写了、都没写，就是先来的那条）。留一条，见包的 [README](../../../packages/fish-bridge/README.md#装)。
 - 几样要看一眼的：`status.memRecallWords`（Mem 回忆词表读到没有，见[记忆指路](memory-pointers.md#mem-的回忆词表和收窄)）、`status.groups.adminNotOwner`（onebot 标成管理员、桥改判成别人的次数，见[会话与路由](routing.md#信封和作者记号)）、`status.watchUrl`（网址先解析再判）、`status.memeFetch`（收图读本机文件的那一层）。
 - **DSH 的兼容检查会悄悄跳过插件**：版本不在包声明的范围里，整个插件不加载，桌面版不报错。表现是：重启 DSH 以后 `local-bridge.status.json` 的启动时间不变、她手上没有 `im_send`。遇到这种情况，先对一下 DSH 和包声明的版本（见[已知局限](../known-limitations.md#兼容检查会悄悄跳过插件)）。
@@ -30,6 +30,8 @@
 | `groups.json` | 群近况，每群最近 200 句 | **是** |
 | `group-inbox.json` | 群信箱攒着的消息 | **是** |
 | `debounce-pending.json` | 防抖攒着、还没送的消息 | **是** |
+| `handed.json` | 交给她了、还没答完的那几条的编号，重启后接着答用 | 否 |
+| `owner-last.json` | 主人的 QQ 私聊管到哪一条了（时刻和消息编号），起来以后补漏掉的用 | 否 |
 | `teach.json` | 教学模式的队列 | **是**（她的话、主人的建议） |
 | `qzone-log.jsonl` | QQ 空间写的全量记录 | **是** |
 | `claude-say.txt`、`claude-heard.jsonl` | 维护助手渠道的收发 | **是** |
@@ -56,6 +58,7 @@
 |---|---|---|---|
 | `local-bridge.router-off`（空文件） | 停用「一个会话的一生」 | 重启 | 路由开 |
 | `local-bridge.debounce.json` | 防抖的 `ms` / `maxMs`；`{"ms":0}` 关 | 每条现读 | 开，10 秒 / 60 秒 |
+| `local-bridge.missed.json` | 起来以后补上主人私聊里漏掉的；`{"on":false}` 关 | 每次起来看一次 | 开 |
 | `local-bridge.group-switch.json` | 每个群 `all` / `at` / `off`（她自己拨） | 现读 | 每群 `all` |
 | `local-bridge.group-name.json` | `on`（有人提到她）、`peek`（热闹时瞄一眼） | 重启 | 都关 |
 | `local-bridge.group-inbox.on.json` | 群信箱 | 现读 | 关 |

@@ -37,7 +37,7 @@
 
 | 一起装的 | 会怎样 | 要做什么 |
 |---|---|---|
-| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | 消息进它的主会话。少了它，收信会一直停在「等待会话」 | 装上，打开过一次主会话。数据目录搬过家的，桥要 0.3.0 或更新，更早的在它的配置里写 `fishHome` |
+| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | 消息进它的主会话。少了它，收信会一直停在「等待会话」 | 装上，打开过一次主会话。再到侧栏「大肥鱼 → 插件」（1.4.6 和更早的在「设置」里）的「她能用的工具」打开「插件报上来的工具自动放行」（缺省是关的），或者在那里加上 `im_send`、`telegram`，不然她收得到话、回不了。数据目录搬过家的，桥要 0.3.0 或更新，更早的在它的配置里写 `fishHome` |
 | [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) | 消息靠它送进主会话、发出去。少了它，设置页和日志里都会说 | 0.2.12 或更新，建议 0.3.0 |
 | QQ（dsh-onebot-qq） | 两边进同一条会话，她能跨渠道发 | 不用。没有 QQ 号也行 |
 | [fish-ledger](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger#readme) | 群和访客引起的那几轮多一道门；能记原话 | 0.2.13 或更新 |

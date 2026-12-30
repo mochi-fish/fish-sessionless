@@ -694,7 +694,7 @@ if (GEN_FC) {
 }
 
 // ---- 源码：只有 route() 里调一次，只认 -a ----
-ok((src.match(/markHeard\(\{/g) ?? []).length === 2 && /if \(him\) markSeen\(`\$\{channel\}:\$\{chat\}`\)\n    if \(debounced === undefined\) markHeard\(\{ requestId, (?:channel, )?chat, label, text, quotes, sessionId(?:, ledgerIn(?:: null)?)? \}\)[^\n]*\n[^\n]*\n    else if \(him\) for \(const d of debounced\) markHeard\(\{ requestId, (?:channel, )?chat, label, text: d\.text, /.test(src), 'j1) markHeard 只在 route() 送到以后调一次（紧跟第 20 条的 markSeen）') // 第 55 条（update-tests-db.cjs）：没攒的照旧这一处调一次；攒成一轮的在紧挨着的 else 里按条调，所以源码里两处
+ok((src.match(/markHeard\(\{/g) ?? []).length === 2 && /if \(him\) markSeen\(`\$\{channel\}:\$\{chat\}`(?:, old)?\)\n    if \(debounced === undefined\) markHeard\(\{ requestId, (?:channel, )?chat, label, text, quotes, sessionId(?:, ledgerIn(?:: null)?)? \}\)[^\n]*\n[^\n]*\n    else if \(him\) for \(const d of debounced\) markHeard\(\{ requestId, (?:channel, )?chat, label, text: d\.text, /.test(src), 'j1) markHeard 只在 route() 送到以后调一次（紧跟第 20 条的 markSeen）') // 第 55 条（update-tests-db.cjs）：没攒的照旧这一处调一次；攒成一轮的在紧挨着的 else 里按条调，所以源码里两处。第 72 条：补上来的，markSeen 多带一个发的时间
 ok(/if \(own === undefined \? !String\(requestId \?\? ''\)\.endsWith\('-a'\) : own !== 'a'\) return/.test(src), 'j2) 只认 requestId 末尾 -a') // 第 55 条（update-tests-db.cjs）：没给 own 的照旧只认 requestId 末尾 -a；攒成一轮的按每条自己的记号 own 认
 ok(!/sys-(?:reach|night|after|helper|helper-reply)-[^\n]*markHeard/.test(src) && ['sys-reach-', 'sys-night-', 'sys-after-', 'sys-helper-'].every((p) => src.includes('`' + p)), 'j3) 桥自己的叫醒、夜里、聊完那一下、帮手那几条直接 prompt，不经 route()、不记')
 ok(/route\(\{ channel: 'qq', chat: REACH_CHAT, label: '教学模式 · 兔'/.test(src), 'j4) 教学模式送建议的 label 以「教学模式」开头')
@@ -764,6 +764,28 @@ if (GEN_FC) {
   await zcase('z4', '盐和 meta.json 对不上（号码换不成假名）', () => { setLedgerEnv(OTHER); writeFileSync(join(OTHER, 'heard-switch.json'), '{"write": true}') }, 'no-key', 'off')
   ok(heardRows(OTHER).length === 0 && !existsSync(join(tmp, 'ledger-missing')), 'z5) 那几种情况账里也没有 op/heard-write，桥不建账本目录')
   setLedgerEnv(LEDGER)
+
+  // ---- w 组（第 72 条）：DSH 没开着时说的，补上来以后记成发的那会儿说的，不是补的这会儿 ----
+  const HOURS = 3_600
+  const sentAt = Math.floor(Date.now() / 1000) - 5 * HOURS
+  const missed = ['没开着的时候兔说的第一句很长很长的话', '没开着的时候兔说的第二句很长很长的话', '明天下午三点陪兔去看牙可别忘了哦'].map((t, i) => ({ ...pmOf(CAT, [text(t)]), time: sentAt + i * 60 }))
+  const answerQq = globalThis.__qq
+  globalThis.__qq = async (action, params) => (action === 'get_friend_msg_history' ? { messages: missed } : answerQq(action, params))
+  writeFileSync(join(PDIR, 'local-bridge.owner-last.json'), JSON.stringify({ v: 1, at: sentAt - HOURS, done: [], open: [] }))
+  writeFileSync(HEARD_JSON, JSON.stringify({ n: 0, mark: 0 }))
+  writeFileSync(SWITCH, '{"write": true}')
+  main = await boot('5')
+  b.onSessionEvent()
+  conn.connectedFlag = true
+  await until(() => hb().mode === 'write', 3000)
+  const he = (await heards()).length
+  got = await send(pmOf(CAT, [text('起来以后兔当场说的一句话')]), 2)
+  await until(async () => (await heards()).length === he + 1)
+  const late = (await heards()).at(-1)
+  ok((got[0]?.content?.[0]?.text ?? '').includes('看牙') && late?.text === '明天下午三点陪兔去看牙可别忘了哦', `w1) 补上来的三条照样进数、第三条挑上（${JSON.stringify(late?.text)}）`)
+  ok(late?.ts === new Date((sentAt + 120) * 1000).toISOString(), `w2) 记的是发的时间，不是补的这会儿（差 ${Math.round((Date.parse(late?.ts) / 1000 - sentAt - 120) / 60)} 分钟）`)
+  for (const c of cleanups) c()
+  globalThis.__qq = answerQq
 } else {
   // ---- p 组（失败即关之前的旧桥）：第一次上线用 HEARD_MODE=dry 的样子——DSH 停着时桥旁边只写了 {"dry": true}（还没有计数），起来以后只数不写 ----
   for (const c of cleanups) c()

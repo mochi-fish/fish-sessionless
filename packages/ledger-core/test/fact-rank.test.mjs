@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ingestFacts, openFactStore, searchFacts } from '../fact-store.mjs'
 import { wordForms } from '../en-forms.mjs'
-import { addContext, planQuestion } from '../fact-rank.mjs'
+import { addContext, planQuestion, subjectOf } from '../fact-rank.mjs'
 import { scanStateDrift } from '../drift-scanner.mjs'
 
 const T0 = Date.UTC(2026, 10, 1)
@@ -165,6 +165,135 @@ test('候选超过细算的条数时，后面的仍接在下面、不重不漏',
     }
   }
   assert.equal(seen.size, 700)
+})
+
+test('点了名：名字在说话人那一栏也算对上，本人说的排在别人说的前面，提到他的也算', () => {
+  const by = (who) => ({ speaker: `member:${who}`, readers: ['fish', 'owner', GROUP] })
+  const db = store([
+    [0, '我早上改喝豆浆了', by('小林')], [3000, '我早上改喝拿铁了', by('阿澈')], [6000, '小林早上又喝豆浆', by('南枝')], [9000, '下雨了', by('小林')],
+  ])
+  assert.deepEqual(bodies(find(db, '小林早上喝什么？')), ['我早上改喝豆浆了', '小林早上又喝豆浆', '我早上改喝拿铁了'])
+  // 光对上名字不算翻到，别人对全了也只算一部分
+  assert.ok(find(db, '小林的摩托车是什么牌子？').items.every((x) => x.partial))
+  assert.equal(find(db, '小林早上喝什么？').items[2].partial, true)
+})
+
+test('说「我」：给了问话的是谁才算数；问对方说过什么时不算', () => {
+  const lines = [[0, '我喜欢吃辣的火锅'], [1, '辣的火锅确实好吃，辣的锅底、辣的蘸料，火锅配什么都行', { speaker: 'fish', role: 'assistant' }]]
+  const first = (query, asker) => bodies(find(store(lines), query, { asker }))[0]
+  assert.equal(first('我喜欢吃什么火锅？', 'owner'), lines[0][1])
+  assert.equal(subjectOf('我喜欢吃什么火锅？', [], ''), null)
+  assert.equal(subjectOf('你推荐我吃什么火锅？', [], 'owner'), null)
+  assert.equal(subjectOf('What did you recommend for my trip?', [], 'owner'), null)
+  assert.deepEqual([...subjectOf('What is my plan for the trip?', [], 'owner').who.keys()], ['owner'])
+  // 这些里面的「我」、i 不是问话的人
+  for (const q of ['我的世界服务器什么时候开的？', '我们什么时候去的？', '自我介绍写了什么？', '我国有多少个省？', 'i7 处理器多少钱？', '你告诉我什么了？', '小满说「我想要什么」来着？']) assert.equal(subjectOf(q, [], 'fish'), null, q)
+  // 在要建议的，「我」是在说自己的情况，答案多半是对方说过的
+  for (const q of ['我手机不耐用，有什么建议吗？', '我周末想出门，求推荐', '我想换个键盘，推荐几个？', '我又把水洒键盘上了怎么办？', 'My phone dies by noon, any tips?', 'Can you suggest a gift for my sister?']) assert.equal(subjectOf(q, [], 'owner'), null, q)
+  for (const q of ['我给小林推荐过哪本书？', '我听了谁的建议？', 'Which book was I recommended last week?']) assert.deepEqual([...subjectOf(q, [], 'owner').who.keys()], ['owner'], q)
+  // 「我」也可能是照抄别人的话，别人那句对全了就不说它只对上一部分
+  const copied = find(store(lines), '我喜欢吃什么火锅？', { asker: 'fish' }).items.find((x) => x.speaker === 'owner')
+  assert.equal(copied.partial, undefined)
+})
+
+test('认名字：一个字的、虚词、纯数字不认，字母要整词对上，叫「主人」就是主人', () => {
+  const who = (q, ...speakers) => [...(subjectOf(q, speakers, '')?.who.keys() ?? [])]
+  assert.deepEqual(who('在哪见过主人', 'member:在', 'owner', 'member:小满'), ['owner'])
+  assert.deepEqual(who('What may Jon want in 2024?', 'member:May', 'member:Jon', 'member:2024', 'member:Jonathan'), ['member:Jon'])
+  assert.deepEqual(who('A+B 说过什么', 'member:A+B', 'member:A'), ['member:A+B'])
+  assert.deepEqual(who('c.t 和 [x 说过什么', 'member:c*t', 'member:c.t', 'member:[x', 'member:\\d+'), ['member:c.t', 'member:[x'])
+})
+
+test('认名字：带括号、表情的昵称写短的也认；长的认了就不再认短的；常用词和冒名的「主人」不认', () => {
+  const who = (q, ...speakers) => [...(subjectOf(q, speakers, '')?.who.keys() ?? [])]
+  for (const nick of ['小林(测试)', '【群主】小林', '小林🐟', '🐟小林', '小林']) assert.deepEqual(who('小林早上喝什么？', `member:${nick}`), [`member:${nick}`], nick)
+  assert.deepEqual(who('小林(测试)早上喝什么？', 'member:小林', 'member:小林(测试)'), ['member:小林(测试)'])
+  assert.deepEqual(who('小林子早上喝什么？', 'member:小林', 'member:小林子'), ['member:小林子'])
+  assert.deepEqual(who('小林子和小林早上喝什么？', 'member:小林', 'member:小林子').sort(), ['member:小林', 'member:小林子'])
+  assert.deepEqual(who('今天大家吃什么？', 'member:今天', 'member:大家', 'member:什么'), [])
+  assert.deepEqual(who('主人早上喝什么？', 'member:主人', 'owner'), ['owner'])
+  // 没有昵称的、群号和私聊的编号都不是名字
+  assert.deepEqual(who('member 和 claude 说过什么？', 'member', 'member:', 'claude', GROUP), [])
+})
+
+test('点了名：别人只提到名字的也列出来，标成只对上一部分', () => {
+  const by = (who) => ({ speaker: `member:${who}` })
+  const db = store([[0, '上班好累', by('小林')], [3000, '小林调去分公司了', by('南枝')], [6000, '下雨了', by('南枝')]])
+  assert.deepEqual(find(db, '小林在哪里上班？').items.map((x) => [x.excerpt, x.partial === true]), [['上班好累', false], ['小林调去分公司了', true]])
+  // 昵称正好是个东西的名字，问那样东西时照样翻得到
+  const cola = store([[0, '放学了', by('可乐')], [3000, '可乐在冰箱里', by('南枝')], [6000, '下雨了', by('南枝')]])
+  assert.ok(bodies(find(cola, '可乐放哪了？')).includes('可乐在冰箱里'))
+})
+
+test('点了名：别人说的再多，也挤不掉他自己说的；翻页不重不漏', () => {
+  const by = (who) => ({ speaker: `member:${who}` })
+  const db = store([
+    ...Array.from({ length: 1500 }, (_, i) => [i * 100, `早上喝水第${i}杯`, by(i % 2 ? '阿澈' : '南枝')]),
+    ...Array.from({ length: 20 }, (_, i) => [-100 * (i + 1), `我早上改成豆浆了${i}`, by('小林')]),
+    ...Array.from({ length: 1500 }, (_, i) => [i * 100 + 50, `下雨了${i}`, by('南枝')]),
+  ])
+  const seen = []
+  for (let offset = 0; offset < 600; offset += 30) seen.push(...find(db, '小林早上喝什么？', { limit: 30, offset }).items)
+  assert.equal(new Set(seen.map((x) => x.factId)).size, 600)
+  assert.equal(seen[0].speaker, 'member:小林')
+  assert.equal(seen.filter((x) => x.speaker === 'member:小林').length, 20)
+})
+
+test('点了名：群里看不见的那句是谁说的、说了什么，不影响翻出来的', () => {
+  const by = (who, readers = [GROUP]) => ({ speaker: `member:${who}`, readers })
+  const ask = (query, secret) => searchFacts(store([
+    [0, '我早上喝拿铁', by('阿澈')], [3000, '小林早上又喝豆浆', by('南枝')], [6000, '早上喝粥', by('南枝')], [9000, ...secret],
+  ]), { query, asker: 'fish', audience: { mode: 'single', chat: GROUP } })
+  for (const q of ['小林早上喝什么？', '小林呢？', '小林现在早上喝什么？', '我早上喝什么？']) {
+    const base = ask(q, ['下雨了', by('阿澈', ['owner'])])
+    for (const secret of [['我早上喝豆浆', by('小林', ['owner'])], ['小林早上喝茶', by('小林', ['owner'])], ['早上喝什么', by('早上', ['owner'])]]) assert.deepEqual(ask(q, secret), base, q)
+  }
+})
+
+test('挨着的两句中间有没有看不见的话，翻出来的都一样', () => {
+  const open = { readers: ['fish', 'owner', GROUP] }
+  const ask = (...secret) => searchFacts(store([
+    [0, '周末去露营吗', open], ...secret, [2, '帐篷我来带', open], [3000, '露营的帐篷坏了', open], [6000, '露营真累', open], [9000, '下雨了', open],
+  ]), { query: '露营谁带帐篷？', audience: { mode: 'single', chat: GROUP } })
+  assert.deepEqual(ask([1, '这句只跟你说', { readers: ['fish', 'owner'] }]).items, ask([9001, '这句只跟你说', { readers: ['fish', 'owner'] }]).items)
+})
+
+test('点了名、没问从前：几次说法里新的在前；问从前的不动', () => {
+  const by = { speaker: 'member:小林' }
+  const db = store([[0, '我养了只猫，叫年糕', by], [30 * 1440, '我养了只猫，叫汤圆', by]])
+  assert.equal(bodies(find(db, '小林养的猫叫什么？'))[0], '我养了只猫，叫汤圆')
+  assert.equal(planQuestion('小林养的猫叫什么？', ['小林养', '猫叫']).still, true)
+  for (const q of ['小林以前养的猫叫什么？', '小林养过哪些猫？', '小林什么时候养的猫？', 'what is the cat called now?']) assert.equal(planQuestion(q, q.split(/[\s？?]+/).filter(Boolean)).still, false, q)
+})
+
+test('点了名、没说「现在」：后来顺口提到的再多，说过答案的那条仍在前几条', () => {
+  const by = (who) => ({ speaker: `member:${who}` })
+  const db = store([
+    [0, '我生日是三月五号', by('小林')],
+    ...['小林生日快乐', '小林生日蛋糕好看', '下次小林生日提醒我', '小林生日我忘了', '小林的生日礼物还没买', '小林生日去哪吃', '小林生日那天请假', '小林生日唱歌吧'].map((x, i) => [(i + 1) * 3000, x, by('南枝')]),
+    [30_000, '生日过得很开心', by('小林')],
+  ])
+  assert.deepEqual(bodies(find(db, '小林生日是哪天？')).slice(0, 2).sort(), ['我生日是三月五号', '生日过得很开心'].sort())
+  // 别人说得更全时，他自己沾一点边的不提到前面
+  const cat = store([[0, '小林养的猫叫年糕', by('南枝')], [3000, '养花好难', by('小林')], [6000, '下雨了', by('小林')]])
+  assert.equal(bodies(find(cat, '小林养的猫叫什么？'))[0], '小林养的猫叫年糕')
+})
+
+test('夹在「的」后面的单个字也要找：小林的猫', () => {
+  const by = (who) => ({ speaker: `member:${who}` })
+  const db = store([[0, '我家猫是橘色的', by('小林')], [3000, '小林生日快乐', by('南枝')], [6000, '小林来了', by('阿澈')]])
+  assert.equal(bodies(find(db, '小林的猫叫什么？'))[0], '我家猫是橘色的')
+  assert.deepEqual(find(db, '小林的猫').items.length, find(db, '小林').items.length) // 关键词查询照旧
+})
+
+test('「现在」后面跟着怎么、哪里时也认得出来；出现在、发现在里的不是', () => {
+  const plan = planQuestion('小林现在怎么上班？', ['小林现', '上班'])
+  assert.equal(plan.latest, true)
+  assert.deepEqual(plan.units.map((u) => u.key), ['小林', '上班'])
+  assert.deepEqual(planQuestion('小林先后搬去哪些地方？', ['小林先后搬去']).units.map((u) => u.key), ['小林', '搬去'])
+  const seen = planQuestion('这个词出现在哪里？', ['词出现'])
+  assert.equal(seen.latest, false)
+  assert.ok(seen.units.some((u) => u.key === '出现'))
 })
 
 test('提问翻到一半，那条被改成主人私聊里的话：群里看不到新的正文', () => {

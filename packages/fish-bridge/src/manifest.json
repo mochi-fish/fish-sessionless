@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "d0bf9a3bd239679e0ad660483c4154c81feb14e74366fb510303258d9faf7a07",
-    "bytes": 1049965
+    "sha256": "025ca3677e70aaf7e6a863808679c1d899204104252baf215762670e57689aff",
+    "bytes": 1090648
   },
   "modules": [
     {
@@ -250,8 +250,8 @@
         },
         {
           "path": "parts/20-apply/01-03-delivery.frag.mjs",
-          "sha256": "d6ae29dc246f39af7898b58c823646d2230669110df720cebc78e493c7cd8613",
-          "bytes": 4883,
+          "sha256": "479032eb63e3d583732eba249f16c0c41e26302af7e90aa03a7db193adc984cd",
+          "bytes": 4920,
           "lines": [
             3436,
             3530
@@ -429,8 +429,8 @@
       "files": [
         {
           "path": "parts/20-apply/04-00-meme-to-qq.frag.mjs",
-          "sha256": "e5acbceebddcb6bdea2fa6dc4aa4af21ca35b65f628e4955a3bd6ddeecf22f61",
-          "bytes": 7706,
+          "sha256": "e108fff9a452426a48473695844517a5f98f2cb407c3761085063d2bea1f5f02",
+          "bytes": 7928,
           "lines": [
             4563,
             4641
@@ -603,8 +603,8 @@
       "files": [
         {
           "path": "parts/20-apply/12-00-owner-seen.frag.mjs",
-          "sha256": "3318fcf4471bbf589d7d64d97404094b9550cca95cfe18ccc4699100b7e428cb",
-          "bytes": 21193,
+          "sha256": "457856c11b0e0561ca10837f9187fe1e69fc4d3c619a2016d6241154d68ea0eb",
+          "bytes": 21450,
           "lines": [
             5712,
             6019
@@ -641,8 +641,8 @@
       "files": [
         {
           "path": "parts/20-apply/14-00-session-life.frag.mjs",
-          "sha256": "7f02dbe72317b909d489e8970c4672300618fa075ed9850d36c9294d531dd5a5",
-          "bytes": 5438,
+          "sha256": "ec5445925bfc21e114ab2b5b70adb5ab6ea929b51dfdfee4ce73f350a428d3ce",
+          "bytes": 5562,
           "lines": [
             6326,
             6356
@@ -660,8 +660,8 @@
       "files": [
         {
           "path": "parts/20-apply/15-00-model-pin.frag.mjs",
-          "sha256": "60384086269f5ddbbf9c44db81ad88b8301730de5be910e755096141d4128785",
-          "bytes": 33550,
+          "sha256": "8b4be594b407492d8f708a518db130fab9245bb91c8a76a99b91149f26f16e1e",
+          "bytes": 35082,
           "lines": [
             6357,
             6765
@@ -698,8 +698,8 @@
       "files": [
         {
           "path": "parts/20-apply/17-00-group-digest.frag.mjs",
-          "sha256": "86044677cded68dbf05fca1f325093264a69142a79460149a0f257b0aa0da74c",
-          "bytes": 14329,
+          "sha256": "cc6355c7ff82902e831f3799afae0244d42c82750bd08573f15ae322385a70fb",
+          "bytes": 14448,
           "lines": [
             6963,
             7191
@@ -831,11 +831,49 @@
       "files": [
         {
           "path": "parts/20-apply/24-00-debounce.frag.mjs",
-          "sha256": "abf90f383ab5a3818d7c23941ae5be899db594d41e30b87107b04f09657c0647",
-          "bytes": 36255,
+          "sha256": "c33541bf4c238492c0aecfafadd881b6932c92d9e74af0effda8f687fc47a3ed",
+          "bytes": 38212,
           "lines": [
             11361,
             11880
+          ],
+          "cut": "marker"
+        }
+      ]
+    },
+    {
+      "id": "apply-24-handed",
+      "region": "apply",
+      "section": 71,
+      "core": false,
+      "marker": "71. 重启后接着答",
+      "files": [
+        {
+          "path": "parts/20-apply/24-01-handed.frag.mjs",
+          "sha256": "c146cef7df3494257fd50ac23c7b345c1fd40245260e0e540b34bc080d5ddd63",
+          "bytes": 16999,
+          "lines": [
+            0,
+            0
+          ],
+          "cut": "marker"
+        }
+      ]
+    },
+    {
+      "id": "apply-24-missed",
+      "region": "apply",
+      "section": 72,
+      "core": false,
+      "marker": "72. 没开着的时候主人私聊里说的",
+      "files": [
+        {
+          "path": "parts/20-apply/24-02-missed.frag.mjs",
+          "sha256": "ee44b6ce5f178c59a49014dea79ab225e421f8788f0efccbbc89516564de4fb5",
+          "bytes": 16149,
+          "lines": [
+            0,
+            0
           ],
           "cut": "marker"
         }
@@ -869,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "9e692c89abc755f03aa35757c646ae5047558257db0e80f859f38c1ce3b20339",
-          "bytes": 28699,
+          "sha256": "089076f2cda6a33032c1423f8d1e31de9ddbf5ecf3a00a41f01fc185e5483b3d",
+          "bytes": 29639,
           "lines": [
             11992,
             12422
@@ -907,8 +945,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "802ba44b134e49c85c3e9ab8bc7f23332597adf27886ce0811fe386c1e7d0a6f",
-          "bytes": 46309,
+          "sha256": "48278192ef7c37b4a4f19b40a2a516af3002b703cf08b1065dacdf67dc089ab4",
+          "bytes": 48373,
           "lines": [
             12458,
             13135
@@ -967,8 +1005,8 @@
       "files": [
         {
           "path": "parts/20-apply/30-00-memewiki.frag.mjs",
-          "sha256": "14ad33e35c260f9c5645482cec409e51461bd8a974944b602023b3d9509af017",
-          "bytes": 16437,
+          "sha256": "be982b112bf1b7064c0a24524d15e5f2cdd0d40615bedd5e97e4903f2843a2c0",
+          "bytes": 16720,
           "lines": [
             13912,
             14129

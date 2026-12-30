@@ -35,7 +35,7 @@ This links to the folder, so keep the repository where it is, including `package
 
 | Installed together | What happens | What you need to do |
 |---|---|---|
-| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | Tells the plugin which session is the main one, even if the data folder was moved | From 1.4.7 it gives her `subagent`, `send_message` and `interrupt_agent` by itself. On older versions add these three to the allowed tools (「她能用的工具」) in DSH Settings → 大肥鱼 → 插件 |
+| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | Tells the plugin which session is the main one, even if the data folder was moved | Add `subagent`, `send_message` and `interrupt_agent` to the allowed tools (「她能用的工具」) in 大肥鱼 → 插件 in the DSH sidebar (in Settings on dsh-fish 1.4.6 and earlier). If you turned on 「插件报上来的工具自动放行」 (allow tools reported by plugins) there, you can leave out the last two, but not `subagent`: dsh-fish never allows delegation automatically |
 | No dsh-fish | It cannot tell which session is hers, so it does nothing and says so in the log | Install dsh-fish, or put the session ID in `session` below |
 | [`fish-bridge`](../fish-bridge/) | No delegating in turns caused by QQ or Telegram messages from others. Children read as usual, and in the turn their results come back she can open her diary and delegate again | Use 0.3.0 or newer. Older versions hide `subagent` and have no switch for it |
 | [`fish-ledger`](../fish-ledger/) | Its gate also refuses delegating in those turns. Children sent in the owner's turns or her own can read as usual, and in the turn their results come back she can open her diary and delegate again | Use 0.3.0 or newer. With an older one whose gate is blocking, children are refused when they try to read |

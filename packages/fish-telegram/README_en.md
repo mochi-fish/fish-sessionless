@@ -37,7 +37,7 @@ Yes, but with Telegram alone there are fewer occasions than with QQ:
 
 | Installed together | What happens | What you need to do |
 |---|---|---|
-| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | Messages go into its main session. Without it, reception stays at 「等待会话」 (waiting for session) | Install it and open its main session once. If its data folder was moved, use bridge 0.3.0 or newer, or set `fishHome` in the config of an older one |
+| [dsh-fish](https://github.com/mochi-fish/dsh-fish) | Messages go into its main session. Without it, reception stays at 「等待会话」 (waiting for session) | Install it and open its main session once. Then go to 大肥鱼 → 插件 in the DSH sidebar (in Settings on 1.4.6 and earlier), 「她能用的工具」, and turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins, off by default), or add `im_send` and `telegram` there. Otherwise she receives messages but cannot answer. If its data folder was moved, use bridge 0.3.0 or newer, or set `fishHome` in the config of an older one |
 | [fish-bridge](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge#readme) | Delivers messages to the main session and sends replies. The settings page and the log say so when it is missing | 0.2.12 or newer, 0.3.0 recommended |
 | QQ (dsh-onebot-qq) | Both channels share one session and she can send across them | Nothing. A QQ number is not required |
 | [fish-ledger](https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-ledger#readme) | A second gate for turns caused by groups and guests, plus optional records | 0.2.13 or newer |

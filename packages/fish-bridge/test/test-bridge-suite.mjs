@@ -50,7 +50,7 @@ export const CASES = [
   { name: 'night' }, { name: 'poke' }, { name: 'replier' }, { name: 'racy-stamp' }, { name: 'router' }, { name: 'trim' }, { name: 'sts' }, { name: 'after' },
   { name: 'junk' }, { name: 'qqhist', needs: ['onebot'] }, { name: 'split', args: 'bridge' }, { name: 'persona-drop', args: 'bridge' },
   { name: 'mem-recall', needs: ['nowledge'] }, { name: 'retry' }, { name: 'host-hooks-misc' },
-  { name: 'host-hooks-misc', tag: 'host-hooks-misc-peek', extra: ['peek-on'] }, { name: 'onebot-real', needs: ['onebot'] }, { name: 'patch-gate-mem-recall', needs: ['fish', 'nowledge'] },
+  { name: 'host-hooks-misc', tag: 'host-hooks-misc-peek', extra: ['peek-on'] }, { name: 'onebot-real', needs: ['onebot'] }, { name: 'missed', needs: ['onebot'] }, { name: 'patch-gate-mem-recall', needs: ['fish', 'nowledge'] },
   { name: 'owner-mark-labels' }, { name: 'retry-steer-refusals', needs: ['onebot', 'nowledge'] }, { name: 'nickname-and-limits', needs: ['onebot'], timeout: 900 }, { name: 'wake-digest', needs: ['fish'] }, { name: 'wake-now', needs: ['fish'] }, { name: 'recall-cols', needs: ['fish'] }, { name: 'know-growth', needs: ['fish'] }, { name: 'tool-owner', needs: ['fish'] },
   { name: 'pronoun-fish-notes', needs: ['fish'] }, { name: 'quote-image', needs: ['onebot'] }, { name: 'doubao', needs: ['onebot', 'painter'] },
   { name: 'sysprefix', needs: ['fish'] }, { name: 'seen', needs: ['fish'] }, { name: 'wincu-look' }, { name: 'fish100', needs: ['fish'] },

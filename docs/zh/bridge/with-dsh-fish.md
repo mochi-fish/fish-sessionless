@@ -155,7 +155,7 @@ dsh-fish 会往她会话里直接追加便条（不开新的一轮）。除了 d
 
 - **dsh-fish ≥ 1.0**：桥逐字认它的身份段、叫醒段、便条记号、工具说明（带 `{T}` 的模板），按路径读它的几份内部模块（叫醒窗口、事件流、派生、配置、旁听、回想、外来文字清洗）。升 dsh-fish 前跑包里的 `packages/fish-bridge/tools/anchor-check.mjs`；认不出的地方桥原样放过、计 `missed`，不会坏，但她会看到上游的原话。
 - **dsh-fish 认 `sys-` 前缀**：见[会话与路由](routing.md)。
-- **她用不用得了桥的工具**：dsh-fish 1.4.7 起会来问（`dsh-fish/tools`），桥只答她那条主会话：`im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了的可选功能各加各的。更早的版本不会问，或者新版关了「插件报上来的工具自动放行」，要在「设置 → 大肥鱼 → 插件」的「她能用的工具」里手填；没填 `im_send` 的，起来以后告警一次，列出要加的名字，也写在 `status.fishTools.missing`。`qq` 桥不报：它能撤回、踢人，要给她用由装的人自己写进名单。
+- **她用不用得了桥的工具**：dsh-fish 设置里的「插件报上来的工具自动放行」打开以后会来问（`dsh-fish/tools`，1.4.6 以后的版本才有，缺省是关的），桥只答她那条主会话：`im_send`、`qq_history`、`qqbot_send_file`、`qq_group_switch`，接了 Telegram 再加 `telegram`，开了的可选功能各加各的。没有这个开关的版本，或者没打开的，要在侧栏「大肥鱼 → 插件」（1.4.6 和更早的在「设置」里）的「她能用的工具」里手填；两样都没做、名单里又没有 `im_send` 的，起来以后告警一次，列出要加的名字，也写在 `status.fishTools.missing`。`qq` 桥不报：它能撤回、踢人，要给她用由装的人自己写进名单。
 
 ## 已知局限
 

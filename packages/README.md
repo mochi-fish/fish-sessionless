@@ -7,13 +7,13 @@
 | [`@mochi-fish/config`](config/) | 0.3.0 | 在 | 身份配置：谁是主人、主人在各渠道的号和称呼，陪伴体叫什么（缺省「大肥鱼」），可以主动开口的聊天，主会话怎么认，证据账放在哪；schema 2 多一个桥用的 `bridge` 段（`bridgeView` 给桥一份固定形状的视图，`ledgerRootOf` 定证据账根）。读不到或者写得不对，就当没有主人 |
 | [`@mochi-fish/fish-pack-zh`](fish-pack-zh/) | 0.4.3 | 在 | 压缩代理的中文养成向规则包（消融精简版）：摘要写读规则、两档催压提示与 `compress` / `decompress` / `search_context` 中文说明；npm 包里带缺省称呼构建好的 `dist/`，换称呼用 `build.mjs --out` |
 | [`@mochi-fish/reldate`](reldate/) | 0.3.0 | 在 | 中文相对日期内联注记（`RELDATE_VERSION = '3'`）：纯整数日历、确定性语境跳过与事件真实发生时刻锚点换算 |
-| [`@mochi-fish/ledger-core`](ledger-core/) | 0.2.6 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`；读旧账时旧别名认作 `'owner'`） |
+| [`@mochi-fish/ledger-core`](ledger-core/) | 0.2.7 | 在 | 证据账的核心：只追加的 JSONL 账本、写者锁、半行修复；号和聊天只记带密钥的假名，不存正文；判断一条消息是谁说的、谁能看（主人规范角色键 `'owner'`；读旧账时旧别名认作 `'owner'`） |
 | [`@mochi-fish/audience`](audience/) | 1.5.0 | 在 | 这一轮在场的都有谁，以及群聊、来客那几轮哪些工具能用（图名表只收结构化附件；含先经 DNS 解析 A/AAAA 再判公网的 `url-public` 与 `qq` 操作行，规范键 `'owner'` 兼容旧别名）。纯函数，不读写盘 |
-| [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.3.0 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根、门按线上算）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
+| [`@mochi-fish/fish-ledger`](fish-ledger/) | 0.3.1 | 在 | DSH 插件（`dsh plugin --profile <名字> add @mochi-fish/fish-ledger`；没配账本根时不写文件、门不挡；和桥一起装时按同一份身份配置定根、门按线上算）：从宿主的会话事件记账，并在工具调用前后执行 `audience` 把门、`url-public` 解析核验、单调撤回墓碑遮罩与内生 `readers <= currentAudience` 过滤 |
 | [`@mochi-fish/fish-bridge`](fish-bridge/) | 0.3.1 | 在 | DSH 插件「桥」（`dsh plugin --profile <名字> add @mochi-fish/fish-bridge`，装上就在跑）：所有渠道进她一条会话、标作者、防抖、门的桥这一侧、证据账、网址先解析再判、撤回墓碑、请求期改写；审批面板同包。功能开关全部缺省关；没配身份配置时没有主人、门按 `enforce`。源是片段（`src/`），发的是 `scripts/build.mjs` 拼好的单文件 |
 | [`@mochi-fish/fish-telegram`](fish-telegram/) | 0.1.6 | 在 | Telegram 私聊与白名单群，共用她的主会话。要和 fish-bridge 一起装，0.2.12 或更新。 |
 | [`@mochi-fish/fish-minecraft-bot`](fish-minecraft-bot/) | 0.1.0 | 在（不发 npm） | 桥的「我的世界」用的机器人进程（mineflayer）：只对本机开带口令的接口，由桥按配置起它。mineflayer 钉在 GitHub 的一个提交上，等 mineflayer 发了带这个提交的正式版再发 npm |
-| [`@mochi-fish/fish-subagent`](fish-subagent/) | 0.2.1 | 在 | DSH 插件：让她安全地用 DSH 自带的 subagent。分出去的只能看、不带她的身份，带回来的写明是转述，弹幕和群友引起的那几轮派不了活。要 DSH 0.4 起 |
+| [`@mochi-fish/fish-subagent`](fish-subagent/) | 0.2.2 | 在 | DSH 插件：让她安全地用 DSH 自带的 subagent。分出去的只能看、不带她的身份，带回来的写明是转述，弹幕和群友引起的那几轮派不了活。要 DSH 0.4 起 |
 | [`@mochi-fish/fish-skills`](fish-skills/) | 0.2.1 | 在 | DSH 插件：让她自己写小技能，主人在 DSH 侧栏的「大肥鱼」里看过、点了启用才能用。她的会话里，没点过头的看不见，点过头的只认点头那一刻的内容；你自己的会话里，装它之前就有的技能照常用。要 DSH 0.4 起 |
 
 直播插件 `@mochi-fish/fish-live` 有自己的仓库：[mochi-fish/fish-live](https://github.com/mochi-fish/fish-live)。

@@ -56,8 +56,8 @@ This links to the folder, so keep the repository where it is, including `package
 
 The main session needs the tools `skill` and `write`. The top of the 「技能」 page says how to add whichever is missing:
 
-- `skill` lets her use approved skills. dsh-fish 1.4.7 or newer provides it by itself.
-- `write` lets her write drafts. It can create and change any file on this computer, not just drafts, so it is never added automatically. Add it yourself to the allowed tools (「她能用的工具」) on the 插件 page of 大肥鱼 in the DSH sidebar. If QQ or live streaming is connected, install `fish-bridge` first, or `fish-ledger` with an identity file, so it is blocked in turns where other people speak. You can also leave it out, write the drafts into that folder yourself, and approve them on the page.
+- `skill` lets her use approved skills. In 大肥鱼 → 插件 in the DSH sidebar, under 「她能用的工具」 (allowed tools), turn on 「插件报上来的工具自动放行」 (allow tools reported by plugins, off by default), or add `skill` there.
+- `write` lets her write drafts. It can create and change any file on this computer, not just drafts, so it is never added automatically. Add it yourself to the allowed tools (「她能用的工具」) in 大肥鱼 → 插件 in the DSH sidebar. If QQ or live streaming is connected, install `fish-bridge` first, or `fish-ledger` with an identity file, so it is blocked in turns where other people speak. You can also leave it out, write the drafts into that folder yourself, and approve them on the page.
 
 She sees none of the skills already in the skill folders. They are listed on the 「技能」 page as 「别处找到的」 (found elsewhere). Enable one and she can use it. From then on the copy in the drafts folder counts, so edit it there. Project skills are only listed while a session in that project is open.
 
@@ -67,7 +67,7 @@ Text files only, up to 50 files and 200,000 characters per skill. Images and oth
 
 | Installed together | What happens | What you need to do |
 |---|---|---|
-| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | Tells the plugin which session is the main one, even if the data folder was moved. Drafts live in its data folder | From 1.4.7 nothing for `skill`. On older versions add `skill` to the allowed tools. Always add `write` yourself |
+| [`dsh-fish`](https://github.com/mochi-fish/dsh-fish) | Tells the plugin which session is the main one, even if the data folder was moved. Drafts live in its data folder | Under the allowed tools, turn on 「插件报上来的工具自动放行」 or add `skill` (1.4.6 and older do not have the switch, so add it). Always add `write` yourself |
 | No dsh-fish | There is no session of hers, so only newly added personal skills need approval | Nothing |
 | [`fish-bridge`](../fish-bridge/) | In turns caused by QQ or Telegram messages from others she can neither use skills nor touch drafts | Use 0.3.0 or newer. Older versions hide `skill` and have no switch for it |
 | [`fish-subagent`](../fish-subagent/) | Sessions she delegates to have no `skill` tool | Nothing |

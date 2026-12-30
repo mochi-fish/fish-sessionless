@@ -134,7 +134,9 @@
           return { ok: true, message: fwdSaid }
         }
       }
-      const r = await imDeliver({ address, m, channel, text, sessionId, callId: exec?.callId, replyTo: replyTo === '' ? undefined : replyTo })
+      const r = await imDeliver({ address, m, channel, text, sessionId, callId: exec?.callId, replyTo: replyTo === '' ? undefined : replyTo, signal: exec?.signal })
+      // 主人中途按了停：宿主会把照常交回的结果换成一句「aborted」，她就不知道哪几条到了。照它认的样子抛，这句才留得住
+      if (exec?.signal?.aborted) throw new DOMException(fwdSaid + r.message, 'AbortError')
       // 第 68 条：发成了就把真发出去的那句交回去（dsh-fish 自己醒的那一轮可以按它记「她说过什么」）；给她看的字只用 message，不变
       return { ok: r.ok, message: fwdSaid + r.message, ...(r.ok === true ? imSentFor(address, r.said) : {}) }
     },

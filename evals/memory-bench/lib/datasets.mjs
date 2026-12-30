@@ -23,7 +23,7 @@ function locomo(dir, whole) {
       // 发图的句子带上图里是什么，和官方拿去检索的一样
       const lines = c[sess].map((t) => `${t.speaker} said, "${t.text}"${t.blip_caption ? ` and shared ${t.blip_caption}` : ''}`)
       if (whole) docs.push({ id: sess, text: lines.join('\n'), role: 'user', ts, sess })
-      else c[sess].forEach((t, i) => docs.push({ id: t.dia_id, text: lines[i], role: t.speaker === c.speaker_a ? 'user' : 'assistant', ts: ts + i * 60_000, sess }))
+      else c[sess].forEach((t, i) => docs.push({ id: t.dia_id, text: lines[i], who: t.speaker, said: `${t.text}${t.blip_caption ? ` [${t.blip_caption}]` : ''}`, role: t.speaker === c.speaker_a ? 'user' : 'assistant', ts: ts + i * 60_000, sess }))
     }
     const qs = x.qa.map((q, i) => {
       // 编号写法不一：D30:05 是 D30:5，D:11:26 是 D11:26

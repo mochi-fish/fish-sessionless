@@ -12,6 +12,7 @@
     return out
   }
   const ledgerDelivered = (a) => {
+    handedHook.part(a) // 第 71 条
     ledgerThrowAt('delivered')
     try {
       if (!ledgerLive()) return

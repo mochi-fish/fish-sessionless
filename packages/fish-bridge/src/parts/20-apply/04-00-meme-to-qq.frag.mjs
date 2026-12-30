@@ -28,7 +28,7 @@
           if (targetChat.startsWith('telegram:')) {
             const destination = targetChat.slice('telegram:'.length)
             if (nativeSticker) {
-              await tg.sticker(destination, raw)
+              await tg.sticker(destination, raw, undefined, undefined, exec?.signal)
             } else {
               const file = realpathSync(resolveMemePath(raw))
               const ext = extname(file).toLowerCase()
@@ -37,7 +37,7 @@
                   !stat.isFile() || stat.size > MEME_MAX_BYTES || sniffImageExt(file) === null) {
                 return { ok: false, message: '请用 send_meme 给的图库图片或 Telegram 贴纸编号。' }
               }
-              await tg.sticker(destination, null, readFileSync(file), ext)
+              await tg.sticker(destination, null, readFileSync(file), ext, exec?.signal)
             }
             return { ok: true, message: '已发出 Telegram 贴纸。' }
           }
@@ -49,6 +49,7 @@
           if (chat.startsWith('group:')) groupSpoke(chat.slice(6), '[表情包]')
           return { ok: true, message: '已作为 QQ 表情图片发出。' }
         } catch (err) {
+          if (err?.code === 429 || err?.code === 499) return { ok: false, message: `没发出去：${err.message}` } // 限流等不起、中途断开，不是贴纸的错
           if (err?.code >= 400 && err?.code < 500) return { ok: false, message: '发送被拒绝，请检查聊天地址、发言权限和贴纸格式。' }
           return { ok: false, message: '无法确认表情是否发出，请勿重复发送。' }
         }
