@@ -39,19 +39,19 @@ node evals/whole-exam/run.mjs --from fish=../dsh-fish --from trillion=../trillio
 ## 接真模型
 
 ```bash
-DEEPSEEK_API_KEY="$(cat 放密钥的文件)" node evals/whole-exam/run.mjs --key-env DEEPSEEK_API_KEY --model deepseek-flash \
+cat 放密钥的文件 | node evals/whole-exam/run.mjs --key-stdin --model deepseek-flash \
   --max-usd 5 --max-requests 5000 --half held --out ~/exam-flash
 ```
 
-- 密钥只从环境变量里读，参数里写的是变量的名字。它只在这个进程里，DSH、插件、日志、结果里都没有。上游报错时把它念回来，也先抹掉再写。
+- 密钥只从管道里读，别放进环境变量，也别用 `<` 接文件：同一个用户的终端从 `/proc` 里都翻得到。它只在这个进程里，DSH、插件、日志、结果里都没有。上游报错时把它念回来，也先抹掉再写。
 - **`bare` 有终端，也能读文件**，光 DSH 本来就这样。它读到什么，就会发给模型。所以在一个干净的系统用户下面跑，别用平时那个。没有这样的用户，就用 `jail.sh` 开一个小间，里面只看得见系统自己的目录和写明的几个：
 
   ```bash
-  DEEPSEEK_API_KEY="$(cat 放密钥的文件)" sh evals/whole-exam/jail.sh "$PWD:$HOME/exam:$HOME/放node的目录" \
-    node evals/whole-exam/run.mjs --out ~/exam/flash …
+  cat 放密钥的文件 | sh evals/whole-exam/jail.sh "$PWD:$HOME/exam:$HOME/放node的目录" \
+    node evals/whole-exam/run.mjs --key-stdin --out ~/exam/flash …
   ```
 
-  放密钥的文件不要在留下的目录里，跑完就删。小间的网也隔开，连不上本机开着的服务和局域网，出门只到得了 `registry.npmjs.org` 和 `api.deepseek.com`；接别家的模型，前面加 `JAIL_HOSTS=registry.npmjs.org,那一家的主机名`。不放行的会打一行出来。这台机器的环境变量不会带给她，只留语言、时区和路径。
+  放密钥的文件不要在留下的目录里，跑完就删。小间的网也隔开，连不上本机开着的服务和局域网，出门只到得了 `registry.npmjs.org` 和 `api.deepseek.com`；接别家的模型，前面加 `JAIL_HOSTS=registry.npmjs.org,那一家的主机名`。不放行的会打一行出来。这台机器的环境变量也不带进去，只留语言、时区和路径这几样。
 - `--max-usd`、`--max-requests`、`--out` 必须给。钱和次数是几种装法加起来算。每次问之前按最贵的先占住，占不下就不问了，所以不会冲过去。流断在半路的、没报用量的，按一个字都没命中缓存记。
 - 一天、一夜、一批题里问满 300 次还没完，就当它在打转，这一段停下重来。问了 `--model` 以外的模型也停。
 - 到顶了、断网了、按了 Ctrl-C、被硬杀了，都用同一条命令加 `--resume` 接着跑。过完的那几天、考完的那几批都不重来，没过完的那一天从头走，多半要重新花那一天的钱。插件还用上次那一版，换了就不让接。
@@ -88,7 +88,7 @@ DEEPSEEK_API_KEY="$(cat 放密钥的文件)" node evals/whole-exam/run.mjs --key
 | `--seed` | 换一批日子和答案 | `1` |
 | `--window` | 告诉 DSH 这个模型的窗口多大 | `64000` |
 | `--batch` | 一份家里问几道题 | `8` |
-| `--api`、`--base-url`、`--model`、`--key-env` | 接哪个模型 | 假模型 |
+| `--api`、`--base-url`、`--model`、`--key-stdin` | 接哪个模型，密钥从管道里读 | 假模型 |
 | `--max-usd`、`--max-requests` | 到了就停 | 真跑必须给 |
 | `--price-miss`、`--price-hit`、`--price-out` | 每百万 token 多少美元 | flash 0.15、0.003、0.60；v4-pro 0.66、0.022、1.98 |
 | `--out`、`--resume` | 结果放哪、接着跑。别放在仓库里 | 系统临时目录的 `whole-exam/`，真跑必须给 |
