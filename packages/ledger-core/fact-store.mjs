@@ -40,9 +40,8 @@ const WORKER_MAX_RETRIES = 6
 const MAX_ACTIVE_SQL_WORKERS = 4
 const MAX_IDLE_SQL_WORKERS = 2
 const WORKER_IDLE_EXIT_MS = 15_000
-const SNAPSHOT_CACHE_MAX = 1
-const SNAPSHOT_CACHE_MAX_ROWS = 20_000
-const DISK_SNAPSHOT_ROW_THRESHOLD = 25_000
+const MEMORY_SNAPSHOT_MAX_ROWS = 20_000 // 再大的快照放匿名临时文件，内存里只有页缓存那一截（投影时定的上限 48 MB），留着给下一句用也占不了多少
+const STAMP_SETTLED_MS = 2000 // 库刚写完两秒之内认的「没变」不作数（见 fileStampOf）
 
 const ck = (p) => (WIN ? path.resolve(p).toLowerCase() : path.resolve(p))
 const isUnder = (p, dir) => {
@@ -3535,7 +3534,7 @@ function buildMemorySnapshotDb(projected, { includeFts = true } = {}) {
 }
 
 /**
- * 物理级受众裁剪只读快照（全链路 stmt.iterate() 逐行流式投影；>25k 行自动切换匿名临时文件盘库 + 批量后建索引，支持 250k+ 行低于 512MB RSS、零真号暴露）。
+ * 物理级受众裁剪只读快照（全链路 stmt.iterate() 逐行流式投影；>20k 行自动切换匿名临时文件盘库 + 批量后建索引，支持 250k+ 行低于 512MB RSS、零真号暴露）。
  */
 export function projectAudienceSnapshot(db, opts = {}) {
   const includeFts = opts?.includeFts !== false
@@ -3543,8 +3542,8 @@ export function projectAudienceSnapshot(db, opts = {}) {
   const liveTomb = opts?.tombstones ?? null
 
   const hasFactsTable = hasTable(db, 'facts')
-  const srcFactCount = hasFactsTable ? Number(db.prepare('SELECT COUNT(*) AS n FROM facts').get()?.n ?? 0) : 0
-  const useDiskBacked = opts?.preferDiskBacked === true || srcFactCount > DISK_SNAPSHOT_ROW_THRESHOLD
+  const rowsOf = (table) => (hasTable(db, table) ? Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0) : 0)
+  const useDiskBacked = opts?.preferDiskBacked === true || rowsOf('facts') + rowsOf('notes') + rowsOf('beliefs') > MEMORY_SNAPSHOT_MAX_ROWS
 
   const snap = new DatabaseSync(useDiskBacked ? '' : ':memory:')
   if (useDiskBacked) {
@@ -4669,17 +4668,30 @@ export async function queryContext(db, opts = {}) {
 }
 
 // ---------------------------------------------------------------- 独立无窗口 SQL 子进程与异步写子进程主循环
+/**
+ * 库变没变：主文件和 WAL 的时间、大小。每次写都要动其中一样，撤回也是写。
+ * settled：看的那一刻，库已经静了两秒以上。文件时间有的盘只准到两秒，刚写完就认的话，
+ * 紧跟着的那次等长的写（比如标上撤回）看不出来，撤掉的话会留在旧快照里。时间在将来的（钟往回拨过）也不算静。
+ */
 function fileStampOf(dbPath) {
+  const readAt = Date.now()
   try {
-    const s1 = nodeFs.statSync(dbPath)
-    let walPart = '0:0'
+    const main = nodeFs.statSync(dbPath)
+    let newest = main.mtimeMs
+    let wal = 'none'
     try {
-      const s2 = nodeFs.statSync(`${dbPath}-wal`)
-      walPart = `${s2.mtimeMs}:${s2.size}`
-    } catch { /* no wal */ }
-    return `${s1.mtimeMs}:${s1.size}:${walPart}`
+      const w = nodeFs.statSync(`${dbPath}-wal`)
+      // 只读打开也会顺手建一个空的 WAL，那不算写
+      if (w.size > 0) {
+        wal = `${w.mtimeMs}:${w.size}`
+        newest = Math.max(newest, w.mtimeMs)
+      }
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err // 看不了，不等于没有
+    }
+    return { text: `${main.mtimeMs}:${main.size}:${wal}`, settled: readAt - newest > STAMP_SETTLED_MS }
   } catch {
-    return `err:${Date.now()}`
+    return { text: `err:${readAt}`, settled: false }
   }
 }
 
@@ -4692,69 +4704,53 @@ function startSqlWorkerLoop() {
     ).unref()
   } catch { /* ignore if worker_threads unavailable */ }
 
-  const snapCache = new Map() // key -> DatabaseSync(':memory:')
+  // 上一句用的那份快照，留给下一句。只留一份：换了库、库变了、换了读者、撤回名单变了，都先关掉旧的再投影新的，
+  // 所以跑 SQL 时这个进程里开着的，只有这一句自己的读者该看的那份。
+  let held = null // { key, hasFts, snap }
   let idleExitTimer = null
 
-  const clearSnapCache = () => {
-    for (const s of snapCache.values()) {
-      try { s.close() } catch { /* */ }
-    }
-    snapCache.clear()
+  const dropHeld = () => {
+    try { held?.snap.close() } catch { /* */ }
+    held = null
   }
 
   const armSelfIdleExit = () => {
     if (idleExitTimer) clearTimeout(idleExitTimer)
     idleExitTimer = setTimeout(() => {
-      clearSnapCache()
+      dropHeld()
       process.exit(0)
     }, WORKER_IDLE_EXIT_MS)
     idleExitTimer.unref?.()
   }
   armSelfIdleExit()
 
-  const getCachedSnapshot = (msg) => {
+  const snapshotFor = (msg) => {
+    const needsFts = Boolean(msg.needsFts)
     if (!msg.dbPath) {
-      return {
-        snap: buildMemorySnapshotDb(msg.inlineProjected || { facts: [], notes: [], beliefs: [] }, { includeFts: Boolean(msg.needsFts) }),
-        cached: false,
-      }
+      dropHeld()
+      return buildMemorySnapshotDb(msg.inlineProjected || { facts: [], notes: [], beliefs: [] }, { includeFts: needsFts })
     }
-    const stamp = fileStampOf(msg.dbPath)
-    const keyHash = createHash('sha256')
-      .update(JSON.stringify([msg.dbPath, stamp, msg.audience, msg.tombstones, Boolean(msg.needsFts)]))
+    const stamp = fileStampOf(msg.dbPath) // 投影之前看：投影到一半有人写，下一句就认得出变了
+    const key = createHash('sha256')
+      .update(JSON.stringify([msg.dbPath, stamp.text, msg.audience, msg.tombstones]))
       .digest('hex')
-    const hit = snapCache.get(keyHash)
-    if (hit) {
-      snapCache.delete(keyHash)
-      snapCache.set(keyHash, hit)
-      return { snap: hit, cached: true }
-    }
+    // 带全文索引的那份，不用索引的查询也能用；反过来要重做
+    if (held !== null && held.key === key && (held.hasFts || !needsFts)) return held.snap
+    dropHeld()
     const srcDb = openFactStore(msg.dbPath, { readOnly: true, busyTimeoutMs: 1500, maxRetries: 2 })
     let snap
     try {
       snap = projectAudienceSnapshot(srcDb, {
         audience: msg.audience,
         tombstones: { ids: new Set(msg.tombstones?.ids || []), markers: msg.tombstones?.markers || [] },
-        includeFts: Boolean(msg.needsFts),
+        includeFts: needsFts,
       })
     } finally {
       try { srcDb.close() } catch { /* 执行用户 SQL 前物理关闭源库句柄 */ }
     }
-
-    const rowCount = Number(snap.__rowCount ?? 0)
-    if (rowCount > SNAPSHOT_CACHE_MAX_ROWS) {
-      // 超出 20,000 行的大快照用完即关，绝不在空闲子进程中常驻大内存
-      return { snap, cached: false }
-    }
-
-    while (snapCache.size >= SNAPSHOT_CACHE_MAX) {
-      const oldestKey = snapCache.keys().next().value
-      const oldSnap = snapCache.get(oldestKey)
-      snapCache.delete(oldestKey)
-      try { oldSnap?.close() } catch { /* */ }
-    }
-    snapCache.set(keyHash, snap)
-    return { snap, cached: true }
+    // 大的那种在匿名临时文件里：建的时候名字就没了（Windows 上是句柄一关就删），进程怎么死都不留在盘上
+    if (stamp.settled) held = { key, hasFts: needsFts, snap }
+    return snap
   }
 
   let buf = ''
@@ -4770,12 +4766,12 @@ function startSqlWorkerLoop() {
       let msg
       try { msg = JSON.parse(line) } catch { continue }
       let result
-      let snapHolder = null
+      let snap = null
       try {
-        snapHolder = getCachedSnapshot(msg)
+        snap = snapshotFor(msg)
         process.stdout.write(JSON.stringify({ reqId: msg.reqId, phase: 'exec' }) + '\n')
         result = executeSnapshotSqlIterated(
-          snapHolder.snap,
+          snap,
           msg.sql,
           Array.isArray(msg.params) ? msg.params : [],
           { maxRows: msg.maxRows || 100, maxChars: msg.maxChars || 16000 },
@@ -4793,8 +4789,8 @@ function startSqlWorkerLoop() {
           text: `SQL 执行失败：${em}（可用表：facts, facts_fts, notes, beliefs；辅助函数：cjk_query(词), days_between(d1, d2)）`,
         }
       } finally {
-        if (snapHolder && !snapHolder.cached) {
-          try { snapHolder.snap.close() } catch { /* */ }
+        if (snap !== null && snap !== held?.snap) {
+          try { snap.close() } catch { /* */ }
         }
         armSelfIdleExit()
       }
@@ -4802,7 +4798,7 @@ function startSqlWorkerLoop() {
     }
   })
   process.stdin.on('end', () => {
-    clearSnapCache()
+    dropHeld()
     process.exit(0)
   })
 }
