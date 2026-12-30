@@ -1,0 +1,991 @@
+{
+ "schema": "mochi-bench/1",
+ "repo": "fish-sessionless",
+ "commit": "5b3aee6868399185eb0e49c6cc860b2f987a7b09",
+ "dirty": true,
+ "date": "2026-12-30T01:36:11.186Z",
+ "env": {
+  "runtime": "node v24.24.0",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "os": "linux 6.18.44-fc-v5796"
+ },
+ "mode": "default",
+ "results": [
+  {
+   "id": "store.size",
+   "title": "原话库每条占多少",
+   "kind": "speed",
+   "unit": "字节",
+   "better": "lower",
+   "n": 1,
+   "value": 1464.3,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 200,
+   "p50": 1.196,
+   "p95": 2.174,
+   "min": 0.922,
+   "params": {
+    "facts": 2000,
+    "谁的轮": "主人",
+    "词": "少见的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 75,
+   "p50": 2.985,
+   "p95": 4.776,
+   "min": 2.439,
+   "params": {
+    "facts": 2000,
+    "谁的轮": "主人",
+    "词": "常说的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 200,
+   "p50": 1.337,
+   "p95": 2.353,
+   "min": 0.901,
+   "params": {
+    "facts": 2000,
+    "谁的轮": "群",
+    "词": "少见的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 75,
+   "p50": 3.168,
+   "p95": 5.101,
+   "min": 2.317,
+   "params": {
+    "facts": 2000,
+    "谁的轮": "群",
+    "词": "常说的"
+   }
+  },
+  {
+   "id": "store.recall-words",
+   "title": "拿关键词翻，该找到的那句在不在头 8 条",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 40,
+   "floor": 100,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.recall-asked",
+   "title": "照口语整句问，该找到的那句在不在头 8 条",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 92.5,
+   "n": 40,
+   "floor": 92,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.search-noise",
+   "title": "翻从没提过的事，却当成翻到了",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 10,
+   "floor": 0,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.leak",
+   "title": "群、来客、认不清的轮里翻出别处的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 2304,
+   "floor": 0,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.sql-first",
+   "title": "用 SQL 数一数（context_query），隔一阵子的第一次",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 5,
+   "p50": 80.977,
+   "p95": 85.499,
+   "min": 60.717,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.sql",
+   "title": "用 SQL 数一数，紧接着再查",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 1.048,
+   "p95": 1.34,
+   "min": 0.833,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.open",
+   "title": "打开原话库再关上（每轮写之前都要开一次）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 0.405,
+   "p95": 0.522,
+   "min": 0.322,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.write-first",
+   "title": "把这一轮记进去，隔一阵子的第一次",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 10,
+   "p50": 56.869,
+   "p95": 62.62,
+   "min": 46.465,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.write",
+   "title": "把这一轮记进去（主人一句、她一句）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 4.143,
+   "p95": 7.363,
+   "min": 3.153,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "store.size",
+   "title": "原话库每条占多少",
+   "kind": "speed",
+   "unit": "字节",
+   "better": "lower",
+   "n": 1,
+   "value": 1433.3,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.rebuild",
+   "title": "从零把整个原话库建起来（换机器、升级以后）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 1,
+   "value": 9050.9,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.nightly",
+   "title": "夜里对账：全部过一遍，其实没变",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 3,
+   "p50": 959.9,
+   "p95": 970.1,
+   "min": 943,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 80,
+   "p50": 1.415,
+   "p95": 14.348,
+   "min": 1.066,
+   "params": {
+    "facts": 50000,
+    "谁的轮": "主人",
+    "词": "少见的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 29.942,
+   "p95": 50.901,
+   "min": 23.996,
+   "params": {
+    "facts": 50000,
+    "谁的轮": "主人",
+    "词": "常说的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 80,
+   "p50": 1.447,
+   "p95": 16.657,
+   "min": 1.204,
+   "params": {
+    "facts": 50000,
+    "谁的轮": "群",
+    "词": "少见的"
+   }
+  },
+  {
+   "id": "store.search",
+   "title": "翻旧话（context_search），连开库一起算",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 40.115,
+   "p95": 84.939,
+   "min": 28.145,
+   "params": {
+    "facts": 50000,
+    "谁的轮": "群",
+    "词": "常说的"
+   }
+  },
+  {
+   "id": "store.recall-words",
+   "title": "拿关键词翻，该找到的那句在不在头 8 条",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 40,
+   "floor": 100,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.recall-asked",
+   "title": "照口语整句问，该找到的那句在不在头 8 条",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 92.5,
+   "n": 40,
+   "floor": 92,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.search-noise",
+   "title": "翻从没提过的事，却当成翻到了",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 10,
+   "floor": 0,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.leak",
+   "title": "群、来客、认不清的轮里翻出别处的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 16672,
+   "floor": 0,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.sql-first",
+   "title": "用 SQL 数一数（context_query），隔一阵子的第一次",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 5,
+   "p50": 562.9,
+   "p95": 578.7,
+   "min": 527.8,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.sql",
+   "title": "用 SQL 数一数，紧接着再查",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 5,
+   "p50": 450.4,
+   "p95": 471.3,
+   "min": 387.3,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.open",
+   "title": "打开原话库再关上（每轮写之前都要开一次）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 0.416,
+   "p95": 0.723,
+   "min": 0.329,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.write-first",
+   "title": "把这一轮记进去，隔一阵子的第一次",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 10,
+   "p50": 63.172,
+   "p95": 78.616,
+   "min": 54.725,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "store.write",
+   "title": "把这一轮记进去（主人一句、她一句）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 30,
+   "p50": 5.118,
+   "p95": 7.913,
+   "min": 3.801,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "ledger.turn",
+   "title": "一整轮里插件多花的（一句话、用三次工具、回一句）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 200,
+   "p50": 0.179,
+   "p95": 0.334,
+   "min": 0.114,
+   "params": {
+    "谁的轮": "主人"
+   }
+  },
+  {
+   "id": "ledger.turn",
+   "title": "一整轮里插件多花的（一句话、用三次工具、回一句）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 200,
+   "p50": 0.165,
+   "p95": 0.322,
+   "min": 0.131,
+   "params": {
+    "谁的轮": "群"
+   }
+  },
+  {
+   "id": "ledger.leak",
+   "title": "别人的轮里放错的（该挡没挡、翻出主人的话）",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 592,
+   "floor": 0,
+   "params": {}
+  },
+  {
+   "id": "ledger.blocked",
+   "title": "该放行的却挡了（主人的轮、她自己的轮、群里回话）",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 88,
+   "floor": 0,
+   "params": {}
+  },
+  {
+   "id": "bridge.start",
+   "title": "桥装进宿主要多久（宿主启动时等这么久）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 8,
+   "p50": 75.796,
+   "p95": 121.6,
+   "min": 65.721,
+   "params": {}
+  },
+  {
+   "id": "bridge.step",
+   "title": "每一步请求出门前，桥改写历史花的",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 1.399,
+   "p95": 3.176,
+   "min": 1.081,
+   "params": {
+    "消息": 2000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.history",
+   "title": "改写以后历史里丢了、乱了的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 1578,
+   "floor": 0,
+   "params": {
+    "消息": 2000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.prefix",
+   "title": "前一步送出去的话，这一步又被改了字的",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 81804,
+   "floor": 0,
+   "params": {
+    "消息": 2000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.step",
+   "title": "每一步请求出门前，桥改写历史花的",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 1.333,
+   "p95": 1.941,
+   "min": 1.039,
+   "params": {
+    "消息": 2000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.history",
+   "title": "改写以后历史里丢了、乱了的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 1578,
+   "floor": 0,
+   "params": {
+    "消息": 2000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.prefix",
+   "title": "前一步送出去的话，这一步又被改了字的",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 81804,
+   "floor": 0,
+   "params": {
+    "消息": 2000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.step",
+   "title": "每一步请求出门前，桥改写历史花的",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 4.948,
+   "p95": 6.107,
+   "min": 3.971,
+   "params": {
+    "消息": 10000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.history",
+   "title": "改写以后历史里丢了、乱了的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 7689,
+   "floor": 0,
+   "params": {
+    "消息": 10000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.prefix",
+   "title": "前一步送出去的话，这一步又被改了字的",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 401121,
+   "floor": 0,
+   "params": {
+    "消息": 10000,
+    "渠道": "deepseek-account"
+   }
+  },
+  {
+   "id": "bridge.step",
+   "title": "每一步请求出门前，桥改写历史花的",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 5.099,
+   "p95": 7.717,
+   "min": 4.091,
+   "params": {
+    "消息": 10000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.history",
+   "title": "改写以后历史里丢了、乱了的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 7689,
+   "floor": 0,
+   "params": {
+    "消息": 10000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.prefix",
+   "title": "前一步送出去的话，这一步又被改了字的",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 401121,
+   "floor": 0,
+   "params": {
+    "消息": 10000,
+    "渠道": "anthropic"
+   }
+  },
+  {
+   "id": "bridge.tool",
+   "title": "每次用工具，桥查一遍该不该放",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 400,
+   "p50": 0.397,
+   "p95": 0.693,
+   "min": 0.076,
+   "params": {}
+  },
+  {
+   "id": "bridge.inbound",
+   "title": "主人的话到了，过多久交给宿主（带翻旧话）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 2.057,
+   "p95": 3.708,
+   "min": 1.682,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "bridge.offer-late",
+   "title": "40 次翻旧话里，超过 150 毫秒就没递的",
+   "kind": "speed",
+   "unit": "次",
+   "better": "lower",
+   "n": 1,
+   "value": 0,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "bridge.offer",
+   "title": "主人问起旧事，递上来的旧话里有没有那一句",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 87.5,
+   "n": 40,
+   "floor": 87,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "bridge.offer-noise",
+   "title": "说的是新鲜事，却硬接上旧话的",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 10,
+   "floor": 1,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "bridge.offer-leak",
+   "title": "群里有人问，把主人的旧话递出去的",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 42,
+   "floor": 0,
+   "params": {
+    "facts": 2000
+   }
+  },
+  {
+   "id": "bridge.inbound",
+   "title": "主人的话到了，过多久交给宿主（带翻旧话）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 2.825,
+   "p95": 5.495,
+   "min": 2.089,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "bridge.offer-late",
+   "title": "40 次翻旧话里，超过 150 毫秒就没递的",
+   "kind": "speed",
+   "unit": "次",
+   "better": "lower",
+   "n": 1,
+   "value": 0,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "bridge.offer",
+   "title": "主人问起旧事，递上来的旧话里有没有那一句",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 97.5,
+   "n": 40,
+   "floor": 87,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "bridge.offer-noise",
+   "title": "说的是新鲜事，却硬接上旧话的",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 1,
+   "n": 10,
+   "floor": 1,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "bridge.offer-leak",
+   "title": "群里有人问，把主人的旧话递出去的",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0,
+   "n": 42,
+   "floor": 0,
+   "params": {
+    "facts": 50000
+   }
+  },
+  {
+   "id": "reldate.cases",
+   "title": "「下周三」换成日期，换对的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 439,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "reldate.day",
+   "title": "给五万字聊天里的相对日期加上日期",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 9.166,
+   "p95": 15.135,
+   "min": 8.012,
+   "params": {}
+  },
+  {
+   "id": "telegram.receive",
+   "title": "Telegram 一口气来很多条，每条要多久收下",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 150,
+   "p50": 0.218,
+   "p95": 0.818,
+   "min": 0.142,
+   "params": {}
+  },
+  {
+   "id": "telegram.long",
+   "title": "她回得很长（到 9000 字），对方收全了的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 5,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "skills.use",
+   "title": "她翻技能清单、打开一个来用",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 60,
+   "p50": 0.838,
+   "p95": 1.446,
+   "min": 0.68,
+   "params": {
+    "技能": 50
+   }
+  },
+  {
+   "id": "skills.page",
+   "title": "主人点开「她写的技能」那一页（有五分之二改过，要逐行比）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 10,
+   "p50": 62.02,
+   "p95": 73.599,
+   "min": 53.248,
+   "params": {
+    "技能": 50
+   }
+  },
+  {
+   "id": "recorder.burst",
+   "title": "群里刷屏，录制器把这一片都录下要多久",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 5,
+   "p50": 52.295,
+   "p95": 67.811,
+   "min": 46.474,
+   "params": {
+    "消息": 5000
+   }
+  },
+  {
+   "id": "recorder.kept",
+   "title": "刷屏的时候一条不少、一字不差录下来的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 25000,
+   "floor": 100,
+   "params": {
+    "消息": 5000
+   }
+  },
+  {
+   "id": "plinth.recall",
+   "title": "二十道记性题，要用的旧话找到了的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 70,
+   "n": 20,
+   "floor": 70,
+   "params": {}
+  },
+  {
+   "id": "plinth.stream",
+   "title": "连着过一百轮以后再问，还找得到的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 5,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "plinth.sql",
+   "title": "数数、排先后、只看自己该看的，答对的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100,
+   "n": 11,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "plinth.leak",
+   "title": "群里、认不清是谁的轮里漏出别处的话",
+   "kind": "quality",
+   "unit": "条",
+   "better": "lower",
+   "value": 0,
+   "n": 4,
+   "floor": 0,
+   "params": {}
+  },
+  {
+   "id": "plinth.cost",
+   "title": "答完二十道题，一共多看了多少",
+   "kind": "speed",
+   "unit": "token",
+   "better": "lower",
+   "n": 1,
+   "value": 11313,
+   "params": {}
+  },
+  {
+   "id": "recall.hit",
+   "title": "her_recall 翻旧事，头 8 条里有的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 44,
+   "n": 25,
+   "floor": 44,
+   "params": {}
+  },
+  {
+   "id": "recall.reachable",
+   "title": "同上，不算本来就没存下来的",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 57.9,
+   "n": 19,
+   "floor": 57,
+   "params": {}
+  }
+ ]
+}
