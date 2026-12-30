@@ -462,7 +462,7 @@ function fishConsole(React) {
       const id = String(f.chat).replace(/^private:/, '').split(':')[0] // 访客写成 private:号，话题写成 群:话题
       const to = id === 'owner' ? '你' : groups.find(g => String(g.id) === id)?.title || (guests.some(g => String(g) === id) ? '访客 ' + id : id || '没写明的聊天')
       const when = new Date(f.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      return `${when}，发给${to}的${f.unsure ? '可能没送到' : '没发出去'}。${f.text}。`
+      return `${when}，发给${to}的${f.unsure ? '可能没送到' : '没发出去'}。${f.text ? f.text + '。' : ''}`
     }
 
     const CSS = `
@@ -581,7 +581,7 @@ function fishConsole(React) {
           ready && button(data.paused ? '恢复连接' : '暂停连接', () => change('options', { key: 'paused', value: !data.paused }), data.paused ? 'primary' : 'line')),
           ready && !data.paused && h('dl', { className: 'mft-counts', 'aria-label': '本次连接' },
             [['收到消息', state.received], ['随信看图', state.withPicture], ['发出消息', state.sent]].map(([label, value]) => h('div', { key: label }, h('dt', null, label), h('dd', null, value || 0)))),
-          ready && !data.paused && !!state.failed && h(Row, { title: `有 ${state.failed} 条没发成`, note: '最近一次：' + lastFailed(data) })),
+          ready && !data.paused && !!state.failed && h(Row, { title: `有 ${state.failed} 条没发成`, note: state.lastFailure && '最近一次：' + lastFailed(data) })),
         warning && h(Notice, { tone: error || notice || data?.error ? 'bad' : 'warn', role: 'alert', action: notice && button('刷新', news.pull, 'line', 'refresh') }, warning),
         data?.bridge && h(Notice, { tone: 'warn', role: 'alert' }, data.bridge.text, data.bridge.command && h('div', null, h('code', null, data.bridge.command))),
         data && !data.paired && setup(),

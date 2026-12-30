@@ -11,12 +11,14 @@
   const MISSED_KEEP = 200 // 翻一次最多 100 条，记得比它多就都认得
   const MISSED_LINK_MS = 10_000 // 刚连上的那几秒，QQ 那头自己的记录可能还没同步完
   const MISSED_LIVE_WAIT_MS = 8_000 // 主人正说着一句的时候，最多让这一句等补的那几条这么久
-  const MISSED_TRIES = 5 // 那头明确说不行，最多再问几回
+  const MISSED_TRIES = 5 // 那头连着这么多回明确说不行，就不问了
   const MISSED_CLOCK_MS = 5 * 60_000 // 本机的钟和 QQ 的最多当它差这么多
   const MISSED_COMMAND_RE = /^\/[A-Za-z][A-Za-z0-9_-]*(?=\s|$)/ // 和 onebot 认斜杠命令的一样
   const missedScope = new AsyncLocalStorage() // 正在补的那一条：{ id, at, items, closed }
   const missedBoot = Date.now()
-  const missedHeard = new Map() // 这次起来以后 QQ 那头报来的：编号 → 时刻。onebot 开着连发合并时，几条并成一条往下走，只剩最后一条的编号
+  // 这次起来以后 QQ 那头报来的，按来的先后：编号 → { at, alone }。onebot 开着连发合并（inboxQueueEnabled）时先攒着，几条并成一条往下走，只剩最后一条的编号；
+  // alone 是不合并、一来就往下走的：斜杠命令，和插件自己递进来的
+  const missedHeard = new Map()
   const missedLive = new Set() // 其中走到桥这儿的
   const missedTaken = new Set() // 这次起来以后从记录里拿出来补的
   const missedRest = [] // 翻到了、不给她原文的（太多了、是命令、是卡片的回答）：等那一批送到了一起记成管过
@@ -26,7 +28,8 @@
   let missedStopped = false
   let missedTimer = null
   let missedJob = null
-  let missedTries = 0
+  let missedTries = 0 // 没翻成几回，不管为什么
+  let missedRefused = 0 // 其中最后连着几回是那头明确说不行
   status.missed = { state: 'waiting', found: 0, given: 0, left: 0, lastError: '' }
   const missedErr = (what, err) => { status.missed.lastError = `${new Date().toISOString()} ${what}：${String(err?.message ?? err).slice(0, 160)}`; statusDirty = true }
   const missedOn = () => {
@@ -64,8 +67,8 @@
       renameSync(tmp, MISSED_FILE)
     } catch (err) { missedErr('没记上管到哪儿了', err) }
   }
-  const missedClose = (ids, also = []) => missedMark((j) => {
-    j.done.push(...j.open.filter(([id]) => ids.includes(id)), ...also)
+  const missedClose = (ids, rows = undefined) => missedMark((j) => {
+    j.done.push(...(rows ?? j.open.filter(([id]) => ids.includes(id))))
     j.open = j.open.filter(([id]) => !ids.includes(id))
   })
   const missedIds = (text) => [
@@ -111,7 +114,7 @@
     // 先记下这几条还没管完，再动手：这中间断了，下次起来照样翻得出来
     for (const r of mine) missedTaken.add(r.id)
     missedMark((j) => {
-      const gone = j.open.filter(([id]) => !missedLive.has(id) && !missedTaken.has(id)) // 上次没管完的，其实给过她了，或者撤回了
+      const gone = j.open.filter(([id]) => !missedHeard.has(id) && !missedLive.has(id) && !missedTaken.has(id)) // 上次没管完的，其实给过她了，或者撤回了
       j.done.push(...gone)
       j.open = [...j.open.filter((r) => !gone.includes(r) && !missedTaken.has(r[0])), ...mine.map((r) => [r.id, r.t])]
     })
@@ -175,8 +178,9 @@
       if (state !== 'off') return
       // 关着也要往前挪：不挪的话，主人这一回一句都没说就又关了，下次打开会把关着那阵的翻出来。这一秒里来的也算关着时的
       j.at = Math.max(j.at, Math.floor(Date.now() / 1000) + 1)
-      j.done.push(...j.open.filter(([id]) => !missedLive.has(id)))
-      j.open = j.open.filter(([id]) => missedLive.has(id))
+      const here = ([id]) => missedHeard.has(id) || missedLive.has(id)
+      j.done.push(...j.open.filter((r) => !here(r)))
+      j.open = j.open.filter(here)
     })
   }
   const missedLook = () => (missedJob ??= missedOnce().then((state) => { if (!missedStopped) missedSettle(state) }, (err) => {
@@ -185,7 +189,8 @@
     missedErr('没翻成主人的私聊记录', err)
     // 那头没有这个接口，或者问了几回都说不行：这一段补不了，以后的照常记。没连上、超时的等一会儿再翻
     const code = /\bretcode (-?\d+)/.exec(String(err?.message ?? err))?.[1]
-    if (code !== undefined && (/^(?:1?404|10002)$/.test(code) || missedTries >= MISSED_TRIES)) {
+    missedRefused = code === undefined ? 0 : missedRefused + 1
+    if (/^(?:1?404|10002)$/.test(code) || missedRefused >= MISSED_TRIES) {
       missedSettle('unsupported')
       info(`QQ 那头翻不了主人的私聊记录（retcode ${code}），DSH 没开着的时候说的补不上`)
     } else {
@@ -217,24 +222,35 @@
       const wait = dbRestoreWait(debounceConfig())
       missedArm(Math.max(missedBoot + wait - Date.now(), Math.min(MISSED_LINK_MS, wait)))
     },
-    heard: (ev) => {
+    // 刚递到 onebot：主人的先记下收到了。它可能还要在 onebot 手里攒一会儿，这时候断电，下次起来也翻得出来
+    heard: (ev, opts) => {
       if (ev?.message_type !== 'private' || String(ev.user_id) !== OWNER_QQ || ev.message_id === undefined) return
-      missedHeard.set(String(ev.message_id), Number(ev.time) || Math.floor(Date.now() / 1000))
+      const id = String(ev.message_id)
+      if (missedHeard.has(id) || missedLive.has(id)) return
+      const at = Number(ev.time) || Math.floor(Date.now() / 1000)
+      const words = Array.isArray(ev.message) ? ev.message.filter((seg) => seg?.type === 'text').map((seg) => String(seg.data?.text ?? '')).join('') : ''
+      missedHeard.set(id, { at, alone: opts?.injected === true || words.trim().startsWith('/') }) // 和 onebot 分要不要合并的一样
       if (missedHeard.size > MISSED_KEEP) missedHeard.delete(missedHeard.keys().next().value)
+      if (missedReady && !missedTaken.has(id)) missedMark((j) => { j.open.push([id, at]) })
     },
-    // 每条私聊都经过这里：主人的先记下收到了，走完了（攒进待送文件，或者已经交给她）再记成管过
+    // 每条私聊都经过这里：主人的走完了（攒进待送文件，或者已经交给她），连同并进它的那几条，再记成管过
     inbound: async (inbound, go) => {
       const id = String(inbound?.messageId ?? '')
       if (missedScope.getStore() !== undefined || !missedReady || inbound?.kind !== 'private' || inbound.userId !== OWNER_QQ || id === '' || missedLive.has(id)) return go()
       if (missedTaken.has(id)) return undefined // 从记录里拿过了，那头又递来一遍
-      const t = Number(inbound.time) || Math.floor(Date.now() / 1000)
-      missedLive.add(id)
-      missedMark((j) => { j.open.push([id, t]) })
+      // 并进这一条的：在它前面来的、还没往下走的。要在动手之前认，走的这一阵子里又来的不是；它自己不合并的，前面那些还在攒着，也不是
+      const rows = [[id, Number(inbound.time) || Math.floor(Date.now() / 1000)]]
+      if (missedHeard.get(id)?.alone === false) {
+        for (const [x, { at, alone }] of missedHeard) {
+          if (x === id) break
+          if (!alone && !missedLive.has(x)) rows.push([x, at])
+        }
+      }
+      for (const [x] of rows) missedLive.add(x)
+      if (!missedHeard.has(id)) missedMark((j) => { j.open.push(rows[0]) })
       await missedFirst()
       const out = await go() // 抛了的不算管过：下次起来再翻出来
-      const merged = [...missedHeard].filter(([x, at]) => at <= t && !missedLive.has(x))
-      for (const [x] of merged) missedLive.add(x)
-      missedClose([id], merged)
+      missedClose(rows.map(([x]) => x), rows)
       return out
     },
     // 补的那几条走到要送她的那一步：先收着，回头合成一轮。「看一眼」是当时的事，过后不算

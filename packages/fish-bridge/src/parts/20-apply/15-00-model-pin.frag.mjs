@@ -485,14 +485,17 @@
     if (!tool || !agent || detachTelegramTool) return
     detachTelegramTool = regTool(agent, {
       ...tool,
-      execute(args, exec) {
+      async execute(args, exec) {
         if (agent !== telegramAgent || exec?.agent !== agent || !isMainAgent(agent) || channels.get('telegram')?.tool !== tool) {
           return { ok: false, message: '这个会话没有连接 Telegram。' }
         }
         const gate = AUD.turnGate(AUD.turnOf(gateTable, agent.session.id), AUD.POLICY_DEFAULT)
         const ownerPostId = mainTurnOpen && !gate.uncertain && telegramTurnPost?.address === gate.single
           ? telegramTurnPost.id : undefined
-        return tool.execute(args, { trusted: gate.cls === 'open' && !dikeIsNonOwner(agent), single: gate.single, ownerPostId, signal: exec.signal })
+        const r = await tool.execute(args, { trusted: gate.cls === 'open' && !dikeIsNonOwner(agent), single: gate.single, ownerPostId, signal: exec.signal })
+        // 中途按了停的要抛出去，她才看得到到了哪儿（和 im_send 一样）：长说明分几条发，前几条可能已经到了
+        if (exec.signal?.aborted) throw new DOMException(r.message, 'AbortError')
+        return r
       },
     })
   }

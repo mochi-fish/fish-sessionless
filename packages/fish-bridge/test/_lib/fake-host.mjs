@@ -9,8 +9,8 @@ const ID = await identity()
 export const WAIT = 200 // 防抖的 maxMs，也是重启后等多久才补
 export const root = scratch('host')
 
-/** 假宿主：会话记录、排队、一轮的开头结尾都照 DSH 的样子写；她答什么由用例定。能崩、能好好退出、能再起来（第 71、72 条的测试共用）*/
-export const world = async (name, { ms = 10, onebot = undefined } = {}) => {
+/** 假宿主：会话记录、排队、一轮的开头结尾都照 DSH 的样子写；她答什么由用例定。能崩、能好好退出、能再起来（第 71、72 条的测试共用）。telegram 是 fish-telegram 那头另外有的（拆条），store 是宿主的附件仓*/
+export const world = async (name, { ms = 10, onebot = undefined, telegram = {}, store = undefined } = {}) => {
   const w = { tmp: join(root, name), events: [], queue: [], running: false, prompts: [], sources: [], sent: [], flushed: 0, n: 0, refuse: false }
   const fire = (type, data) => { w.events.push({ type, seq: w.events.length, time: Date.now(), data }); if (w.up) w.m.emit(type, data) }
   const splice = (data) => fire('agent/inbox/spliced', { target: 'next-turn', start: 0, ...data })
@@ -46,7 +46,7 @@ export const world = async (name, { ms = 10, onebot = undefined } = {}) => {
         const { get, emit } = ctx
         const agent = () => w.m && Object.assign(w.m.mainAgent, { status: w.running ? 'running' : 'idle', inbox: { get nextTurn () { return w.queue }, nextStep: [], remove: (id) => { const i = w.queue.findIndex((x) => x.id === id); if (i >= 0) { w.queue.splice(i, 1); splice({ start: i, removedCount: 1, inserted: [], outcome: 'canceled' }) } return i >= 0 } } })
         const prompt = async (req) => {
-          if (w.refuse) throw new Error('编的：宿主没收下')
+          if (typeof w.refuse === 'function' ? w.refuse(req) : w.refuse) throw new Error('编的：宿主没收下') // 写成函数的，只有它认的那几条不收
           w.prompts.push(req)
           w.queue.push({ id: `msg-${w.events.length}`, role: 'user', content: req.content, source: { kind: 'user', rpcId: req.requestId } })
           splice({ inserted: [w.queue.at(-1)] })
@@ -54,6 +54,7 @@ export const world = async (name, { ms = 10, onebot = undefined } = {}) => {
         }
         ctx.get = (n) => n === 'sessionController' ? { ...get(n), prompt, resolveAgent: async () => ({ agent: w.up ? agent() : undefined }) }
           : n === 'agents' ? { get: () => (w.up ? agent() : undefined) }
+            : n === 'attachments' ? store
             : n === 'sessions' ? { flush: async (s) => { if (s?.id === MAIN_SESSION) { w.flushed += 1; w.pendingAtFlush = existsSync(w.pending) } } } : get(n)
         ctx.emit = (type, ...a) => { if (type === 'dsh-fish/source') w.sources.push(a[0]); return emit(type, ...a) }
       },
@@ -62,7 +63,7 @@ export const world = async (name, { ms = 10, onebot = undefined } = {}) => {
     w.file = join(w.m.stateDir, 'local-bridge.handed.json')
     w.pending = join(w.m.stateDir, 'local-bridge.debounce-pending.json')
     w.mark = join(w.m.stateDir, 'local-bridge.owner-last.json')
-    w.attachTelegram = () => { w.tg = w.m.listeners['mochi-fish/telegram'][0]({ messageKey: (chat, id) => `fixture:${chat}:${id}`, send: deliver }) }
+    w.attachTelegram = () => { w.tg = w.m.listeners['mochi-fish/telegram'][0]({ messageKey: (chat, id) => `fixture:${chat}:${id}`, send: deliver, ...telegram }) }
     w.attachTelegram()
     const Bridge = await w.m.ChatBridge()
     await until(() => Bridge.prototype.dispatchFollowup.toString().includes('lbAdminRole'))

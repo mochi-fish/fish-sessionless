@@ -161,7 +161,7 @@ test('没发成的看得到：几条、最近一次发给谁、是没发出去�
   assert.match(page(data({ at, chat: 'owner', unsure: true, text: '断线了' })), /发给你的可能没送到。断线了。/)
   assert.match(page(data({ at, chat: 'private:10009', unsure: false, code: 429, text: '限流' })), /发给访客 10009的没发出去/)
   assert.match(page(data({ at, chat: '-10003:9', unsure: false, code: 403, text: '' })), /发给测试群的没发出去/)
-  assert.match(page(data({ at, chat: '', unsure: false, code: 400, text: '' })), /发给没写明的聊天的没发出去/)
+  assert.match(page(data({ at, chat: '', unsure: false, code: 400, text: '' })), /发给没写明的聊天的没发出去。"/)
   assert.deepEqual(sum({ data: data({ at, chat: 'owner', text: '' }), error: '' }).facts.at(-1), ['没发成', 2])
 })
 

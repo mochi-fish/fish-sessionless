@@ -49,7 +49,7 @@
           if (chat.startsWith('group:')) groupSpoke(chat.slice(6), '[表情包]')
           return { ok: true, message: '已作为 QQ 表情图片发出。' }
         } catch (err) {
-          if (err?.code === 429 || err?.code === 499) return { ok: false, message: `没发出去：${err.message}` } // 限流等不起、中途断开，不是贴纸的错
+          if ([429, 498, 499].includes(err?.code)) return { ok: false, message: `没发出去：${err.message}` } // 限流等不起、被停下、中途断开，不是贴纸的错
           if (err?.code >= 400 && err?.code < 500) return { ok: false, message: '发送被拒绝，请检查聊天地址、发言权限和贴纸格式。' }
           return { ok: false, message: '无法确认表情是否发出，请勿重复发送。' }
         }
@@ -104,6 +104,13 @@
       writeStatus()
       return { ok: true, message: '已作为 QQ 图片发出。回复正文只写普通文字，不要再写 [表情: …] 或贴路径。' }
     },
+  }
+  // 中途按了停的要抛出去，她才看得到发没发出去（和 im_send 一样）
+  const sendPicture = memeAdapter.execute
+  memeAdapter.execute = async (args, exec) => {
+    const r = await sendPicture(args, exec)
+    if (exec?.signal?.aborted) throw new DOMException(r.message, 'AbortError')
+    return r
   }
   const addMemeAdapter = (agent) => {
     try {

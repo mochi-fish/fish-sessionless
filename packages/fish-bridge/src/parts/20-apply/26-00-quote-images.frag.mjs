@@ -171,7 +171,7 @@
     if (typeof original.handleInbound === 'function') {
       proto.handleInbound = function (...args) {
         seen(this)
-        missedHook.heard(args[0])
+        missedHook.heard(...args)
         return original.handleInbound.apply(this, args)
       }
     }
