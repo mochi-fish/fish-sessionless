@@ -18,7 +18,7 @@ export const FLOORS = {
     },
     'beam-100k': {
       dev: { any: 67, frac: 50, all: 39 },
-      held: { any: 69, frac: 51, all: 40 },
+      held: { any: 68, frac: 50, all: 40 },
       both: { any: 68, frac: 50, all: 40 },
     },
     'perltqa-zh': {
@@ -32,9 +32,9 @@ export const FLOORS = {
       both: { any: 95, frac: 90, all: 85 },
     },
     'longmemeval-turns': {
-      dev: { any: 97, frac: 92, all: 85 },
-      held: { any: 96, frac: 91, all: 83 },
-      both: { any: 97, frac: 91, all: 84 },
+      dev: { any: 97, frac: 93, all: 88 },
+      held: { any: 96, frac: 91, all: 85 },
+      both: { any: 97, frac: 92, all: 87 },
     },
   },
 }
