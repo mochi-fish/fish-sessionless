@@ -83,14 +83,15 @@ export const writeFakeOnebot = (dshHome, profile = 'desktop') => {
     '  onSessionEvent () {}',
     '  prefixTurn (chatId, text) { return text }',
     '  steerMessage (chatId, text) { rec.fellBack.push({ via: "steer", chatId, text }); return true }',
-    '  async processInbound (x) { return x }',
+    '  async handleInbound (ev) { const x = rec.normalize?.(ev); if (x) await this.processInbound(x) }',
+    '  async processInbound (x) { return rec.processInbound ? rec.processInbound.call(this, x) : x }',
     '  async dispatchFollowup (chatId, text, role) { rec.fellBack.push({ via: "dispatch", chatId, text, role }) }',
     '  async sendToChat (chatId, text) { rec.sent.push({ chatId, text }); return [1] }',
     '  async guardedConnectionCall () { return { messages: [] } }',
     '}',
   ].join('\n'))
   writeFileSync(join(lib, 'chat.js'), 'export function groupAllowed () { return true }\n')
-  writeFileSync(join(lib, 'inbound.js'), 'export function normalizeOneBot11 () { return null }\n')
+  writeFileSync(join(lib, 'inbound.js'), 'export function normalizeOneBot11 (ev) { return globalThis.__fakeOnebot?.normalize?.(ev) ?? null }\n')
   writeFileSync(join(lib, 'connection.js'), [
     'const rec = (globalThis.__fakeOnebot ??= { sent: [], fellBack: [], frames: [] })',
     'export class OneBotConnection {',
