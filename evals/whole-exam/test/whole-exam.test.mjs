@@ -413,13 +413,14 @@ const run = (code, env = {}) => new Promise((ok) => {
   c.on('close', (code) => ok({ code, out }))
 })
 
-test('小间：没留下的文件看不见，退出码带得出来，自己的本机口子能用', { skip: !jailed && '这台机器不让开用户命名空间' }, async () => {
+test('小间：没留下的文件、外头的环境变量都看不见，退出码带得出来，自己的本机口子能用', { skip: !jailed && '这台机器不让开用户命名空间' }, async () => {
   writeFileSync(join(tmp, 'seen'), '看得见')
   const { code, out } = await run(`
     const fs = require('fs'), net = require('net')
     console.log(fs.readFileSync(${JSON.stringify(join(tmp, 'seen'))}, 'utf8'), fs.existsSync(${JSON.stringify(import.meta.filename)}))
-    const s = net.createServer((c) => c.end()).listen(0, '127.0.0.1', () => net.connect(s.address().port, '127.0.0.1').on('connect', () => { console.log('通'); process.exit(7) }))`)
-  assert.deepEqual([code, out], [7, '看得见 false\n通\n'])
+    console.log(fs.readdirSync('/proc').filter((p) => /^\\d+$/.test(p)).filter((p) => /别带进来/.test(fs.readFileSync('/proc/' + p + '/environ', 'utf8'))).length)
+    const s = net.createServer((c) => c.end()).listen(0, '127.0.0.1', () => net.connect(s.address().port, '127.0.0.1').on('connect', () => { console.log('通'); process.exit(7) }))`, { SOME_TOKEN: '别带进来' })
+  assert.deepEqual([code, out], [7, '看得见 false\n0\n通\n'])
 })
 
 test('小间：连不上本机开着的服务，写明的才从门里过', { skip: !jailed && '这台机器不让开用户命名空间' }, async (t) => {
@@ -446,4 +447,14 @@ test('小间：连不上本机开着的服务，写明的才从门里过', { ski
 test('小间：叫它停，里头的也停', { skip: !jailed && '这台机器不让开用户命名空间' }, async () => {
   const { code, out } = await run(`process.on('SIGTERM', () => { console.log('收到了'); process.exit(3) }); setInterval(() => {}, 1000); console.log('说完了')`)
   assert.deepEqual([code, out], [3, '说完了\n收到了\n'])
+})
+
+test('密钥只收管道递来的：接文件的不收，空的不收', () => {
+  const file = join(tmp, 'key')
+  writeFileSync(file, 'sk-假的')
+  const exam = (cmd) => spawnSync('sh', ['-c', `${cmd} --key-stdin`, 'sh', process.execPath, join(import.meta.dirname, '..', 'run.mjs'), file])
+  const by = (r) => [r.status, r.stderr.toString().split('：')[0].trim()]
+  assert.deepEqual(by(exam('"$1" "$2" < "$3"')), [2, '密钥用管道递进来'])
+  assert.deepEqual(by(exam('printf "" | "$1" "$2"')), [2, '管道里没有密钥'])
+  assert.deepEqual(by(exam('cat "$3" | "$1" "$2"')), [2, '接真模型要用 --out 写明结果放哪'])
 })

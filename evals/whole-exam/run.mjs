@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 整套记性考试：几种装法各过六天一样的日子，再考一样的四十八道题。
-// 不给 --key-env 就用假模型，不花钱、不出网（装 DSH 和插件要连 npm）。用法见 README.md。
+// 不给 --key-stdin 就用假模型，不花钱、不出网（装 DSH 和插件要连 npm）。用法见 README.md。
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, fstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -21,7 +21,7 @@ const HERE = import.meta.dirname
 const { values: o } = parseArgs({ options: {
   sets: { type: 'string', default: 'bare,fish,full,full-cjk' }, 'set-file': { type: 'string', multiple: true, default: [] }, from: { type: 'string', multiple: true, default: [] },
   half: { type: 'string', default: 'dev' }, seed: { type: 'string', default: '1' }, window: { type: 'string', default: '64000' }, batch: { type: 'string', default: '8' }, smoke: { type: 'boolean', default: false },
-  api: { type: 'string', default: 'deepseek' }, 'base-url': { type: 'string' }, model: { type: 'string', default: 'deepseek-flash' }, 'key-env': { type: 'string' },
+  api: { type: 'string', default: 'deepseek' }, 'base-url': { type: 'string' }, model: { type: 'string', default: 'deepseek-flash' }, 'key-stdin': { type: 'boolean', default: false },
   'max-usd': { type: 'string' }, 'max-requests': { type: 'string' }, 'price-hit': { type: 'string' }, 'price-miss': { type: 'string' }, 'price-out': { type: 'string' },
   out: { type: 'string' }, resume: { type: 'boolean', default: false }, estimate: { type: 'boolean', default: false }, dsh: { type: 'string', default: '0.4.0-rc.2' }, jobs: { type: 'string', default: '2' }, think: { type: 'string', default: '500' },
 } })
@@ -31,15 +31,15 @@ if (process.platform !== 'linux') quit('只能在 Linux 上跑：收拾留下的
 const number = (name) => o[name] === undefined ? undefined : Number.isFinite(Number(o[name])) ? Number(o[name]) : quit(`--${name} 要是个数`)
 const known = PRICES[o.model] ?? PRICES['deepseek-flash']
 const price = { miss: number('price-miss') ?? known.miss, hit: number('price-hit') ?? known.hit, out: number('price-out') ?? known.out }
-const real = o['key-env'] !== undefined
-const key = real ? process.env[o['key-env']] : undefined
-// 子进程一律见不到密钥
-if (real) delete process.env[o['key-env']]
-if (real && !key) quit(`环境变量 ${o['key-env']} 是空的`)
+const real = o['key-stdin']
+// 光 DSH 有终端，环境变量它从 /proc/*/environ 里翻得到，删了也还在；用 < 接进来的文件从 /proc/*/fd/0 又能从头读。管道读过就没了
+if (real && (process.stdin.isTTY || fstatSync(0).isFile())) quit('密钥用管道递进来：cat 放密钥的文件 | node evals/whole-exam/run.mjs --key-stdin …')
+const key = real ? readFileSync(0, 'utf8').trim() : undefined
+if (real && !key) quit('管道里没有密钥')
 if (real && !o.out) quit('接真模型要用 --out 写明结果放哪：录好的回答是花钱买的，别放在会被清掉的临时目录里')
 if (real && (!o['max-usd'] || !o['max-requests'])) quit('接真模型要给 --max-usd 和 --max-requests，到了就停')
 if (real && !PRICES[o.model] && price.miss === known.miss && !o['price-miss']) quit(`不知道 ${o.model} 的价，用 --price-miss、--price-hit、--price-out 写上，每百万 token 多少美元`)
-if (real && o.estimate) quit('--estimate 是拿假模型算的，别和 --key-env 一起给')
+if (real && o.estimate) quit('--estimate 是拿假模型算的，别和 --key-stdin 一起给')
 if (!['deepseek', 'openai-completions'].includes(o.api)) quit('--api 只认 deepseek 和 openai-completions')
 if (!['dev', 'held'].includes(o.half)) quit('--half 只认 dev 和 held')
 
