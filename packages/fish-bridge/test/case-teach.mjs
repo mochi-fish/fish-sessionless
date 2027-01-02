@@ -433,6 +433,26 @@ if (PART === '1') {
   for (let i = 0; i < 85; i += 1) await send('qq:group:987654321', `排队${i}`)
   const st = await state()
   ok(st.items.filter((x) => x.state === 'pending').length === 86 && new Set(st.items.map((x) => x.id)).size === st.items.length, 't5) 没处理完的超过 80 条也全列出来，编号都不重复')
+
+  // 两条建议相差 1 毫秒。之后只拨钟，不再保存队列。
+  const [late, due] = ids.slice(-2)
+  const realNow = Date.now
+  let now = realNow()
+  Date.now = () => now
+  await api('POST', '/act', { id: late, action: 'suggest', text: '先喝水' })
+  now += 1
+  await api('POST', '/act', { id: due, action: 'suggest', text: '先吃饭' })
+  now += 7 * 24 * 3600_000
+  ok((await item(late)).state === 'expired' && (await item(due)).state === 'asked', '面板按查看时刻区分刚满七天和已经超时')
+  ok(saved().items.find((x) => x.id === late).state === 'asked', '查看面板不改队列文件')
+  const missing = await review({ pick: 'cat' })
+  ok(!missing.ok && missing.message.endsWith('等你选的还有：' + due + '。'), '缺编号时只列还可以选的建议')
+  const expired = await review({ id: late, pick: 'cat' })
+  ok(!expired.ok && expired.message.includes('作废') && toGroup().length === 0, '超过七天的建议不能发出')
+  const accepted = await review({ id: due, pick: 'cat' })
+  Date.now = realNow
+  ok(accepted.ok && toGroup().length === 1 && toGroup()[0] === '先吃饭', '刚满七天仍可选择并发送')
+  ok(saved().notes.filter((n) => n.kind === 'expired' && n.id === late).length === 1, '后续保存只记一次作废')
 }
 for (const d of effects) if (typeof d === 'function') d()
 process.exit(process.exitCode ?? 0)
