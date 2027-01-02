@@ -615,7 +615,7 @@
     if (channelName === 'telegram') return err?.code >= 400 && err.code < 500 ? 'refused' : 'unknown'
     if (channelName !== 'qq') return 'notsent'
     const msg = String(err?.message ?? err)
-    if (err?.name === 'OneBotNotConnectedError' && msg === 'OneBot WebSocket not connected') return 'notsent'
+    if (qqBeforeWrite(err) || err?.code === 'QQ_PENDING_STOP') return 'notsent'
     if (msg === QQ_NOT_ATTACHED || /^invalid chat target: /.test(msg)) return 'notsent'
     if (/\bretcode -?\d+/.test(msg) && !/timed out|timeout|超时/i.test(msg)) return 'refused'
     return 'unknown'
@@ -657,6 +657,7 @@
         // 主人按了停、宿主要关了：已经交出去的收不回来，没交的到这儿为止
         if (signal?.aborted) throw new Error(IM_STOPPED)
         const sentIds = await channel.send(m[2], part, { replyTo: i === 0 ? replyTo : undefined, signal })
+        if (m[1] === 'qq' && sentIds?.queued) return sentIds
         sentParts += 1
         try { ledgerDelivered({ address, text: part, i, of: parts.length, ids: sentIds, sessionId, callId, teachId, replierUsed: replied.text !== undefined }) } catch { /* 第 49 条：记不上只计数*/ }
         try { factRealtimeOutbound({ address, text: part, ids: sentIds, channel }) } catch { /* ignore*/ }

@@ -69,6 +69,26 @@ const next = async (w, n) => textOf(await more(w, n, 4000))
 const count = (w, s) => w.prompts.filter((p) => textOf(p).includes(s)).length
 
 {
+  const w = await world('real-outbox', { onebot })
+  w.live('断线前的一句')
+  await next(w, 1)
+  // connected 还没变，写入前 socket 已经关了。让真实的 OneBotConnection 报错。
+  w.link.socket.readyState = 3
+  const a = await w.send(`qq:private:${OWNER}`, '连上再说')
+  w.link.setConnected(false)
+  const b = await w.send(`private:${OWNER}`, '连上再说')
+  w.finish()
+  ok(a.queued && b.queued && !a.ok && !a.said && w.sent.length === 0, '写入前断线和已知离线都只记待发')
+  w.link.socket.readyState = 1
+  w.link.setConnected(true)
+  await until(() => w.sent.length === 1)
+  w.link.setConnected(false)
+  w.link.setConnected(true)
+  ok(await quiet(w, 1) && w.sent.length === 1 && w.sent[0].message[0].data.text === '连上再说' && count(w, '断线前的一句') === 1, '恢复后真正写一次，来信也只交给会话一次')
+  w.crash()
+}
+
+{
   const w = await world('real', { onebot })
   const before = w.live('关之前说的')
   await next(w, 1)
