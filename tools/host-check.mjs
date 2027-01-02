@@ -298,13 +298,19 @@ import { writeFileSync } from 'node:fs'
 export const name = 'host-check-probe'
 export function apply(ctx) {
   // 等条目的状态连着两秒不变再报；0 等依赖、1 装载中、2 在跑
+  const watched = ${JSON.stringify(names)}
+  const deadline = Date.now() + 20_000
   let last = '', same = 0
   const timer = setInterval(() => {
     const rows = [...ctx.loader.entries()].map(e => ({ id: e.options.id, name: e.options.name, state: e.fiber?.state, error: String(e.fiber?._error ?? '').slice(0, 300) }))
     const now = JSON.stringify(rows)
     same = now === last ? same + 1 : 0
     last = now
-    if (same === 8) { clearInterval(timer); writeFileSync(${JSON.stringify(probeOut)}, now) }
+    if (same < 8) return
+    // 慢启动时等依赖也可能超过两秒。只等本次检查的插件，到期仍按实际状态报错。
+    if (Date.now() < deadline && rows.some(r => (r.state === 0 || r.state === 1) && watched.some(n => r.name === n || r.name.startsWith(n + '/')))) return
+    clearInterval(timer)
+    writeFileSync(${JSON.stringify(probeOut)}, now)
   }, 250)
   ctx.effect(() => () => clearInterval(timer))
   // 学记忆插件：给每个分出去的递一份主人的资料
