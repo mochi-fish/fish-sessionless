@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { waitForVersions } from './host-versions.mjs'
 
 const TOOLS = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(TOOLS, '..')
@@ -352,11 +353,8 @@ export function apply(ctx) {
     report.bridge = status
     check('桥写了状态文件', status)
   }
-  const running = await until('版本记录', () => readJson(join(dshHome, 'keeper', 'running.json')), 20_000).catch(() => undefined)
-  const recorded = name => running?.plugins.some(p => p.package === name && p.version === report.plugins[name].version && p.state === 'active' && p.sha256)
-  const unrecorded = names.filter(n => !recorded(n))
-  check('版本记录和装的一致', running?.dsh === actual && !running.skipped.length && !unrecorded.length,
-    !running ? '没写出来' : `DSH ${running.dsh}${unrecorded.length ? '，没记对：' + unrecorded.join('、') : ''}`)
+  const versions = await waitForVersions(until, () => readJson(join(dshHome, 'keeper', 'running.json')), report)
+  check('版本记录和装的一致', versions.ok, versions.detail)
   // 要试就用 --plugin 点名（只支持 DSH 0.4 起，缺省不装）。0.3.0 以前的桥把 subagent 藏着，她手上没有就不试
   if (report.plugins[SUB] && seen.tools.includes('subagent')) {
     mkdirSync(join(fishRoot, 'home'), { recursive: true })

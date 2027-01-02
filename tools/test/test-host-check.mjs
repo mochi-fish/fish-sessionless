@@ -6,8 +6,32 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { waitForVersions } from '../host-versions.mjs'
 
 const cli = fileURLToPath(new URL('../host-check.mjs', import.meta.url))
+
+test('版本记录先写出 pending，再变 active；持续不匹配仍在原预算内失败', async () => {
+  const installed = { dsh: '0.4.0-rc.2', plugins: { fish: { version: '1.4.7' } } }
+  const fish = { package: 'fish', version: '1.4.7', state: 'active', sha256: 'abc' }
+  const active = { dsh: installed.dsh, skipped: [], plugins: [fish] }
+  const pending = { ...active, plugins: [{ ...fish, state: 'pending' }] }
+  // 用两次采样代替实际等待 20 秒。
+  let budget
+  const until = async (_, poll, ms) => {
+    budget = ms
+    const result = await poll() || await poll()
+    if (!result) throw new Error('超时')
+    return result
+  }
+  const records = [pending, active]
+  assert.equal((await waitForVersions(until, () => records.shift(), installed)).ok, true)
+  assert.equal(budget, 20_000)
+  const failed = await waitForVersions(until, () => pending, installed)
+  assert.equal(failed.ok, false)
+  assert.match(failed.detail, /fish/)
+  const wrong = { ...active, plugins: [{ ...fish, version: '1.4.6' }] }
+  assert.equal((await waitForVersions(until, () => wrong, installed)).ok, false)
+})
 
 test('没写版本就退 2', () => {
   const r = spawnSync(process.execPath, [cli], { encoding: 'utf8' })
