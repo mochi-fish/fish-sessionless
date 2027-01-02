@@ -58,7 +58,7 @@
       required: ['chat'],
     },
     output: {
-      schema: { type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } },
+      schema: { type: 'object', properties: { ok: { type: 'boolean' }, queued: { type: 'boolean' }, message: { type: 'string' } } },
       render: (_args, value) => [{ type: 'text', text: String(value?.message ?? '') }],
     },
     async execute(args, exec) {
@@ -107,38 +107,46 @@
       const sessionId = String(exec?.agent?.session?.id ?? '')
       // 第 35 条：教学模式开着时先给主人看，这里只进队列。杀戮尖塔那个地址一律发不出去，不排队
       if (teach.on && m[1] !== 'sts') { const q = teachQueue({ address, raw, ja, text, sessionId }); try { ledgerImSendEarly({ exec, address, status: q?.ok === true ? 'queued' : 'rejected', reason: 'teach', teachId: ledgerTeachIdOf(q) }) } catch { /* 第 49 条：记不上只计数*/ } return q }
-      // 第 63 条：先发合并转发，再发那句话
-      let fwdSaid = ''
-      if (fwdNodes !== null) {
-        try {
-          if (typeof channel.forward !== 'function') throw new Error(QQ_NOT_ATTACHED)
-          await channel.forward(m[2], fwdNodes)
-        } catch (err) {
-          const why = String(err?.message ?? err)
-          const outcome = imSendOutcome(m[1], err)
-          try { ledgerDeliveryEnd({ address, outcome, reason: 'forward', sentParts: 0, of: 1, sessionId, callId: exec?.callId }) } catch { /* 第 49 条：记不上只计数*/ }
-          const rest = text !== '' ? '，后面那句话也没发' : ''
-          return {
-            ok: false,
-            message: outcome === 'unknown'
-              ? `合并转发不知道到没到（${why}）${rest}。可能已经发出去了：先用 ${QQ_HISTORY_TOOL} 翻一下 ${address} 最近几条，再决定要不要重发。`
-              : `合并转发没发出去：${why}${rest}`,
+      const deliver = async (channel) => {
+        // 第 63 条：先发合并转发，再发那句话
+        let fwdSaid = ''
+        if (fwdNodes !== null) {
+          try {
+            if (typeof channel.forward !== 'function') throw new Error(QQ_NOT_ATTACHED)
+            const result = await channel.forward(m[2], fwdNodes)
+            if (result?.queued) return result
+          } catch (err) {
+            const why = String(err?.message ?? err)
+            const outcome = imSendOutcome(m[1], err)
+            try { ledgerDeliveryEnd({ address, outcome, reason: 'forward', sentParts: 0, of: 1, sessionId, callId: exec?.callId }) } catch { /* 第 49 条：记不上只计数*/ }
+            const rest = text !== '' ? '，后面那句话也没发' : ''
+            return {
+              ok: false,
+              message: outcome === 'unknown'
+                ? `合并转发不知道到没到（${why}）${rest}。可能已经发出去了：先用 ${QQ_HISTORY_TOOL} 翻一下 ${address} 最近几条，再决定要不要重发。`
+                : `合并转发没发出去：${why}${rest}`,
+            }
+          }
+          fwdSaid = `合并转发（${fwdNodes.length} 项）已发到 ${address}。`
+          if (text === '') {
+            try { ledgerDeliveryEnd({ address, outcome: 'sent', reason: 'forward', sentParts: 1, of: 1, sessionId, callId: exec?.callId }) } catch { /* 第 49 条：记不上只计数*/ }
+            status.router.sent += 1
+            talkSpoke(address)
+            writeStatus()
+            return { ok: true, message: fwdSaid }
           }
         }
-        fwdSaid = `合并转发（${fwdNodes.length} 项）已发到 ${address}。`
-        if (text === '') {
-          try { ledgerDeliveryEnd({ address, outcome: 'sent', reason: 'forward', sentParts: 1, of: 1, sessionId, callId: exec?.callId }) } catch { /* 第 49 条：记不上只计数*/ }
-          status.router.sent += 1
-          talkSpoke(address)
-          writeStatus()
-          return { ok: true, message: fwdSaid }
-        }
+        const r = await imDeliver({ address, m, channel, text, sessionId, callId: exec?.callId, replyTo: replyTo === '' ? undefined : replyTo, signal: exec?.signal })
+        if (r.queued) return r
+        // 主人中途按了停：宿主会把照常交回的结果换成一句「aborted」，她就不知道哪几条到了。照它认的样子抛，这句才留得住
+        if (exec?.signal?.aborted) throw new DOMException(fwdSaid + r.message, 'AbortError')
+        // 第 68 条：发成了就把真发出去的那句交回去（dsh-fish 自己醒的那一轮可以按它记「她说过什么」）；给她看的字只用 message，不变
+        return { ok: r.ok, message: fwdSaid + r.message, ...(r.ok === true ? imSentFor(address, r.said) : {}) }
       }
-      const r = await imDeliver({ address, m, channel, text, sessionId, callId: exec?.callId, replyTo: replyTo === '' ? undefined : replyTo, signal: exec?.signal })
-      // 主人中途按了停：宿主会把照常交回的结果换成一句「aborted」，她就不知道哪几条到了。照它认的样子抛，这句才留得住
-      if (exec?.signal?.aborted) throw new DOMException(fwdSaid + r.message, 'AbortError')
-      // 第 68 条：发成了就把真发出去的那句交回去（dsh-fish 自己醒的那一轮可以按它记「她说过什么」）；给她看的字只用 message，不变
-      return { ok: r.ok, message: fwdSaid + r.message, ...(r.ok === true ? imSentFor(address, r.said) : {}) }
+      if (m[1] === 'qq' && channel.outbox && isMainAgent(exec?.agent) && /^(private|group):\d+$/.test(m[2])) {
+        return channel.outbox.deliver({ channel, address, text, replyTo, fwdNodes, sessionId, exec }, deliver)
+      }
+      return deliver(channel)
     },
   }
   /** 第 63 条：im_send 的 forward → onebot sendForward 的节点（{ id } 转已有的消息，{ name, content } 自己写一条）；不对时回一句为什么*/

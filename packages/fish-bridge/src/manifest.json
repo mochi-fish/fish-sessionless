@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "f5cd2f20207a3337d1badb9759b77c1dbc8b6abae99f99456b9d107cc1beb159",
-    "bytes": 1100477
+    "sha256": "d717cc953d997bda6f65857075ceb771e9b7ac7af62ff6de4ad854e7eb15f349",
+    "bytes": 1105918
   },
   "modules": [
     {
@@ -907,8 +907,8 @@
       "files": [
         {
           "path": "parts/20-apply/26-00-quote-images.frag.mjs",
-          "sha256": "2f29b940fe763c46bb77636be8470d0d11f53066b185e87e6797e32ad366cb0f",
-          "bytes": 29639,
+          "sha256": "b4884eb1d41e68fbd5953fd145572daa5c29d7a1aef0215ddff0e041906622f7",
+          "bytes": 34553,
           "lines": [
             11992,
             12422
@@ -945,8 +945,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "36f3b50390ed29587e70df0ed502f899cb7366bf6c7a8c3f58aa7fbcd0093636",
-          "bytes": 48746,
+          "sha256": "cdd0f7d6e52838fcc549fbc1868d5e52d633917c97840361c88df90626c7eccf",
+          "bytes": 48777,
           "lines": [
             12458,
             13135
@@ -1005,8 +1005,8 @@
       "files": [
         {
           "path": "parts/20-apply/30-00-memewiki.frag.mjs",
-          "sha256": "be982b112bf1b7064c0a24524d15e5f2cdd0d40615bedd5e97e4903f2843a2c0",
-          "bytes": 16720,
+          "sha256": "39db87c56df49c843082c9eb417c960c551138e01d50f5a3433923cf97b86cbf",
+          "bytes": 17216,
           "lines": [
             13912,
             14129

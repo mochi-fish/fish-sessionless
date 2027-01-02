@@ -115,6 +115,102 @@
     return head + quoteLib.cqUnescape(body)
   }
 
+  // 只有写入前的断线能等重连。WS closed / transport stopped 可能已有消息在途。
+  const qqBeforeWrite = (err) => err?.name === 'OneBotNotConnectedError' && err.message === 'OneBot WebSocket not connected'
+  const qqOutbox = (bridge) => {
+    const connection = bridge.deps?.connection
+    if (typeof connection?.onStatus !== 'function' || typeof connection.connected !== 'boolean') return null
+    const pending = new Map()
+    let stopped = false
+    let reconnects = 0
+    const onStatus = connection.onStatus
+    connection.onStatus = function (up) {
+      onStatus.call(this, up)
+      if (!up) return
+      reconnects += 1
+      for (const item of pending.values()) item.resume?.()
+    }
+    const stop = () => {
+      stopped = true
+      connection.onStatus = onStatus
+      for (const item of pending.values()) item.resume?.()
+      pending.clear()
+    }
+    // 暂存的是投递循环停下来的位置。交回工具的结果先报待发，真正送到才走原来的回执和记账。
+    const deliver = ({ channel, address, text, replyTo, fwdNodes, sessionId, exec }, run) => {
+      const key = JSON.stringify([sessionId, address, replyTo, fwdNodes, text])
+      const queued = (duplicate) => {
+        try { ledgerImSendEarly({ exec, address, status: 'queued', reason: duplicate ? 'qq-duplicate' : 'qq-offline' }) } catch { /* 账本失败不改变投递 */ }
+        return { ok: false, queued: true, message: duplicate
+          ? '同一条 QQ 消息已经在待发中，请勿重复发送。'
+          : 'QQ 未发出的部分已暂存，连上后按顺序发送。最多保留 15 分钟，退出后清空。请勿重复发送。' }
+      }
+      if (pending.has(key)) return queued(true)
+      const parked = Promise.withResolvers()
+      const item = { address }
+      const first = () => [...pending.values()].find((p) => p.address === address)
+      const cancel = (why) => Object.assign(new Error(why), { code: 'QQ_PENDING_STOP' })
+      const { signal } = exec
+      const sendPart = async (send, chat, body, opts) => {
+        for (;;) {
+          if (stopped || bridge.stopping) throw cancel('QQ 已停止')
+          if (signal?.aborted) throw new Error(IM_STOPPED)
+          if (item.until && Date.now() >= item.until) throw cancel('QQ 待发已过期')
+          const head = first()
+          const generation = reconnects
+          if (connection.connected && (!head || head === item)) {
+            if (item.until) {
+              if (mainSessionId() !== sessionId || teach.on) throw cancel('会话或审批状态已变化')
+              const refs = send === channel.forward
+                ? body.map((node) => node.id).filter(Boolean)
+                : [opts?.replyTo ?? /^\s*\[\[reply:([^\]\s]+)\]\]/.exec(body)?.[1]].filter(Boolean)
+              if (refs.length) {
+                const revoked = dikeLoadTombstoneIds()
+                if (refs.some((id) => revoked.has(id))) throw cancel('待发引用已撤回')
+              }
+            }
+            try {
+              return await send(chat, body, opts)
+            } catch (err) {
+              if (!qqBeforeWrite(err)) throw err
+              // 内嵌转发、长文转图可能在同一次调用里发过一部分。
+              const threshold = bridge.deps.config?.textImageThreshold
+              if (send === channel.send && (/\[\[\s*qq_forward/i.test(body) || (threshold > 0 && body.length > threshold))) throw new Error('QQ 断开前可能已经发出一部分')
+              if (stopped || signal?.aborted || generation !== reconnects) continue
+            }
+          }
+          if (!item.until) {
+            // 并发调用可能一起通过入口检查，等正文准备好或写入前报错时才发现另一份。
+            if (pending.has(key)) return queued(true)
+            if (pending.size >= 20) throw cancel('QQ 待发已满')
+            item.until = Date.now() + 15 * 60_000
+            pending.set(key, item)
+            parked.resolve(queued(false))
+          }
+          await new Promise((resolve) => {
+            item.resume = resolve
+            item.timer = setTimeout(resolve, item.until - Date.now())
+            signal?.addEventListener('abort', resolve, { once: true })
+          })
+          clearTimeout(item.timer)
+          signal?.removeEventListener('abort', item.resume)
+          item.resume = null
+        }
+      }
+      const done = run({
+        send: (...args) => sendPart(channel.send, ...args),
+        forward: (...args) => sendPart(channel.forward, ...args),
+      }).finally(() => {
+        if (pending.get(key) === item) {
+          pending.delete(key)
+          first()?.resume?.()
+        }
+      })
+      return Promise.race([done, parked.promise])
+    }
+    return { deliver, stop }
+  }
+
   // QQ：接管 dsh-onebot-qq 交消息给会话的那一步，发消息借它的 sendToChat
   const attachQQ = async () => {
     const mod = await import(pathToFileURL(ONEBOT_BRIDGE_JS).href)
@@ -155,10 +251,13 @@
       status.quote.lastError = `${new Date().toISOString()} ${String(err?.message ?? err).slice(0, 160)}`
     }
     let bridge = null
+    let outbox = null
     const seen = (instance) => {
       if (bridge === instance) return
+      outbox?.stop()
       bridge = instance
       groupBridge = instance
+      outbox = qqOutbox(instance)
       status.router.qq = 'attached'
       writeStatus()
     }
@@ -402,6 +501,7 @@
       return true
     }
     channels.set('qq', {
+      get outbox () { return outbox },
       send: async (chat, text, opts) => {
         if (bridge === null) throw new Error(QQ_NOT_ATTACHED)
         if (typeof opts?.replyTo === 'string') return bridge.sendToChat(chat, text, { replyTo: opts.replyTo })
@@ -415,6 +515,7 @@
     status.router.qq = 'patched'
     if (onebotNormalize !== null) missedHook.begin()
     return () => {
+      outbox?.stop()
       proto.dispatchFollowup = original.dispatchFollowup
       proto.steerMessage = original.steerMessage
       proto.onSessionEvent = original.onSessionEvent
