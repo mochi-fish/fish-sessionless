@@ -76,11 +76,13 @@
     for (const s of ['', ...'bcdefghjkmnpqrstuvwxyz']) if (!used(base + s)) return base + s
     for (;;) { const id = `${base}-${Math.random().toString(36).slice(2, 6)}`; if (!used(id)) return id }
   }
+  // 两次存盘之间也会过期。查看和选择时按当时的时间算，作废通知仍只在保存时写入。
+  const teachOverdue = (it, now) => it.state === 'asked' && now - (it.decidedAt ?? it.at) > TEACH_KEEP_MS
   const saveTeach = () => {
     const now = Date.now()
     teach.items = teach.items.filter((it) => !(TEACH_FINAL.has(it.state) && now - (it.pickedAt ?? it.decidedAt ?? it.at) > TEACH_KEEP_MS))
     for (const it of teach.items) {
-      if (it.state !== 'asked' || now - (it.decidedAt ?? it.at) <= TEACH_KEEP_MS) continue
+      if (!teachOverdue(it, now)) continue
       Object.assign(it, { state: 'expired', decidedAt: now })
       teach.notes.push({ id: it.id, at: it.at, kind: 'expired', address: it.address, snippet: teachSnippet(it.text), msg: '' })
     }
@@ -392,18 +394,20 @@
       const pick0 = typeof args?.pick === 'string' ? args.pick.trim() : ''
       const pick = pick0 === TEACH_PICK_LEGACY ? 'owner' : pick0 // 旧写法
       const it = teachFind(id)
-      if (it === undefined || (it.state !== 'asked' && it.state !== 'suggested')) {
+      const now = Date.now()
+      const state = it && teachOverdue(it, now) ? 'expired' : it?.state
+      if (state !== 'asked' && state !== 'suggested') {
         const why = {
           pending: (OWNER() + '还没看这一条'), sending: (OWNER() + '放行了，正在发'), picking: '正在照你选的发', sent: (OWNER() + '已经放行，发出去了'),
           dropped: (OWNER() + '没让发'), done: '你已经选过了', expired: '过了 7 天没选，作废了，没发', unsure: '发到一半桥重启了，不知道发出去没有',
         }
         // 她选 mine 时三次漏了 id，原来只回「没有 这一条。」，她以为条目已经出队了。说清楚是哪一样不对、现在还有哪几条在等她
         // 只列真送到她那里的（asked）；suggested 是主人写了建议、还没送到她那里的，编号不给（她没见过那条建议）
-        const waiting = teach.items.filter((x) => x.state === 'asked').map((x) => x.id)
+        const waiting = teach.items.filter((x) => x.state === 'asked' && !teachOverdue(x, now)).map((x) => x.id)
         const unsent = teach.items.some((x) => x.state === 'suggested') ? (OWNER() + '还有写了建议、没送到你这里的，等' + OWNER() + '再送。') : ''
         const left = (waiting.length > 0 ? `等你选的还有：${waiting.join('、')}。` : '现在没有等你选的。') + unsent
         if (id === '') return { ok: false, message: `id 没填，这次没选、没发。要填那一条的编号（送来的消息里写着）。${left}` }
-        return { ok: false, message: it === undefined ? `没有 ${id} 这一条，这次没选、没发。${left}` : `${id} 不在等你选：${why[it.state] ?? it.state}。` }
+        return { ok: false, message: it === undefined ? `没有 ${id} 这一条，这次没选、没发。${left}` : `${id} 不在等你选：${why[state] ?? state}。` }
       }
       if (!['owner', 'rewrite', 'mine', 'none'].includes(pick)) return { ok: false, message: 'pick 要填 cat、rewrite、mine、none 里的一个。这次没发' }
       const str = (v) => (typeof v === 'string' ? v.trim() : '')
@@ -538,10 +542,11 @@
     req.on('error', () => finish(null))
   })
   /** 面板拿的列表：没处理完的一条不落，处理完的给最近 50 条*/
-  const teachList = () => {
-    const open = teach.items.filter((it) => !TEACH_FINAL.has(it.state))
+  const teachList = (now) => {
+    const items = teach.items.map((it) => teachOverdue(it, now) ? { ...it, state: 'expired' } : it)
+    const open = items.filter((it) => !TEACH_FINAL.has(it.state))
     const when = (it) => it.pickedAt ?? it.decidedAt ?? it.at
-    const fin = teach.items.filter((it) => TEACH_FINAL.has(it.state)).sort((a, b) => when(b) - when(a)).slice(0, 50)
+    const fin = items.filter((it) => TEACH_FINAL.has(it.state)).sort((a, b) => when(b) - when(a)).slice(0, 50)
     return [...open, ...fin].map(teachView)
   }
   const teachHandler = (c) => async (req, res, peer) => {
@@ -559,8 +564,8 @@
         teachSeenAt = Date.now()
         const session = url.searchParams.get('session')
         return teachJson(res, 200, {
-          ok: true, on: teach.on, now: Date.now(), mine: session === null ? null : session === mainSessionId(),
-          items: teachList(), lastError: status.teach.lastError, lastErrorAt: status.teach.lastErrorAt,
+          ok: true, on: teach.on, now: teachSeenAt, mine: session === null ? null : session === mainSessionId(),
+          items: teachList(teachSeenAt), lastError: status.teach.lastError, lastErrorAt: status.teach.lastErrorAt,
           fullName: OWNER_FULL(), label: OWNER(),
         })
       }

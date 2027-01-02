@@ -8,8 +8,8 @@
     "lines": 16218
   },
   "expect": {
-    "sha256": "505675c05809618f6cae986e49d2157c5790a49e5cc3fee2c3cd5bf9a879607b",
-    "bytes": 1100104
+    "sha256": "f5cd2f20207a3337d1badb9759b77c1dbc8b6abae99f99456b9d107cc1beb159",
+    "bytes": 1100477
   },
   "modules": [
     {
@@ -945,8 +945,8 @@
       "files": [
         {
           "path": "parts/20-apply/28-00-teach.frag.mjs",
-          "sha256": "48278192ef7c37b4a4f19b40a2a516af3002b703cf08b1065dacdf67dc089ab4",
-          "bytes": 48373,
+          "sha256": "36f3b50390ed29587e70df0ed502f899cb7366bf6c7a8c3f58aa7fbcd0093636",
+          "bytes": 48746,
           "lines": [
             12458,
             13135
